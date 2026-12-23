@@ -445,8 +445,9 @@ is written from the books, and the app says which is which.
 - **Multiclassing works but is not advised.** Levels, subclasses and the narrower
   proficiencies a dip grants all combine correctly, but the app will not propose
   a dip for you.
-- **Epic Boons stop at 20 like everything else**, so a Boon that raises a score
-  past the usual ceiling is scored on its effect instead.
+- **Class levels stop at 20.** Epic Boons and the level 20 capstones do raise
+  scores past 20, each to its own printed ceiling, and a 2024 table that plays on
+  records further boons as awards rather than as levels.
 
 ## Attribution
 
