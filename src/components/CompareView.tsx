@@ -2,7 +2,7 @@ import { ABILITIES, ABILITY_NAMES } from '../types';
 import { featById } from '../data/feats';
 import { SKILLS_BY_ID } from '../data/skills';
 import { optionById } from '../data/classOptions';
-import { spellById } from '../data/spells';
+import { spellById } from '../data/spells2024';
 import type { BuildContext } from '../engine/character';
 
 /**
@@ -207,8 +207,8 @@ export function CompareView({ left, right }: { left: BuildContext; right: BuildC
     {
       label: 'Spells',
       ...difference(
-        left.build.spellIds.map((id) => spellById(id)?.name ?? id),
-        right.build.spellIds.map((id) => spellById(id)?.name ?? id),
+        left.build.spellIds.map((id) => spellById(id, left.build.ruleset)?.name ?? id),
+        right.build.spellIds.map((id) => spellById(id, right.build.ruleset)?.name ?? id),
       ),
     },
   ].filter((entry) => entry.onlyLeft.length || entry.onlyRight.length);

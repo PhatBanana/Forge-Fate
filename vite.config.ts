@@ -72,9 +72,9 @@ export default defineConfig({
         manualChunks: (id: string) => {
           if (id.includes('/node_modules/')) return 'vendor';
           /*
-            Three SRD fixtures are excluded before the `data` rule can claim them.
-            `srd-2014-text.json` is 544 kB of rules text and
-            the two `-monsters.json` files are half a megabyte of stat blocks each; all are imported
+            Four SRD fixtures are excluded before the `data` rule can claim them.
+            `srd-2014-text.json` is 544 kB of rules text, `srd-2024-text.json`
+            another 250 kB, and the two `-monsters.json` files are half a megabyte of stat blocks each; all are imported
             dynamically - by `rulesText.ts` and `monsters.ts` - so they cost
             nothing until somebody opens a description or a bestiary. Folding
             either into `data` would put it in front of every visitor instead,
@@ -87,6 +87,7 @@ export default defineConfig({
             keeps those two cases apart.
           */
           if (id.includes('/src/data/srd/srd-2014-text.json')) return undefined;
+          if (id.includes('/src/data/srd/srd-2024-text.json')) return undefined;
           if (id.includes('/src/data/srd/srd-2014-monsters.json')) return undefined;
           if (id.includes('/src/data/srd/srd-2024-monsters.json')) return undefined;
           if (/\/src\/data\/|\/src\/engine\/(race|background)Matrix\./.test(id)) return 'data';

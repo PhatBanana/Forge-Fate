@@ -121,7 +121,7 @@ export function ItemsPanel({
               {resolved.item?.note && <div className="note">{resolved.item.note}</div>}
               {/* Custom items are the user's own words and have no SRD entry
                   to look up, so they are not offered a description. */}
-              {resolved.item && <RulesDisclosure kind="magicItem" name={resolved.item.name} />}
+              {resolved.item && <RulesDisclosure kind="magicItem" name={resolved.item.name} ruleset={build.ruleset} />}
             </div>
 
             <div className="item-actions">

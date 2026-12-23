@@ -8,6 +8,7 @@ import { hasFeatureTag } from './features';
 import type { HeldFeature } from './features';
 import type { ClassSlice } from './character';
 import type { ItemEffects } from './items';
+import { averageRoll, damageRolls } from './spellEffects';
 import { sourceForSpell } from './spellcasting';
 import type { CastingSource } from './spellcasting';
 
@@ -852,14 +853,20 @@ function round(n: number): number {
 function castingFor(
   spell: Spell,
   input: DprInput,
-): { saveDc: number | null; attack: number | null } {
+): { saveDc: number | null; attack: number | null; mod: number } {
   const sources = input.castingSources;
-  if (!sources?.length) return { saveDc: input.spellSaveDc, attack: input.spellAttack };
+  // A spell attack is proficiency plus the casting modifier, so the modifier
+  // can be read back off it.
+  const modOf = (attack: number | null) => (attack === null ? 0 : attack - input.proficiency);
+  if (!sources?.length) {
+    return { saveDc: input.spellSaveDc, attack: input.spellAttack, mod: modOf(input.spellAttack) };
+  }
 
   // The recorded class where there is one, the best eligible where there is
   // not. Same resolution the sheet uses, so the curve and the page agree.
   const { source } = sourceForSpell(spell, sources, input.build.spellSources?.[spell.id]);
-  return { saveDc: source?.saveDc ?? null, attack: source?.attackBonus ?? null };
+  const attack = source?.attackBonus ?? null;
+  return { saveDc: source?.saveDc ?? null, attack, mod: modOf(attack) };
 }
 
 function spellDamageAt(
@@ -873,19 +880,22 @@ function spellDamageAt(
   const damage = spell.damage;
   if (!damage) return 0;
 
-  const { count, die } = parseDice(damage.dice);
-  let dice = averageDice(count, die);
-
-  if (damage.scaling === 'cantrip') {
-    dice *= cantripMultiplier(input.totalLevel);
-  } else if (damage.scaling === 'slot' && damage.perSlot && slotLevel) {
-    const extra = parseDice(damage.perSlot);
-    const levelsAbove = Math.max(0, slotLevel - spell.level);
-    dice += averageDice(extra.count * levelsAbove, extra.die);
-  }
-
   const targets = Math.min(damage.targets ?? 1, Math.max(1, input.targets));
   const casting = castingFor(spell, input);
+  /*
+    Dice and flat apart, because a critical hit doubles one and not the other.
+    A flat-only number would have Spiritual Weapon's modifier critting.
+  */
+  const rolls = damageRolls(spell, {
+    slotLevel,
+    characterLevel: input.totalLevel,
+    castingMod: casting.mod,
+  });
+  const dice = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice.replace(/[+-]\d+$/, '')), 0);
+  const all = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice), 0);
+
+  // Neither a roll nor a save: it lands. Magic Missile is the famous one.
+  if (damage.lands === 'auto') return all * targets;
 
   if (damage.save) {
     if (casting.saveDc === null) return 0;
@@ -893,14 +903,14 @@ function spellDamageAt(
     // 2.5 average taken off their bonus.
     const saveBonus = typicalSaveBonusFor(input.totalLevel) - (buff?.enemySave ?? 0);
     const fail = failChance(casting.saveDc, saveBonus);
-    return expectedSaveDamage(fail, dice, damage.halfOnSave ?? false, targets);
+    return expectedSaveDamage(fail, all, damage.halfOnSave ?? false, targets);
   }
 
   // An attack-roll spell. Eldritch Blast fires several beams, which the cantrip
   // multiplier already accounts for as extra dice.
   if (casting.attack === null) return 0;
   const odds = oddsFor(casting.attack + (buff?.toHit ?? 0), ac, critOn, input.advantage);
-  return expectedDamage(odds, dice, 0) * targets;
+  return expectedDamage(odds, dice, all - dice) * targets;
 }
 
 /** The best at-will and best slot spell this character actually has. */

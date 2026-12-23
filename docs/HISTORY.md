@@ -9655,3 +9655,37 @@ the first round a Multiattack allows, not the best one.
 
 Three stat blocks write "reach 5 feet" where the rest write "ft.", which would
 have left an eagle's talons with no reach; `rangeOf` reads both now.
+
+## 165. The 2024 spell list
+
+The app had one spell table, the 2014 one, and gave it to everybody. A 2024
+Cleric's Cure Wounds healed half what it should, Counterspell was an ability
+check, and Chromatic Orb and Starry Wisp did not exist.
+
+**An overlay, not a second table.** `spells2024.ts` is the 2014 list with three
+things laid over it: the structural facts that moved, generated from SRD 5.2 and
+audited against it; the spells whose effect changed, rewritten by hand from its
+text; and thirteen new ones. Ids are kept where a spell was renamed, so a saved
+2024 character's Feeblemind is now called Befuddlement and is still on the sheet.
+`spellById` takes the edition as a required argument and falls back to the other
+one, so a name saved under either always resolves. All 339 were compared with
+Open5e's separate transcription and agreed.
+
+**Dice in one place.** What a spell rolls was worked out inside the forecast and
+nowhere else. `spellEffects.ts` does it now, for the forecast and the cards both,
+and the table can say more than one dice expression: Ice Storm's two damage
+types, Disintegrate's +40, Magic Missile's darts that simply hit, Spiritual
+Weapon's modifier. The forecast had been leaving all of those out.
+
+**What the wider audit found in the 2014 table.** Checking dice against the text
+rather than only school and range turned up errors that had been there since the
+table was written. Chain Lightning and Finger of Death gained damage per slot,
+and neither does. Earthquake had damage the book does not give it. Forty
+concentration spells gave their duration without saying "up to".
+
+**A dropped die was deciding hits.** Found while reading the attack code for the
+next section. With two d20s on the table, `strikesInto` looked up the natural
+roll by using the kept *face* as a list index, so it usually found nothing and
+fell back to the first die, kept or not. Under advantage a dropped 1 was an
+automatic miss; under disadvantage a dropped 20 was a critical hit. The new
+tests fail against the old line.

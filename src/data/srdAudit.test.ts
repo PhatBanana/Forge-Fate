@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import equipmentFixture from './srd/srd-2014-equipment.json';
 import magicItemFixture from './srd/srd-2014-magic-items.json';
+import textFixture from './srd/srd-2014-text.json';
 import spellFixture from './srd/srd-2014-spells.json';
 import coreFixture from './srd/srd-2014-core.json';
 import classLevelsFixture from './srd/srd-2014-class-levels.json';
@@ -538,6 +539,26 @@ describe('the spell list against SRD 5.1', () => {
     const wrong = Object.values(srd)
       .filter((s) => s.components.includes('M') !== Boolean(s.material))
       .map((s) => s.name);
+    expect(wrong).toEqual([]);
+  });
+
+  /*
+    The dice, §165. The fixture above carries facts and no effects, so nothing
+    had ever read these: Chain Lightning and Finger of Death both claimed a d8
+    per slot level that neither has. Checked against the spell's own words.
+  */
+  it('quotes only dice the spell itself mentions', () => {
+    const text = (textFixture as unknown as { records: { spells: Record<string, string[]> } }).records.spells;
+    // Counted in parts by the book, or in the book's case misprinted ("1dl0").
+    const READ_BY_HAND = new Set(['magic-missile', 'scorching-ray', 'animate-objects', 'moonbeam']);
+    const wrong = SPELLS.flatMap((spell) => {
+      const prose = text[srdKey(spell.name)]?.join(' ');
+      if (!prose || READ_BY_HAND.has(spell.id)) return [];
+      const { damage, healing } = spell;
+      return [damage?.dice, damage?.perSlot, ...(damage?.more ?? []).map((part) => part.dice), healing?.dice, healing?.perSlot]
+        .filter((dice) => dice && !prose.includes(dice))
+        .map((dice) => `${spell.name}: ${dice}`);
+    });
     expect(wrong).toEqual([]);
   });
 

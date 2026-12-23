@@ -136,6 +136,7 @@ const BUDGETS = {
     not for one growing by a stat block.
   */
   'srd-2014-text': { max: 700_000, min: 400_000 },
+  'srd-2024-text': { max: 400_000, min: 150_000 }, // §165, spells only
   'srd-2014-monsters': { max: 700_000, min: 400_000 },
   'srd-2024-monsters': { max: 700_000, min: 400_000 }, // §164, the same bargain
   /*

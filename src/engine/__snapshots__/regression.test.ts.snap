@@ -137,7 +137,7 @@ exports[`2014 builds derive exactly as they did before the ruleset refactor > hi
 {
   "ac": 18,
   "acSource": "Chain mail",
-  "dpr": "4.5 sustained, 5.9 nova at AC 15",
+  "dpr": "4.5 sustained, 7.7 nova at AC 15",
   "findings": [
     "1 unspent ASI or feat slot",
     "Longsword: not proficient",

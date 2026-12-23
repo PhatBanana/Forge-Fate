@@ -43,6 +43,8 @@ src/
                         published subclasses, ability priorities
     skills.ts           the 18 skills and what each is actually for
     spells.ts           344 spells, with the damage the calculator reads
+    spells2024.ts       357 spells: that table with SRD 5.2 laid over it.
+                        spells2024Facts.ts is the generated part
     feats.ts            75 feats for 2014, 71 for 2024, with prerequisites,
                         scoring rules and per-ruleset overrides
     backgrounds.ts      13 backgrounds for 2014, 16 for 2024
@@ -53,9 +55,9 @@ src/
     sources.ts          which book a row came from, and what this app wrote
     monsters.ts         334 SRD 5.1 stat blocks and 341 SRD 5.2, served lazily
     srd/                fixtures the data audit checks the tables against, plus
-                        the two files the app *serves* rather than checks:
-                        srd-2014-text.json and srd-2014-monsters.json, both
-                        lazy chunks excluded from `data` in vite.config.ts
+                        the four files the app *serves* rather than checks:
+                        srd-2014-text, srd-2014-monsters and their 2024
+                        twins, all lazy chunks excluded from `data` in vite.config.ts
   engine/               no React dependency, tested directly
     character.ts        derives everything from a Build
     defense.ts          armor class and hit points, with breakdowns

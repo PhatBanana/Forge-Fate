@@ -1,3 +1,4 @@
+import type { Ruleset } from '../types';
 import { srdKey } from './srd/names';
 
 /**
@@ -36,14 +37,26 @@ interface TextBundle {
   magicItems: Record<string, string[]>;
 }
 
-let pending: Promise<TextBundle> | null = null;
+const pending: Partial<Record<Ruleset, Promise<TextBundle>>> = {};
 
-/** Fetches the text chunk once; every later caller gets the same promise. */
-export function loadRulesText(): Promise<TextBundle> {
-  pending ??= import('./srd/srd-2014-text.json').then(
+const SOURCES: Record<Ruleset, () => Promise<{ default: unknown }>> = {
+  '2014': () => import('./srd/srd-2014-text.json'),
+  '2024': () => import('./srd/srd-2024-text.json'),
+};
+
+/**
+ * Fetches a text chunk once; every later caller gets the same promise.
+ *
+ * A spell is quoted from the reader's own edition, because the two say
+ * different things (§165). Magic items are quoted from SRD 5.1 either way: the
+ * app has one item table, it holds the 2014 numbers, and 5.2 wording under a
+ * 5.1 bonus would be a description of some other item.
+ */
+export function loadRulesText(kind: RulesTextKind, ruleset: Ruleset): Promise<TextBundle> {
+  const edition = kind === 'magicItem' ? '2014' : ruleset;
+  return (pending[edition] ??= SOURCES[edition]().then(
     (module) => (module.default as { records: TextBundle }).records,
-  );
-  return pending;
+  ));
 }
 
 /**

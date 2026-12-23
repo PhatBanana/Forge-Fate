@@ -122,7 +122,7 @@ describe('the spell list', () => {
   it('gives every damaging spell a dice expression and a type', () => {
     for (const spell of SPELLS) {
       if (!spell.damage) continue;
-      expect(spell.damage.dice, spell.name).toMatch(/^\d+d\d+$/);
+      expect(spell.damage.dice, spell.name).toMatch(/^\d+(d\d+)?$/);
       expect(spell.damage.type, spell.name).toBeTruthy();
     }
   });

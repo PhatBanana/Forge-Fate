@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { deriveBuild, emptyBuild } from './character';
 import { describeSpell, recommendSpells, scoreSpell, spellGroups } from './spellRecommend';
-import { spellById } from '../data/spells';
+import { SPELLS_BY_ID } from '../data/spells';
+
+const spellById = (id: string) => SPELLS_BY_ID[id];
 import type { Build, ClassId } from '../types';
 
 function caster(classId: ClassId, level: number, spellIds: string[] = []): Build {

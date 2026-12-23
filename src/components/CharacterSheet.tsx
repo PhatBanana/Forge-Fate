@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { signed } from '../format';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import type { Build, CharacterDetails, ClassId } from '../types';
-import { CASTING_TIME_LABELS, SPELLS_BY_ID } from '../data/spells';
+import { CASTING_TIME_LABELS } from '../data/spells';
+import type { Spell } from '../data/spells';
 import { sourceForSpell } from '../engine/spellcasting';
 import { verdict } from '../checkCall';
 import type { Called } from '../checkCall';
@@ -459,11 +460,11 @@ export function CharacterSheet({
     said where it is a real question: one casting class, or a spell only one of
     them could have taught, and the class is already the obvious one.
   */
-  const castAs = (spell: { id: string; classes: string[] }) => {
+  const castAs = (spell: Spell) => {
     if (casting.sources.length < 2) return null;
     if (casting.sources.filter((s) => spell.classes.includes(s.classId)).length < 2) return null;
     const { source, assumed } = sourceForSpell(
-      SPELLS_BY_ID[spell.id],
+      spell,
       casting.sources,
       build.spellSources?.[spell.id],
     );
@@ -1541,7 +1542,7 @@ export function CharacterSheet({
                       {/* Screen only: the printed spellbook is already two
                           pages, and the summary above is what fits on paper. */}
                       <div className="cs-screen">
-                        <RulesDisclosure kind="spell" name={spell.name} />
+                        <RulesDisclosure kind="spell" name={spell.name} ruleset={build.ruleset} />
                       </div>
                     </li>
                   ))}
@@ -1654,7 +1655,7 @@ export function CharacterSheet({
                             {grantedIds.has(spell.id) && ' · always prepared'}
                           </div>
                           <div className="cs-screen">
-                            <RulesDisclosure kind="spell" name={spell.name} />
+                            <RulesDisclosure kind="spell" name={spell.name} ruleset={build.ruleset} />
                           </div>
                         </li>
                       ))}

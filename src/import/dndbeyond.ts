@@ -2,7 +2,7 @@ import { ABILITIES, emptyDetails } from '../types';
 import type { Ability, AbilityScores, Build, ClassEntry, ClassId, Ruleset } from '../types';
 import { CLASSES } from '../data/classes';
 import { FEATS } from '../data/feats';
-import { SPELLS } from '../data/spells';
+import { spellsIn } from '../data/spells2024';
 import { RACES } from '../data/races';
 import { skillIdFromName } from '../data/skills';
 import type { SkillId } from '../data/skills';
@@ -187,13 +187,17 @@ function matchFeat(featName: string): string | undefined {
  * Spells by name. D&D Beyond writes them plainly - "Fire Bolt", "Melf's Acid
  * Arrow" - so a normalised comparison is enough, with the possessive stripped
  * as a fallback for the named-wizard spells it sometimes shortens.
+ *
+ * Read against the sheet's own edition: Shining Smite is only a 2024 name, and a
+ * 2014 sheet's Chromatic Orb is one this app still has no 2014 entry for.
  */
-function matchSpell(spellName: string): string | undefined {
+function matchSpell(spellName: string, ruleset: Ruleset): string | undefined {
+  const spells = spellsIn(ruleset);
   const target = normalise(spellName);
   const bare = normalise(spellName.replace(/^[^']+'s\s+/, ''));
   return (
-    SPELLS.find((s) => normalise(s.name) === target)?.id ??
-    SPELLS.find((s) => normalise(s.name.replace(/^[^']+'s\s+/, '')) === bare)?.id
+    spells.find((s) => normalise(s.name) === target)?.id ??
+    spells.find((s) => normalise(s.name.replace(/^[^']+'s\s+/, '')) === bare)?.id
   );
 }
 
@@ -225,7 +229,7 @@ function featAbilityChoice(featName: string): Ability | undefined {
  * `characterClassId`, or one pointing at a class this app does not carry,
  * simply arrives unattributed, which is where every import stood before.
  */
-function readSpells(data: DdbCharacter): {
+function readSpells(data: DdbCharacter, ruleset: Ruleset): {
   spellIds: string[];
   spellSources: Record<string, ClassId>;
   warnings: string[];
@@ -258,7 +262,7 @@ function readSpells(data: DdbCharacter): {
   for (const entry of entries) {
     const name = entry.name;
     if (!name) continue;
-    const id = matchSpell(name);
+    const id = matchSpell(name, ruleset);
     if (!id) {
       if (!missing.includes(name)) missing.push(name);
       continue;
@@ -687,7 +691,7 @@ export function buildFromDdb(raw: unknown, fallbackRuleset: Ruleset = '2014'): I
     );
   }
 
-  const spells = readSpells(data);
+  const spells = readSpells(data, ruleset);
   warnings.push(...spells.warnings);
 
   // --- the pack ------------------------------------------------------------

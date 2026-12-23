@@ -297,6 +297,35 @@ async function spells2014() {
   })));
 }
 
+/**
+ * The 2024 spells, §165.
+ *
+ * The same facts as 2014 in a different spelling, brought back to the 2014
+ * shape so one audit can read both. Three things need undoing: casting times
+ * carry their trigger ("Bonus Action, which you take immediately after..."),
+ * Plant Growth has two of them, and durations say "up to" in either case.
+ *
+ * Every fact here was compared with Open5e's SRD 5.2 set in December 2026 and
+ * the two agree on all 339 spells, apart from Open5e storing "10 minutes" and
+ * "8 hours" as a unit without the number.
+ */
+async function spells2024() {
+  const rows = await getIndex('/api/2024/spells');
+  return byKey(rows.map((r) => ({
+    name: r.name,
+    level: r.level,
+    school: r.school?.index ?? null,
+    concentration: Boolean(r.concentration),
+    ritual: Boolean(r.ritual),
+    classes: (r.classes ?? []).map((c) => c.index).sort(),
+    range: r.range,
+    duration: r.duration,
+    castingTime: r.casting_time.replace(/,.*$/, '').replace(/ \(.*$/, ''),
+    components: (r.components ?? []).slice().sort(),
+    material: r.material ?? null,
+  })));
+}
+
 // -------------------------------------------------------- 2024 subclasses
 async function subclasses2024() {
   const index = await getJson(`${DND5EAPI}/api/2024/subclasses?limit=100`);
@@ -679,6 +708,37 @@ async function text2014() {
   };
 }
 
+
+/**
+ * The SRD 5.2 wording of every spell, served to 2024 characters.
+ *
+ * Spells only. The app has one magic item table and it is the 2014 one, so
+ * quoting 5.2 underneath it would describe a different item.
+ *
+ * The source runs a spell's paragraphs together on newlines and leaves the
+ * scaling clause unlabelled, so the label the book prints is put back.
+ */
+async function text2024() {
+  const rows = await getIndex('/api/2024/spells');
+  const out = {};
+  for (const r of rows) {
+    const clause = String(r.higher_level ?? '').trim();
+    const label = r.level === 0 ? 'Cantrip Upgrade.' : 'Using a Higher-Level Spell Slot.';
+    out[key(r.name)] = [
+      ...String(r.description ?? '')
+        .replace(/ (?=Using a Higher-Level Spell Slot\.)/, '\n')
+        .split(/\n+/),
+      ...(clause ? [`**${label}** ${clause.replace(label, '').trim()}`] : []),
+    ]
+      .map((line) => line.trim())
+      .filter(Boolean)
+      // The two labels the book prints in bold, where they arrive as plain text.
+      .map((line) => line.replace(/^(Cantrip Upgrade\.|Using a Higher-Level Spell Slot\.)/, '**$1**'))
+      // Half the tables arrive with their outer pipes and half without.
+      .map((line) => (/ \| /.test(line) && !line.startsWith('|') ? `| ${line} |` : line));
+  }
+  return { spells: out, magicItems: {} };
+}
 
 /**
  * What each class starts with, in both editions.
@@ -1210,6 +1270,7 @@ const SETS = {
   'srd-2014-equipment': equipment2014,
   'srd-2014-magic-items': magicItems2014,
   'srd-2014-spells': spells2014,
+  'srd-2024-spells': spells2024,
   'srd-2014-core': core2014,
   'srd-2014-class-levels': classLevels2014,
   'srd-2014-subclasses': subclasses2014,
@@ -1218,6 +1279,7 @@ const SETS = {
   'srd-2024-subclasses': subclasses2024,
   'srd-2024-classes': classes2024,
   'srd-2014-text': text2014,
+  'srd-2024-text': text2024,
   'srd-2014-monsters': monsters2014,
   'srd-2024-monsters': monsters2024,
   'srd-starting-equipment': startingEquipment,

@@ -197,7 +197,7 @@ sneak attack / divine smite / rage in the damage model, attunement,
 encumbrance with the variant thresholds, and the frightened movement
 clause.
 
-### 11. The 2024 import — `[~]` **monsters done, spells next**
+### 11. The 2024 import — `[~]` **monsters and spells done**
 
 Surveyed 2026-12-23: dnd5eapi's 2024 namespace, which had three monsters and no
 spells in August, now has 341 and 339, plus class levels and 232 features.
@@ -205,11 +205,8 @@ Everything here that said "no licensed source" about those was true when it was
 written and is not now.
 
 - `[x]` **The SRD 5.2 bestiary** — §164.
-- `[ ]` **2024 spells.** **L**. `Spell` holds one version, the 2014 one. 317
-  spells are in both SRDs and many moved: Cure Wounds heals 2d8 rather than
-  1d8, True Strike is a different cantrip, nine changed concentration. Thirteen
-  are new outright, Chromatic Orb and Starry Wisp among them. Wants an
-  `in2024` overlay and an audit fixture, the way weapons and feats have.
+- `[x]` **2024 spells** — §165. Eighteen spells the app carries are outside SRD
+  5.2 and keep their 2014 entries; there is no licensed source for the rest.
 - `[ ]` **2024 Wild Shape uses.** **S**. The column exists now: 2, 3 at 6th, 4 at
   17th. A Short Rest returns *one* use rather than all of them, which
   `Recharge` cannot say yet. Check the other 2024 resources for the same rule

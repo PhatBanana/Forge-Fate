@@ -84,8 +84,9 @@ your purse. Carrying capacity is Strength × 15.
 you never tell it "I am a two-handed build", it reads that from the greatsword —
 then shows the attack line, itemised. 2024 weapon mastery is offered ranked.
 
-**Spells.** 344 spells with slots by level, how many you know or prepare, and the
-picks you control ranked. Warlock pact slots are shown as the separate resource
+**Spells.** 344 spells for 2014 and 357 for 2024, each as its own edition prints
+it, with slots by level, how many you know or prepare, and the picks you control
+ranked. Warlock pact slots are shown as the separate resource
 they are, and the spells a subclass hands you arrive always prepared and free of
 every count. A multiclass caster gets one save DC per casting class, and each
 spell says which of them it is cast at.
@@ -306,7 +307,8 @@ outside the list can be written in by name.
 
 **Rules text.** Every spell and magic item leads with a one-line verdict — the
 thing that helps you choose — and a **Full description** underneath with the
-SRD's own words for the 319 spells and 361 items it covers.
+SRD's own words: 319 spells from SRD 5.1 or 339 from SRD 5.2, whichever your
+ruleset is, and 361 magic items.
 
 **Players at the table, on their own phones.** Open a table on the battle
 screen and it mints a room code the size of a title card. A player joins the way
@@ -407,11 +409,12 @@ is written from the books, and the app says which is which.
   Paladin and Fiend Warlock get theirs. 2024 revised every one of those lists
   and no licensed source carries the revisions, so a 2024 character is granted
   nothing rather than handed the old table under a new label.
-- **The spell list is the SRD plus a few from later books.** 344 spells, every
+- **The spell list is the SRD plus a few from later books.** 344 spells in 2014, 357 in 2024, every
   full caster covered at every level they reach. Toll the Dead, Absorb Elements
   and the smites are in because they change how those classes play. About one
   spell in nine carries no verdict and is marked *unrated* rather than given a
-  number that means nothing.
+  number that means nothing. Eighteen of the 2024 ones are not in SRD 5.2, so
+  they keep their 2014 wording.
 - **Artificer infusions are not modelled**, and three class resources are
   2014-only: Wild Shape, Divine Sense and Flash of Genius, each for a reason the
   app states.
@@ -461,7 +464,8 @@ licence](https://creativecommons.org/licenses/by/4.0/legalcode). 5.1 is the
 source for the 2014 rules and 5.2 for the 2024 ones.
 
 Summaries throughout the app are written rather than quoted. The **Full
-description** on each spell and magic item reproduces SRD 5.1's text verbatim,
+description** on each spell and magic item reproduces the SRD's text verbatim
+(5.2 for a 2024 character's spells, 5.1 for everything else),
 which that licence permits with the attribution above. Content from outside the
 SRD is summarised only — there is no licensed text to quote.
 

@@ -65,6 +65,33 @@ export interface SpellDamage {
   halfOnSave?: boolean;
   /** How many creatures it can realistically catch. 1 for single target. */
   targets?: number;
+  /** A flat amount on top of the dice, as Disintegrate's 40 is. */
+  flat?: number;
+  /** More flat damage per slot level above the spell's own. */
+  flatPerSlot?: number;
+  /** Whether your spellcasting modifier is added, as Spiritual Weapon does. */
+  addsModifier?: boolean;
+  /**
+   * A second kind of damage rolled with the first. Flame Strike is fire *and*
+   * radiant, and a creature that resists one of them still takes all of the
+   * other, so the two cannot be one roll with a joined-up name.
+   */
+  more?: { dice: string; type: string; perSlot?: string }[];
+  /**
+   * The dice of one ray, for a spell that rolls to hit once per ray. `dice`
+   * is still the whole casting: Scorching Ray is 6d6 in rays of 2d6.
+   */
+  ray?: string;
+  /**
+   * How the damage arrives, where it is not the ordinary save or attack roll.
+   *
+   * `auto` is neither: Magic Missile just hits. `later` means the casting
+   * itself hurts nobody - Hex waits for your next hit, Spike Growth waits for
+   * somebody to walk - so there is nothing to resolve at the moment of casting.
+   * `table` is a spell whose effect is itself rolled for, per creature, on a
+   * table this app does not carry: Prismatic Spray.
+   */
+  lands?: 'auto' | 'later' | 'table';
 }
 
 /**
@@ -195,7 +222,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'A ranged spell attack for force damage. Fires additional beams at 5th, 11th and 17th level.',
-    damage: { dice: '1d10', type: 'force', scaling: 'cantrip' },
+    damage: { dice: '1d10', type: 'force', scaling: 'cantrip', ray: '1d10' },
     base: 10,
     note: 'The best cantrip in the game, and the reason a Warlock never runs out of damage. Force is resisted by almost nothing, and Agonizing Blast adds your Charisma to every beam.',
     rules: [
@@ -287,7 +314,7 @@ export const SPELLS: Spell[] = [
   },
   {
     id: 'guidance', name: 'Guidance', level: 0, school: 'divination',
-    classes: ['cleric', 'druid', 'artificer'], castingTime: 'action', range: 'Touch', duration: '1 minute',
+    classes: ['cleric', 'druid', 'artificer'], castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'An ally adds 1d4 to one ability check.',
@@ -350,7 +377,7 @@ export const SPELLS: Spell[] = [
   },
   {
     id: 'dancing-lights', name: 'Dancing Lights', level: 0, school: 'evocation',
-    classes: ['bard', ...SORC_WIZ], castingTime: 'action', range: '120 feet', duration: '1 minute',
+    classes: ['bard', ...SORC_WIZ], castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A bit of phosphorus or wychwood, or a glowworm.' },
     summary: 'Four floating lights you can move.',
@@ -364,7 +391,7 @@ export const SPELLS: Spell[] = [
   },
   {
     id: 'true-strike', name: 'True Strike', level: 0, school: 'divination',
-    classes: ['bard', ...ARCANE], castingTime: 'action', range: '30 feet', duration: '1 round',
+    classes: ['bard', ...ARCANE], castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 1 round',
     concentration: true, ritual: false,
     components: { v: false, s: true },
     summary: 'Advantage on your next attack against the target, on your next turn.',
@@ -400,7 +427,7 @@ export const SPELLS: Spell[] = [
   },
   {
     id: 'resistance', name: 'Resistance', level: 0, school: 'abjuration',
-    classes: ['cleric', 'druid', 'artificer'], castingTime: 'action', range: 'Touch', duration: '1 minute',
+    classes: ['cleric', 'druid', 'artificer'], castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A miniature cloak.' },
     summary: 'An ally adds 1d4 to one saving throw.',
@@ -484,7 +511,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'bless', name: 'Bless', level: 1, school: 'enchantment',
     classes: ['cleric', 'paladin'],
-    castingTime: 'action', range: '30 feet', duration: '1 minute',
+    castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A sprinkling of holy water.' },
     summary: 'Three allies add 1d4 to attack rolls and saving throws.',
@@ -494,7 +521,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'faerie-fire', name: 'Faerie Fire', level: 1, school: 'evocation',
     classes: ['bard', 'druid'],
-    castingTime: 'action', range: '60 feet', duration: '1 minute',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: false },
     summary: 'A Dexterity save or be outlined: advantage on every attack against them, and they cannot hide.',
@@ -504,21 +531,21 @@ export const SPELLS: Spell[] = [
   {
     id: 'hunters-mark', name: "Hunter's Mark", level: 1, school: 'divination',
     classes: ['ranger'],
-    castingTime: 'bonus', range: '90 feet', duration: '1 hour',
+    castingTime: 'bonus', range: '90 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: false },
     summary: '+1d6 damage on every weapon hit against one target, and it moves when the target dies.',
-    damage: { dice: '1d6', type: 'force', scaling: 'none' },
+    damage: { dice: '1d6', type: 'force', scaling: 'none', lands: 'later' },
     base: 8,
     note: "A Ranger's damage floor, and the reason a Ranger's concentration is always spoken for.",
   },
   {
     id: 'hex', name: 'Hex', level: 1, school: 'enchantment',
     classes: ['warlock'],
-    castingTime: 'bonus', range: '90 feet', duration: '1 hour',
+    castingTime: 'bonus', range: '90 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     summary: '+1d6 necrotic on every hit against one target, and disadvantage on one ability of your choice.',
-    damage: { dice: '1d6', type: 'necrotic', scaling: 'none' },
+    damage: { dice: '1d6', type: 'necrotic', scaling: 'none', lands: 'later' },
     base: 8,
     note: 'With Eldritch Blast firing several beams, this adds a d6 to each. It scales better than it looks.',
     rules: [
@@ -543,7 +570,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'Three darts that automatically hit for 1d4+1 force damage each.',
-    damage: { dice: '3d4', type: 'force', scaling: 'slot', perSlot: '1d4' },
+    damage: { dice: '3d4', type: 'force', scaling: 'slot', perSlot: '1d4', flat: 3, flatPerSlot: 1, lands: 'auto' },
     base: 7,
     note: 'Never misses, which makes it the reliable way to drop a concentrating caster or finish something at 3 hit points.',
   },
@@ -592,7 +619,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'detect-magic', name: 'Detect Magic', level: 1, school: 'divination',
     classes: ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'wizard', 'artificer'],
-    castingTime: 'action', range: 'Self', duration: '10 minutes',
+    castingTime: 'action', range: 'Self', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: true,
     components: { v: true, s: true },
     summary: 'Sense magic within 30 feet, and learn each aura\'s school.',
@@ -620,7 +647,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'shield-of-faith', name: 'Shield of Faith', level: 1, school: 'abjuration',
     classes: ['cleric', 'paladin'],
-    castingTime: 'bonus', range: '60 feet', duration: '10 minutes',
+    castingTime: 'bonus', range: '60 feet', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A small parchment with a bit of holy text written on it.' },
     summary: '+2 AC to one creature.',
@@ -667,7 +694,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'protection-from-evil', name: 'Protection from Evil and Good', level: 1, school: 'abjuration',
     classes: ['cleric', 'paladin', 'warlock', 'wizard'],
-    castingTime: 'action', range: 'Touch', duration: '10 minutes',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Holy water or powdered silver and iron, which the spell consumes.' },
     summary: 'Aberrations, celestials, elementals, fey, fiends and undead have disadvantage attacking the target.',
@@ -676,7 +703,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'entangle', name: 'Entangle', level: 1, school: 'conjuration',
     classes: ['druid'],
-    castingTime: 'action', range: '90 feet', duration: '1 minute',
+    castingTime: 'action', range: '90 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Grasping plants restrain creatures in a 20-foot square on a failed Strength save.',
@@ -696,11 +723,11 @@ export const SPELLS: Spell[] = [
   {
     id: 'divine-favor', name: 'Divine Favor', level: 1, school: 'evocation',
     classes: ['paladin'],
-    castingTime: 'bonus', range: 'Self', duration: '1 minute',
+    castingTime: 'bonus', range: 'Self', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: '+1d4 radiant damage on every weapon hit.',
-    damage: { dice: '1d4', type: 'radiant', scaling: 'none' },
+    damage: { dice: '1d4', type: 'radiant', scaling: 'none', lands: 'later' },
     base: 5,
   },
 
@@ -975,7 +1002,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Your next hit deals an extra 1d6 fire and sets the target burning for 1d6 a turn until they put it out.',
-    damage: { dice: '1d6', type: 'fire', scaling: 'slot', perSlot: '1d6' },
+    damage: { dice: '1d6', type: 'fire', scaling: 'slot', perSlot: '1d6', lands: 'later' },
     base: 4,
     note: 'Divine Smite does more damage for the same slot without costing your bonus action or concentration. These exist for the rider, not the number.',
   },
@@ -986,7 +1013,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Your next hit deals an extra 2d6 thunder and pushes the target 10 feet and prone on a failed Strength save.',
-    damage: { dice: '2d6', type: 'thunder', scaling: 'none' },
+    damage: { dice: '2d6', type: 'thunder', scaling: 'none', lands: 'later' },
     base: 5,
   },
   {
@@ -996,7 +1023,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Your next hit deals an extra 1d6 psychic and frightens the target until it passes a Wisdom save.',
-    damage: { dice: '1d6', type: 'psychic', scaling: 'none' },
+    damage: { dice: '1d6', type: 'psychic', scaling: 'none', lands: 'later' },
     base: 4,
   },
   {
@@ -1016,7 +1043,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Your next hit entangles the target in thorns: restrained, taking 1d6 piercing a turn, until it breaks free.',
-    damage: { dice: '1d6', type: 'piercing', scaling: 'slot', perSlot: '1d6' },
+    damage: { dice: '1d6', type: 'piercing', scaling: 'slot', perSlot: '1d6', lands: 'later' },
     base: 6,
     note: "Restrained hands every attack against them advantage, so this is worth far more than its damage suggests - but it competes with Hunter's Mark for your concentration, and Hunter's Mark usually wins the whole fight.",
   },
@@ -1027,7 +1054,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Your next ranged hit bursts for 1d10 piercing to everything within 5 feet of the target, half on a Dexterity save.',
-    damage: { dice: '1d10', type: 'piercing', scaling: 'slot', perSlot: '1d10', save: 'dex', halfOnSave: true, targets: 2 },
+    damage: { dice: '1d10', type: 'piercing', scaling: 'slot', perSlot: '1d10', save: 'dex', halfOnSave: true, targets: 2, lands: 'later' },
     base: 4,
   },
 
@@ -1045,7 +1072,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'hold-person', name: 'Hold Person', level: 2, school: 'enchantment',
     classes: ['bard', 'cleric', 'druid', ...ARCANE],
-    castingTime: 'action', range: '60 feet', duration: '1 minute',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A small, straight piece of iron.' },
     summary: 'A humanoid is paralysed on a failed Wisdom save, repeating the save each turn.',
@@ -1059,7 +1086,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'A floating weapon that attacks as a bonus action each turn. No concentration.',
-    damage: { dice: '1d8', type: 'force', scaling: 'slot', perSlot: '1d8' },
+    damage: { dice: '1d8', type: 'force', scaling: 'slot', perSlot: '1d8', addsModifier: true },
     base: 9,
     note: "The Cleric's bread and butter: a minute of free bonus-action damage that does not touch concentration.",
   },
@@ -1070,14 +1097,14 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'Three rays, each a separate ranged spell attack for 2d6 fire.',
-    damage: { dice: '6d6', type: 'fire', scaling: 'slot', perSlot: '2d6' },
+    damage: { dice: '6d6', type: 'fire', scaling: 'slot', perSlot: '2d6', ray: '2d6' },
     base: 7,
     note: 'Splitting into three attack rolls makes it the best partner for anything that adds damage per hit.',
   },
   {
     id: 'invisibility', name: 'Invisibility', level: 2, school: 'illusion',
     classes: ['bard', ...ARCANE, 'artificer'],
-    castingTime: 'action', range: 'Touch', duration: '1 hour',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'An eyelash encased in gum arabic.' },
     summary: 'A creature is invisible until it attacks or casts.',
@@ -1086,7 +1113,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'web', name: 'Web', level: 2, school: 'conjuration',
     classes: ['sorcerer', 'wizard', 'artificer'],
-    castingTime: 'action', range: '60 feet', duration: '1 hour',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A bit of spiderweb.' },
     summary: 'A 20-foot cube of webs; failures are restrained and the area is difficult terrain.',
@@ -1096,11 +1123,11 @@ export const SPELLS: Spell[] = [
   {
     id: 'moonbeam', name: 'Moonbeam', level: 2, school: 'evocation',
     classes: ['druid'],
-    castingTime: 'action', range: '120 feet', duration: '1 minute',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Several seeds of any moonseed plant and a piece of opalescent feldspar.' },
     summary: 'A 5-foot beam you move each turn; Constitution save for half radiant damage.',
-    damage: { dice: '2d10', type: 'radiant', scaling: 'slot', perSlot: '1d10', save: 'con', halfOnSave: true },
+    damage: { dice: '2d10', type: 'radiant', scaling: 'slot', perSlot: '1d10', save: 'con', halfOnSave: true, lands: 'later' },
     base: 7,
   },
   {
@@ -1126,7 +1153,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'suggestion', name: 'Suggestion', level: 2, school: 'enchantment',
     classes: ['bard', ...ARCANE],
-    castingTime: 'action', range: '30 feet', duration: '8 hours',
+    castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 8 hours',
     concentration: true, ritual: false,
     components: { v: true, s: false, m: "A snake's tongue and either a bit of honeycomb or a drop of sweet oil." },
     summary: 'A reasonable-sounding course of action the target follows on a failed Wisdom save.',
@@ -1135,7 +1162,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'pass-without-trace', name: 'Pass Without Trace', level: 2, school: 'abjuration',
     classes: ['druid', 'ranger'],
-    castingTime: 'action', range: 'Self', duration: '1 hour',
+    castingTime: 'action', range: 'Self', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Ashes from a burned leaf of mistletoe and a sprig of spruce.' },
     summary: '+10 to Stealth for the whole party, and you cannot be tracked.',
@@ -1154,7 +1181,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'darkness', name: 'Darkness', level: 2, school: 'evocation',
     classes: [...ARCANE],
-    castingTime: 'action', range: '60 feet', duration: '10 minutes',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: false, m: 'Bat fur and a drop of pitch or piece of coal.' },
     summary: 'A 15-foot sphere of magical darkness that even darkvision cannot see through.',
@@ -1164,7 +1191,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'enhance-ability', name: 'Enhance Ability', level: 2, school: 'transmutation',
     classes: ['bard', 'cleric', 'druid', 'sorcerer', 'artificer'],
-    castingTime: 'action', range: 'Touch', duration: '1 hour',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Fur or a feather from a beast.' },
     summary: 'Advantage on one ability\'s checks for an hour.',
@@ -1173,7 +1200,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'blur', name: 'Blur', level: 2, school: 'illusion',
     classes: ['sorcerer', 'wizard', 'artificer'],
-    castingTime: 'action', range: 'Self', duration: '1 minute',
+    castingTime: 'action', range: 'Self', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: false },
     summary: 'Attacks against you have disadvantage.',
@@ -1201,7 +1228,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'silence', name: 'Silence', level: 2, school: 'illusion',
     classes: ['bard', 'cleric', 'ranger'],
-    castingTime: 'action', range: '120 feet', duration: '10 minutes',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: true,
     components: { v: true, s: true },
     summary: 'No sound in a 20-foot sphere; no verbal components, no thunder damage.',
@@ -1285,7 +1312,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: false },
     summary: 'Your next hit deals an extra 2d6 radiant and makes the target visible and unable to turn invisible.',
-    damage: { dice: '2d6', type: 'radiant', scaling: 'slot', perSlot: '1d6' },
+    damage: { dice: '2d6', type: 'radiant', scaling: 'slot', perSlot: '1d6', lands: 'later' },
     base: 5,
   },
   {
@@ -1373,7 +1400,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Leaf of sumac.' },
     summary: 'A scimitar of fire you attack with for 3d6, growing every two slot levels.',
-    damage: { dice: '3d6', type: 'fire', scaling: 'slot', perSlot: '1d6' },
+    damage: { dice: '3d6', type: 'fire', scaling: 'slot', perSlot: '1d6', lands: 'later' },
     base: 3,
     note: 'A melee attack with your spell attack bonus and no extra attacks behind it, which is why it loses to simply casting a cantrip.',
   },
@@ -1385,7 +1412,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A bit of tallow, a pinch of brimstone, and a dusting of powdered iron.' },
     summary: 'A rolling sphere of fire dealing 2d6 on a failed Dexterity save, moved 30 feet with your bonus action.',
-    damage: { dice: '2d6', type: 'fire', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true },
+    damage: { dice: '2d6', type: 'fire', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, lands: 'later' },
     base: 6,
     note: 'Damage every round for one slot, which is what separates it from a one-shot blast. It costs your bonus action to move, so it does not stack with a bonus-action attacker.',
   },
@@ -1416,7 +1443,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A piece of iron and a flame.' },
     summary: '2d8 fire with no save, repeatable each turn as a bonus action, and disadvantage on attacks unless they drop the object.',
-    damage: { dice: '2d8', type: 'fire', scaling: 'slot', perSlot: '1d8' },
+    damage: { dice: '2d8', type: 'fire', scaling: 'slot', perSlot: '1d8', lands: 'auto' },
     base: 8,
     note: 'No attack roll and no save on the damage, which almost nothing else in the game can say. Against an armoured enemy it is a 2nd-level slot that wins a fight; against a naked one it does nothing at all.',
   },
@@ -1485,7 +1512,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'An illusion only one creature perceives, which deals 1d6 psychic a turn while it believes.',
-    damage: { dice: '1d6', type: 'psychic', scaling: 'none' },
+    damage: { dice: '1d6', type: 'psychic', scaling: 'none', lands: 'later' },
     base: 6,
     note: 'Only one save, at the start, and no repeats - unusual and strong. What it is worth depends entirely on how your DM adjudicates the illusion.',
   },
@@ -1548,7 +1575,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Seven sharp thorns or seven small twigs, each sharpened to a point.' },
     summary: 'A 20-foot radius of difficult terrain dealing 2d4 for every 5 feet a creature moves through it.',
-    damage: { dice: '2d4', type: 'piercing', scaling: 'none', targets: 2 },
+    damage: { dice: '2d4', type: 'piercing', scaling: 'none', targets: 2, lands: 'later' },
     base: 8,
     note: 'No save and no attack roll - just movement. Pair it with anything that forces movement and it becomes the best damage a 2nd-level slot can buy.',
   },
@@ -1598,7 +1625,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'fly', name: 'Fly', level: 3, school: 'transmutation',
     classes: [...ARCANE, 'artificer'],
-    castingTime: 'action', range: 'Touch', duration: '10 minutes',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A wing feather from any bird.' },
     summary: 'A 60-foot flying speed for ten minutes.',
@@ -1608,7 +1635,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'hypnotic-pattern', name: 'Hypnotic Pattern', level: 3, school: 'illusion',
     classes: ['bard', ...ARCANE],
-    castingTime: 'action', range: '120 feet', duration: '1 minute',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: false, s: true, m: 'A glowing stick of incense or a crystal vial filled with phosphorescent material.' },
     summary: 'A 30-foot cube; Wisdom save or be charmed and incapacitated.',
@@ -1618,18 +1645,18 @@ export const SPELLS: Spell[] = [
   {
     id: 'spirit-guardians', name: 'Spirit Guardians', level: 3, school: 'conjuration',
     classes: ['cleric'],
-    castingTime: 'action', range: 'Self (15-foot radius)', duration: '10 minutes',
+    castingTime: 'action', range: 'Self (15-foot radius)', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A holy symbol.' },
     summary: 'Spirits swirl around you; Wisdom save for half radiant damage and halved speed.',
-    damage: { dice: '3d8', type: 'radiant', scaling: 'slot', perSlot: '1d8', save: 'wis', halfOnSave: true, targets: 2 },
+    damage: { dice: '3d8', type: 'radiant', scaling: 'slot', perSlot: '1d8', save: 'wis', halfOnSave: true, targets: 2, lands: 'later' },
     base: 10,
     note: "The best Cleric spell in the game. Damage every round to everything near you, plus difficult terrain, for one slot.",
   },
   {
     id: 'haste', name: 'Haste', level: 3, school: 'transmutation',
     classes: ['sorcerer', 'wizard', 'artificer'],
-    castingTime: 'action', range: '30 feet', duration: '1 minute',
+    castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A shaving of licorice root.' },
     summary: 'Double speed, +2 AC, advantage on Dexterity saves and one extra attack each turn.',
@@ -1669,7 +1696,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'sleet-storm', name: 'Sleet Storm', level: 3, school: 'conjuration',
     classes: ['druid', ...SORC_WIZ],
-    castingTime: 'action', range: '150 feet', duration: '1 minute',
+    castingTime: 'action', range: '150 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A pinch of dust and a few drops of water.' },
     summary: 'A 40-foot cylinder of freezing rain: difficult terrain, and concentration checks to keep casting.',
@@ -1678,7 +1705,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'call-lightning', name: 'Call Lightning', level: 3, school: 'conjuration',
     classes: ['druid'],
-    castingTime: 'action', range: '120 feet', duration: '10 minutes',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'A storm cloud; call down a bolt each turn for a Dexterity save and half lightning damage.',
@@ -1689,7 +1716,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'beacon-of-hope', name: 'Beacon of Hope', level: 3, school: 'abjuration',
     classes: ['cleric'],
-    castingTime: 'action', range: '30 feet', duration: '1 minute',
+    castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Allies have advantage on Wisdom and death saves, and heal the maximum possible.',
@@ -1708,7 +1735,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'conjure-animals', name: 'Conjure Animals', level: 3, school: 'conjuration',
     classes: ['druid', 'ranger'],
-    castingTime: 'action', range: '60 feet', duration: '1 hour',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Summon fey creatures - typically eight of them - to fight for you.',
@@ -1734,7 +1761,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'A Wisdom save or one of four curses: disadvantage on a chosen ability, on attacks against you, a lost turn, or +1d8 necrotic from your attacks.',
-    damage: { dice: '1d8', type: 'necrotic', scaling: 'none' },
+    damage: { dice: '1d8', type: 'necrotic', scaling: 'none', lands: 'later' },
     base: 6,
     note: 'Cast at 5th level or higher it stops needing concentration, which is when it becomes genuinely good.',
   },
@@ -1811,7 +1838,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'Incense and powdered diamond worth at least 200 gp, which the spell consumes.' },
     summary: 'A trap storing a 5d8 explosion or a spell of 3rd level or lower, triggered on your terms.',
-    damage: { dice: '5d8', type: 'thunder', scaling: 'slot', perSlot: '1d8', save: 'dex', halfOnSave: true, targets: 2 },
+    damage: { dice: '5d8', type: 'thunder', scaling: 'slot', perSlot: '1d8', save: 'dex', halfOnSave: true, targets: 2, lands: 'later' },
     base: 6,
     note: 'An hour to cast and 200 gp of dust, so it is preparation rather than a spell you cast in a fight. Storing a spell in it is the real use.',
   },
@@ -2008,7 +2035,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'polymorph', name: 'Polymorph', level: 4, school: 'transmutation',
     classes: ['bard', 'druid', ...SORC_WIZ],
-    castingTime: 'action', range: '60 feet', duration: '1 hour',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A caterpillar cocoon.' },
     summary: 'Turn a creature into a beast - an ally into a giant ape, or an enemy into a frog.',
@@ -2047,7 +2074,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'greater-invisibility', name: 'Greater Invisibility', level: 4, school: 'illusion',
     classes: ['bard', 'sorcerer', 'wizard'],
-    castingTime: 'action', range: 'Touch', duration: '1 minute',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Invisible for a minute, even while attacking and casting.',
@@ -2057,7 +2084,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'wall-of-fire', name: 'Wall of Fire', level: 4, school: 'evocation',
     classes: ['druid', 'sorcerer', 'wizard'],
-    castingTime: 'action', range: '120 feet', duration: '1 minute',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A small piece of phosphorus.' },
     summary: 'A wall that burns anything ending its turn on the hot side.',
@@ -2067,7 +2094,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'banishment', name: 'Banishment', level: 4, school: 'abjuration',
     classes: ['cleric', 'paladin', ...ARCANE],
-    castingTime: 'action', range: '60 feet', duration: '1 minute',
+    castingTime: 'action', range: '60 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'An item distasteful to the target.' },
     summary: 'A Charisma save or the target vanishes for the duration.',
@@ -2086,7 +2113,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'stoneskin', name: 'Stoneskin', level: 4, school: 'abjuration',
     classes: ['druid', 'ranger', 'sorcerer', 'wizard'],
-    castingTime: 'action', range: 'Touch', duration: '1 hour',
+    castingTime: 'action', range: 'Touch', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'Diamond dust worth 100 gp, which the spell consumes.' },
     summary: 'Resistance to non-magical bludgeoning, piercing and slashing.',
@@ -2184,7 +2211,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A piece of tentacle from a giant octopus or a giant squid' },
     summary: 'A 20-foot square of difficult terrain; a Dexterity save or be restrained and take 3d6 bludgeoning each turn.',
-    damage: { dice: '3d6', type: 'bludgeoning', scaling: 'none', save: 'dex', halfOnSave: false, targets: 2 },
+    damage: { dice: '3d6', type: 'bludgeoning', scaling: 'none', save: 'dex', halfOnSave: false, targets: 2, lands: 'later' },
     base: 8,
     note: 'Damage and restraint together, repeating every round, over an area big enough to matter. Restrained is the part that wins fights.',
   },
@@ -2231,7 +2258,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A pinch of dust and a few drops of water.' },
     summary: '2d8 bludgeoning and 4d6 cold in a 20-foot cylinder, half on a Dexterity save, leaving difficult terrain.',
-    damage: { dice: '4d6', type: 'cold', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, targets: 2 },
+    damage: { dice: '2d8', type: 'bludgeoning', scaling: 'slot', perSlot: '1d8', save: 'dex', halfOnSave: true, targets: 2, more: [{ dice: '4d6', type: 'cold' }] },
     base: 5,
     note: 'Less damage than a Fireball cast at the same level, and the difficult terrain it leaves behind hinders your side too.',
   },
@@ -2253,7 +2280,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'A Wisdom save or be frightened and take 4d10 psychic at the end of each turn.',
-    damage: { dice: '4d10', type: 'psychic', scaling: 'slot', perSlot: '1d10', save: 'wis', halfOnSave: false },
+    damage: { dice: '4d10', type: 'psychic', scaling: 'slot', perSlot: '1d10', save: 'wis', halfOnSave: false, lands: 'later' },
     base: 5,
     note: 'It saves every turn, so the expected damage is far below the printed dice, and one 4th-level slot on one target is a steep price.',
   },
@@ -2282,7 +2309,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'wall-of-force', name: 'Wall of Force', level: 5, school: 'evocation',
     classes: ['wizard'],
-    castingTime: 'action', range: '120 feet', duration: '10 minutes',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 10 minutes',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A pinch of powder made by crushing a clear gemstone.' },
     summary: 'An invisible wall nothing can pass and almost nothing can break.',
@@ -2302,11 +2329,11 @@ export const SPELLS: Spell[] = [
   {
     id: 'animate-objects', name: 'Animate Objects', level: 5, school: 'transmutation',
     classes: ['bard', 'sorcerer', 'wizard', 'artificer'],
-    castingTime: 'action', range: '120 feet', duration: '1 minute',
+    castingTime: 'action', range: '120 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Ten small objects animate and attack each round.',
-    damage: { dice: '10d4', type: 'bludgeoning', scaling: 'none' },
+    damage: { dice: '10d4', type: 'bludgeoning', scaling: 'none', lands: 'later' },
     base: 9,
     note: 'Ten attacks a round. The highest raw damage of any 5th-level slot, if your table tolerates the bookkeeping.',
   },
@@ -2332,7 +2359,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'hold-monster', name: 'Hold Monster', level: 5, school: 'enchantment',
     classes: [...ARCANE, 'bard'],
-    castingTime: 'action', range: '90 feet', duration: '1 minute',
+    castingTime: 'action', range: '90 feet', duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A small piece of iron.' },
     summary: 'Any creature is paralysed on a failed Wisdom save.',
@@ -2365,7 +2392,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: '5d8 poison a turn in a 20-foot sphere that moves 10 feet away from you each round, half on a Constitution save.',
-    damage: { dice: '5d8', type: 'poison', scaling: 'slot', perSlot: '1d8', save: 'con', halfOnSave: true, targets: 2 },
+    damage: { dice: '5d8', type: 'poison', scaling: 'slot', perSlot: '1d8', save: 'con', halfOnSave: true, targets: 2, lands: 'later' },
     base: 7,
     note: 'Damage every round rather than once, and it heavily obscures as well. Poison resistance is common enough to check first.',
   },
@@ -2453,7 +2480,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A handful of sand, a dab of ink, and a writing quill plucked from a sleeping bird.' },
     summary: "Enter a sleeping creature's dreams to speak, or to deny them rest and deal 3d6 psychic.",
-    damage: { dice: '3d6', type: 'psychic', scaling: 'none' },
+    damage: { dice: '3d6', type: 'psychic', scaling: 'none', lands: 'later' },
     base: 5,
   },
   {
@@ -2463,7 +2490,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'Pinch of sulfur.' },
     summary: '4d6 fire and 4d6 radiant in a 10-foot cylinder, half on a Dexterity save.',
-    damage: { dice: '8d6', type: 'fire and radiant', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, targets: 2 },
+    damage: { dice: '4d6', type: 'fire', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, targets: 2, more: [{ dice: '4d6', type: 'radiant' }] },
     base: 7,
     note: "The Cleric's Fireball, and split across two damage types, so resistance rarely halves all of it.",
   },
@@ -2474,7 +2501,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: false },
     summary: 'A Wisdom save or the target must obey a command, taking 5d10 psychic a day if it refuses.',
-    damage: { dice: '5d10', type: 'psychic', scaling: 'none' },
+    damage: { dice: '5d10', type: 'psychic', scaling: 'none', lands: 'later' },
     base: 7,
     note: 'Thirty days, no concentration. The damage is not the point - the compulsion is.',
   },
@@ -2644,7 +2671,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A lodestone and a pinch of dust.' },
     summary: 'A Dexterity save or take enormous force damage; a creature reduced to 0 is destroyed.',
-    damage: { dice: '10d6', type: 'force', scaling: 'slot', perSlot: '3d6', save: 'dex', halfOnSave: false },
+    damage: { dice: '10d6', type: 'force', scaling: 'slot', perSlot: '3d6', save: 'dex', halfOnSave: false, flat: 40 },
     base: 8,
     note: 'The most single-target damage in the game, and one of the few things that removes a Wall of Force.',
   },
@@ -2665,7 +2692,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A bit of fur; a piece of amber, glass, or a crystal rod; and three silver pins.' },
     summary: 'A bolt that leaps to three more targets; Dexterity save for half lightning damage.',
-    damage: { dice: '10d8', type: 'lightning', scaling: 'slot', perSlot: '1d8', save: 'dex', halfOnSave: true, targets: 4 },
+    damage: { dice: '10d8', type: 'lightning', scaling: 'none', save: 'dex', halfOnSave: true, targets: 4 },
     base: 8,
   },
   {
@@ -2685,7 +2712,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'A Constitution save for half necrotic damage; a humanoid killed by it rises as a zombie.',
-    damage: { dice: '7d8', type: 'necrotic', scaling: 'slot', perSlot: '1d8', save: 'con', halfOnSave: true },
+    damage: { dice: '7d8', type: 'necrotic', scaling: 'none', save: 'con', halfOnSave: true, flat: 30 },
     base: 7,
   },
   {
@@ -2695,7 +2722,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'Four 40-foot spheres; Dexterity save for half fire and bludgeoning damage.',
-    damage: { dice: '40d6', type: 'fire', scaling: 'none', save: 'dex', halfOnSave: true, targets: 4 },
+    damage: { dice: '20d6', type: 'fire', scaling: 'none', save: 'dex', halfOnSave: true, targets: 4, more: [{ dice: '20d6', type: 'bludgeoning' }] },
     base: 9,
     note: 'The biggest damage number in the game, and almost never the best use of a 9th-level slot.',
   },
@@ -2712,7 +2739,7 @@ export const SPELLS: Spell[] = [
   {
     id: 'true-polymorph', name: 'True Polymorph', level: 9, school: 'transmutation',
     classes: ['bard', 'warlock', 'wizard'],
-    castingTime: 'action', range: '30 feet', duration: '1 hour',
+    castingTime: 'action', range: '30 feet', duration: 'Concentration, up to 1 hour',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A drop of mercury, a dollop of gum arabic, and a wisp of smoke.' },
     summary: 'Turn a creature into another creature, or an object, permanently if you concentrate for the full hour.',
@@ -2747,7 +2774,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     summary: 'Every ally in 30 feet adds 1d4 radiant to their weapon damage.',
-    damage: { dice: '1d4', type: 'radiant', scaling: 'none' },
+    damage: { dice: '1d4', type: 'radiant', scaling: 'none', lands: 'later' },
     base: 7,
     note: 'A d4 on every weapon hit the whole party makes. In a melee-heavy group that outruns anything the Paladin could do alone.',
   },
@@ -2757,7 +2784,7 @@ export const SPELLS: Spell[] = [
     castingTime: 'action', range: '5 feet', duration: '8 hours',
     concentration: false, ritual: false,
     summary: 'Four planted arrows fire at anything coming within 30 feet, 1d6 on a failed Dexterity save.',
-    damage: { dice: '1d6', type: 'piercing', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: false },
+    damage: { dice: '1d6', type: 'piercing', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: false, lands: 'later' },
     base: 4,
     note: 'Eight hours and no concentration, so it is a trap you set rather than a spell you cast in a fight.',
   },
@@ -2768,7 +2795,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: false },
     summary: 'A spectral guardian dealing 20 radiant to any enemy ending its turn within 10 feet, half on a Dexterity save.',
-    damage: { dice: '4d10', type: 'radiant', scaling: 'none', save: 'dex', halfOnSave: true },
+    damage: { dice: '20', type: 'radiant', scaling: 'none', save: 'dex', halfOnSave: true, lands: 'later' },
     base: 7,
     note: 'No concentration and eight hours of duration, so it holds a doorway all day. It expires after dealing 60 damage.',
   },
@@ -2828,7 +2855,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A tiny silver whistle, a piece of bone, and a thread' },
     summary: 'An invisible watchdog that barks at intruders and bites for 4d8 piercing.',
-    damage: { dice: '4d8', type: 'piercing', scaling: 'none' },
+    damage: { dice: '4d8', type: 'piercing', scaling: 'none', lands: 'later' },
     base: 6,
     note: 'Eight hours, no concentration, and it sees invisible creatures. A guard for a rest as much as a weapon.',
   },
@@ -2878,7 +2905,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: true,
     components: { v: true, s: true, m: 'A sprinkling of holy water, rare incense, and powdered ruby worth at least 1,000 gp.' },
     summary: 'Blocks teleportation into an area and burns a chosen creature type for 5d10 on entry.',
-    damage: { dice: '5d10', type: 'radiant', scaling: 'none' },
+    damage: { dice: '5d10', type: 'radiant', scaling: 'none', lands: 'later' },
     base: 7,
     note: 'Cast daily for a year and it becomes permanent, which is how strongholds are warded.',
   },
@@ -2967,7 +2994,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'A wall of spinning blades dealing 6d10 slashing, half on a Dexterity save, to anything entering or ending its turn inside.',
-    damage: { dice: '6d10', type: 'slashing', scaling: 'none', save: 'dex', halfOnSave: true, targets: 2 },
+    damage: { dice: '6d10', type: 'slashing', scaling: 'none', save: 'dex', halfOnSave: true, targets: 2, lands: 'later' },
     base: 8,
     note: 'Damage and a wall at once. It repeats every round anything is stupid enough to stay in it.',
   },
@@ -3200,7 +3227,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A tiny ball of bat guano and sulfur.' },
     summary: '12d6 fire in a 20-foot sphere, growing 1d6 every round you hold it, half on a Dexterity save.',
-    damage: { dice: '12d6', type: 'fire', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, targets: 3 },
+    damage: { dice: '12d6', type: 'fire', scaling: 'slot', perSlot: '1d6', save: 'dex', halfOnSave: true, targets: 3, lands: 'later' },
     base: 7,
     note: 'Holding it costs your concentration and your rounds, so the growing dice rarely pay. Cast it and let it go.',
   },
@@ -3273,7 +3300,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'Each creature in a cone takes a random ray: 10d6 of one of seven types, or blinding, restraint or banishment.',
-    damage: { dice: '10d6', type: 'varies', scaling: 'none', save: 'dex', halfOnSave: true, targets: 3 },
+    damage: { dice: '10d6', type: 'varies', scaling: 'none', save: 'dex', halfOnSave: true, targets: 3, lands: 'table' },
     base: 8,
     note: 'The randomness cuts both ways, but the average is high and two of the eight results remove a creature entirely.',
   },
@@ -3415,8 +3442,7 @@ export const SPELLS: Spell[] = [
     duration: 'Concentration, up to 1 minute',
     concentration: true, ritual: false,
     components: { v: true, s: true, m: 'A pinch of dirt, a piece of rock, and a lump of clay.' },
-    summary: 'A 100-foot-radius tremor: prone, fissures, collapsing structures and 50 bludgeoning to anything buried.',
-    damage: { dice: '10d10', type: 'bludgeoning', scaling: 'none', save: 'dex', halfOnSave: false, targets: 3 },
+    summary: 'A 100-foot-radius tremor: prone, fissures, and falling structures that bury whoever is nearby for 5d6.',
     base: 7,
     note: 'Enormous area and it knocks casters prone and breaks their concentration, but it wrecks the terrain your own party is standing on too.',
   },
@@ -3427,7 +3453,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true, m: 'A handful of clay, crystal, glass, or mineral spheres.' },
     summary: '4d6 psychic and, on a failed Intelligence save, Intelligence and Charisma drop to 1 - no speech, no spells.',
-    damage: { dice: '4d6', type: 'psychic', scaling: 'none', save: 'int', halfOnSave: false },
+    damage: { dice: '4d6', type: 'psychic', scaling: 'none', lands: 'auto' },
     base: 9,
     note: 'It ends an enemy spellcaster permanently short of a Greater Restoration, and it targets Intelligence, which most brutes are terrible at. No concentration.',
   },
@@ -3626,7 +3652,7 @@ export const SPELLS: Spell[] = [
     concentration: true, ritual: false,
     components: { v: true, s: true },
     summary: 'Phantasmal Killer over a 30-foot radius: frightened and 4d10 psychic each turn on a failed Wisdom save.',
-    damage: { dice: '4d10', type: 'psychic', scaling: 'none', save: 'wis', halfOnSave: false, targets: 3 },
+    damage: { dice: '4d10', type: 'psychic', scaling: 'none', save: 'wis', halfOnSave: false, targets: 3, lands: 'later' },
     base: 7,
   },
 ];
@@ -3635,11 +3661,7 @@ export const SPELLS_BY_ID: Record<string, Spell> = Object.fromEntries(
   SPELLS.map((s) => [s.id, s]),
 );
 
-export function spellById(id: string): Spell | undefined {
-  return SPELLS_BY_ID[id];
-}
-
-/** Every spell on a class's list, at or below a given spell level. */
+/** Every spell on a class's 2014 list, at or below a given spell level. */
 export function spellsFor(classId: ClassId, maxLevel = 9): Spell[] {
   return SPELLS.filter((s) => s.classes.includes(classId) && s.level <= maxLevel);
 }

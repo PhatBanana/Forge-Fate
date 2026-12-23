@@ -66,10 +66,12 @@ import { describeSpell, recommendSpells, spellGroups } from '../engine/spellReco
 import { reconcileSpells } from '../engine/spellcasting';
 import type { CastingSource } from '../engine/spellcasting';
 import type { SpellSuggestion } from '../engine/spellRecommend';
-import { CASTING_TIME_LABELS, SPELLS_BY_ID } from '../data/spells';
+import { CASTING_TIME_LABELS } from '../data/spells';
+import { spellById } from '../data/spells2024';
 import { RulesDisclosure } from './RulesText';
 import { classFeaturesAtExactly } from '../data/classFeatures';
 import { deriveBuild } from '../engine/character';
+import { describeDamage, describeHealing } from '../engine/spellEffects';
 import { cellFor } from '../engine/raceMatrix';
 import { Delta, FitBar, Panel, RatingTag, ReasonList, Select, SourceTag, SuggestionCard } from './shared';
 import { ItemsPanel } from './ItemsPanel';
@@ -2473,7 +2475,7 @@ function SpellsPanel({
     and the card offers the choice.
   */
   const teachersOf = (id: string) => {
-    const spell = SPELLS_BY_ID[id];
+    const spell = spellById(id, build.ruleset);
     return spell ? casting.sources.filter((s) => spell.classes.includes(s.classId)) : [];
   };
   /*
@@ -2562,7 +2564,7 @@ function SpellsPanel({
       */
       taken={build.spellIds.map((id) => ({
         id,
-        label: SPELLS_BY_ID[id]?.name ?? id,
+        label: spellById(id, build.ruleset)?.name ?? id,
         onRemove: () => toggle(id),
       }))}
     >
@@ -2704,7 +2706,7 @@ function SpellsPanel({
         const teachers = teachersOf(suggestion.id);
         return (
           <div key={suggestion.id}>
-            <SpellCard suggestion={suggestion} onToggle={() => toggle(suggestion.id)} />
+            <SpellCard ruleset={build.ruleset} suggestion={suggestion} onToggle={() => toggle(suggestion.id)} />
             {/*
               Only where it is a real question. One class and there is nothing
               to choose; one casting class and the whole idea does not apply.
@@ -2740,6 +2742,7 @@ function SpellsPanel({
           </div>
           {granted.map((suggestion) => (
             <SpellCard
+              ruleset={build.ruleset}
               key={suggestion.id}
               suggestion={suggestion}
               onToggle={() => toggle(suggestion.id)}
@@ -2749,6 +2752,7 @@ function SpellsPanel({
       )}
       {shown.map((suggestion, index) => (
         <SpellCard
+              ruleset={build.ruleset}
           key={suggestion.id}
           suggestion={suggestion}
           rank={index + 1}
@@ -2784,10 +2788,12 @@ function matchesSpell(suggestion: SpellSuggestion, search: string): boolean {
 
 function SpellCard({
   suggestion,
+  ruleset,
   rank,
   onToggle,
 }: {
   suggestion: SpellSuggestion;
+  ruleset: Ruleset;
   rank?: number;
   onToggle: () => void;
 }) {
@@ -2827,8 +2833,14 @@ function SpellCard({
             <div>
               <div className="k">Damage</div>
               <div className="v sm">
-                {spell.damage.dice} {spell.damage.type}
+                {describeDamage(spell)}
               </div>
+            </div>
+          )}
+          {spell.healing && (
+            <div>
+              <div className="k">Heals</div>
+              <div className="v sm">{describeHealing(spell)}</div>
             </div>
           )}
         </div>
@@ -2836,7 +2848,7 @@ function SpellCard({
         <ReasonList reasons={suggestion.reasons} />
         {/* The verdict and the ranking come first; the rules are for after you
             have chosen, so they sit at the bottom behind a disclosure. */}
-        <RulesDisclosure kind="spell" name={spell.name} />
+        <RulesDisclosure kind="spell" name={spell.name} ruleset={ruleset} />
         {suggestion.granted && !suggestion.taken ? (
           <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
             Your subclass grants this. It is always prepared and costs you none of

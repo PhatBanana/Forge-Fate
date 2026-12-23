@@ -3,6 +3,7 @@ import readme from '../../README.md?raw';
 import development from '../../docs/development.md?raw';
 import engine from '../../docs/engine.md?raw';
 import { SPELLS } from './spells';
+import { SPELLS_2024 } from './spells2024';
 import { MAGIC_ITEMS } from './magicItems';
 import { SKILLS } from './skills';
 import { CLASSES, classesFor, subclassesFor } from './classes';
@@ -44,6 +45,9 @@ const CLAIMS: { what: string; pattern: RegExp; actual: number }[] = [
   { what: 'spells (feature list)', pattern: /\*\*Spells\.\*\* (\d+) spells/, actual: SPELLS.length },
   { what: 'spells (file map)', pattern: /spells\.ts\s+(\d+) spells/, actual: SPELLS.length },
   { what: 'spells (caveat)', pattern: /later books\.\*\* (\d+) spells/, actual: SPELLS.length },
+  { what: '2024 spells (feature list)', pattern: /spells for 2014 and (\d+) for 2024/, actual: SPELLS_2024.length },
+  { what: '2024 spells (caveat)', pattern: /spells in 2014, (\d+) in 2024/, actual: SPELLS_2024.length },
+  { what: '2024 spells (file map)', pattern: /spells2024\.ts\s+(\d+) spells/, actual: SPELLS_2024.length },
   { what: 'magic items', pattern: /\*\*Magic items\.\*\* The whole list — (\d+) entries/, actual: MAGIC_ITEMS.length },
   { what: '2014 monsters', pattern: /\*\*(\d+) stat blocks from SRD 5\.1/, actual: monsterFixture.records.length },
   { what: '2024 monsters', pattern: /or (\d+) from SRD 5\.2\*\*/, actual: monsterFixture2024.records.length },

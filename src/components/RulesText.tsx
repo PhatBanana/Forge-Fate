@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadRulesText, rulesTextFor } from '../data/rulesText';
 import type { RulesTextKind } from '../data/rulesText';
+import type { Ruleset } from '../types';
 
 /**
  * The SRD's own words, under this app's verdict.
@@ -90,18 +91,26 @@ export function RulesBody({ lines }: { lines: string[] }) {
  * the disclosure - render it only when open, or the 544 kB is fetched for
  * every card on the page.
  */
-export function RulesText({ kind, name }: { kind: RulesTextKind; name: string }) {
+export function RulesText({
+  kind,
+  name,
+  ruleset,
+}: {
+  kind: RulesTextKind;
+  name: string;
+  ruleset: Ruleset;
+}) {
   const [state, setState] = useState<{ lines: string[] | null } | 'loading' | 'failed'>('loading');
 
   useEffect(() => {
     let live = true;
-    loadRulesText()
+    loadRulesText(kind, ruleset)
       .then((bundle) => live && setState({ lines: rulesTextFor(bundle, kind, name) }))
       .catch(() => live && setState('failed'));
     return () => {
       live = false;
     };
-  }, [kind, name]);
+  }, [kind, name, ruleset]);
 
   if (state === 'loading') return <p className="muted rules-text">Loading…</p>;
   if (state === 'failed') {
@@ -136,7 +145,16 @@ export function RulesText({ kind, name }: { kind: RulesTextKind; name: string })
  * page would fetch the text chunk on first paint, which is the whole cost this
  * was designed to avoid.
  */
-export function RulesDisclosure({ kind, name }: { kind: RulesTextKind; name: string }) {
+export function RulesDisclosure({
+  kind,
+  name,
+  ruleset,
+}: {
+  kind: RulesTextKind;
+  name: string;
+  /** Whose words to quote. A magic item has only one set, whatever is passed. */
+  ruleset: Ruleset;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -145,7 +163,7 @@ export function RulesDisclosure({ kind, name }: { kind: RulesTextKind; name: str
       onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
     >
       <summary>Full description</summary>
-      {open && <RulesText kind={kind} name={name} />}
+      {open && <RulesText kind={kind} name={name} ruleset={ruleset} />}
     </details>
   );
 }

@@ -8,7 +8,7 @@ import {
   slotsForCasterLevel,
   soleCasterLevel,
 } from '../data/spellSlots';
-import { SPELLS, spellById } from '../data/spells';
+import { spellById, spellsIn } from '../data/spells2024';
 import type { Spell } from '../data/spells';
 import type { ClassSlice } from './character';
 
@@ -309,7 +309,7 @@ export function grantedSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[] {
     for (const grant of slice.subclass?.spells ?? []) {
       if (slice.entry.level < grant.level) continue;
       for (const id of grant.ids) {
-        const spell = spellById(id);
+        const spell = spellById(id, ruleset);
         if (spell && !seen.has(id)) {
           seen.add(id);
           out.push(spell);
@@ -365,7 +365,7 @@ export function availableSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[]
     );
   }
 
-  return SPELLS.filter((spell) =>
+  return spellsIn(ruleset).filter((spell) =>
     spell.classes.some((id) => {
       const ceiling = ceilings.get(id);
       return ceiling !== undefined && spell.level <= ceiling;
@@ -409,7 +409,9 @@ export function computeSpellcasting(input: SpellcastingInput): SpellcastingResul
   const available = availableSpells(slices, build.ruleset);
   const availableIds = new Set(available.map((s) => s.id));
 
-  const chosen = build.spellIds.map(spellById).filter(Boolean) as Spell[];
+  const chosen = build.spellIds
+    .map((id) => spellById(id, build.ruleset))
+    .filter(Boolean) as Spell[];
   const illegal = chosen.filter((s) => !availableIds.has(s.id));
 
   /*
