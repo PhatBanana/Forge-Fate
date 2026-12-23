@@ -197,6 +197,26 @@ sneak attack / divine smite / rage in the damage model, attunement,
 encumbrance with the variant thresholds, and the frightened movement
 clause.
 
+### 11. The 2024 import — `[~]` **monsters done, spells next**
+
+Surveyed 2026-12-23: dnd5eapi's 2024 namespace, which had three monsters and no
+spells in August, now has 341 and 339, plus class levels and 232 features.
+Everything here that said "no licensed source" about those was true when it was
+written and is not now.
+
+- `[x]` **The SRD 5.2 bestiary** — §164.
+- `[ ]` **2024 spells.** **L**. `Spell` holds one version, the 2014 one. 317
+  spells are in both SRDs and many moved: Cure Wounds heals 2d8 rather than
+  1d8, True Strike is a different cantrip, nine changed concentration. Thirteen
+  are new outright, Chromatic Orb and Starry Wisp among them. Wants an
+  `in2024` overlay and an audit fixture, the way weapons and feats have.
+- `[ ]` **2024 Wild Shape uses.** **S**. The column exists now: 2, 3 at 6th, 4 at
+  17th. A Short Rest returns *one* use rather than all of them, which
+  `Recharge` cannot say yet. Check the other 2024 resources for the same rule
+  when it can.
+- `[ ]` **A 2024 feature audit.** **M**. `CLASS_FEATURES` rows tagged 2024 are
+  still checked against nothing, and now could be.
+
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 
 All three tables now have a source and a check. The tick is real; what it
@@ -599,8 +619,8 @@ difference turned out to matter fourteen times over.
   in principle and blocked on reaching Open5e; item 2 in the live plan.
 - **Written from the books, and 2024-only:** every `CLASS_FEATURES` row
   tagged `['2024']`, and every untagged row's 2024 behaviour. The feature
-  check is SRD 5.1 and compares the 2014 side only; nothing anywhere carries
-  2024 class features.
+  check is SRD 5.1 and compares the 2014 side only. A source exists now and
+  the audit does not yet use it; see item 11.
 - **Written from the books, and not in any SRD:** the whole **Artificer** -
   it is TCoE, so no fixture reaches it, and the audits that pass over every
   other class say nothing about this one. Two of its rules were wrong until
@@ -627,9 +647,9 @@ asserted twice on the strength of one unchecked URL and one bad afternoon.
 | Source | Covers | Notes |
 |---|---|---|
 | **dnd5eapi** `/api/2014/*` | SRD 5.1 | 24 endpoints. The only source for **spells**, `rules` and `rule-sections`. |
-| **dnd5eapi** `/api/2024/*` | SRD 5.2 | 23 endpoints incl. feats, backgrounds, species, subspecies, poisons, weapon-mastery-properties. **No spells.** |
+| **dnd5eapi** `/api/2024/*` | SRD 5.2 | Feats, backgrounds, species, poisons, weapon-mastery-properties, and since autumn 2026 all 341 monsters, 339 spells and the class levels. Rate-limited to 100 requests a second. |
 | **Open5e** `v2/?document__key=srd-2014` | SRD 5.1 | Second opinion. 319 spells, 1 feat, 1 background. |
-| **Open5e** `v2/?document__key=srd-2024` | SRD 5.2 | The 2024 equipment table and class progressions; 339 spells, 17 feats, 4 backgrounds. |
+| **Open5e** `v2/?document__key=srd-2024` | SRD 5.2 | The 2024 equipment table and class progressions; 339 spells, 17 feats, 4 backgrounds. Also 331 creatures, and the only source for a 2024 monster's initiative. |
 
 Two traps worth writing down:
 

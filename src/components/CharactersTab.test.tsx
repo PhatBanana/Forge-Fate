@@ -33,6 +33,7 @@ function setup(initial: Roster) {
     // roster, and an empty one keeps them about that.
     bestiary: [],
     onBestiaryChange: () => {},
+    ruleset: '2014' as const,
   });
   const view = render(<CharactersTab {...props()} />);
   onChange.mockImplementation((next: Roster) => {

@@ -174,7 +174,8 @@ listed. On paper, only what is actually on you prints.
 **Running a game.** The app has two modes: **Create** — the Builder, the sheet,
 Species × Class, your characters and bestiary — and **Play**, the battle screen,
 which owns the whole window. Put your party in from the roster and whatever
-they have run into from **334 SRD monster stat blocks**, roll initiative, and
+they have run into from **334 stat blocks from SRD 5.1 or 341 from SRD 5.2**,
+whichever edition your table plays, roll initiative, and
 work down the order. Click any monster for its full stat block, laid out the
 way the books lay one out, and it prints.
 
@@ -217,10 +218,12 @@ same sheet, so a hit point changed in the window changes in the tracker as you
 type. Where a browser blocks the window, or on a phone where there is nowhere to
 put one, you get a draggable panel instead and nothing else changes.
 
-The monsters are **SRD 5.1**. There is no licensed machine-readable source for
-the 2024 bestiary yet — the API that serves the rest of this app carries three
-creatures — so rather than invent one, a 2024 table gets the 5.1 stat blocks and
-is told why, on the page, where it matters.
+The monsters follow your ruleset: **SRD 5.1** for 2014, **SRD 5.2** for 2024,
+with the bonus actions, initiative and choice of attacks the newer stat blocks
+print. A fight you saved under one edition keeps the monsters it was built with
+if you switch to the other. Damage that depends on something — a goblin's extra
+die when it has advantage — is on the stat block for you to add, not rolled into
+every hit.
 
 **A dungeon, from a seed.** Rooms, corridors and doors, generated and drawn on
 a 5-foot grid, and it prints. The seed is the map: type the same one and you get

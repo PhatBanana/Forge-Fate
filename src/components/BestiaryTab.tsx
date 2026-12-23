@@ -15,7 +15,8 @@ import {
 import { parseNotation } from '../engine/dice';
 import { Panel } from './shared';
 import { MonsterCard } from './MonsterCard';
-import { useMonsters } from './useMonsters';
+import type { Ruleset } from '../types';
+import { srdName, useMonsters } from './useMonsters';
 
 /**
  * Where a monster gets built.
@@ -45,23 +46,27 @@ const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** The speeds a stat block can carry, walking first because that is how it reads. */
 const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow'] as const;
 
-type Section = 'traits' | 'actions' | 'reactions' | 'legendary';
+type Section = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendary';
 
 const SECTIONS: { key: Section; title: string; one: string }[] = [
   { key: 'traits', title: 'Traits', one: 'trait' },
   { key: 'actions', title: 'Actions', one: 'action' },
+  { key: 'bonusActions', title: 'Bonus actions', one: 'bonus action' },
   { key: 'reactions', title: 'Reactions', one: 'reaction' },
   { key: 'legendary', title: 'Legendary actions', one: 'legendary action' },
 ];
 
 export function BestiaryTab({
   saved,
+  ruleset,
   onChange,
 }: {
   saved: Monster[];
+  /** Whose stat blocks are offered for copying. */
+  ruleset: Ruleset;
   onChange: (bestiary: Monster[]) => void;
 }) {
-  const { monsters: srd, loading } = useMonsters();
+  const { monsters: srd, loading } = useMonsters(ruleset);
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -100,7 +105,7 @@ export function BestiaryTab({
       subtitle={
         loading
           ? 'Fetching the bestiary…'
-          : `${saved.length} of yours and ${srd.length} from SRD 5.1. Copy any of them to make it yours.`
+          : `${saved.length} of yours and ${srd.length} from ${srdName(ruleset)}. Copy any of them to make it yours.`
       }
     >
       <input
@@ -294,7 +299,7 @@ export function BestiaryTab({
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label className="field">
             <span>Size</span>
-            <select value={editing.size} onChange={(e) => patch({ size: e.target.value })}>
+            <select value={editing.size} onChange={(e) => patch({ size: e.target.value, sizeNote: undefined })}>
               {SIZES.map((size) => (
                 <option key={size} value={size}>
                   {size}
@@ -480,7 +485,7 @@ export function BestiaryTab({
           key={key}
           title={title}
           one={one}
-          abilities={editing[key]}
+          abilities={editing[key] ?? []}
           attacks={key === 'actions'}
           onChange={(next) => patch({ [key]: next } as Partial<Monster>)}
         />

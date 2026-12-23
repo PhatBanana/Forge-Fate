@@ -7,23 +7,29 @@
  * than every rules table put together. A player who never runs a game must not
  * pay for it, so it lives in its own chunk fetched the first time the Table tab
  * asks for a monster, exactly like `rulesText.ts`. `vite.config.ts` names the
- * JSON in the same `manualChunks` exclusion, and `scripts/bundle-budget.mjs`
+ * two JSON files in the same `manualChunks` exclusion, and `scripts/bundle-budget.mjs`
  * fails the build if the `data` chunk grows - because losing that exclusion
  * would put half a megabyte in front of every visitor and nothing else would
  * notice.
  *
- * ## Why there are no 2024 monsters
+ * ## Two editions, and why the ids say which
  *
- * There is no licensed structured source for SRD 5.2's bestiary. The 2024
- * endpoint carries three creatures - an aboleth and two dragons - so a table
- * playing 2024 gets the SRD 5.1 monsters and is told why. That is the same
- * answer the full rules text gives for the entries it has no licence to, and
- * for the same reason: an honest gap beats an invented table.
+ * SRD 5.1 has 334 monsters and SRD 5.2 has 341, and 294 of them share a name.
+ * A saved fight stores a monster's id and nothing else about it, so the 2024
+ * ones are prefixed: an encounter saved before §164 goes on meeting the
+ * aboleth it was built with, whatever edition the table plays now.
  *
- * In practice this costs a 2024 table very little. Monsters changed less
- * between the editions than characters did, and a DM adjusts a stat block at
- * the table anyway - which is what `hp` being editable in the tracker is for.
+ * That is also why both files are loaded together. What a table is *offered*
+ * is its own edition; what it can *look up* is either.
  */
+import type { Ruleset } from '../types';
+
+/** Every 2024 stat block's id starts with this. A 2014 one has no prefix. */
+export const PREFIX_2024 = '2024:';
+
+/** The creature an id names, whichever edition's block it is. */
+export const creatureOf = (id: string): string =>
+  id.startsWith(PREFIX_2024) ? id.slice(PREFIX_2024.length) : id;
 
 /** What a stat block says, in the shapes the app reads rather than the source's. */
 export interface MonsterAbility {
@@ -48,12 +54,20 @@ export interface MonsterAbility {
    * rather than a swing.
    */
   multiattack?: { name: string; count: number }[];
+  /**
+   * The other whole rounds a 2024 Multiattack allows - "two attacks, using
+   * Scimitar or Shortbow in any combination". The planner chooses between
+   * these and `multiattack`; the damage model reads `multiattack` alone.
+   */
+  multiattackOr?: { name: string; count: number }[][];
 }
 
 export interface Monster {
   id: string;
   name: string;
   size: string;
+  /** What the block prints when it is not one size: "Medium or Small". */
+  sizeNote?: string;
   type: string;
   subtype: string | null;
   alignment: string;
@@ -66,6 +80,14 @@ export interface Monster {
   hpRoll: string | null;
   speed: Record<string, number>;
   hover: boolean;
+  /**
+   * What initiative adds beyond Dexterity. 2024 blocks can be proficient in
+   * it; 2014 blocks never are, so there it is absent. Held as the difference
+   * rather than the total so that editing Dexterity still moves initiative.
+   */
+  initiativeBonus?: number;
+  /** 2024 only: the equipment that can be taken off the body. */
+  gear?: string;
   scores: { str: number; dex: number; con: number; int: number; wis: number; cha: number };
   /** Only the ones it is proficient in, by ability. */
   saves: Record<string, number>;
@@ -85,12 +107,14 @@ export interface Monster {
   actions: MonsterAbility[];
   legendary: MonsterAbility[];
   reactions: MonsterAbility[];
+  /** 2024 gives these a heading of their own; 2014 has none. */
+  bonusActions?: MonsterAbility[];
 }
 
-let pending: Promise<Monster[]> | null = null;
+let pending: Promise<Record<Ruleset, Monster[]>> | null = null;
 
 /**
- * Fetches the bestiary chunk once; every later caller gets the same promise.
+ * Fetches both bestiary chunks once; every later caller gets the same promise.
  *
  * The cast goes through `unknown` deliberately. TypeScript infers a literal
  * type per record, so 334 stat blocks become a 334-way union in which a speed
@@ -98,12 +122,15 @@ let pending: Promise<Monster[]> | null = null;
  * which is not assignable to `Record<string, number>` however true it is. That
  * inferred type describes this snapshot of the data rather than the shape the
  * app depends on, so `Monster` is the contract and `monsters.test.ts` is what
- * enforces it: every field the UI reads is asserted there, across all 334.
+ * enforces it: every field the UI reads is asserted there, across both.
  */
-export function loadMonsters(): Promise<Monster[]> {
-  pending ??= import('./srd/srd-2014-monsters.json').then(
-    (module) => (module.default as unknown as { records: Monster[] }).records,
-  );
+export function loadMonsters(): Promise<Record<Ruleset, Monster[]>> {
+  const records = (module: { default: unknown }) =>
+    (module.default as { records: Monster[] }).records;
+  pending ??= Promise.all([
+    import('./srd/srd-2014-monsters.json'),
+    import('./srd/srd-2024-monsters.json'),
+  ]).then(([older, newer]) => ({ '2014': records(older), '2024': records(newer) }));
   return pending;
 }
 
@@ -122,10 +149,11 @@ export function formatCr(cr: number): string {
 export const monsterMod = (score: number): number => Math.floor((score - 10) / 2);
 
 /**
- * Initiative modifier. A monster's is its Dexterity modifier and nothing else -
- * none of the SRD stat blocks carry an initiative bonus of their own.
+ * Initiative modifier: Dexterity, plus the proficiency a 2024 block may add.
+ * No 2014 block carries a bonus of its own.
  */
-export const initiativeMod = (monster: Monster): number => monsterMod(monster.scores.dex);
+export const initiativeMod = (monster: Monster): number =>
+  monsterMod(monster.scores.dex) + (monster.initiativeBonus ?? 0);
 
 /** "30 ft., fly 80 ft." - walking first because that is how a stat block reads. */
 export function formatSpeed(monster: Monster): string {

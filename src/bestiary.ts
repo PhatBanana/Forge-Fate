@@ -151,6 +151,7 @@ export function hydrateMonster(parsed: unknown): Monster | null {
     id: typeof raw.id === 'string' && raw.id ? raw.id : `${CUSTOM_PREFIX}${newId()}`,
     name: raw.name,
     size: typeof raw.size === 'string' ? raw.size : 'Medium',
+    ...(typeof raw.sizeNote === 'string' ? { sizeNote: raw.sizeNote } : {}),
     type: typeof raw.type === 'string' ? raw.type : 'humanoid',
     subtype: typeof raw.subtype === 'string' ? raw.subtype : null,
     alignment: typeof raw.alignment === 'string' ? raw.alignment : 'unaligned',
@@ -160,6 +161,8 @@ export function hydrateMonster(parsed: unknown): Monster | null {
     hpRoll: typeof raw.hpRoll === 'string' && raw.hpRoll ? raw.hpRoll : null,
     speed: Object.keys(asRecord(raw.speed)).length ? asRecord(raw.speed) : { walk: 30 },
     hover: Boolean(raw.hover),
+    ...(Number(raw.initiativeBonus) ? { initiativeBonus: Number(raw.initiativeBonus) } : {}),
+    ...(typeof raw.gear === 'string' && raw.gear ? { gear: raw.gear } : {}),
     scores: {
       str: scores.str || 10,
       dex: scores.dex || 10,
@@ -192,6 +195,7 @@ export function hydrateMonster(parsed: unknown): Monster | null {
     actions: asAbilities(raw.actions),
     legendary: asAbilities(raw.legendary),
     reactions: asAbilities(raw.reactions),
+    ...(Array.isArray(raw.bonusActions) ? { bonusActions: asAbilities(raw.bonusActions) } : {}),
   };
 }
 

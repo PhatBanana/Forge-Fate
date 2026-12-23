@@ -8,6 +8,7 @@ import type { Say } from '../toast';
 import type { Token } from './DungeonMap';
 import { loadBestiary, mergeBestiary } from '../bestiary';
 import { searchMonsters } from '../data/monsters';
+import type { Ruleset } from '../types';
 import { useMonsters } from './useMonsters';
 import {
   DEFAULT_SEED,
@@ -68,9 +69,12 @@ import type { DungeonMapFields } from '../dungeons';
  */
 
 export function DungeonsTab({
+  ruleset,
   onBattle,
   say,
 }: {
+  /** Whose monsters the stamp offers. A saved denizen resolves either way. */
+  ruleset: Ruleset;
   /**
    * §77: take this saved map straight to the battle screen. The app's
    * flagship loop - draw a place, save it, fight in it - used to end at a
@@ -80,7 +84,7 @@ export function DungeonsTab({
   onBattle?: (dungeonId: string, delve?: boolean) => void;
   /** §83/§84: an undo fired from a keystroke has nowhere else to say so. */
   say?: Say;
-} = {}) {
+}) {
   const [library, setLibrary] = useState(loadDungeons);
   useEffect(() => saveDungeons(library), [library]);
   const [name, setName] = useState('');
@@ -233,10 +237,14 @@ export function DungeonsTab({
     stamp - each map click stands one on that square. The catalogue is the
     battle's own merged list, bestiary first.
   */
-  const { monsters: srd } = useMonsters();
+  const { monsters: srd, everyEdition } = useMonsters(ruleset);
   const bestiary = useMemo(() => loadBestiary(), []);
   const monsters = useMemo(() => mergeBestiary(bestiary, srd), [bestiary, srd]);
-  const monstersById = useMemo(() => new Map(monsters.map((m) => [m.id, m])), [monsters]);
+  // Either edition: a dungeon keeps the monsters it was drawn with.
+  const monstersById = useMemo(
+    () => new Map(mergeBestiary(bestiary, everyEdition).map((m) => [m.id, m])),
+    [bestiary, everyEdition],
+  );
   const [stamp, setStamp] = useState<string | null>(null);
   const [monsterQuery, setMonsterQuery] = useState('');
   /*

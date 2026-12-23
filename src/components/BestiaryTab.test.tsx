@@ -24,10 +24,10 @@ function setup(initial: Monster[] = []) {
   const onChange = vi.fn();
   let saved = initial;
 
-  const view = render(<BestiaryTab saved={saved} onChange={onChange} />);
+  const view = render(<BestiaryTab ruleset="2014" saved={saved} onChange={onChange} />);
   onChange.mockImplementation((next: Monster[]) => {
     saved = next;
-    view.rerender(<BestiaryTab saved={saved} onChange={onChange} />);
+    view.rerender(<BestiaryTab ruleset="2014" saved={saved} onChange={onChange} />);
   });
 
   return {

@@ -137,6 +137,7 @@ const BUDGETS = {
   */
   'srd-2014-text': { max: 700_000, min: 400_000 },
   'srd-2014-monsters': { max: 700_000, min: 400_000 },
+  'srd-2024-monsters': { max: 700_000, min: 400_000 }, // §164, the same bargain
   /*
     §66. The battle screen's route chunk, budgeted the day it started
     carrying the PS1 renderer. ~150 kB today against a 320 kB alarm - fires

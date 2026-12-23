@@ -5,7 +5,7 @@ import type { Monster } from '../data/monsters';
 import type { Ruleset } from '../types';
 import { formatCr, legendaryCost, monsterSummary, parseUsage, searchMonsters } from '../data/monsters';
 import { isCustom, mergeBestiary } from '../bestiary';
-import { useMonsters } from './useMonsters';
+import { srdName, useMonsters } from './useMonsters';
 import { beastArtOf } from '../engine/beasts';
 import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
 import { lineOfSight, walkable } from '../engine/sight';
@@ -395,7 +395,7 @@ export function TableTab({
       it - the battle wears no gbar, so the command bar carries it. */
   aside?: React.ReactNode;
 }) {
-  const { monsters: srd, loading } = useMonsters();
+  const { monsters: srd, everyEdition, loading } = useMonsters(ruleset);
 
   /*
     One list, yours first.
@@ -1250,7 +1250,11 @@ export function TableTab({
     return next;
   };
 
-  const byId = useMemo(() => new Map(monsters.map((m) => [m.id, m])), [monsters]);
+  // Either edition, unlike the search: a saved fight keeps its own monsters.
+  const byId = useMemo(
+    () => new Map(mergeBestiary(bestiary, everyEdition).map((m) => [m.id, m])),
+    [bestiary, everyEdition],
+  );
 
   /*
     §77: the Dungeons screen's "Use in a battle" door. Applied through the
@@ -3567,25 +3571,10 @@ export function TableTab({
           loading
             ? 'Fetching the bestiary…'
             : bestiary.length
-              ? `${bestiary.length} of yours and ${srd.length} from SRD 5.1. Yours come first.`
-              : `${srd.length} stat blocks from SRD 5.1. Copy one under Characters → Bestiary to make it yours.`
+              ? `${bestiary.length} of yours and ${srd.length} from ${srdName(ruleset)}. Yours come first.`
+              : `${srd.length} stat blocks from ${srdName(ruleset)}. Copy one under Characters → Bestiary to make it yours.`
         }
       >
-        {/*
-          The honest gap, said where it matters rather than in a README. There
-          is no licensed structured source for SRD 5.2's bestiary - the 2024
-          endpoint carries three creatures - so a 2024 table gets these and is
-          told why rather than being shown a list three monsters long.
-        */}
-        {ruleset === '2024' && !loading && (
-          <div className="callout" style={{ marginBottom: 10 }}>
-            You are playing 2024, and these are the 2014 stat blocks. There is no
-            licensed machine-readable source for SRD 5.2's bestiary yet, so rather than
-            invent one the app gives you the 5.1 monsters and says so. Most of them are
-            unchanged; adjust any hit points here in the fight.
-          </div>
-        )}
-
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           <input
             type="search"

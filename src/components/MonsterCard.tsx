@@ -1,7 +1,7 @@
 import { ABILITIES } from '../types';
 import { signed } from '../format';
 import type { Monster, MonsterAbility } from '../data/monsters';
-import { formatCr, formatSpeed, monsterMod } from '../data/monsters';
+import { formatCr, formatSpeed, initiativeMod, monsterMod } from '../data/monsters';
 import { CONDITIONS_BY_ID } from '../data/conditions';
 
 /**
@@ -69,7 +69,7 @@ export function MonsterCard({ monster }: { monster: Monster }) {
       <header>
         <h3>{monster.name}</h3>
         <p className="mc-kind">
-          {monster.size} {monster.type}
+          {monster.sizeNote ?? monster.size} {monster.type}
           {monster.subtype ? ` (${monster.subtype})` : ''}, {monster.alignment}
         </p>
       </header>
@@ -86,6 +86,10 @@ export function MonsterCard({ monster }: { monster: Monster }) {
           value={`${monster.hp}${monster.hpRoll ? ` (${monster.hpRoll})` : ''}`}
         />
         <Line label="Speed" value={formatSpeed(monster)} />
+        {/* Printed only where it is news: everywhere else it is Dexterity. */}
+        {monster.initiativeBonus !== undefined && (
+          <Line label="Initiative" value={signed(initiativeMod(monster))} />
+        )}
       </div>
 
       <Scores monster={monster} />
@@ -104,6 +108,7 @@ export function MonsterCard({ monster }: { monster: Monster }) {
             .map((id) => CONDITIONS_BY_ID[id]?.name ?? `${id[0].toUpperCase()}${id.slice(1)}`)
             .join(', ')}
         />
+        <Line label="Gear" value={monster.gear ?? ''} />
         <Line label="Senses" value={senses} />
         <Line label="Languages" value={monster.languages || '—'} />
         <Line
@@ -120,6 +125,15 @@ export function MonsterCard({ monster }: { monster: Monster }) {
         <>
           <h4 className="mc-heading">Actions</h4>
           {monster.actions.map((a, i) => (
+            <Ability key={i} ability={a} />
+          ))}
+        </>
+      )}
+
+      {(monster.bonusActions?.length ?? 0) > 0 && (
+        <>
+          <h4 className="mc-heading">Bonus Actions</h4>
+          {monster.bonusActions!.map((a, i) => (
             <Ability key={i} ability={a} />
           ))}
         </>

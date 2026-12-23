@@ -371,19 +371,28 @@ describe('running the fight', () => {
   });
 });
 
-describe('the 2024 gap', () => {
-  it('says why a 2024 table is looking at 2014 stat blocks', async () => {
-    const onChange = vi.fn();
-    render(<TableTab roster={party()} onChange={onChange} bestiary={[]} ruleset="2024" />);
-    await bestiaryReady();
-    expect(screen.getByText(/no licensed machine-readable source/i)).toBeInTheDocument();
+describe('the bestiary follows the table (§164)', () => {
+  const search = () => screen.getByLabelText(/search the bestiary/i);
+
+  it('offers a 2024 table the 2024 stat blocks, and only those', async () => {
+    const user = userEvent.setup();
+    render(<TableTab roster={party()} onChange={vi.fn()} bestiary={[]} ruleset="2024" />);
+    openSync('Bestiary');
+    expect(await screen.findByText(/341 stat blocks from SRD 5\.2/)).toBeInTheDocument();
+    await user.type(search(), 'goblin');
+    // 2024 split the goblin into three; the 2014 one is plain "Goblin".
+    expect(screen.getByText('Goblin Warrior')).toBeInTheDocument();
+    expect(screen.queryByText('Goblin')).not.toBeInTheDocument();
   });
 
-  it('says nothing of the kind to a 2014 table', async () => {
-    const onChange = vi.fn();
-    render(<TableTab roster={party()} onChange={onChange} bestiary={[]} ruleset="2014" />);
-    await bestiaryReady();
-    expect(screen.queryByText(/no licensed machine-readable source/i)).not.toBeInTheDocument();
+  it('offers a 2014 table the 2014 ones', async () => {
+    const user = userEvent.setup();
+    render(<TableTab roster={party()} onChange={vi.fn()} bestiary={[]} ruleset="2014" />);
+    openSync('Bestiary');
+    expect(await screen.findByText(/334 stat blocks from SRD 5\.1/)).toBeInTheDocument();
+    await user.type(search(), 'goblin');
+    expect(screen.getByText('Goblin')).toBeInTheDocument();
+    expect(screen.queryByText('Goblin Warrior')).not.toBeInTheDocument();
   });
 });
 

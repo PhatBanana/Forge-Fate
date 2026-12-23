@@ -17,9 +17,10 @@
  * Two sources, because neither is right on its own:
  *
  *   dnd5eapi     SRD 5.1, complete and careful. The source for everything
- *                2014, and for 2024 subclass features.
+ *                2014, and for 2024 subclass features and monsters.
  *   open5e       SRD 5.2, which is where the 2024 equipment table and the 2024
- *                class progressions live. Used for those two only: its 2014
+ *                class progressions live, and the only one of the two that
+ *                prints a 2024 monster's initiative. Used for those only: its 2014
  *                spell-to-class data has no paladin list at all, and dnd5eapi's
  *                2024 cost column is visibly broken (longbow, javelin, dart and
  *                mace all "5 gp") while its 2024 class levels endpoint is
@@ -41,8 +42,14 @@ const OPEN5E = 'https://api.open5e.com';
 /** Requests in flight at once. Enough to be quick, not enough to be rude. */
 const CONCURRENCY = 8;
 
-async function getJson(url) {
+async function getJson(url, attempt = 0) {
   const response = await fetch(url);
+  // dnd5eapi allows a hundred requests a second and says so with a 429. Waiting
+  // is the whole answer, bounded so an outage still fails rather than hangs.
+  if (response.status === 429 && attempt < 10) {
+    await new Promise((done) => setTimeout(done, 1500));
+    return getJson(url, attempt + 1);
+  }
   if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`);
   return response.json();
 }
@@ -807,12 +814,10 @@ async function startingEquipment() {
  * has open in front of them, so what is kept is a whole stat block rather than
  * the handful of fields a comparison needs.
  *
- * **SRD 5.1 only, and this is a real gap rather than an oversight.** The 2024
- * endpoint carries three monsters - an aboleth and two dragons - so there is no
- * licensed structured source for SRD 5.2's bestiary. A 2024 table gets the 5.1
- * monsters and is told why, which is the same answer the full rules text gives
- * for the spells it has no licence to. Inventing the rest would be worse than
- * the gap; see the roadmap.
+ * **Both editions since §164.** For a long time the 2024 endpoint carried three
+ * monsters - an aboleth and two dragons - and a 2024 table was given the 5.1
+ * blocks and told why. It carries all 341 now. The two editions are two
+ * fixtures and two lazy chunks, and share the distiller below.
  *
  * The numbers are pulled out of the shapes the source states them in, because
  * every one of them is read by something. `hit_points_roll` is "19d12+133",
@@ -832,9 +837,74 @@ const XP_BY_CR = {
   26: 90000, 27: 105000, 28: 120000, 29: 135000, 30: 155000,
 };
 
-async function monsters2014() {
-  const rows = await getIndex('/api/2014/monsters');
+/**
+ * An action, a trait, a legendary action or a reaction - one shape, because
+ * the source gives them one and a stat block reads them the same way.
+ */
+const distilAbility = (entry) => {
+  const out = { name: entry.name, desc: entry.desc };
+  if (typeof entry.attack_bonus === 'number') out.toHit = entry.attack_bonus;
+  const damage = (entry.damage ?? [])
+    .filter((d) => d.damage_dice)
+    .map((d) => ({ dice: d.damage_dice, type: d.damage_type?.name?.toLowerCase() ?? 'damage' }));
+  if (damage.length) out.damage = damage;
+  if (entry.dc) {
+    out.save = {
+      ability: entry.dc.dc_type?.index ?? '',
+      dc: entry.dc.dc_value,
+      onSuccess: entry.dc.success_type ?? 'none',
+    };
+  }
+  // How often it can be used, which a tracker has to show even where it
+  // cannot enforce it. The source states this three different ways and none
+  // of them reads like a stat block until it is rewritten:
+  //   {type:'recharge on roll', min_value:5}  -> "Recharge 5-6"
+  //   {type:'per day', times:3}               -> "3/Day"
+  //   {type:'recharge after rest', rest_types:['short','long']}
+  // A recharge on a 6 is written "Recharge 6", not "Recharge 6-6".
+  const usage = entry.usage;
+  if (usage?.type === 'recharge on roll') {
+    out.usage = usage.min_value >= 6 ? 'Recharge 6' : `Recharge ${usage.min_value}-6`;
+  } else if (usage?.type === 'per day') {
+    out.usage = `${usage.times}/Day`;
+  } else if (usage?.type === 'recharge after rest') {
+    const rests = (usage.rest_types ?? []).join(' or ');
+    out.usage = rests ? `Recharges after a ${rests} rest` : 'Recharges after a rest';
+  } else if (usage?.type) {
+    out.usage = usage.type;
+  }
 
+  /*
+    Multiattack, structured.
+
+    148 of the 334 monsters have one, and they are the dangerous half - an
+    adult red dragon makes a bite and two claws, so reading only its first
+    action would rate it at a third of what it does. The source states this
+    as prose *and* as a list of `{action_name, count}`, and only the second
+    is usable, so the second is what is kept.
+
+    `count` arrives as a string, and a few are not numbers at all - "one of
+    the following" and the like. Those are dropped rather than guessed, and
+    the model falls back to the monster's single best attack, which is the
+    conservative direction to be wrong in.
+  */
+  if (entry.multiattack_type === 'actions' && Array.isArray(entry.actions)) {
+    const parts = entry.actions
+      .map((a) => ({ name: a.action_name, count: Number(a.count) }))
+      .filter((a) => a.name && Number.isFinite(a.count) && a.count > 0);
+    if (parts.length) out.multiattack = parts;
+  }
+
+  return out;
+};
+
+const distilAbilities = (entries) => (entries ?? []).map(distilAbility);
+
+async function monsters2014() {
+  return distilMonsters(await getIndex('/api/2014/monsters'));
+}
+
+function distilMonsters(rows) {
   /** "40 ft." -> 40. Anything with a qualifier stays a string. */
   const feet = (value) => {
     const match = /^(\d+)\s*ft\.?$/.exec(String(value).trim());
@@ -855,68 +925,7 @@ async function monsters2014() {
     return { saves, skills };
   };
 
-  /**
-   * An action, a trait, a legendary action or a reaction - one shape, because
-   * the source gives them one and a stat block reads them the same way.
-   */
-  const ability = (entry) => {
-    const out = { name: entry.name, desc: entry.desc };
-    if (typeof entry.attack_bonus === 'number') out.toHit = entry.attack_bonus;
-    const damage = (entry.damage ?? [])
-      .filter((d) => d.damage_dice)
-      .map((d) => ({ dice: d.damage_dice, type: d.damage_type?.name?.toLowerCase() ?? 'damage' }));
-    if (damage.length) out.damage = damage;
-    if (entry.dc) {
-      out.save = {
-        ability: entry.dc.dc_type?.index ?? '',
-        dc: entry.dc.dc_value,
-        onSuccess: entry.dc.success_type ?? 'none',
-      };
-    }
-    // How often it can be used, which a tracker has to show even where it
-    // cannot enforce it. The source states this three different ways and none
-    // of them reads like a stat block until it is rewritten:
-    //   {type:'recharge on roll', min_value:5}  -> "Recharge 5-6"
-    //   {type:'per day', times:3}               -> "3/Day"
-    //   {type:'recharge after rest', rest_types:['short','long']}
-    // A recharge on a 6 is written "Recharge 6", not "Recharge 6-6".
-    const usage = entry.usage;
-    if (usage?.type === 'recharge on roll') {
-      out.usage = usage.min_value >= 6 ? 'Recharge 6' : `Recharge ${usage.min_value}-6`;
-    } else if (usage?.type === 'per day') {
-      out.usage = `${usage.times}/Day`;
-    } else if (usage?.type === 'recharge after rest') {
-      const rests = (usage.rest_types ?? []).join(' or ');
-      out.usage = rests ? `Recharges after a ${rests} rest` : 'Recharges after a rest';
-    } else if (usage?.type) {
-      out.usage = usage.type;
-    }
-
-    /*
-      Multiattack, structured.
-
-      148 of the 334 monsters have one, and they are the dangerous half - an
-      adult red dragon makes a bite and two claws, so reading only its first
-      action would rate it at a third of what it does. The source states this
-      as prose *and* as a list of `{action_name, count}`, and only the second
-      is usable, so the second is what is kept.
-
-      `count` arrives as a string, and a few are not numbers at all - "one of
-      the following" and the like. Those are dropped rather than guessed, and
-      the model falls back to the monster's single best attack, which is the
-      conservative direction to be wrong in.
-    */
-    if (entry.multiattack_type === 'actions' && Array.isArray(entry.actions)) {
-      const parts = entry.actions
-        .map((a) => ({ name: a.action_name, count: Number(a.count) }))
-        .filter((a) => a.name && Number.isFinite(a.count) && a.count > 0);
-      if (parts.length) out.multiattack = parts;
-    }
-
-    return out;
-  };
-
-  const list = (entries) => (entries ?? []).map(ability);
+  const list = distilAbilities;
 
   return rows.map((m) => {
     const { saves, skills } = proficiencies(m.proficiencies);
@@ -989,6 +998,170 @@ async function monsters2014() {
   });
 }
 
+/** One printed damage clause: "10 (2d6 + 3) Slashing damage", or a flat "1 Piercing damage". */
+const DAMAGE_CLAUSE = /^(\d+)(?: \((\d+d\d+(?: ?[+\u2212\u2013-] ?\d+)?)\))? (\w+) damage/;
+
+/**
+ * The damage a 2024 ability *always* deals, read from its printed sentence.
+ *
+ * The structured list cannot be used as it stands, because it flattens every
+ * number in the sentence into one list and drops the word that joins them. A
+ * goblin's "5 (1d6 + 2) Slashing damage, plus 2 (1d4) Slashing damage if the
+ * attack roll had Advantage" arrives as two entries, and so does a chimera's
+ * "11 (2d6 + 4), or 18 (4d6 + 4) if ...". Everything downstream adds the list
+ * up, so the goblin would always have advantage and the chimera would deal
+ * both halves of an either-or.
+ *
+ * So: the first clause after "Hit:" or "Failure:", then every clause joined on
+ * by a bare " plus ". Anything after a comma, an "or" or a full stop is
+ * conditional; it stays in the prose, where the DM reads it.
+ *
+ * It also finds what the list leaves out: a rat's "1 Piercing damage" has no
+ * dice, so upstream gives it no damage at all.
+ */
+function certainDamage(desc) {
+  const start = /(?:Hit|Failure): /.exec(desc);
+  if (!start) return null;
+  // "7 (1d8 + 3) Piercing damage—or 12 (2d8 + 3) if ...—plus 4 (1d8) Acid damage"
+  let rest = desc.slice(start.index + start[0].length).replace(/\u2014or [^\u2014]*\u2014/g, ' ');
+  const out = [];
+  for (;;) {
+    const clause = DAMAGE_CLAUSE.exec(rest);
+    if (!clause) break;
+    out.push({
+      dice: (clause[2] ?? clause[1]).replace(/ /g, '').replace(/[\u2212\u2013]/g, '-'),
+      type: clause[3].toLowerCase(),
+    });
+    rest = rest.slice(clause[0].length);
+    if (!rest.startsWith(' plus ')) break;
+    rest = rest.slice(' plus '.length);
+  }
+  return out.length ? out : null;
+}
+
+/** "At will: Command. 1/Day each: Fireball." - the list the prose stops short of. */
+function spellList(spellcasting) {
+  const groups = new Map();
+  for (const spell of spellcasting?.spells ?? []) {
+    const usage = spell.usage?.type === 'per day' ? `${spell.usage.times}/Day each` : 'At will';
+    groups.set(usage, [...(groups.get(usage) ?? []), spell.name]);
+  }
+  return [...groups].map(([usage, names]) => `${usage}: ${names.join(', ')}.`).join(' ');
+}
+
+/**
+ * A 2024 Multiattack, as the rounds it allows.
+ *
+ * Half of them are a choice - "two attacks, using Scimitar or Shortbow in any
+ * combination", "three Rend attacks. It can replace one with a Tail attack" -
+ * and the source states the choice as options beside whatever is fixed. Each
+ * option made only of attack rolls becomes a whole round. The first is the
+ * Multiattack; the others are kept beside it, because a scout handed only its
+ * shortsword round would walk its longbow into melee.
+ *
+ * An option that is not an attack roll - a breath, a spell - is left to the
+ * prose: it is a different kind of action, and the DM presses it separately.
+ */
+function rounds2024(entry, isAttack) {
+  const part = (a) => ({ name: a.action_name, count: Number(a.count) });
+  const merge = (parts) => {
+    const by = new Map();
+    for (const p of parts) by.set(p.name, (by.get(p.name) ?? 0) + p.count);
+    return [...by].map(([name, count]) => ({ name, count }));
+  };
+  const usable = (p) => p.name && Number.isFinite(p.count) && p.count > 0;
+  const fixed = (entry.actions ?? []).map(part).filter(usable);
+  const choice = entry.action_options;
+  if (!choice) return fixed.length ? [merge(fixed)] : [];
+
+  const options = choice.from.options
+    .map((o) => (o.option_type === 'multiple' ? o.items : [o]).map(part))
+    .filter((parts) => parts.every((p) => usable(p) && isAttack(p.name)))
+    // "In any combination" offers each attack at the full count. One offered
+    // for fewer is a substitution, not a round of its own.
+    .filter((parts) => parts.reduce((n, p) => n + p.count, 0) >= choice.choose);
+  // The same attack at a second count is a condition, not a choice: a clay
+  // golem's third Slam is only there "if it used Hasten this turn".
+  const names = (parts) => parts.map((p) => p.name).join();
+  const rounds = options
+    .filter((parts, i) => options.findIndex((o) => names(o) === names(parts)) === i)
+    .map((parts) => merge([...fixed, ...parts]));
+  return rounds.length ? rounds : fixed.length ? [merge(fixed)] : [];
+}
+
+/**
+ * The SRD 5.2 bestiary, from dnd5eapi, with initiative from Open5e.
+ *
+ * **Every id is prefixed `2024:`.** 294 of the 341 have the same index as a
+ * 5.1 monster, and a saved fight stores the id and nothing else - so without
+ * the prefix an old encounter's aboleth would quietly become a different one.
+ *
+ * Open5e is a second transcription of the same document, which makes it a
+ * check as well as a source: a monster whose armor class, hit points or
+ * challenge rating differ between the two stops the refresh.
+ */
+async function monsters2024() {
+  const [rows, page] = await Promise.all([
+    getIndex('/api/2024/monsters'),
+    getJson(`${OPEN5E}/v2/creatures/?document__key=srd-2024&limit=1000`),
+  ]);
+  const second = new Map(page.results.map((r) => [key(r.name), r]));
+  const mod = (score) => Math.floor((score - 10) / 2);
+
+  return distilMonsters(rows).map((base, i) => {
+    const row = rows[i];
+    // "Werewolf, Wolf Form" is one Open5e record with the forms inside it.
+    const other = second.get(key(row.name)) ?? second.get(key(row.name.split(',')[0]));
+    if (!other) throw new Error(`No second source for ${row.name}`);
+    if (second.has(key(row.name)) && (
+      other.armor_class !== base.ac || other.hit_points !== base.hp
+      || Number(other.challenge_rating) !== base.cr
+    )) {
+      throw new Error(`The two SRD 5.2 sources disagree about ${row.name}`);
+    }
+
+    const attacks = new Set(row.actions.filter((a) => a.attack_bonus !== undefined).map((a) => a.name));
+    const refine = (list, raw) => (list ?? []).map((entry, j) => {
+      const from = raw[j];
+      const out = { ...entry };
+      const certain = certainDamage(from.desc);
+      if (certain) out.damage = certain;
+      if (from.usage?.times_in_lair) out.usage = `${out.usage}, or ${from.usage.times_in_lair}/Day in lair`;
+      const spells = spellList(from.spellcasting);
+      if (spells) out.desc = `${out.desc} ${spells}`;
+      // Two saves are stated against a DC the prose computes. No number, no save.
+      if (out.save && typeof out.save.dc !== 'number') delete out.save;
+      delete out.multiattack;
+      if (from.multiattack_type) {
+        const [first, ...alternatives] = rounds2024(from, (name) => attacks.has(name));
+        if (first) out.multiattack = first;
+        if (alternatives.length) out.multiattackOr = alternatives;
+      }
+      return out;
+    });
+
+    const armor = (row.armor_class[0].armor ?? []).map((a) => a.name.toLowerCase()).join(', ');
+    const initiative = other.initiative_bonus - mod(row.dexterity);
+    const bonusActions = refine(distilAbilities(row.bonus_actions), row.bonus_actions);
+    const either = row.size.toLowerCase() === 'medium or small';
+    return {
+      ...base,
+      id: `2024:${base.id}`,
+      // The rules compare sizes, so `size` has to be one of the six.
+      size: either ? 'Medium' : base.size,
+      ...(either ? { sizeNote: 'Medium or Small' } : {}),
+      acNote: armor || null,
+      ...(initiative ? { initiativeBonus: initiative } : {}),
+      ...(row.gear ? { gear: row.gear } : {}),
+      traits: refine(base.traits, row.special_abilities),
+      actions: refine(base.actions, row.actions),
+      legendary: refine(base.legendary, row.legendary_actions),
+      reactions: refine(base.reactions, row.reactions),
+      ...(bonusActions.length ? { bonusActions } : {}),
+    };
+  });
+}
+
 // ---------------------------------------------------------------------- main
 
 /**
@@ -1046,6 +1219,7 @@ const SETS = {
   'srd-2024-classes': classes2024,
   'srd-2014-text': text2014,
   'srd-2014-monsters': monsters2014,
+  'srd-2024-monsters': monsters2024,
   'srd-starting-equipment': startingEquipment,
   'srd-conditions': conditions,
 };
@@ -1060,6 +1234,7 @@ const SETS = {
 const SOURCE_EXCEPTIONS = {
   'srd-2024-weapons': 'open5e SRD 5.2',
   'srd-2024-classes': 'open5e SRD 5.2',
+  'srd-2024-monsters': 'dnd5eapi SRD 5.2, initiative from open5e SRD 5.2',
   'srd-feats-backgrounds': 'dnd5eapi SRD 5.1 and 5.2',
   'srd-conditions': 'dnd5eapi SRD 5.1 and 5.2',
 };

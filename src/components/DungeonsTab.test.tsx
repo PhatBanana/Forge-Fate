@@ -26,7 +26,7 @@ beforeEach(() => localStorage.clear());
 describe('the brushes', () => {
   it('paints a pillar into the draft', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     // 480px over 48 squares is 10px a square: this lands on square 5,4.
@@ -36,7 +36,7 @@ describe('the brushes', () => {
 
   it('erases by painting the same thing again, and Clear all retires with it', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
@@ -50,7 +50,7 @@ describe('the brushes', () => {
 
   it('raises a square twice and writes the level on the map', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: /raise/i }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 105, clientY: 105 });
@@ -75,7 +75,7 @@ describe('the furniture tools', () => {
 
   it('cycles a door through barred and away again', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     // A room of our own, so the square is certainly inside one.
     await user.click(screen.getByRole('button', { name: 'Room' }));
     giveMapABox();
@@ -108,7 +108,7 @@ describe('the furniture tools', () => {
 
   it('hides a room, and says so on the editor’s own map', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Hidden' }));
     clickSquare(5, 4);
     // The editor draws it dashed, because this is where it is authored. The
@@ -120,7 +120,7 @@ describe('the furniture tools', () => {
 
   it('arms a trap with the DM’s own words, anywhere on the grid', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Trap' }));
     await user.type(screen.getByLabelText(/what it does/i), 'scything blade, DC 15 Dex');
     clickSquare(5, 4);
@@ -137,7 +137,7 @@ describe('the furniture tools', () => {
 
   it('carries all three into the drawer and back', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<DungeonsTab />);
+    const { unmount } = render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Hidden' }));
     clickSquare(5, 4);
     await user.click(screen.getByRole('button', { name: 'Trap' }));
@@ -147,7 +147,7 @@ describe('the furniture tools', () => {
     await user.click(screen.getByRole('button', { name: /save this map/i }));
     unmount();
 
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: /open the sunken abbey/i }));
     expect(document.querySelector('.dmap-room.is-hidden')).toBeTruthy();
     expect(document.querySelector('.dmap-trap')).toBeTruthy();
@@ -157,7 +157,7 @@ describe('the furniture tools', () => {
 describe('the generator inputs', () => {
   it('drives the map from seed, size and rooms', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     expect(mapSvg().getAttribute('aria-label')).toMatch(/from seed first light/i);
 
     await user.clear(screen.getByLabelText(/map seed/i));
@@ -172,7 +172,7 @@ describe('the generator inputs', () => {
 describe('the drawer', () => {
   it('saves under a name, survives a remount, loads back and deletes', async () => {
     const user = userEvent.setup();
-    const first = render(<DungeonsTab />);
+    const first = render(<DungeonsTab ruleset="2014" />);
 
     await user.clear(screen.getByLabelText(/map seed/i));
     await user.type(screen.getByLabelText(/map seed/i), 'the kennel');
@@ -192,7 +192,7 @@ describe('the drawer', () => {
 
     // A fresh mount reads it back; Open restores the draft.
     first.unmount();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     expect(screen.getByText('the kennel, level B2')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /open the kennel/i }));
     expect((screen.getByLabelText(/map seed/i) as HTMLInputElement).value).toBe('the kennel');
@@ -218,7 +218,7 @@ describe('the drawer', () => {
     );
     const user = userEvent.setup();
     const onBattle = vi.fn();
-    render(<DungeonsTab onBattle={onBattle} />);
+    render(<DungeonsTab ruleset="2014" onBattle={onBattle} />);
 
     await user.click(screen.getByRole('button', { name: /use the vault in a battle/i }));
     expect(onBattle).toHaveBeenCalledWith('d9');
@@ -235,14 +235,14 @@ describe('the drawer', () => {
  */
 describe('undo', () => {
   it('has nothing to undo before anything is drawn', () => {
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /↷ Redo/ })).toBeDisabled();
   });
 
   it('takes back a painted square and puts it back again', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
@@ -258,7 +258,7 @@ describe('undo', () => {
 
   it('undoes a whole stroke, not one square of it', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     // One drag: down, then three moves across neighbouring squares.
@@ -277,7 +277,7 @@ describe('undo', () => {
 
   it('answers Ctrl+Z, because nobody drawing looks away to press a button', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
@@ -291,7 +291,7 @@ describe('undo', () => {
 
   it('leaves Ctrl+Z alone while a text field has it', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
@@ -305,7 +305,7 @@ describe('undo', () => {
 
   it('takes back Clear all, which is the one press worth the whole feature', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     await user.click(screen.getByRole('button', { name: 'Pillar' }));
     giveMapABox();
     fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
@@ -332,7 +332,7 @@ describe('the camera keys', () => {
   const zoom = () => document.querySelector('.hud-zoom-n')?.textContent ?? '';
 
   it('zooms in and out, and fits the whole map again', () => {
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     expect(zoom()).toBe('1.0×');
     fireEvent.keyDown(window, { key: '+' });
     expect(zoom()).not.toBe('1.0×');
@@ -341,7 +341,7 @@ describe('the camera keys', () => {
   });
 
   it('takes = and - as well, the keys those two actually live on', () => {
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     fireEvent.keyDown(window, { key: '=' });
     const inned = zoom();
     expect(inned).not.toBe('1.0×');
@@ -350,7 +350,7 @@ describe('the camera keys', () => {
   });
 
   it('pans with WASD once there is somewhere to pan to', () => {
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     // Fitted, the camera has nowhere to go - the clamp holds it centred,
     // which is right and is why this zooms in first.
     fireEvent.keyDown(window, { key: '+' });
@@ -362,7 +362,7 @@ describe('the camera keys', () => {
 
   it('leaves the keys alone while a name is being typed', async () => {
     const user = userEvent.setup();
-    render(<DungeonsTab />);
+    render(<DungeonsTab ruleset="2014" />);
     // A W in "the sword cellar" must not slide the map sideways.
     await user.type(screen.getByLabelText(/name this dungeon/i), 'wasd+');
     expect(zoom()).toBe('1.0×');

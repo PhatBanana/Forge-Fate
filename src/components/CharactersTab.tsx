@@ -1,6 +1,6 @@
 import { useRovingTabs } from './useRovingTabs';
 import { useEffect, useState } from 'react';
-import type { Build } from '../types';
+import type { Build, Ruleset } from '../types';
 import { RULESET_LABELS } from '../types';
 import { CLASSES_BY_ID } from '../data/classes';
 import { RACES_BY_ID } from '../data/races';
@@ -47,6 +47,7 @@ export function CharactersTab({
   onChange,
   bestiary,
   onBestiaryChange,
+  ruleset,
   onEdit,
   onPrint,
   onImport,
@@ -57,6 +58,8 @@ export function CharactersTab({
   /** Monsters you made. Their own store — see `src/bestiary.ts`. */
   bestiary: Monster[];
   onBestiaryChange: (bestiary: Monster[]) => void;
+  /** The edition being played, which decides whose monsters are offered. */
+  ruleset: Ruleset;
   onEdit: () => void;
   onPrint: () => void;
   onImport: (build: Build) => void;
@@ -134,7 +137,7 @@ export function CharactersTab({
       </nav>
 
       {section === 'bestiary' && (
-        <BestiaryTab saved={bestiary} onChange={onBestiaryChange} />
+        <BestiaryTab saved={bestiary} ruleset={ruleset} onChange={onBestiaryChange} />
       )}
 
       {section === 'transfer' && (

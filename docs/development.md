@@ -51,7 +51,7 @@ src/
     classFeatures.ts · subclassFeatures.ts · spellSlots.ts · species2024.ts
     conditions.ts · languages.ts · startingEquipment.ts · rulesText.ts
     sources.ts          which book a row came from, and what this app wrote
-    monsters.ts         334 SRD 5.1 stat blocks, served lazily
+    monsters.ts         334 SRD 5.1 stat blocks and 341 SRD 5.2, served lazily
     srd/                fixtures the data audit checks the tables against, plus
                         the two files the app *serves* rather than checks:
                         srd-2014-text.json and srd-2014-monsters.json, both

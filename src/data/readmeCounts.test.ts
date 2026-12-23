@@ -13,6 +13,7 @@ import { backgroundsFor } from './backgrounds';
 import { weaponsFor } from './weapons';
 import { SUBCLASS_FEATURES } from './subclassFeatures';
 import monsterFixture from './srd/srd-2014-monsters.json';
+import monsterFixture2024 from './srd/srd-2024-monsters.json';
 
 /**
  * The counts the docs state, against the tables.
@@ -44,8 +45,10 @@ const CLAIMS: { what: string; pattern: RegExp; actual: number }[] = [
   { what: 'spells (file map)', pattern: /spells\.ts\s+(\d+) spells/, actual: SPELLS.length },
   { what: 'spells (caveat)', pattern: /later books\.\*\* (\d+) spells/, actual: SPELLS.length },
   { what: 'magic items', pattern: /\*\*Magic items\.\*\* The whole list — (\d+) entries/, actual: MAGIC_ITEMS.length },
-  { what: 'monsters (feature list)', pattern: /\*\*(\d+) SRD monster\s*\n?stat blocks\*\*/, actual: monsterFixture.records.length },
-  { what: 'monsters (file map)', pattern: /monsters\.ts\s+(\d+) SRD 5\.1 stat blocks/, actual: monsterFixture.records.length },
+  { what: '2014 monsters', pattern: /\*\*(\d+) stat blocks from SRD 5\.1/, actual: monsterFixture.records.length },
+  { what: '2024 monsters', pattern: /or (\d+) from SRD 5\.2\*\*/, actual: monsterFixture2024.records.length },
+  { what: '2014 monsters (file map)', pattern: /monsters\.ts\s+(\d+) SRD 5\.1 stat blocks/, actual: monsterFixture.records.length },
+  { what: '2024 monsters (file map)', pattern: /SRD 5\.1 stat blocks and (\d+)/, actual: monsterFixture2024.records.length },
   {
     what: 'magic items with a computed effect',
     pattern: /(\d+) of them change a number/,

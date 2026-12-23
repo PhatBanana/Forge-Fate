@@ -4,7 +4,7 @@ import { parseUsage } from '../data/monsters';
 import type { MonsterCombatant } from '../encounter';
 import { rechargeReady, usesLeft } from '../monsterInstance';
 import { defaultRng, rollDie } from '../engine/dice';
-import { routineFor, strikeOf } from '../engine/strikes';
+import { routinesFor, strikeOf } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
 
@@ -79,9 +79,12 @@ export function MonsterCommandMenu({
 }) {
   const [sub, setSub] = useState<null | 'attack' | 'abilities'>(null);
 
-  const routine = routineFor(monster);
+  const routines = routinesFor(monster);
   const strikes = monster.actions.filter((a) => strikeOf(a) !== null);
-  const announced = monster.actions.filter((a) => strikeOf(a) === null && !a.multiattack?.length);
+  // 2024's bonus actions sit here with the rest of what is said out loud.
+  const announced = [...monster.actions, ...(monster.bonusActions ?? [])].filter(
+    (a) => strikeOf(a) === null && !a.multiattack?.length,
+  );
 
   /** Whether a usage-limited ability can be used right now, and its badge. */
   const gate = (ability: MonsterAbility): { ok: boolean; badge?: string } => {
@@ -135,8 +138,8 @@ export function MonsterCommandMenu({
         <div className="cmd-grid">
           {onMove &&
             item('Move', () => onMove(), 'Walk the lit tiles — movement is its own budget')}
-          {(strikes.length > 0 || routine.length > 0) &&
-            item('Attack', () => setSub('attack'), 'The stat block, aimable', strikes.length + (routine.length ? 1 : 0))}
+          {(strikes.length > 0 || routines.length > 0) &&
+            item('Attack', () => setSub('attack'), 'The stat block, aimable', strikes.length + routines.length)}
           {announced.length > 0 &&
             item('Abilities', () => setSub('abilities'), 'Saves and everything announced', announced.length)}
           {onLog &&
@@ -190,16 +193,19 @@ export function MonsterCommandMenu({
 
       {sub === 'attack' && (
         <div className="cmd-sub">
-          {routine.length > 0 && (
+          {routines.map((routine) => (
             <button
+              key={routine.map((s) => s.label).join()}
               type="button"
               className="hud-act"
               title={`The whole routine: ${routine.map((s) => s.label).join(', ')} — then click a target`}
               onClick={() => onAim(routine)}
             >
-              Multiattack <em>{routine.length}</em>
+              Multiattack
+              {routines.length > 1 && `: ${[...new Set(routine.map((s) => s.label))].join(' + ')}`}{' '}
+              <em>{routine.length}</em>
             </button>
-          )}
+          ))}
           {monster.actions.map((ability) => {
             const strike = strikeOf(ability);
             if (!strike) return null;

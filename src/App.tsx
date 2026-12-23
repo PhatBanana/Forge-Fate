@@ -1255,6 +1255,7 @@ export default function App() {
             onChange={setRoster}
             bestiary={bestiary}
             onBestiaryChange={setBestiary}
+            ruleset={build.ruleset}
             onImport={setBuild}
             onEdit={() => setTab('builder')}
             onPrint={() => setTab('sheet')}
@@ -1263,6 +1264,7 @@ export default function App() {
         )}
         {tab === 'dungeons' && (
           <DungeonsTab
+            ruleset={build.ruleset}
             /* §77: "Use in a battle" - the drawn place goes to the fight in
                one press instead of a four-screen walk through the picker. */
             onBattle={(dungeonId, delve) => {

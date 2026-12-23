@@ -9619,3 +9619,39 @@ take a 22 down to 20; it now adds nothing to a score already past its
 ceiling.
 
 **Gates.** 2773 tests / 139 files (7 new), tsc, oxlint.
+
+## 164. The 2024 bestiary
+
+A 2024 table had been given the 2014 monsters since the bestiary was built,
+and told why on the page: the 2024 endpoint carried three creatures. It carries
+all 341 now, so a 2024 table gets SRD 5.2's and the apology is gone.
+
+**Ids say which edition.** 294 monsters have the same index in both, and a
+saved fight stores a monster's id and nothing else about it. The 2024 ones are
+prefixed `2024:`, so an encounter or dungeon saved before this keeps the stat
+blocks it was built with. What a table is *offered* is its own edition; what it
+can *look up* is either, which is why both files load together.
+
+**Three things the source could not be trusted to say.**
+
+- *Damage.* Upstream flattens every number in an attack's sentence into one
+  list, and everything downstream adds that list up. A goblin's extra 1d4 "if
+  the attack roll had Advantage" would have landed on every hit, and a chimera
+  would have dealt both halves of an either-or. The distiller reads the
+  sentence instead: the first clause, and whatever a bare "plus" joins to it.
+  That also found the flat damage upstream drops - a rat's bite had none.
+- *Multiattack.* About a third are a choice. Each option made of attack rolls
+  is kept as a whole round, so the turn planner can pick a scout's longbow over
+  its shortsword; an option with a condition on it (a clay golem's third Slam)
+  is not offered.
+- *Initiative.* 2024 monsters can be proficient in it and dnd5eapi does not
+  print it. Open5e does. Being a second transcription of the same document it
+  is also a check: a disagreement about armor class, hit points or challenge
+  rating stops the refresh. There were none.
+
+**What is left to the DM.** Conditional damage stays in the prose, not in the
+roll. So does an attack replaced by a spell or a breath. The forecast reads
+the first round a Multiattack allows, not the best one.
+
+Three stat blocks write "reach 5 feet" where the rest write "ft.", which would
+have left an eagle's talons with no reach; `rangeOf` reads both now.

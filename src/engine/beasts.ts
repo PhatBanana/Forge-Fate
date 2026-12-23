@@ -1,3 +1,4 @@
+import { creatureOf } from '../data/monsters';
 import type { Rgb } from './gl/types';
 
 /**
@@ -72,7 +73,7 @@ export const FAMILIES: BeastFamily[] = [
  */
 export function familyOf(monster: { type: string; id?: string }): BeastFamily {
   const type = monster.type.toLowerCase();
-  const id = monster.id ?? '';
+  const id = creatureOf(monster.id ?? '');
   if (type.startsWith('swarm')) return 'swarm';
   // Winged serpents, whatever they are filed under.
   if (id === 'couatl' || id === 'wyvern') return 'dragon';
@@ -248,7 +249,7 @@ export function hueOf(monster: { id: string; type: string }): BeastHue {
     }
   }
   const named = NAMED_KEYS.find((key) => monster.id.includes(key));
-  return named ? NAMED[named] : derivedHue(monster.id);
+  return named ? NAMED[named] : derivedHue(creatureOf(monster.id));
 }
 
 /**

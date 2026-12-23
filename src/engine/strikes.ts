@@ -101,12 +101,13 @@ export const isMelee = (strike: Strike): boolean =>
  * melee, "range 80/320 ft." for a weapon with a long range, and "range 150
  * ft." for a spell attack that has only the one. An attack can say both -
  * eleven do, all of them thrown daggers - and both are kept, because a bandit
- * captain with a dagger really can either stab or throw.
+ * captain with a dagger really can either stab or throw. Three SRD 5.2 blocks
+ * spell the unit out - "reach 5 feet" - so both spellings count.
  */
 export function rangeOf(desc: string): StrikeRange | null {
-  const reach = /reach (\d+)\s*ft/i.exec(desc);
-  const banded = /range (\d+)\/(\d+)\s*ft/i.exec(desc);
-  const flat = banded ? null : /range (\d+)\s*ft/i.exec(desc);
+  const reach = /reach (\d+)\s*f(?:t|eet)/i.exec(desc);
+  const banded = /range (\d+)\/(\d+)\s*f(?:t|eet)/i.exec(desc);
+  const flat = banded ? null : /range (\d+)\s*f(?:t|eet)/i.exec(desc);
 
   const out: StrikeRange = {};
   if (reach) out.reach = Number(reach[1]);
@@ -137,15 +138,27 @@ export function strikeOf(ability: MonsterAbility): Strike | null {
  * back empty here and the caller falls back to `singleStrikes`, which is the
  * same thing the command menu already did by listing each attack separately.
  */
-export function routineFor(monster: Monster): Strike[] {
+export const routineFor = (monster: Monster): Strike[] => routinesFor(monster)[0] ?? [];
+
+/**
+ * Every round its Multiattack allows, the usual one first.
+ *
+ * One for a 2014 monster. A 2024 block often offers a choice - two scimitars
+ * or two shortbows - and each choice is a round of its own.
+ */
+export function routinesFor(monster: Monster): Strike[][] {
   const byName = new Map(monster.actions.map((a) => [a.name, a]));
   const multi = monster.actions.find((a) => a.multiattack?.length);
   if (!multi?.multiattack) return [];
-  return multi.multiattack.flatMap((part) => {
-    const ability = byName.get(part.name);
-    const strike = ability ? strikeOf(ability) : null;
-    return strike ? Array.from({ length: part.count }, () => strike) : [];
-  });
+  return [multi.multiattack, ...(multi.multiattackOr ?? [])]
+    .map((parts) =>
+      parts.flatMap((part) => {
+        const ability = byName.get(part.name);
+        const strike = ability ? strikeOf(ability) : null;
+        return strike ? Array.from({ length: part.count }, () => strike) : [];
+      }),
+    )
+    .filter((round) => round.length > 0);
 }
 
 /** Every single attack the monster has, for when there is no Multiattack. */
@@ -155,15 +168,15 @@ export const singleStrikes = (monster: Monster): Strike[] =>
 /**
  * Every round this monster could choose to throw, each as a whole round.
  *
- * A Multiattack is one option and is taken entire - a dragon does not bite
+ * Each round a Multiattack allows is one option and is taken entire - a dragon does not bite
  * without clawing. Without one, each single attack is its own option, because
  * a goblin picking between its scimitar and its shortbow is choosing, and a
  * planner that was handed only the first action in the list would march every
  * archer into melee.
  */
 export const routineOptions = (monster: Monster): Strike[][] => {
-  const routine = routineFor(monster);
-  return routine.length ? [routine] : singleStrikes(monster).map((s) => [s]);
+  const routines = routinesFor(monster);
+  return routines.length ? routines : singleStrikes(monster).map((s) => [s]);
 };
 
 /**

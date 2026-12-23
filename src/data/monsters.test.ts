@@ -40,9 +40,7 @@ describe('what the fixture carries', () => {
   });
 
   it('says which SRD it came from', () => {
-    // The 2024 endpoint serves three creatures, so there is no licensed
-    // structured source for SRD 5.2's bestiary and the app has to say so
-    // rather than show a 2024 table three monsters long.
+    // SRD 5.2's has its own fixture and its own tests, in monsters2024.test.ts.
     expect((fixture as { source: string }).source).toBe('dnd5eapi SRD 5.1');
   });
 
