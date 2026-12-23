@@ -259,9 +259,11 @@ export function strikesInto(
       odds.mode,
       rng,
     );
-    const natural = d20.rolls[d20.kept] ?? d20.rolls[0];
-    const crit = natural === 20;
-    const hit = natural !== 1 && (crit || d20.total >= effectiveAc);
+    // The face of the die that *counted*. This read `d20.rolls[d20.kept]` until
+    // §165, but `kept` is a face and not a position: under advantage a dropped 1
+    // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
+    const crit = d20.natural === 20;
+    const hit = d20.natural !== 1 && (crit || d20.total >= effectiveAc);
 
     if (!hit) {
       lines.push(

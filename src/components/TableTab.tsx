@@ -2872,11 +2872,8 @@ export function TableTab({
       const max = maxHpOf(began.rosterId);
       if (now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3) {
         const d20 = rollD20(0, 'normal', defaultRng);
-        const natural = d20.rolls[d20.kept] ?? d20.rolls[0];
-        const roll = {
-          total: d20.total,
-          natural: (natural === 20 ? 20 : natural === 1 ? 1 : null) as 20 | 1 | null,
-        };
+        const { natural } = d20;
+        const roll = { total: d20.total, natural };
         const after = applyDeathSaveRoll(now.play, roll, max);
         updated = updatePlay(updated, now.id, after);
         const said =

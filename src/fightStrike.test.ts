@@ -307,3 +307,55 @@ describe('flanking', () => {
     expect(activeEncounter(after).log?.[0]?.text ?? '').not.toContain('flanked');
   });
 });
+
+/*
+  §165. `strikesInto` found the counting die with `rolls[kept]`, and `kept` is a
+  face rather than a position - so under advantage it read whichever die came
+  first. The tests above never saw it: with every die equal, any die is right.
+*/
+describe('two dice, and only one of them counts', () => {
+  /** The faces given, in order, on whatever die is rolled next. */
+  const faces = (...values: [face: number, die: number][]) => {
+    let i = 0;
+    return () => {
+      const [face, die] = values[i++ % values.length];
+      return (face - 0.5) / die;
+    };
+  };
+
+  const swing = (condition: { on: 'attacker' | 'target' }, rng: () => number) => {
+    const roster = table();
+    const v = viewOf(roster);
+    const attacker = charOf(v, 'c0');
+    const goblin = monsterOf(v);
+    const poisoned = updateEncounter(roster, {
+      ...activeEncounter(roster),
+      combatants: activeEncounter(roster).combatants.map((c) =>
+        condition.on === 'target' && c.id === goblin.id && c.kind === 'monster'
+          ? { ...c, conditions: ['restrained'] }
+          : c,
+      ),
+    });
+    const start =
+      condition.on === 'attacker'
+        ? updatePlay(poisoned, 'c0', { ...poisoned.entries[0].play, conditions: ['poisoned'] })
+        : poisoned;
+    const after = strikesInto(
+      viewOf(start), ctx(), start, { name: 'Basher', id: attacker.id }, sword(), goblin, undefined, rng,
+    );
+    return activeEncounter(after).log?.map((line) => line.text).join(' ') ?? '';
+  };
+
+  it('does not turn a dropped 1 into a miss under advantage', () => {
+    const log = swing({ on: 'target' }, faces([1, 20], [19, 20], [3, 6]));
+    expect(log).toMatch(/advantage/);
+    expect(log).toMatch(/hit, 3 slashing/);
+  });
+
+  it('does not turn a dropped 20 into a crit under disadvantage', () => {
+    const log = swing({ on: 'attacker' }, faces([20, 20], [15, 20], [3, 6]));
+    expect(log).toMatch(/disadvantage/);
+    expect(log).toMatch(/hit, 3 slashing/);
+    expect(log).not.toMatch(/CRIT/);
+  });
+});
