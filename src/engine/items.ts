@@ -66,6 +66,9 @@ export const quantityOf = (carried: CarriedItem) => Math.max(1, carried.quantity
 /** What is drunk. The oils and the glue are called potions too, and are not. */
 export const isDrink = (itemId: string): boolean => itemId.startsWith('potion-');
 
+export const consumableSlot = (ruleset: Build['ruleset'], itemId: string) =>
+  ruleset === '2024' && isDrink(itemId) ? 'bonusAction' : 'action';
+
 export function consumeItem(items: CarriedItem[], index: number): CarriedItem[] {
   const carried = items[index];
   if (!carried) return items;

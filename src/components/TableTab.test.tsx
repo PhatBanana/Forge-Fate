@@ -1008,6 +1008,21 @@ describe('the battle screen', () => {
     expect(document.querySelector('.btl-cockpit .pcard')).toBeTruthy();
   });
 
+  it('§194: the DM’s play card spends a potion and heals in the same write', async () => {
+    const user = userEvent.setup();
+    const roster = rosterOf({ ...fighter(), ruleset: '2014', items: [{ itemId: 'potion-of-healing', attuned: false }] });
+    roster.entries[0].play.currentHp = 1;
+    const enc = nextTurn(addCharacter(emptyEncounter(), 'c0', { initiative: 10 })).encounter;
+    const view = setup(updateEncounter(roster, enc));
+    const card = within(document.querySelector('.btl-cockpit .pcard') as HTMLElement);
+    await user.click(card.getByRole('button', { name: /use an item/i }));
+    await user.click(card.getByRole('button', { name: /potion of healing/i }));
+    const { build, play } = view.roster.entries[0];
+    expect(build.items).toEqual([]);
+    expect(play.currentHp).toBe(1 + play.rolls[0].total);
+    expect(play.turn.action).toBe(true);
+  });
+
   it('keeps looking at who you chose when the turn moves on', async () => {
     /*
       The reason the selection is held rather than derived. A DM checks the

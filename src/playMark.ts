@@ -1,8 +1,12 @@
 import { CONDITIONS_BY_ID } from './data/conditions';
+import { magicItemById } from './data/magicItems';
+import { cannotAct } from './engine/advantage';
 import { deriveBuild } from './engine/character';
 import type { BuildContext } from './engine/character';
-import { ROLL_LOG_LIMIT } from './engine/dice';
+import { parseNotation, ROLL_LOG_LIMIT } from './engine/dice';
 import type { RollRecord } from './engine/dice';
+import { consumableSlot, consumeItem, isConsumable } from './engine/items';
+import type { CarriedItem } from './engine/items';
 import { appendLog, isRunning } from './encounter';
 import { endInnate, innateSorcery, startInnate } from './innateSorcery';
 import {
@@ -39,12 +43,21 @@ import type { Roster } from './storage';
 export type PlayMark =
   | { do: 'hurt' | 'heal'; amount: number }
   | { do: 'deathSave'; total: number; natural: 20 | 1 | null }
+  | ItemUseMark
   | ({ do: 'change' } & PlayChange);
+
+export interface ItemUseMark {
+  do: 'useItem';
+  itemId: string;
+  /** Scrolls of the same level can hold different spells. */
+  detail?: string;
+  amount: number;
+}
 
 type Counts = Record<string, number>;
 
 export interface PlayChange {
-  /** Hit points back, from a potion or a second wind. Damage is `hurt`. */
+  /** Hit points back, as from a second wind. Damage is `hurt`. */
   healed?: number;
   /** What is spent: more of it above nought, given back below. By level. */
   slots?: Counts;
@@ -154,6 +167,8 @@ export function markOf(ctx: BuildContext, was: PlayState, next: PlayState): Play
 /** A mark made while the line was down, as it is worth saying later. The turn
     it was made on has gone, and what is left of this one is the DM's to know. */
 export function lateMark(mark: PlayMark): PlayMark | null {
+  // §194: the whole use costs the pip. Replaying it could charge another turn.
+  if (mark.do === 'useItem') return null;
   if (mark.do !== 'change') return mark;
   const { turn: _turn, ...rest } = mark;
   return Object.keys(rest).length > 1 ? rest : null;
@@ -199,6 +214,10 @@ export function isPlayMark(value: unknown): value is PlayMark {
       return whole(value.amount, 1, Number.MAX_SAFE_INTEGER);
     case 'deathSave':
       return whole(value.total, 1, 99) && (value.natural === null || value.natural === 20 || value.natural === 1);
+    case 'useItem':
+      return isShort(value.itemId) && value.itemId !== '' &&
+        maybe(value.detail, (detail) => typeof detail === 'string') &&
+        whole(value.amount, 0, Number.MAX_SAFE_INTEGER);
     case 'change':
       return (
         maybe(value.healed, (n) => whole(n, 1, Number.MAX_SAFE_INTEGER)) &&
@@ -220,7 +239,7 @@ export function isPlayMark(value: unknown): value is PlayMark {
   }
 }
 
-type Outcome = { play: PlayState } | { why: string };
+type Outcome = { play: PlayState; used?: { items: CarriedItem[]; line: string } } | { why: string };
 
 const HELD_BACK = 'What is spent stays spent in a fight. The DM can give it back.';
 
@@ -308,6 +327,43 @@ function change(ctx: BuildContext, was: PlayState, asked: PlayChange, fighting: 
   return { play };
 }
 
+function spendItem(ctx: BuildContext, play: PlayState, mark: ItemUseMark, fighting: boolean): Outcome {
+  const item = magicItemById(mark.itemId);
+  if (!item || !isConsumable(item)) return { why: 'That item cannot be used up.' };
+  const items = ctx.build.items ?? [];
+  const index = items.findIndex((entry) => entry.itemId === item.id && entry.detail === mark.detail);
+  if (index < 0) return { why: `No matching ${item.name} left.` };
+
+  const dice = item.use?.heals ? parseNotation(item.use.heals) : null;
+  const min = dice?.terms.reduce((sum, { count }) => sum + count, dice.modifier) ?? 0;
+  const max = dice?.terms.reduce((sum, { count, die }) => sum + count * die, dice.modifier) ?? 0;
+  if (!whole(mark.amount, min, max)) return { why: `That is not a possible roll for ${item.name}.` };
+
+  const held = cannotAct(play.conditions);
+  if (held) return { why: `${held}: you cannot use an item.` };
+  const turned = changeTurn(play.turn, { spend: [consumableSlot(ctx.build.ruleset, item.id)] }, fighting);
+  if ('why' in turned) return turned;
+  const next = { ...play, turn: turned.turn };
+
+  const written = items[index].detail?.trim();
+  const label = dice ? item.name : item.kind === 'scroll' ? `Read ${item.name}` : `Used ${item.name}`;
+  const working = dice ? `${mark.amount} healed` : item.kind === 'scroll' ? written ?? 'unlabelled' : 'no roll';
+  const line = dice
+    ? `uses ${item.name} — ${working}.`
+    : item.kind === 'scroll'
+      ? `reads ${item.name}${written ? ` — casts ${written}` : ''}. ${item.summary}`
+      : `uses ${item.name}.`;
+  return {
+    play: recordRoll(dice ? heal(next, mark.amount, ctx.hp.total) : next, {
+      kind: 'check',
+      label,
+      total: mark.amount,
+      working,
+    }),
+    used: { items: consumeItem(items, index), line },
+  };
+}
+
 /** Make a mark to a character as they stand, or say why it cannot be made. */
 export function applyMark(ctx: BuildContext, play: PlayState, mark: PlayMark, fighting: boolean): Outcome {
   const max = ctx.hp.total;
@@ -320,6 +376,8 @@ export function applyMark(ctx: BuildContext, play: PlayState, mark: PlayMark, fi
       return hpNow(play, max) > 0
         ? { why: 'You are up. There is no death save to make.' }
         : { play: applyDeathSaveRoll(play, mark, max) };
+    case 'useItem':
+      return spendItem(ctx, play, mark, fighting);
     case 'change':
       return change(ctx, play, mark, fighting);
   }
@@ -327,6 +385,7 @@ export function applyMark(ctx: BuildContext, play: PlayState, mark: PlayMark, fi
 
 /** What the table reads about it. Spending says so on its own pips. */
 function lineFor(mark: PlayMark): string | null {
+  if (mark.do === 'useItem') return null;
   if (mark.do === 'deathSave') return `rolls a death save: ${mark.total}.`;
   if (mark.do !== 'change') return `marks ${mark.amount} ${mark.do === 'hurt' ? 'damage' : 'healed'}.`;
   const names = (ids: string[]) => ids.map((id) => CONDITIONS_BY_ID[id]?.name ?? id).join(', ');
@@ -348,7 +407,15 @@ export function markRoster(roster: Roster, rosterId: string, mark: PlayMark): { 
     isRunning(encounter) && encounter.combatants.some((c) => c.kind === 'character' && c.rosterId === rosterId);
   const made = applyMark(deriveBuild(entry.build), entry.play, mark, fighting);
   if ('why' in made) return made;
-  const next = updatePlay(roster, rosterId, made.play);
-  const line = fighting && lineFor(mark);
+  const { used } = made;
+  const next = used
+    ? {
+        ...roster,
+        entries: roster.entries.map((e) =>
+          e.id === rosterId ? { ...e, build: { ...e.build, items: used.items }, play: made.play, updatedAt: Date.now() } : e,
+        ),
+      }
+    : updatePlay(roster, rosterId, made.play);
+  const line = fighting && (used?.line ?? lineFor(mark));
   return { roster: line ? updateEncounter(next, appendLog(encounter, `${entry.build.name || 'Unnamed'} ${line}`)) : next };
 }

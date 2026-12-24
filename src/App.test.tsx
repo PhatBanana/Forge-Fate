@@ -4,8 +4,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { encodeBuild } from './share';
-import { wizard } from './test/factories';
-import { LEGACY_BUILD_KEY, ROSTER_KEY } from './storage';
+import { fighter, rosterOf, wizard } from './test/factories';
+import { LEGACY_BUILD_KEY, ROSTER_KEY, saveRoster, updatePlay } from './storage';
+import { emptyPlay } from './play';
 
 /**
  * The app shell, and specifically the share-link landing.
@@ -426,4 +427,21 @@ describe('leaving a seat (§144)', () => {
     expect(await screen.findByRole('button', { name: /^Sit as / })).toBeInTheDocument();
     expect(screen.queryByText(/· taken/)).toBeNull();
   });
+});
+
+it('§194: the single-device seat spends its potion and heals on the local roster', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(RULESET_KEY, '2014');
+  const roster = rosterOf({ ...fighter(), ruleset: '2014', items: [{ itemId: 'potion-of-healing', attuned: false }] });
+  saveRoster(updatePlay(roster, 'c0', { ...emptyPlay(), currentHp: 1 }));
+  render(<App />);
+  await user.click(screen.getByRole('button', { name: /take a seat/i }));
+  await user.click(await screen.findByRole('button', { name: /^Sit as / }));
+  await user.click(screen.getByRole('button', { name: 'Action' }));
+  await user.click(screen.getByRole('button', { name: /use an item/i }));
+  await user.click(screen.getByRole('button', { name: /potion of healing/i }));
+  const { build, play } = JSON.parse(localStorage.getItem(ROSTER_KEY)!).entries[0];
+  expect(build.items).toEqual([]);
+  expect(play.currentHp).toBe(1 + play.rolls[0].total);
+  expect(play.turn.action).toBe(true);
 });

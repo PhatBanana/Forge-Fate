@@ -274,9 +274,8 @@ export function PlayCard({
           speed={speed}
           spendOnly={spendOnly}
           slot={menu}
-          // Standalone cards (no battle wiring) still get a working menu:
-          // a lone play write goes through the ordinary channel.
-          onAct={onAct ?? (({ play: next }) => next && onPlayChange(next))}
+          // §194: a seat says which item it used, so the host can spend it too.
+          onAct={onAct ?? (({ play: next, mark }) => next && onPlayChange(next, mark))}
           onAim={onAim}
           onCast={onCast}
           onMoveCommand={onMoveCommand}

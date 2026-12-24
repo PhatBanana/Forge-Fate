@@ -57,6 +57,24 @@ function seat(over: Partial<Parameters<typeof SeatTab>[0]> = {}) {
 }
 
 describe('taking a seat', () => {
+  it('§194: sends the whole potion roll from a full-health seat card', async () => {
+    const user = userEvent.setup();
+    const roster = rosterOf({ ...fighter(), ruleset: '2014', items: [{ itemId: 'potion-of-healing', attuned: false }] });
+    const { onPlay } = seat({ roster, seatId: 'c0', relay: { url: 'ws://x', room: 'X7Q2M4' } });
+    await user.click(screen.getByRole('button', { name: 'Action' }));
+    await user.click(screen.getByRole('button', { name: /use an item/i }));
+    await user.click(screen.getByRole('button', { name: /potion of healing/i }));
+    expect(onPlay).toHaveBeenCalledExactlyOnceWith('c0', {
+      do: 'useItem',
+      itemId: 'potion-of-healing',
+      amount: expect.any(Number),
+      detail: undefined,
+    });
+    const amount = onPlay.mock.calls[0][1].amount;
+    expect(amount).toBeGreaterThanOrEqual(4);
+    expect(amount).toBeLessThanOrEqual(10);
+  });
+
   it('offers every chair, takes a name for the lobby, and sits by operation', async () => {
     const user = userEvent.setup();
     const props = seat();
