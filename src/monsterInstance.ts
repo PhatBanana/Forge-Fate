@@ -1,4 +1,5 @@
-import type { EncounterState, MonsterCombatant } from './encounter';
+import { parseUsage, type MonsterAbility } from './data/monsters';
+import { isRunning, type EncounterState, type MonsterCombatant } from './encounter';
 
 /**
  * §126: what happens to one monster during a fight.
@@ -183,13 +184,45 @@ export function spendMonsterMovement(
   };
 }
 
-/**
- * Mark a monster's reaction spent, or hand it back.
- *
- * Separate from `spendMonsterMovement` despite the family resemblance, because
- * a reaction is spent on somebody *else's* turn - it is the one resource in
- * the fight that leaves while the creature is not acting.
- */
+export type MonsterTurnSlot = 'actionSpent' | 'bonusActionSpent';
+
+export function setMonsterTurnSlot(
+  encounter: EncounterState,
+  id: string,
+  slot: MonsterTurnSlot,
+  spent = true,
+): EncounterState {
+  if (!isRunning(encounter)) return encounter;
+  return {
+    ...encounter,
+    combatants: encounter.combatants.map((c) =>
+      c.kind === 'monster' && c.id === id && (c[slot] === true) !== spent
+        ? { ...c, [slot]: spent || undefined }
+        : c,
+    ),
+  };
+}
+
+export function spendMonsterAbilityUse(
+  encounter: EncounterState,
+  id: string,
+  ability: MonsterAbility,
+): EncounterState {
+  const usage = parseUsage(ability.usage);
+  if (usage?.kind === 'recharge') return setMonsterRecharge(encounter, id, ability.name, false);
+  if (usage?.kind === 'perDay') return spendMonsterUse(encounter, id, ability.name);
+  return encounter;
+}
+
+export function hydrateMonsterTurn(c: MonsterCombatant): MonsterCombatant {
+  return {
+    ...c,
+    actionSpent: c.actionSpent === true || undefined,
+    bonusActionSpent: c.bonusActionSpent === true || undefined,
+  };
+}
+
+/** Reactions can be spent on somebody else's turn. */
 export function spendMonsterReaction(
   encounter: EncounterState,
   id: string,

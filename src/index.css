@@ -10659,12 +10659,18 @@ body:has(.hud-aim-row) .btl-tail {
   z-index: 20;
 }
 
-.cmd-item.is-spent {
+.cmd-item.is-spent,
+.cmd-sub .hud-act.is-spent,
+.rail-plan .hud-advance.is-spent {
   opacity: 0.5;
 }
 
 .cmd-item.is-spent:hover,
-.cmd-item.is-spent:focus-visible {
+.cmd-item.is-spent:focus-visible,
+.cmd-sub .hud-act.is-spent:hover,
+.cmd-sub .hud-act.is-spent:focus-visible,
+.rail-plan .hud-advance.is-spent:hover,
+.rail-plan .hud-advance.is-spent:focus-visible {
   opacity: 0.85;
 }
 

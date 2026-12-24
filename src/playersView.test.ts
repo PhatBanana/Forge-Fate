@@ -124,6 +124,13 @@ describe('what never leaves the DM’s screen', () => {
     expect(sent).toContain('Goblin');
   });
 
+  it('§197: keeps monster turn slots on the DM’s screen', () => {
+    const { roster } = share(fight((enc) => change(enc, 'Goblin', { actionSpent: true, bonusActionSpent: true })));
+    const goblin = named(roster.encounter!, 'Goblin');
+    expect(goblin).not.toHaveProperty('actionSpent');
+    expect(goblin).not.toHaveProperty('bonusActionSpent');
+  });
+
   it('a field nobody has thought about yet', () => {
     const { roster } = share(fight((enc) => ({ ...enc, somethingNew: 'SECRET' }) as EncounterState));
     expect(Object.keys(roster.encounter!).sort()).toEqual([

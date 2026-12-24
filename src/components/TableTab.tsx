@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { Monster } from '../data/monsters';
+import type { Monster, MonsterAbility } from '../data/monsters';
 import type { Ruleset } from '../types';
-import { formatCr, legendaryCost, monsterSummary, parseUsage, searchMonsters } from '../data/monsters';
+import { formatCr, legendaryCost, monsterSummary, searchMonsters } from '../data/monsters';
 import { isCustom, mergeBestiary } from '../bestiary';
 import { srdName, useMonsters } from './useMonsters';
 import { beastArtOf } from '../engine/beasts';
@@ -72,7 +72,9 @@ import {
   spendMonsterReaction,
   setMonsterStance,
   setMonsterNote,
-  spendMonsterUse,
+  setMonsterTurnSlot,
+  spendMonsterAbilityUse,
+  type MonsterTurnSlot,
   tickMonsterConditions,
 } from '../monsterInstance';
 import type { EncounterState, Square } from '../encounter';
@@ -322,9 +324,10 @@ type Tool =
       /**
        * Each click looses one and keeps the rest in hand - Scorching Ray's
        * rays go where the caster likes, and they may wait to see each land.
-       * A Multiattack is the other thing: one click, the whole routine.
+       * A Multiattack can also be split across targets.
        */
       oneByOne?: boolean;
+      monsterCost?: { slot: MonsterTurnSlot; ability?: MonsterAbility };
     }
   /** A spell or a breath with its dice settled, waiting for who it lands on. */
   | {
@@ -670,7 +673,7 @@ export function TableTab({
   */
   const drop = (kind: Tool['kind']) => (t: Tool | null) => (t?.kind === kind ? null : t);
   const setAim = (
-    next: { attacker: string; attackerId?: string; strikes: Strike[]; oneByOne?: boolean } | null,
+    next: Omit<Extract<Tool, { kind: 'aim' }>, 'kind'> | null,
   ) =>
     setTool(next ? { kind: 'aim', ...next } : drop('aim'));
   const setGrab = (next: { byId: string; mode: GrabMode } | null) =>
@@ -1359,6 +1362,7 @@ export function TableTab({
         The monster pays the same bill: movement is a per-turn resource on
         the combatant itself, reset when its turn comes round again.
       */
+      if (needsDash) enc = setMonsterTurnSlot(enc, self.id, 'actionSpent');
       next = updateEncounter(updated, spendMonsterMovement(enc, self.id, cost));
     }
 
@@ -2390,6 +2394,7 @@ export function TableTab({
           enemyPlan.strikes,
           target,
         );
+        updated = updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), active.id, 'actionSpent'));
       }
     }
 
@@ -2408,8 +2413,19 @@ export function TableTab({
     if (tool?.kind !== 'aim') return;
     const [first, ...rest] = tool.strikes;
     const now = tool.oneByOne ? [first] : tool.strikes;
-    resolveStrikes({ name: tool.attacker, id: tool.attackerId }, now, target);
-    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: rest } : null);
+    const who = { name: tool.attacker, id: tool.attackerId };
+    const { monsterCost } = tool;
+    if (monsterCost && who.id) {
+      noteLunge(who.id, target.at);
+      const next = strikesInto(roster, who, now, target);
+      let enc = setMonsterTurnSlot(activeEncounter(next), who.id, monsterCost.slot);
+      if (monsterCost.ability) enc = spendMonsterAbilityUse(enc, who.id, monsterCost.ability);
+      onChange(updateEncounter(next, enc));
+    } else {
+      resolveStrikes(who, now, target);
+    }
+    // §197: the remaining swings belong to the same action.
+    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: rest, monsterCost: undefined } : null);
   };
 
   /**
@@ -2678,8 +2694,12 @@ export function TableTab({
     command menu's Hide entry. The real bonus from whichever side owns it -
     the stat block's Stealth skill, or the sheet's.
   */
-  const rollHide = (combatant: Combatant, spendAction = false) =>
-    onChange(grappleRollHide(fight, roster, combatant, spendAction));
+  const rollHide = (combatant: Combatant, spendAction = false, slot: MonsterTurnSlot = 'actionSpent') => {
+    const next = grappleRollHide(fight, roster, combatant, spendAction);
+    onChange(combatant.kind === 'monster'
+      ? updateEncounter(next, setMonsterTurnSlot(activeEncounter(next), combatant.id, slot))
+      : next);
+  };
 
   /** A click on somebody in the strip or the order: target when aiming, select otherwise. */
   const choose = (id: string) => {
@@ -3783,6 +3803,8 @@ export function TableTab({
 
   const selectedMonster =
     selected?.kind === 'monster' ? byId.get(selected.monsterId) ?? null : null;
+  const planActionSpent = selected?.kind === 'monster' && selected.actionSpent === true &&
+    !!(enemyPlan?.strikes.length || enemyPlan?.move?.dash);
 
   /*
     Acting lives in the right-pane cockpit now: the command menu behind the
@@ -4868,6 +4890,15 @@ export function TableTab({
               </b>{' '}
               — Esc cancels
             </button>
+            {!tool.oneByOne && tool.monsterCost && tool.strikes.length > 1 && (
+              <button
+                type="button"
+                className="hud-target"
+                onClick={() => setTool({ ...tool, oneByOne: true })}
+              >
+                One swing at a time
+              </button>
+            )}
             {tool.oneByOne && tool.strikes.length > 1 && (
               <button
                 type="button"
@@ -6535,7 +6566,11 @@ export function TableTab({
             <span className="hud-k">Its turn</span>
           </div>
           <p className="rail-plan-why">{enemyPlan.reason}</p>
-          <button className="hud-advance" onClick={runPlan}>
+          <button
+            className={`hud-advance${planActionSpent ? ' is-spent' : ''}`}
+            title={planActionSpent ? 'Action spent' : undefined}
+            onClick={runPlan}
+          >
             Run it
           </button>
         </div>
@@ -6547,9 +6582,9 @@ export function TableTab({
         <MonsterCommandMenu
           monster={selectedMonster}
           combatant={selected}
-          onAim={(strikes) => {
+          onAim={(strikes, slot, ability) => {
             putDownTools();
-            setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });
+            setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes, monsterCost: { slot, ability } });
           }}
           onCast={(casting) => armCast(selected, casting)}
           onMove={
@@ -6576,29 +6611,23 @@ export function TableTab({
           onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
           onStance={
             !isRunning(encounter) || selected.id === active?.id
-              ? (stance) => {
+              ? (stance, slot = 'actionSpent') => {
                   // The state and the line in one write: two would each build
                   // from this render's encounter and the second would win.
                   setEncounter(
                     appendLog(
-                      setMonsterStance(encounter, selected.id, stance),
+                      setMonsterStance(setMonsterTurnSlot(encounter, selected.id, slot), selected.id, stance),
                       `${nameOf(selected)} takes the ${
-                        stance === 'disengage' ? 'Disengage' : 'Dodge'
-                      } action.`,
+                        stance === 'disengage' ? 'Disengage' : stance === 'dodge' ? 'Dodge' : 'Ready'
+                      } ${slot === 'bonusActionSpent' ? 'bonus action' : 'action'}.`,
                     ),
                   );
                 }
               : undefined
           }
-          onUse={(ability, note) => {
-            const usage = parseUsage(ability.usage);
-            let enc = encounter;
-            if (usage?.kind === 'recharge') {
-              enc = setMonsterRecharge(enc, selected.id, ability.name, false);
-            } else if (usage?.kind === 'perDay') {
-              enc = spendMonsterUse(enc, selected.id, ability.name);
-            }
-            setEncounter(appendLog(enc, note));
+          onUse={(ability, note, slot) => {
+            const enc = spendMonsterAbilityUse(encounter, selected.id, ability);
+            setEncounter(appendLog(setMonsterTurnSlot(enc, selected.id, slot), note));
           }}
           onRecharge={(ability, ready, rolled) => {
             let enc = ready
@@ -6612,8 +6641,10 @@ export function TableTab({
             );
             setEncounter(enc);
           }}
-          onLog={(text) => setEncounter(appendLog(encounter, `${nameOf(selected)} ${text}`))}
-          onHide={() => rollHide(selected)}
+          onLog={(text) => setEncounter(appendLog(setMonsterTurnSlot(encounter, selected.id, 'actionSpent'), `${nameOf(selected)} ${text}`))}
+          onHide={(slot) => rollHide(selected, false, slot)}
+          running={isRunning(encounter)}
+          onRefund={(slot) => setEncounter(setMonsterTurnSlot(encounter, selected.id, slot, false))}
           moveSpent={isRunning(encounter) && (selected.moved ?? 0) >= speedOf(selected)}
         />
       )}
