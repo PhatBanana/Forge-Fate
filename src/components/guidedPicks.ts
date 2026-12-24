@@ -1,3 +1,4 @@
+import { AGONIZING_BLAST, warlockDamageCantrip } from '../engine/agonizingBlast';
 import { subclassName, subclassesFor } from '../data/classes';
 import { SKILLS } from '../data/skills';
 import type { SkillId } from '../data/skills';
@@ -221,7 +222,11 @@ export function rankedStepFor(
             classOptionIds: reconciled.build.classOptionIds,
           };
         }
-        return { ...build, classOptionIds: [...build.classOptionIds, id] };
+        const next = { ...build, classOptionIds: [...build.classOptionIds, id] };
+        if (id !== AGONIZING_BLAST || build.ruleset !== '2024') return next;
+        const cantrips = ctx.spellcasting.chosen.filter((spell) => warlockDamageCantrip(build, spell, ctx.spellcasting.sources));
+        const pick = cantrips.find((spell) => spell.id === 'eldritch-blast') ?? cantrips[0];
+        return { ...next, agonizingBlastIds: pick ? [pick.id] : [] };
       },
     };
   }

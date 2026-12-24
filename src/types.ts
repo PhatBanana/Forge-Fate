@@ -582,6 +582,7 @@ export interface Feat {
    * `engine/senses.ts`. The Forge catalogue can use it today.
    */
   sight?: SightGrant;
+  concentrationAdvantage?: boolean;
   /**
    * What this feat does to how you get about. Athlete is the SRD's example in
    * both editions, and unlike `sight` this one is used by the shipped
@@ -691,6 +692,8 @@ export interface Build {
    * feature lets you choose. One list, since the option knows its own kind.
    */
   classOptionIds: string[];
+  /** Each cantrip after the first spends another 2024 invocation slot. */
+  agonizingBlastIds?: string[];
   /** Warlock only, and it gates about a third of the invocations. */
   pactBoon?: string;
   /** 2024 only: the weapons this character has mastery with. */

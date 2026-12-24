@@ -1,3 +1,4 @@
+import { agonizingBonus } from '../engine/agonizingBlast';
 import { useState } from 'react';
 import { signed } from '../format';
 import { ABILITIES, ABILITY_NAMES } from '../types';
@@ -1562,21 +1563,25 @@ export function CharacterSheet({
             {spellsByLevel.has(0) && (
               <Box label="Cantrips" className="cs-spelllevel">
                 <ul className="cs-plain">
-                  {spellsByLevel.get(0)!.map((spell) => (
-                    <li key={spell.id}>
-                      <b>{spell.name}</b>
-                      <div className="sub">
-                        {describeSpell(spell)} · {CASTING_TIME_LABELS[spell.castingTime]}
-                        {castAs(spell) && ` · as a ${castAs(spell)}`}
-                        {grantedIds.has(spell.id) && ' · always prepared'}
-                      </div>
-                      {/* Screen only: the printed spellbook is already two
-                          pages, and the summary above is what fits on paper. */}
-                      <div className="cs-screen">
-                        <RulesDisclosure kind="spell" name={spell.name} ruleset={build.ruleset} />
-                      </div>
-                    </li>
-                  ))}
+                  {spellsByLevel.get(0)!.map((spell) => {
+                    const bonus = agonizingBonus(spell, build, ctx.mods.cha, casting.sources);
+                    return (
+                      <li key={spell.id}>
+                        <b>{spell.name}</b>
+                        <div className="sub">
+                          {describeSpell(spell)} · {CASTING_TIME_LABELS[spell.castingTime]}
+                          {bonus !== 0 && ` · Agonizing Blast ${signed(bonus)} damage`}
+                          {castAs(spell) && ` · as a ${castAs(spell)}`}
+                          {grantedIds.has(spell.id) && ' · always prepared'}
+                        </div>
+                        {/* Screen only: the printed spellbook is already two
+                            pages, and the summary above is what fits on paper. */}
+                        <div className="cs-screen">
+                          <RulesDisclosure kind="spell" name={spell.name} ruleset={build.ruleset} />
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Box>
             )}

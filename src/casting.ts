@@ -1,3 +1,4 @@
+import { agonizingBonus } from './engine/agonizingBlast';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import type { Spell } from './data/spells';
@@ -7,7 +8,7 @@ import { recordRoll, recordSpellCast, setTurnSlot, spendPact, spendSlot, startCo
 import { castingBlocks, handsOf } from './engine/components';
 import type { CastingBlock } from './engine/components';
 import { sourceForSpell } from './engine/spellcasting';
-import { effectOf, rayBonus } from './engine/spellEffects';
+import { effectOf } from './engine/spellEffects';
 import { discipleOfLife } from './engine/healing';
 import { isInnate } from './innateSorcery';
 import { isRaging } from './rage';
@@ -90,7 +91,7 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod,
-    perRay: rayBonus(spell, ctx.build.classOptionIds, castingMod),
+    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources),
     toHit: source?.attackBonus ?? null,
     saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),

@@ -38,6 +38,7 @@ export interface OptionText {
    * stopped by it, and this is not.
    */
   sight?: SightGrant;
+  concentrationAdvantage?: boolean;
   /** What taking this option does to how you get about. */
   move?: MoveGrant;
 }
@@ -512,6 +513,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     id: 'eldritch-mind', name: 'Eldritch Mind', kind: 'invocation', classId: 'warlock',
     source: 'TCoE',
     summary: 'Advantage on Constitution saves to maintain concentration.',
+    concentrationAdvantage: true,
     base: 7,
     rules: [
       { when: concentrates(), delta: 2, why: 'Your best spells are concentration, and this protects every one of them for free.' },

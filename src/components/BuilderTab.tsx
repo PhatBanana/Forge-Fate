@@ -1,3 +1,4 @@
+import { AGONIZING_BLAST, agonizingChoices, warlockDamageCantrip } from '../engine/agonizingBlast';
 import { useRovingTabs } from './useRovingTabs';
 import { signed } from '../format';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -2336,7 +2337,21 @@ function ClassOptionsPanel({
   const [expanded, setExpanded] = useState<string[]>([]);
   if (!groups.length) return null;
 
+  const agonizing = agonizingChoices(build);
+  const eligibleCantrips = ctx.spellcasting.chosen.filter((spell) =>
+    warlockDamageCantrip(build, spell, ctx.spellcasting.sources),
+  );
+  const setAgonizing = (ids: string[]) => patch({ agonizingBlastIds: ids });
+
   const toggle = (id: string, kind: string) => {
+    if (id === AGONIZING_BLAST && build.ruleset === '2024') {
+      const held = build.classOptionIds.includes(id);
+      patch({
+        classOptionIds: held ? build.classOptionIds.filter((o) => o !== id) : [...build.classOptionIds, id],
+        agonizingBlastIds: held ? undefined : [],
+      });
+      return;
+    }
     if (kind === 'pact-boon') {
       // Exactly one, and changing it can invalidate invocations that needed
       // the old one - so report what it dropped rather than silently pruning.
@@ -2400,7 +2415,9 @@ function ClassOptionsPanel({
             */
             taken={taken.map((suggestion) => ({
               id: suggestion.id,
-              label: suggestion.option.name,
+              label: group.kind === 'invocation' && build.ruleset === '2024' && suggestion.id === AGONIZING_BLAST
+                ? `Agonizing Blast (${agonizing.map((id) => spellById(id, build.ruleset)?.name ?? id).join(', ') || 'choose a cantrip'})`
+                : suggestion.option.name,
               onRemove: () => toggle(suggestion.id, group.kind),
             }))}
             open={picker === rowId}
@@ -2414,6 +2431,38 @@ function ClassOptionsPanel({
                 onToggle={() => toggle(suggestion.id, group.kind)}
               />
             ))}
+
+            {group.kind === 'invocation' && build.ruleset === '2024' && build.classOptionIds.includes(AGONIZING_BLAST) && (
+              <div>
+                {(agonizing.length ? agonizing : ['']).map((id, index) => (
+                  <div key={index}>
+                    <label>
+                      Agonizing Blast cantrip
+                      <select value={eligibleCantrips.some((spell) => spell.id === id) ? id : ''}
+                        onChange={(e) => setAgonizing(agonizing.length
+                          ? agonizing.map((pick, i) => i === index ? e.target.value : pick)
+                          : [e.target.value])}>
+                        <option value="" disabled>Choose a known Warlock damage cantrip</option>
+                        {eligibleCantrips.filter((spell) => spell.id === id || !agonizing.includes(spell.id))
+                          .map((spell) => <option key={spell.id} value={spell.id}>{spell.name}</option>)}
+                      </select>
+                    </label>
+                    {agonizing.length > 1 && (
+                      <button type="button" className="btn btn-sm"
+                        onClick={() => setAgonizing(agonizing.filter((_, i) => i !== index))}>
+                        Remove cantrip
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {group.open > 0 && agonizing.length > 0 && eligibleCantrips.some((spell) => !agonizing.includes(spell.id)) && (
+                  <button type="button" className="btn btn-sm"
+                    onClick={() => setAgonizing([...agonizing, eligibleCantrips.find((spell) => !agonizing.includes(spell.id))!.id])}>
+                    Add another Agonizing Blast
+                  </button>
+                )}
+              </div>
+            )}
 
             {group.open > 0 && hidden > 0 && (
               <button

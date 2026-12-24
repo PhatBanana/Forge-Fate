@@ -69,6 +69,7 @@ export function PlayCard({
   foesBeside,
   silenced,
   standing,
+  ownTurn,
   speed = ctx.speed.total,
   spendOnly = false,
 }: {
@@ -117,6 +118,7 @@ export function PlayCard({
       does - one glance answers "what can they do". Elsewhere the box still
       opens from a pip and closes behind itself. */
   standing?: boolean;
+  ownTurn?: boolean;
 }) {
   /** Rounds typed beside the condition select; empty is "until removed". */
   const [conditionRounds, setConditionRounds] = useState('');
@@ -289,6 +291,7 @@ export function PlayCard({
           foesBeside={foesBeside}
           silenced={silenced}
           standing={standing}
+          ownTurn={ownTurn}
           onClose={() => {
             if (!standing) setMenu(null);
           }}

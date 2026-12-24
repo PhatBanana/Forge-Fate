@@ -1,6 +1,8 @@
 import type { Combatant } from './encounter';
 import { activeEncounter } from './storage';
 import type { Roster } from './storage';
+import { concentrationAdvantageOf } from './engine/concentration';
+import { concentrationDc } from './play';
 import type { Ability } from './types';
 import { rollD20 } from './engine/dice';
 import type { D20Mode, Rng } from './engine/dice';
@@ -156,6 +158,24 @@ export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng)
   const total = rollD20(odds.bonus, odds.mode, rng).total;
   const pass = total >= dc;
   return { total, pass, text: `${name} ${total} vs DC ${dc}${why}: ${pass ? 'pass' : 'FAIL'}` };
+}
+
+export function rollConcentration(
+  view: FightView,
+  roster: Roster,
+  target: Combatant & { kind: 'character' },
+  damage: number,
+  spell: string,
+  rng: Rng,
+): { held: boolean; text: string } {
+  const ctx = view.buildOf(target.rosterId);
+  const up = ctx && concentrationAdvantageOf(ctx);
+  const odds = saveOddsFor({ ...view, roster }, roster, target, 'con', { spell: false, up });
+  const dc = concentrationDc(damage);
+  const roll = rollD20(odds?.bonus ?? 0, odds?.mode ?? 'normal', rng).total;
+  const held = roll >= dc;
+  const why = odds?.notes.length ? ` (${odds.notes.join('; ')})` : '';
+  return { held, text: `CON save ${roll} vs DC ${dc}${why} to hold ${spell}: ${held ? 'holds' : 'LOST'}.` };
 }
 
 /** How likely they are to fail, for the number under the crosshair. */

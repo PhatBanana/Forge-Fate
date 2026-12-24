@@ -22,7 +22,7 @@ import { consumeItem, isConsumable, isDrink, quantityOf } from '../engine/items'
 import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
-import { damageOf, isRaging, keepRage, rageOf, startRage, strikeFor } from '../rage';
+import { canDeclareReckless, canStartFrenzy, damageOf, declareReckless, frenzyAttack, frenzyStrike, isRaging, keepRage, rageOf, startRage, strikeFor } from '../rage';
 import { attacksPerAction } from '../engine/features';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
@@ -75,6 +75,7 @@ export function CommandMenu({
   foesBeside = [],
   silenced,
   standing,
+  ownTurn = true,
   onClose,
 }: {
   ctx: BuildContext;
@@ -138,6 +139,7 @@ export function CommandMenu({
   /** A standing box never closes - the cockpit keeps it open the way the
       monster rail does. Acting collapses the submenu back to the grid. */
   standing?: boolean;
+  ownTurn?: boolean;
   onClose: () => void;
 }) {
   const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help'>(null);
@@ -185,18 +187,26 @@ export function CommandMenu({
   // off-hand swing lives, exactly as the two-weapon rule splits them.
   const attackLines = ctx.attacks
     .map((line, index) => ({ line, index }))
-    .filter(({ line }) => (slot === 'bonus' ? line.hand === 'off' : line.hand !== 'off'));
+    .filter(({ line }) => (slot === 'bonus'
+      ? line.hand === 'off' || (ownTurn && !play.turn.bonusAction && frenzyAttack(ctx, play, line))
+      : line.hand !== 'off'));
 
-  const swung = (hand: string) =>
-    hand === 'off' ? pressOn(setTurnSlot(play, 'bonusAction', true)) : takeSwing(play, attacksPerAction(ctx.features));
+  const swung = () => slot === 'bonus'
+    ? pressOn(setTurnSlot(play, 'bonusAction', true))
+    : takeSwing(play, attacksPerAction(ctx.features));
 
   const attack = (i: number) => {
     const line = ctx.attacks[i];
+    const next = swung();
+    const reckless = ownTurn && !!play.turn.reckless;
+    const turn = reckless || (ownTurn && canDeclareReckless(ctx, play))
+      ? { ...next.turn, attacked: true as const, ...(reckless ? { reckless: 'active' as const } : {}) }
+      : next.turn;
     log(
-      swung(line.hand),
+      { ...next, turn },
       'attack',
       `${line.weapon.name} to hit`,
-      rollD20(line.toHit, 'normal', defaultRng),
+      rollD20(line.toHit, reckless && line.ability === 'str' ? 'advantage' : 'normal', defaultRng),
     );
   };
 
@@ -429,6 +439,7 @@ export function CommandMenu({
   const swingsLeft = slot === 'action' ? (play.turn.swings ?? 0) : 0;
   const slotName = slot === 'bonus' ? 'Bonus action' : 'Action';
   const whySpent = (label: string) => {
+    if (label === 'Reckless Attack') return null;
     if (label === 'Move') return movementLeft(play, speed) <= 0 ? 'No movement left' : null;
     if (FREE.has(label) || !play.turn[slotKey] || (SWINGS.has(label) && swingsLeft > 0)) return null;
     return `${slotName} spent`;
@@ -549,6 +560,16 @@ export function CommandMenu({
                 },
                 'More damage on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, and no spells',
               )}
+            {slot === 'bonus' && ownTurn && !play.turn.bonusAction && rage && !rage.on && !rage.why && canStartFrenzy(ctx) &&
+              item('Frenzied Rage', () => {
+                onAct({ play: setTurnSlot(startRage(ctx, play, true), 'bonusAction', true), log: 'flies into a frenzy.' });
+                done();
+              }, 'A bonus melee attack on later turns and one level of exhaustion when Rage ends')}
+            {slot === 'action' && ownTurn && canDeclareReckless(ctx, play) &&
+              item('Reckless Attack', () => {
+                onAct({ play: declareReckless(play), log: 'prepares a Reckless Attack.' });
+                done();
+              }, 'Declare before the first attack roll')}
             {slot === 'bonus' && rage?.slipping &&
               item(
                 'Keep raging',
@@ -683,7 +704,7 @@ export function CommandMenu({
                 title={`Roll to hit with the ${line.weapon.name}${line.hand === 'off' ? ' (off hand — bonus action)' : ''}`}
                 onClick={() => attack(index)}
               >
-                {line.weapon.name} {signed(line.toHit)}
+                {line.weapon.name}{slot === 'bonus' && frenzyAttack(ctx, play, line) ? ' (Frenzy)' : ''} {signed(line.toHit)}
               </button>
               <button
                 type="button"
@@ -707,10 +728,11 @@ export function CommandMenu({
                   className="hud-act hud-act-sub"
                   title={`Aim the ${line.weapon.name} at somebody — the app compares the roll to their armor class and applies the damage`}
                   onClick={() => {
-                    onAim([strikeFor(ctx, play, line)]);
+                    const frenzy = slot === 'bonus' && frenzyAttack(ctx, play, line);
+                    onAim([frenzy ? frenzyStrike(ctx, play, line) : strikeFor(ctx, play, line)]);
                     // Aiming is taking the Attack action, same as rolling.
                     onAct({
-                      play: swung(line.hand),
+                      play: swung(),
                     });
                     done();
                   }}

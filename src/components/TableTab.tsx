@@ -6334,6 +6334,7 @@ export function TableTab({
       // The cockpit's box stands open like the monster rail's - one glance
       // answers "what can they do", no pip press first.
       standing
+      ownTurn={isRunning(encounter) && selected.id === active?.id}
       onPlayChange={(next) => onChange(updatePlay(roster, selectedEntry.id, next))}
       onPopOut={() => popOut(selected.id)}
       onAim={(strikes) => {

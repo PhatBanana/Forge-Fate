@@ -1,3 +1,5 @@
+import { agonizingChoices } from './agonizingBlast';
+import { concentrationAdvantageOf } from './concentration';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import type { Ability } from '../types';
 import { featById } from '../data/feats';
@@ -218,7 +220,7 @@ export function analyze(ctx: BuildContext): Finding[] {
 
   const hasConSave = ctx.slices.some((s) => s.klass.saves.includes('con'));
   const concProtection =
-    ctx.featIds.has('war-caster') ||
+    concentrationAdvantageOf(ctx) ||
     (ctx.featIds.has('resilient') && ctx.build.featAsiChoices['resilient'] === 'con');
   if (ctx.concentrates && totalLevel >= 8 && !concProtection && !hasConSave) {
     findings.push({
@@ -584,7 +586,7 @@ export function analyze(ctx: BuildContext): Finding[] {
   // mistake, and it roughly halves the class's at-will damage.
   const isWarlock = ctx.slices.some((s) => s.klass.id === 'warlock');
   if (isWarlock && ctx.weaponStyle === 'spell') {
-    const hasAgonizing = ctx.build.classOptionIds.includes('agonizing-blast');
+    const hasAgonizing = agonizingChoices(ctx.build).includes('eldritch-blast');
     if (!hasAgonizing && slotsFor('invocation', ctx) > 0) {
       findings.push({
         severity: 'warning',

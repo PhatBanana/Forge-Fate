@@ -30,15 +30,6 @@ export interface CastAt {
   perRay?: number;
 }
 
-/**
- * What the character adds to each ray of this spell.
- *
- * One invocation and one spell. The 2024 version may name another cantrip, and
- * the app does not record which, so it is read as the one everybody names.
- */
-export const rayBonus = (spell: Spell, classOptionIds: string[], castingMod: number): number =>
-  spell.id === 'eldritch-blast' && classOptionIds.includes('agonizing-blast') ? castingMod : 0;
-
 const above = (spell: Spell, at: CastAt) =>
   Math.max(0, (at.slotLevel ?? spell.level) - spell.level);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter, placeCombatant } from './encounter';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { generateDungeon } from './engine/dungeon';
@@ -12,9 +12,10 @@ import { saveOddsFor } from './fightSaves';
 import { strikesInto } from './fightStrike';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { blocksOn } from './casting';
-import { addTimedCondition, damage, emptyPlay, longRest, newTurn, pressOn, shortRest, tickConditions, toggleCondition } from './play';
+import { addTimedCondition, damage, emptyPlay, endRage, longRest, newTurn, pressOn, shortRest, tickConditions, toggleCondition } from './play';
 import type { PlayState } from './play';
 import { damageOf, isRaging, keepRage, rageAfterTurn, rageNote, rageOf, startRage, strikeFor } from './rage';
+import { takeAct, turnFor } from './seatActs';
 import { rollOptionsFor } from './seatRolls';
 import { buildOf, ctxOf, rosterOf } from './test/factories';
 import { charOf, fixtureMonster, monsterOf, viewOf } from './test/fight';
@@ -293,5 +294,53 @@ describe('Mindless Rage', () => {
     };
     expect(land(RAGE)).toEqual([]);
     expect(land({})).toEqual(['frightened']);
+  });
+});
+
+describe('Frenzy', () => {
+  const berserker = { classes: [{ classId: 'barbarian', level: 5, subclassId: 'berserker' }] } satisfies Partial<Build>;
+  const seatField = { ...field, visible: null };
+  const started = (roster: Roster) => updateEncounter(roster, nextTurn(activeEncounter(roster)).encounter);
+
+  it('2014 offers a melee bonus attack on later turns and charges exhaustion once', () => {
+    const ctx = at(5, '2014', berserker);
+    const fresh = startRage(ctx, emptyPlay(), true);
+    const first = started(table(5, '2014', fresh, berserker));
+    expect(turnFor(viewOf(first), seatField)!.attacks.some((a) => a.bonus)).toBe(false);
+
+    const next = newTurn(rageAfterTurn(ctx, pressOn(fresh)).play);
+    const roster = updatePlay(first, 'c0', next);
+    const view = viewOf(roster);
+    const attack = turnFor(view, seatField)!.attacks.find((a) => a.bonus)!;
+    expect(attack).toMatchObject({ label: 'Greataxe (Frenzy)', targets: [monsterOf(view).id] });
+    const result = takeAct(view, seatField, {
+      rosterId: 'c0', act: { type: 'attack', attackId: attack.id, target: monsterOf(view).id },
+    }, flat(0.9));
+    if ('why' in result) throw new Error(result.why);
+    expect(playOf(result.roster).turn).toMatchObject({ action: false, bonusAction: true });
+    expect(endRage(endRage(next)).exhaustion).toBe(1);
+    expect(shortRest(next).exhaustion).toBe(1);
+    expect(longRest(next, { barbarian: 5 }).exhaustion).toBe(0);
+  });
+
+  it('2024 spends Frenzy on the first Strength hit after a miss', () => {
+    const ctx = at(5, '2024', berserker);
+    const roster = started(table(5, '2024', startRage(ctx, emptyPlay()), berserker));
+    const view = viewOf(roster);
+    const declared = takeAct(view, seatField, { rosterId: 'c0', act: { type: 'deed', deed: 'reckless' } });
+    if ('why' in declared) throw new Error(declared.why);
+    const live = viewOf(declared.roster);
+    const strike = { ...strikeFor(ctx, playOf(declared.roster), ctx.attacks[0]), damage: [{ dice: '1d1', type: 'slashing' }] };
+    const swing = (roster: Roster, value: number) => strikesInto(
+      now(live, roster), field, roster, { name: 'Barbarian', id: charOf(live, 'c0').id },
+      [strike], monsterOf(live), {}, flat(value),
+    );
+    const missed = swing(declared.roster, 0);
+    expect(playOf(missed).turn).toMatchObject({ reckless: 'active', attacked: true });
+    expect(playOf(missed).turn.frenzyHit).toBeUndefined();
+    const landed = swing(missed, 0.9);
+    expect(logOf(landed)).toContain('Frenzy 2d6');
+    const later = swing(landed, 0.9);
+    expect(logOf(later).match(/Frenzy 2d6/g)).toHaveLength(1);
   });
 });

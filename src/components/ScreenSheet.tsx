@@ -1,3 +1,4 @@
+import { agonizingBonus } from '../engine/agonizingBlast';
 import { useEffect, useRef, useState } from 'react';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import type { Build } from '../types';
@@ -157,7 +158,10 @@ export function ScreenSheet({
     .sort((a, b) => a.localeCompare(b));
 
   // What the class and subclass keep prepared is on the sheet too, §184.
-  const spells = [...ctx.spellcasting.chosen, ...ctx.spellcasting.granted].map((spell) => spell.name);
+  const spells = [...ctx.spellcasting.chosen, ...ctx.spellcasting.granted].map((spell) => {
+    const bonus = agonizingBonus(spell, build, ctx.mods.cha, ctx.spellcasting.sources);
+    return bonus ? `${spell.name} (Agonizing Blast ${signed(bonus)} damage)` : spell.name;
+  });
 
   /*
     §139: what landed since the last render.

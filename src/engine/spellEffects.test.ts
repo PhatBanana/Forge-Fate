@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { spellById, spellsIn } from '../data/spells2024';
 import type { Ruleset } from '../types';
+import { castingOf } from '../casting';
+import { decodeBuild, encodeBuild } from '../share';
+import { emptyPlay } from '../play';
+import { optionGroups } from './classOptions';
+import { agonizingBonus } from './agonizingBlast';
+import { buildOf, ctxOf } from '../test/factories';
 import { parseNotation } from './dice';
-import { averageRoll, damageRolls, describeDamage, describeHealing, effectOf, landsAs, rayBonus } from './spellEffects';
+import { averageRoll, damageRolls, describeDamage, describeHealing, effectOf, landsAs } from './spellEffects';
 import type { Cast } from './spellEffects';
 
 const rolls = (id: string, ruleset: Ruleset, slotLevel?: number, characterLevel = 5, castingMod = 4) =>
@@ -78,9 +84,10 @@ describe('a casting the fight can resolve', () => {
 
   it('puts Agonizing Blast on every beam', () => {
     const blast = spellById('eldritch-blast', '2014')!;
-    expect(rayBonus(blast, ['agonizing-blast'], 4)).toBe(4);
-    expect(rayBonus(blast, [], 4)).toBe(0);
-    expect(rayBonus(spellById('fire-bolt', '2014')!, ['agonizing-blast'], 4)).toBe(0);
+    const build = buildOf({ ruleset: '2014', classOptionIds: ['agonizing-blast'] });
+    expect(agonizingBonus(blast, build, 4)).toBe(4);
+    expect(agonizingBonus(blast, { ...build, classOptionIds: [] }, 4)).toBe(0);
+    expect(agonizingBonus(spellById('fire-bolt', '2014')!, build, 4)).toBe(0);
     const beams = cast('eldritch-blast', '2014', { characterLevel: 11, perRay: 4 });
     expect(beams?.kind === 'strikes' && beams.strikes.map((s) => s.damage[0].dice)).toEqual(['1d10+4', '1d10+4', '1d10+4']);
   });
@@ -125,5 +132,31 @@ describe('a casting the fight can resolve', () => {
         }
       }
     }
+  });
+});
+
+describe('2024 Agonizing Blast', () => {
+  it('stores distinct cantrips through a share link and counts each against the slot budget', () => {
+    const ctx = ctxOf({
+      ruleset: '2024', classes: [{ classId: 'warlock', level: 5 }],
+      spellIds: ['eldritch-blast', 'poison-spray'],
+      classOptionIds: ['agonizing-blast'],
+      agonizingBlastIds: ['poison-spray', 'eldritch-blast', 'poison-spray', 'mage-hand'],
+      weapons: { magicBonus: {} },
+      baseScores: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 16 },
+    });
+    const loaded = decodeBuild(encodeBuild(ctx.build)).build!;
+    expect(loaded.agonizingBlastIds).toEqual(['poison-spray', 'eldritch-blast']);
+    const chosen = ctxOf(loaded);
+    const group = optionGroups(chosen).find((g) => g.kind === 'invocation')!;
+    expect(group.open).toBe(group.slots - 2);
+    const poison = spellById('poison-spray', '2024')!;
+    expect(agonizingBonus(poison, chosen.build, 3, chosen.spellcasting.sources)).toBe(3);
+    expect(agonizingBonus(poison, { ...chosen.build, agonizingBlastIds: undefined }, 3)).toBe(0);
+    const cast = castingOf(chosen, emptyPlay(), poison, 0)?.effect;
+    expect(JSON.stringify(cast)).toMatch(/2d12\+3/);
+
+    const poisonOnly = { ...loaded, spellIds: ['poison-spray'], agonizingBlastIds: ['poison-spray'] };
+    expect(ctxOf(poisonOnly).dpr.sustained).toBeGreaterThan(ctxOf({ ...poisonOnly, agonizingBlastIds: [] }).dpr.sustained);
   });
 });

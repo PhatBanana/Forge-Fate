@@ -109,6 +109,7 @@ export const FEATS: Feat[] = [
   },
   {
     id: 'war-caster',
+    concentrationAdvantage: true,
     rulesets: ['2014', '2024'],
     category: 'general',
     name: 'War Caster',

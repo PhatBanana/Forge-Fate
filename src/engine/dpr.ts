@@ -1,3 +1,4 @@
+import { agonizingBonus } from './agonizingBlast';
 import type { Build } from '../types';
 import type { MasteryProperty, Weapon } from '../data/weapons';
 import { MASTERY_LABELS } from '../data/weapons';
@@ -11,7 +12,7 @@ import type { ClassSlice } from './character';
 import { rageDamage } from './rageDamage';
 import type { ItemEffects } from './items';
 import type { PactBlade } from './pactBlade';
-import { averageRoll, damageRolls, rayBonus } from './spellEffects';
+import { averageRoll, damageRolls } from './spellEffects';
 import { sourceForSpell } from './spellcasting';
 import type { CastingSource } from './spellcasting';
 
@@ -886,7 +887,7 @@ function spellDamageAt(
     slotLevel,
     characterLevel: input.totalLevel,
     castingMod: casting.mod,
-    perRay: rayBonus(spell, input.build.classOptionIds, casting.mod),
+    perRay: agonizingBonus(spell, input.build, input.castingSources?.find((s) => s.classId === 'warlock')?.mod ?? casting.mod, input.castingSources),
   });
   const dice = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice.replace(/[+-]\d+$/, '')), 0);
   const all = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice), 0);
