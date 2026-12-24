@@ -144,8 +144,9 @@ export type SpellEffect =
 
 /** "120 feet" and "Touch", as the reach an attack has. */
 export function reachOf(range: string): StrikeRange | undefined {
-  const feet = /^(\d+) feet/.exec(range);
-  if (feet) return { ranged: { normal: Number(feet[1]), long: Number(feet[1]) } };
+  // Produce Flame: "Self (30-foot throw)".
+  const feet = Number(/^(\d+) feet/.exec(range)?.[1] ?? /\((\d+)-foot throw\)/.exec(range)?.[1]);
+  if (feet) return { ranged: { normal: feet, long: feet } };
   return /^(Touch|Self)/.test(range) ? { reach: 5 } : undefined;
 }
 

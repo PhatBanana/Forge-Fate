@@ -56,6 +56,35 @@ export interface PlannedMove {
   dash: boolean;
 }
 
+/** Somewhere it could stand, and the feet to get there. */
+export interface Spot {
+  at: Square;
+  cost: number;
+}
+
+/** §206: a spell it would cast, from where, and what is expected of it. */
+export interface CastPlan extends Spot {
+  /** The ability that lists it, and the spell. */
+  ability: string;
+  spellId: string;
+  label: string;
+  /** Absent for a cantrip. */
+  level?: number;
+  /** Absent for what it can cast all day. */
+  left?: number;
+  /** Where its ground lies, for one that has some. */
+  placed?: { at: Square; angle: number };
+  targetIds: string[];
+  /** Who else is in it, that it does not know of: down, or hidden. */
+  also?: string[];
+  /** Damage expected of it, by whom it is expected to hurt. */
+  expected: Record<string, number>;
+  /** How many of them that would drop, and all of it added up, none of it
+      counted past the hit points there are to take. */
+  kills: number;
+  dealt: number;
+}
+
 export interface TurnPlan {
   /** Absent when it is already standing where it wants to be. */
   move?: PlannedMove;
@@ -63,6 +92,8 @@ export interface TurnPlan {
   targetId?: string;
   /** The round it means to throw. Empty when it is not attacking. */
   strikes: Strike[];
+  /** §206: or the spell it casts instead. */
+  cast?: CastPlan;
   /** One sentence for the DM, saying why. This is what makes overriding it
       a judgement rather than a guess. */
   reason: string;
@@ -113,6 +144,9 @@ export interface TurnInput {
    * why this is a flag rather than a second planner.
    */
   fleeing?: boolean;
+  /** §206: the best spell it could cast from one of these squares. The caller's,
+      because what a spell does and who is in it are the battle's to know. */
+  castFrom?: (spots: Spot[]) => CastPlan | null;
 }
 
 /** Feet between two squares, on the one rule every distance here runs on:
@@ -161,6 +195,7 @@ const better = (a: Score, b: Score): boolean => {
  * 1. **Attack if you can.** Every round it could throw, against every living
  *    enemy, from every square it can afford to stand on - the best of those
  *    wins. A kill beats more damage, more damage beats a shorter walk.
+ *    §206: a spell is weighed the same way, and wins when it does more.
  * 2. **Do not Dash into an attack.** Dashing *is* the action, so a square
  *    only reachable by Dashing is a square you arrive at with nothing left to
  *    do. Attack plans are priced against ordinary movement only.
@@ -195,7 +230,7 @@ export function planTurn(input: TurnInput): TurnPlan {
 
   // The square it is already on is always a candidate, and costs nothing.
   const here = self.at;
-  const spots: { at: Square; cost: number }[] = [{ at: here, cost: 0 }];
+  const spots: Spot[] = [{ at: here, cost: 0 }];
   for (const at of candidates) {
     if (at.x === here.x && at.y === here.y) continue;
     if (taken.has(keyOf(at))) continue;
@@ -280,6 +315,32 @@ export function planTurn(input: TurnInput): TurnPlan {
           },
         };
       }
+    }
+  }
+
+  /*
+    §206: a spell or a swing. A tie is the swing's, which costs it nothing.
+    Neither is counted past what is left to take, so a goblin on its last hit
+    point is not worth a Cone of Cold.
+  */
+  const cast = input.castFrom?.(spots.filter((s) => s.cost <= budget.base));
+  if (cast) {
+    const hp = foes.find((f) => f.id === best?.plan.targetId)?.hp ?? 0;
+    const [lethal, expected] = best?.score ?? [0, 0];
+    if (cast.kills > lethal || (cast.kills === lethal && cast.dealt > Math.min(expected, hp))) {
+      const named = (ids: string[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
+      const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
+      const names = named(cast.targetIds);
+      const on = listed(names);
+      const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`].filter(Boolean).join(', ');
+      return {
+        ...(cast.cost > 0 ? { move: { to: cast.at, cost: cast.cost, dash: false } } : {}),
+        strikes: [],
+        cast,
+        reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and casts` : 'Casts'} ${cast.label} on ${on}${cost ? ` (${cost})` : ''}${
+          cast.kills ? `, which should drop ${cast.kills === names.length ? (names.length > 1 ? 'them all' : 'them') : cast.kills === 1 ? 'one of them' : `${cast.kills} of them`}` : ''
+        }.${cast.also ? ` ${listed(named(cast.also))}, down or hidden, would be caught in it too.` : ''}`,
+      };
     }
   }
 

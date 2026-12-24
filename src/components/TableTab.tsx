@@ -73,8 +73,6 @@ import {
   spendLegendary,
   spendMonsterMovement,
   spendMonsterReaction,
-  spendMonsterUse,
-  usesLeft,
   setMonsterStance,
   setMonsterNote,
   setMonsterTurnSlot,
@@ -198,8 +196,8 @@ import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
 import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
-import { castersOf } from '../monsterSpells';
-import { castingOf, monsterCastingOf, payForCast, wastedCast } from '../casting';
+import { bestCast, castPlanned, castReach, payMonsterCast } from '../fightMonsterCast';
+import { castingOf, payForCast, wastedCast } from '../casting';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
 import type { ReactContext } from '../fightReact';
@@ -245,7 +243,7 @@ import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
-import type { TurnPlan } from '../engine/enemyTurn';
+import type { Spot, TurnPlan } from '../engine/enemyTurn';
 import { threatened } from '../engine/foresight';
 import {
   chronicleLine,
@@ -2157,6 +2155,10 @@ export function TableTab({
       out: (c.kind === 'monster' && c.dormant) || c.hidden !== undefined,
     }));
 
+  /** §206: with whoever is out of the reckoning left out of this as well. */
+  const castFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
+    bestCast(fight, sightContext, c, actors.filter((a) => a.side === 'party' && !a.out && a.hp > 0).map((a) => a.id), spots);
+
   const enemyPlan = useMemo(() => {
     /*
       §137: the three the original named - an aim, a zone, a walk - rather
@@ -2200,6 +2202,7 @@ export function TableTab({
       approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
+      castFrom: (spots) => castFrom(active, actors, spots),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encounter, tool, active, selected, byId, derived, walkPlan, walk, walkBudget, partyApproach]);
@@ -2271,7 +2274,7 @@ export function TableTab({
           spots.push({ x, y });
         }
         const routines = routineOptions(monster);
-        const reachFeet = routines.length ? Math.max(...routines.map(routineReach)) : 5;
+        const reachFeet = Math.max(castReach(fight, c), ...(routines.length ? routines.map(routineReach) : [5]));
         for (const key of threatened(spots, reachFeet, passes)) dangerKeys.add(key);
       }
 
@@ -2291,10 +2294,19 @@ export function TableTab({
           approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
+          castFrom: (spots) => castFrom(c, actors, spots),
         });
 
         const standAt = plan.move?.to ?? c.at;
         if (plan.move) segments.push({ from: c.at, to: plan.move.to, walk: true });
+        if (plan.cast) {
+          const { placed, targetIds, expected } = plan.cast;
+          const ends = placed && keyOf(placed.at) !== keyOf(standAt)
+            ? [placed.at]
+            : targetIds.flatMap((id) => encounter.combatants.find((t) => t.id === id)?.at ?? []);
+          for (const to of ends) segments.push({ from: standAt, to });
+          for (const id of targetIds) incoming.set(id, (incoming.get(id) ?? 0) + expected[id]);
+        }
         if (plan.targetId) {
           const target = encounter.combatants.find((t) => t.id === plan.targetId);
           if (target?.at) {
@@ -2531,7 +2543,18 @@ export function TableTab({
       }
     }
 
-    if (!enemyPlan.move && !enemyPlan.strikes.length) {
+    // §206: the same, and it says and spends what the menu's own casting would.
+    if (there && enemyPlan.cast) {
+      const { cast } = enemyPlan;
+      const first = activeEncounter(updated).combatants.find((c) => c.id === cast.targetIds[0]);
+      const done = castPlanned(fight, updated, active.id, cast, strikeContext, defaultRng);
+      if (done) {
+        noteLunge(active.id, cast.placed && keyOf(cast.placed.at) !== keyOf(cast.at) ? cast.placed.at : first?.at);
+        updated = done;
+      }
+    }
+
+    if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast) {
       updated = updateEncounter(
         updated,
         appendLog(activeEncounter(updated), `${nameOf(active)} holds.`),
@@ -2626,34 +2649,10 @@ export function TableTab({
   /** §205: and a monster's, off its own list and out of its own uses. */
   const monsterCasts = (id: string, abilityName: string, spellId: string, slot: MonsterTurnSlot) => {
     const caster = encounter.combatants.find((c) => c.id === id);
-    const block = caster?.kind === 'monster' ? byId.get(caster.monsterId) : undefined;
-    const list = block && castersOf(block, ruleset).find((c) => c.ability.name === abilityName);
-    const one = list?.spells.find((s) => s.spell.id === spellId);
-    if (caster?.kind !== 'monster' || !one) return;
-    const { spell, level, uses } = one;
-    if (uses && usesLeft(caster, uses.key, uses.times) <= 0) return;
-    let enc = setMonsterTurnSlot(encounter, id, slot);
-    if (uses) enc = spendMonsterUse(enc, id, uses.key);
-    enc = appendLog(enc, `${nameOf(caster)} casts ${spell.name}${level ? ` (level ${level})` : ''}.`);
-    let next = updateEncounter(roster, enc);
-    // Beginning the next one is what lets go of the last.
-    if (spell.concentration) next = dropConcentration(next, caster);
-    const met = counters(
-      fight, next, { caster, spell, level, unseen: /requiring no (?:spell )?components/i.test(list!.ability.desc) }, strikeContext, defaultRng,
-    );
-    if (met.stopped) {
-      onChange(met.roster);
-      return;
-    }
-    if (spell.concentration) {
-      const now = activeEncounter(met.roster);
-      met.roster = updateEncounter(met.roster, {
-        ...now, combatants: now.combatants.map((c) => (c.id === id && c.kind === 'monster' ? { ...c, concentratingOn: spell.name } : c)),
-      });
-    }
-    const casting = monsterCastingOf(block!, list!, one, ruleset);
-    if (casting) armCast(caster, casting);
-    onChange(met.roster);
+    const cast = caster && payMonsterCast(fight, roster, { id, ability: abilityName, spellId, slot }, strikeContext, defaultRng);
+    if (!cast) return;
+    if (cast.casting) armCast(caster, cast.casting);
+    onChange(cast.roster);
   };
 
   /** Hit points left, or a character on the floor - who a fireball still burns. */
@@ -4229,7 +4228,7 @@ export function TableTab({
   const selectedMonster =
     selected?.kind === 'monster' ? byId.get(selected.monsterId) ?? null : null;
   const planActionSpent = selected?.kind === 'monster' && selected.actionSpent === true &&
-    !!(enemyPlan?.strikes.length || enemyPlan?.move?.dash);
+    !!(enemyPlan?.strikes.length || enemyPlan?.cast || enemyPlan?.move?.dash);
 
   /*
     Acting lives in the right-pane cockpit now: the command menu behind the

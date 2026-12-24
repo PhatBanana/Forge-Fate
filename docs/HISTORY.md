@@ -11020,3 +11020,37 @@ that needs one, is too.
 
 Gates: `scratchpad/run204.mjs`, one round on a phone and on a desktop: a Cone of Cold stopped by the
 player, a Hold Person stopped by the DM's mage, and a goblin's hit turned by a Shield.
+
+## 206. "Run it" casts
+
+A mage walked up to a fighter and hit them with a dagger, because the planner had only ever seen
+weapons. Since §205 a monster's spells land for real, so the plan can weigh them.
+
+**It is the same question `planTurn` always asked**, by the average and the chance of it: drop
+somebody if you can, then do the most damage, then walk the least. `bestCast` (`fightMonsterCast.ts`)
+asks it of every damaging spell with uses left, from every square the monster could reach without a
+Dash, for every place the ground of it could go. A smaller slot wins a tie, a weapon wins one against
+any spell, and nothing is counted past the hit points there are to take, so a goblin's last hit point
+does not cost a Cone of Cold. A long walk takes a little off, so nobody crosses the room for one point.
+
+**What it will not do.** It never catches its own side or itself. Whether a fireball is worth a goblin
+is the DM's to say. It cannot speak in a Silence, and steps out of one. It plans no Hold Person, Fear,
+healing, wall, or spell that stays on the ground, because what those are worth depends on the table.
+
+The card says which spell, on whom, at what level and what is left, and names anybody down or hidden
+who would be caught as well. One press walks, pays, asks whoever could counter it (§204) and lands it,
+as one undo. The danger wash and the intents count spells too, so a mage's wash is most of a room.
+
+`payMonsterCast` came out of the battle screen, so the menu and the plan pay in one place.
+
+**What the review found.** A burst could be centred inside a wall and reach the room behind it.
+Magic Missile went on hitting somebody its second dart had dropped, and each one was a failed death
+save. The plan flinched from a shot at close quarters, which the dice here do not punish. Produce Flame
+was a touch spell.
+
+Not done. A dragon's breath is still pressed by hand. A 5.2 dragon may trade one attack for a spell,
+and the plan has it do one or the other. Resistances are not looked at, for spells or for weapons. A
+cornered creature still turns to fight without being told how.
+
+Gates: `scratchpad/run206.mjs`, a mage run twice with the player on a phone and on a desktop: a cone
+let through and shaped around the goblin beside its target, and a spell countered.

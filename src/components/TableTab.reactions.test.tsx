@@ -483,4 +483,26 @@ describe('§205: a spell that waits for an answer', () => {
     expect(said).toMatch(/paralyzed/i);
     expect(said).not.toMatch(/vs DC/);
   });
+
+  it('§206: is what "Run it" casts, stopped or landed as one step', async () => {
+    const t = await table(facing((r) => {
+      const enc = activeEncounter(r);
+      return updateEncounter(r, { ...enc, combatants: enc.combatants.filter((c) => c.kind === 'monster' || c.rosterId === 'c0') });
+    }));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const before = JSON.stringify(t.enc());
+    const run = await screen.findByRole('button', { name: 'Run it' });
+    expect(document.querySelector('.rail-plan-why')!.textContent).toMatch(/Casts Cone of Cold on .* \(level 5, 1 left\)/);
+    fireEvent.click(run);
+    expect(t.asks()).toMatchObject([{ when: 'casts', who: 'Mage', with: 'Cone of Cold' }]);
+    expect(JSON.stringify(t.enc())).toBe(before);
+    await reply(t);
+    await vi.waitFor(() => expect(t.play(0).currentHp).not.toBeNull());
+    expect(t.goblin()).toMatchObject({ actionSpent: true, usesSpent: { '5th-level slots': 1 } });
+    // Nothing is left to point: it has landed.
+    expect(document.querySelector('.hud-aim-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.play(0).currentHp).toBeNull();
+    expect(t.goblin().usesSpent ?? {}).toEqual({});
+  });
 });
