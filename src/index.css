@@ -5879,10 +5879,15 @@ input.pcard-amount {
 
 .strip-tile .strip-name {
   font-size: 12px;
+  line-height: 1.1;
   font-weight: 600;
-  white-space: nowrap;
+  /* Two lines, because "Young Red Dragon 1" and "Young Red Dragon 2" both cut
+     to "Young ..." and differ only in the part that went missing. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .strip-tile .strip-bar {
@@ -7381,7 +7386,7 @@ input.pcard-amount {
 /* ------------------------------------------------------ clocks on the bar */
 
 .hud-rounds {
-  width: 46px;
+  width: 64px;
   font-size: 11px;
   padding: 3px 5px;
   background: none;

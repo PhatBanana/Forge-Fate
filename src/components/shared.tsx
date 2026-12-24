@@ -67,6 +67,7 @@ export function DamageField({
         type="number"
         min={0}
         className="pcard-amount"
+        placeholder="hp"
         aria-label={label}
         value={amount}
         onChange={(e) => setAmount(e.target.value)}

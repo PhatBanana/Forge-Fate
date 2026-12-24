@@ -339,7 +339,7 @@ export function PlayCard({
           type="number"
           min={1}
           className="hud-rounds"
-          placeholder="∞"
+          placeholder="rounds"
           aria-label="Rounds the next condition lasts — empty means until removed"
           title="Rounds the next condition lasts — empty means until removed"
           value={conditionRounds}

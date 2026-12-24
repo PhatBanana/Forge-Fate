@@ -82,6 +82,8 @@ export interface SpellDamage {
    * is still the whole casting: Scorching Ray is 6d6 in rays of 2d6.
    */
   ray?: string;
+  /** Sacred Flame alone: cover does not help the save. */
+  ignoresCover?: boolean;
   /** Acid Arrow alone: a miss still deals half. */
   halfOnMiss?: boolean;
   /**
@@ -248,7 +250,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'A Dexterity save or take radiant damage. Ignores cover.',
-    damage: { dice: '1d8', type: 'radiant', scaling: 'cantrip', save: 'dex', halfOnSave: false },
+    damage: { dice: '1d8', type: 'radiant', scaling: 'cantrip', save: 'dex', halfOnSave: false, ignoresCover: true },
     base: 6,
     note: 'Ignoring cover is genuinely useful, but Dexterity is the save most monsters are good at. The weakest of the main damage cantrips.',
   },

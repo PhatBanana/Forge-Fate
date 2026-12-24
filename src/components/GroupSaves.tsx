@@ -8,6 +8,8 @@ export interface SaveCall {
   damage: string;
   /** Half on a pass - the commonest rider in the game, so it defaults on. */
   half: boolean;
+  /** Magic Resistance answers a spell and not a rockfall. */
+  spell: boolean;
 }
 
 export interface SaveResult {
@@ -19,6 +21,8 @@ export interface SaveResult {
   pass: boolean;
   /** What tilted the roll, or stopped it. */
   notes: string[];
+  /** Evasion, which changes what "half on a pass" means for them. */
+  evasion: boolean;
 }
 
 /**
@@ -45,7 +49,7 @@ export function GroupSaves({
   onApply: (call: SaveCall) => void;
   onDiscard: () => void;
 }) {
-  const [form, setForm] = useState<SaveCall>({ ability: 'dex', dc: 15, damage: '', half: true });
+  const [form, setForm] = useState<SaveCall>({ ability: 'dex', dc: 15, damage: '', half: true, spell: true });
 
   return (
     <Panel
@@ -93,6 +97,14 @@ export function GroupSaves({
           />
           <span>Half on a pass</span>
         </label>
+        <label className="checkbox" style={{ alignSelf: 'center' }} title="Magic Resistance works against spells and not against a rockfall">
+          <input
+            type="checkbox"
+            checked={form.spell}
+            onChange={(e) => setForm({ ...form, spell: e.target.checked })}
+          />
+          <span>It is a spell</span>
+        </label>
         <button
           className="btn btn-sm btn-primary"
           style={{ alignSelf: 'center' }}
@@ -121,6 +133,7 @@ export function GroupSaves({
                     </>
                   )}
                   {result.notes.length > 0 && <> — {result.notes.join('; ')}</>}
+                  {result.evasion && <> — Evasion</>}
                 </span>
               </li>
             ))}

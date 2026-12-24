@@ -47,13 +47,11 @@ import {
   setInitiative,
   sortCombatants,
   placeCombatant,
-  recordDamage,
   ENVIRONMENT,
   appendLog,
   delayTurn,
 } from '../encounter';
 import {
-  damageMonster,
   setBroken,
   setDormant,
   setHidden,
@@ -162,7 +160,7 @@ import {
 import type { StrikeContext } from '../fightStrike';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
-import { concentrationDc, damage, dash,   hpNow, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
+import { dash,   hpNow, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
 import { defaultRng, expectedTotal, parseNotation, rollD20 } from '../engine/dice';
 import { CONDITIONS, CONDITIONS_BY_ID, conditionTextFor } from '../data/conditions';
 import { hitChance } from '../engine/dpr';
@@ -186,9 +184,10 @@ import { InitiativeStrip } from './InitiativeStrip';
 import { MonsterCommandMenu } from './MonsterTray';
 import type { Strike } from './MonsterTray';
 import { routineOptions, routineReach, strikeOfLine } from '../engine/strikes';
-import { arrive } from '../fightSpells';
+import { arrive, oddsAgainst } from '../fightSpells';
+import { landDamage } from '../fightDamage';
 import type { ArrivingEffect, Casting } from '../fightSpells';
-import { failChanceOf, rollSave, saveOddsFor } from '../fightSaves';
+import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
 import { threatened } from '../engine/foresight';
@@ -2306,12 +2305,18 @@ export function TableTab({
     return effect.kind === 'save' && (effect.many || area) ? Infinity : 1;
   })();
 
+  /** Cover from where it bursts, or from the caster when it is pointed at somebody. */
+  const castCover = (at: Square): Cover => {
+    if (tool?.kind !== 'cast') return 'none';
+    const from = tool.placed?.at ?? encounter.combatants.find((c) => c.id === tool.casterId)?.at;
+    return from ? lineOfSight(sightContext, from, at).cover : 'none';
+  };
+
   const landCast = (ids: string[]) => {
     if (tool?.kind !== 'cast') return;
     const { effect, label, spell } = tool.casting;
-    onChange(
-      arrive(fight, roster, { by: { name: tool.caster, id: tool.casterId }, label, effect, spell }, ids),
-    );
+    const by = { name: tool.caster, id: tool.casterId };
+    onChange(arrive(fight, roster, { by, label, effect, spell, coverAt: castCover }, ids));
     setTool(
       effect.kind === 'sure' && effect.times > 1
         ? { ...tool, casting: { ...tool.casting, effect: { ...effect, times: effect.times - 1 } } }
@@ -2751,7 +2756,8 @@ export function TableTab({
         ) {
           return [];
         }
-        const odds = effect.kind === 'save' ? saveOddsFor(fight, roster, c, effect.ability, spell) : null;
+        const odds =
+          effect.kind === 'save' ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: castCover }) : null;
         return [
           {
             id: c.id,
@@ -2795,12 +2801,10 @@ export function TableTab({
       .map((c) => {
         const hp = hpOf(c);
         if (!hp || hp.now === 0) return null;
-        // The ground and their conditions count. Whether it is a spell this
-        // panel was not told, so Magic Resistance is the DM's to remember.
-        const odds = saveOddsFor(fight, roster, c, ability, false);
+        const odds = saveOddsFor(fight, roster, c, ability, { spell: saveForm.spell });
         if (!odds) return null;
         const { total, pass } = rollSave(odds, ability, saveForm.dc, defaultRng);
-        return { id: c.id, name: nameOf(c), bonus: odds.bonus, total, pass, notes: odds.notes };
+        return { id: c.id, name: nameOf(c), bonus: odds.bonus, total, pass, notes: odds.notes, evasion: odds.evasion };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null);
 
@@ -2822,42 +2826,16 @@ export function TableTab({
     const amount = Math.max(0, Math.round(Number(saveForm.damage) || 0));
     if (!amount || !saveResults) return;
 
-    let enc = encounter;
     let updated = roster;
     for (const result of saveResults) {
-      const dealt = result.pass ? (saveForm.half ? Math.floor(amount / 2) : 0) : amount;
-      if (!dealt) continue;
-      const combatant = enc.combatants.find((c) => c.id === result.id);
-      if (!combatant) continue;
-      // The zone's damage scores too - no single hand behind it, so no
-      // dealer, but every point taken and every knockdown counts.
-      const hpBefore = hpOf(combatant)?.now ?? 0;
-      enc = recordDamage(enc, {
-        to: combatant.id,
-        amount: Math.min(dealt, hpBefore),
-        downed: hpBefore > 0 && hpBefore - dealt <= 0,
-      });
-      if (combatant.kind === 'monster') {
-        if (combatant.dormant) {
-          enc = appendLog(setDormant(enc, combatant.id, false), `${combatant.label} activates!`);
-        }
-        enc = damageMonster(enc, combatant.id, dealt);
-      } else {
-        const entry = updated.entries.find((e) => e.id === combatant.rosterId);
-        const max = maxHpOf(combatant.rosterId);
-        if (entry) {
-          if (entry.play.concentratingOn) {
-            enc = appendLog(
-              enc,
-              `${result.name} is concentrating on ${entry.play.concentratingOn} — CON save DC ${concentrationDc(dealt)}.`,
-            );
-          }
-          updated = updatePlay(updated, entry.id, damage(entry.play, dealt, max));
-        }
-      }
+      const dealt = Math.floor(amount * shareTaken(result.evasion, result.pass, saveForm.half));
+      const target = activeEncounter(updated).combatants.find((c) => c.id === result.id);
+      // No single hand behind it, so no dealer, but every point taken and
+      // every knockdown counts.
+      if (target) updated = landDamage(fight, updated, target, dealt, undefined, defaultRng);
     }
-    enc = appendLog(
-      enc,
+    const enc = appendLog(
+      activeEncounter(updated),
       `${amount} damage applied${saveForm.half ? ', half on a pass' : ' to the failed'}.`,
     );
     onChange(updateEncounter(updated, enc));
@@ -6135,7 +6113,7 @@ export function TableTab({
             type="number"
             min={1}
             className="hud-rounds"
-            placeholder="∞"
+            placeholder="rounds"
             aria-label="Rounds the next condition lasts — empty means until removed"
             title="Rounds the next condition lasts — empty means until removed"
             value={monsterRounds}

@@ -106,7 +106,7 @@ export interface Cast extends CastAt {
  */
 export type SpellEffect =
   | { kind: 'strikes'; strikes: Strike[] }
-  | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean }
+  | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */
   | { kind: 'sure'; rolls: SpellRoll[]; times: number }
   | { kind: 'heal'; dice: string; targets: number };
@@ -153,6 +153,7 @@ export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
       half: damage.halfOnSave ?? false,
       rolls,
       many: (damage.targets ?? 1) > 1,
+      ...(damage.ignoresCover ? { ignoresCover: true } : {}),
     };
   }
 

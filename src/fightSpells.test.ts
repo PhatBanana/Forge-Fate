@@ -4,9 +4,9 @@ import type { EncounterState } from './encounter';
 import { setDormant, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { arrive, halved } from './fightSpells';
+import { arrive, halved, oddsAgainst } from './fightSpells';
 import type { ArrivingEffect } from './fightSpells';
-import { evades, failChanceOf, rollSave, saveOddsFor } from './fightSaves';
+import { failChanceOf, rollSave, saveOddsFor } from './fightSaves';
 import { hpNowIn } from './fightFacts';
 import { charOf, fixtureMonster, monsterOf, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
@@ -130,7 +130,7 @@ describe('a spell that lands, and one that mends', () => {
 describe('what stands behind a save', () => {
   const oddsOf = (roster: Roster, ability: 'dex' | 'wis' | 'str', spell: boolean, kind: 'monster' | 'c0' = 'monster') => {
     const v = viewOf(roster);
-    return saveOddsFor(v, roster, kind === 'monster' ? monsterOf(v) : charOf(v, 'c0'), ability, spell)!;
+    return saveOddsFor(v, roster, kind === 'monster' ? monsterOf(v) : charOf(v, 'c0'), ability, { spell })!;
   };
 
   it('reads Magic Resistance, against spells and nothing else', () => {
@@ -168,7 +168,7 @@ describe('what stands behind a save', () => {
       const roster = table('ogre', [{ ...fighter(), classes: [{ classId: 'rogue', level }] }]);
       const v = viewOf(roster);
       const c = charOf(v, 'c0');
-      return { roster, c, does: evades(v, c, 'dex', saveOddsFor(v, roster, c, 'dex', true)!) };
+      return { roster, c, does: saveOddsFor(v, roster, c, 'dex', { spell: true })!.evasion };
     };
     expect(at(6).does).toBe(false);
     const { roster, c, does } = at(7);
@@ -179,12 +179,35 @@ describe('what stands behind a save', () => {
   });
 
   it('puts a percentage on it that the dice keep', () => {
-    const plain = { bonus: 2, mode: 'normal' as const, fails: false, notes: [] };
+    const plain = { bonus: 2, mode: 'normal' as const, fails: false, notes: [], evasion: false };
     // DC 15 at +2 needs a 13: twelve faces in twenty fail.
     expect(failChanceOf(plain, 15)).toBeCloseTo(0.6);
     expect(failChanceOf({ ...plain, mode: 'advantage' }, 15)).toBeCloseTo(0.36);
     expect(failChanceOf({ ...plain, mode: 'disadvantage' }, 15)).toBeCloseTo(0.84);
     expect(failChanceOf({ ...plain, fails: true }, 1)).toBe(1);
     expect(failChanceOf({ ...plain, bonus: 30 }, 15)).toBe(0);
+  });
+});
+
+describe('cover against a save', () => {
+  const covered = (over = {}, coverAt = () => 'half' as const) => {
+    const roster = table();
+    const ogre = monsterOf(viewOf(roster));
+    const at = { ...ogre, at: { x: 1, y: 1 } };
+    const effect = fire(over) as Extract<ArrivingEffect, { kind: 'save' }>;
+    return oddsAgainst(viewOf(roster), roster, at, { effect, spell: true, coverAt })!;
+  };
+
+  it('is worth on a Dexterity save what it is worth to armor class', () => {
+    const open = oddsAgainst(viewOf(table()), table(), monsterOf(viewOf(table())), {
+      effect: fire() as Extract<ArrivingEffect, { kind: 'save' }>, spell: true,
+    })!;
+    expect(covered().bonus).toBe(open.bonus + 2);
+    expect(covered().notes).toEqual(['half cover +2']);
+  });
+
+  it('does nothing for the other saves, nor against Sacred Flame', () => {
+    expect(covered({ ability: 'con' }).notes).toEqual([]);
+    expect(covered({ ignoresCover: true }).notes).toEqual([]);
   });
 });

@@ -79,6 +79,29 @@ describe('ground that bites', () => {
     expect(activeEncounter(spared).log?.[0]?.text).toMatch(/pass.*no damage/);
   });
 
+  it('asks about Magic Resistance only where a spell made the ground', () => {
+    const roster = updateEncounter(rosterOf(fighter()), addMonster(emptyEncounter(), fixtureMonster('imp'), { rng: () => 0.5 }));
+    const v = viewOf(roster);
+    const said = (spell: boolean) => {
+      const zone = fire({ effect: { damage: { dice: '2d6', type: 'radiant' }, spell, save: { ability: 'con', dc: 15, half: true } } } as Partial<Zone>);
+      return activeEncounter(biteZone(v, roster, monsterOf(v).id, zone, 'walks into', minRoll)).log![0].text;
+    };
+    expect(said(true)).toMatch(/Magic Resistance/);
+    expect(said(false)).not.toMatch(/Magic Resistance/);
+  });
+
+  it('lets a Rogue out of it with Evasion', () => {
+    const rogue = { ...fighter(), classes: [{ classId: 'rogue' as const, level: 7 }] };
+    const roster = updateEncounter(rosterOf(rogue), addCharacter(emptyEncounter(), 'c0', { initiative: 20 }));
+    const before = hpNowOf(roster, 'c0');
+    const v = viewOf(roster);
+    const at = (dc: number) =>
+      fire({ effect: { damage: { dice: '2d6', type: 'Fire' }, save: { ability: 'dex', dc, half: true } } } as Partial<Zone>);
+    const bitten = (dc: number) => before - hpNowOf(biteZone(v, roster, charOf(v, 'c0').id, at(dc), 'walks into', maxRoll), 'c0');
+    expect(bitten(99)).toBe(6);
+    expect(bitten(5)).toBe(0);
+  });
+
   it('tallies the hit for the debrief, capped at what was there to take', () => {
     const roster = table();
     const v = viewOf(roster);

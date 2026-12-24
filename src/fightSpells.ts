@@ -12,7 +12,10 @@ import { combatantName } from './hitPoints';
 import { defencesOf, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
-import { evades, rollSave, saveOddsFor } from './fightSaves';
+import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
+import type { SaveOdds } from './fightSaves';
+import type { Combatant, Square } from './encounter';
+import type { Cover } from './engine/sight';
 
 /**
  * §166: a spell arriving.
@@ -51,7 +54,23 @@ export interface Arrival {
   label: string;
   effect: ArrivingEffect;
   spell: boolean;
+  /** What stands between a square and where this came from. */
+  coverAt?: (at: Square) => Cover;
 }
+
+/** What a target rolls against this, for the dice and for the percentage. */
+export const oddsAgainst = (
+  view: FightView,
+  roster: Roster,
+  target: Combatant,
+  { effect, spell, coverAt }: Pick<Arrival, 'spell' | 'coverAt'> & {
+    effect: Extract<ArrivingEffect, { kind: 'save' }>;
+  },
+): SaveOdds | null =>
+  saveOddsFor(view, roster, target, effect.ability, {
+    spell,
+    cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
+  });
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -79,7 +98,7 @@ const rollAll = (rolls: SpellRoll[], rng: Rng) =>
 export function arrive(
   view: FightView,
   roster: Roster,
-  { by, label, effect, spell }: Arrival,
+  { by, label, effect, spell, coverAt }: Arrival,
   targetIds: string[],
   rng: Rng = defaultRng,
 ): Roster {
@@ -119,13 +138,12 @@ export function arrive(
     let verdict = '';
 
     if (effect.kind === 'save') {
-      const odds = saveOddsFor(view, out, target, effect.ability, spell);
+      const odds = oddsAgainst(view, out, target, { effect, spell, coverAt });
       if (!odds) continue;
       const save = rollSave(odds, effect.ability, effect.dc, rng);
       verdict = ` ${save.text},`;
-      const slips = effect.half && evades(view, target, effect.ability, odds);
-      if (slips) notes.push('Evasion');
-      const share = save.pass ? (effect.half && !slips ? 0.5 : 0) : slips ? 0.5 : 1;
+      if (effect.half && odds.evasion) notes.push('Evasion');
+      const share = shareTaken(odds.evasion, save.pass, effect.half);
       if (share === 0) amounts = amounts.map(() => 0);
       else if (share === 0.5) amounts = halved(amounts);
     }

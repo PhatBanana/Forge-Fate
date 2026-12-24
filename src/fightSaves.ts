@@ -5,6 +5,8 @@ import type { Ability } from './types';
 import { rollD20 } from './engine/dice';
 import type { D20Mode, Rng } from './engine/dice';
 import { exhaustionEffect } from './engine/exhaustion';
+import { COVER_AC } from './engine/sight';
+import type { Cover } from './engine/sight';
 import { grantsUnder, sideOf } from './zones';
 import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -18,9 +20,18 @@ import type { FightView } from './fightFacts';
  * thirty-odd stat blocks that no roll had ever read. This is the one place
  * that knows what stands behind a save, the way `advantage.ts` is for attacks.
  *
- * Not here: cover against a Dexterity save, which needs to know where the
- * effect came from and two of the three callers cannot say.
+ * Cover is handed in rather than measured, because it needs to know where the
+ * effect came from. A spell can say. Ground you are standing in has no far
+ * side to hide behind, and a group save was never told.
  */
+
+/** What is being saved against, as far as the caller knows. */
+export interface SaveAsk {
+  /** Whether a spell asks for it, which is what Magic Resistance answers. */
+  spell: boolean;
+  /** What stands between them and where it came from. */
+  cover?: Cover;
+}
 
 export interface SaveOdds {
   bonus: number;
@@ -29,6 +40,12 @@ export interface SaveOdds {
   fails: boolean;
   /** What tilted it, for the log. Empty for a plain roll. */
   notes: string[];
+  /**
+   * Evasion answers this one: nothing on a passed Dexterity save for half, and
+   * half on a failed one. Never while helpless - an unconscious Rogue is not
+   * evading anything.
+   */
+  evasion: boolean;
 }
 
 const HELPLESS = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
@@ -39,14 +56,18 @@ function traitsOf(view: FightView, c: Combatant): string[] {
   return (view.buildOf(c.rosterId)?.race.traits ?? []).map((t) => t.name);
 }
 
+function hasEvasion(view: FightView, c: Combatant): boolean {
+  if (c.kind === 'monster') return traitsOf(view, c).includes('Evasion');
+  return (view.buildOf(c.rosterId)?.features ?? []).some((f) => f.name === 'Evasion');
+}
+
 /** Null when there is no record to roll from, as `saveBonusFor` has it. */
 export function saveOddsFor(
   view: FightView,
   roster: Roster,
   c: Combatant,
   ability: Ability,
-  /** Whether a spell asks for it, which is what Magic Resistance answers. */
-  spell: boolean,
+  { spell, cover = 'none' }: SaveAsk,
 ): SaveOdds | null {
   const base = saveBonusFor(view, c, ability);
   if (base === null) return null;
@@ -73,9 +94,10 @@ export function saveOddsFor(
   const mode: D20Mode =
     up.length && !down.length ? 'advantage' : down.length && !up.length ? 'disadvantage' : 'normal';
   const fails = physical && helpless !== undefined;
+  const sheltered = ability === 'dex' ? COVER_AC[cover] : 0;
   return {
     bonus:
-      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty,
+      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered,
     mode,
     fails,
     notes: fails
@@ -83,7 +105,9 @@ export function saveOddsFor(
       : [
           ...(up.length ? [`advantage: ${up.join(', ')}`] : []),
           ...(down.length ? [`disadvantage: ${down.join(', ')}`] : []),
+          ...(sheltered ? [`${cover} cover +${sheltered}`] : []),
         ],
+    evasion: ability === 'dex' && !fails && hasEvasion(view, c),
   };
 }
 
@@ -112,12 +136,9 @@ export function failChanceOf(odds: SaveOdds, dc: number): number {
   return odds.mode === 'disadvantage' ? 1 - (1 - fail) * (1 - fail) : fail;
 }
 
-/**
- * Evasion: nothing on a passed Dexterity save for half, and half on a failed
- * one. Not while helpless - an unconscious Rogue is not evading anything.
- */
-export function evades(view: FightView, c: Combatant, ability: Ability, odds: SaveOdds): boolean {
-  if (ability !== 'dex' || odds.fails) return false;
-  if (c.kind === 'monster') return traitsOf(view, c).includes('Evasion');
-  return (view.buildOf(c.rosterId)?.features ?? []).some((f) => f.name === 'Evasion');
+/** How much of the damage gets through, once the save is known. */
+export function shareTaken(evasion: boolean, pass: boolean, half: boolean): 0 | 0.5 | 1 {
+  if (!half) return pass ? 0 : 1;
+  if (evasion) return pass ? 0 : 0.5;
+  return pass ? 0.5 : 1;
 }

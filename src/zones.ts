@@ -96,6 +96,8 @@ export interface ZoneEffect {
   damage?: { dice: string; type: string };
   /** The save against that damage; `half` is "half on a success". */
   save?: { ability: Ability; dc: number; half: boolean };
+  /** A spell made it, which is what Magic Resistance answers. */
+  spell?: boolean;
   /** Bites on walking into any of its squares (once per zone per move). */
   onEnter?: boolean;
   /** Bites on ending your turn in it. */
@@ -188,6 +190,7 @@ export const ZONE_PRESETS: {
     feet: 60,
     rounds: 10,
     effect: {
+      spell: true,
       damage: { dice: '5d8', type: 'fire' },
       save: { ability: 'dex', dc: 15, half: true },
       onEnter: true,
@@ -210,6 +213,7 @@ export const ZONE_PRESETS: {
     feet: 100,
     rounds: 100,
     effect: {
+      spell: true,
       damage: { dice: '6d10', type: 'slashing' },
       save: { ability: 'dex', dc: 16, half: true },
       onEnter: true,
@@ -223,6 +227,7 @@ export const ZONE_PRESETS: {
     feet: 20,
     rounds: 100,
     effect: {
+      spell: true,
       damage: { dice: '5d8', type: 'poison' },
       save: { ability: 'con', dc: 15, half: true },
       onEnter: true,
@@ -236,6 +241,7 @@ export const ZONE_PRESETS: {
     feet: 5,
     rounds: 10,
     effect: {
+      spell: true,
       damage: { dice: '2d10', type: 'radiant' },
       save: { ability: 'con', dc: 14, half: true },
       onEnter: true,
@@ -249,6 +255,7 @@ export const ZONE_PRESETS: {
     feet: 20,
     rounds: 100,
     effect: {
+      spell: true,
       damage: { dice: '2d4', type: 'piercing' },
       onEnter: true,
       difficult: true,
@@ -284,6 +291,7 @@ export const ZONE_PRESETS: {
     feet: 15,
     rounds: 100,
     effect: {
+      spell: true,
       damage: { dice: '3d8', type: 'radiant' },
       save: { ability: 'wis', dc: 15, half: true },
       onEnter: true,

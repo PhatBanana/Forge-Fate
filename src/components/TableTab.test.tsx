@@ -1421,7 +1421,7 @@ describe('running the monsters', () => {
 });
 
 describe('the fight’s clocks and the drawer', () => {
-  it('casting concentration marks it, and damage says the save out loud', async () => {
+  it('casting concentration marks it, and damage rolls the save to keep it', async () => {
     const user = userEvent.setup();
     const start = party();
     // The wizard concentrates already; a goblin hits them.
@@ -1449,7 +1449,7 @@ describe('the fight’s clocks and the drawer', () => {
     await user.click(screen.getByRole('button', { name: /roll the room/i }));
     await user.click(screen.getByRole('button', { name: /apply 22 damage/i }));
 
-    expect(screen.getByText(/concentrating on Bless — CON save DC 11/i)).toBeInTheDocument();
+    expect(screen.getByText(/CON save \d+ vs DC 11 to hold Bless/i)).toBeInTheDocument();
   });
 
   it('a timed condition comes off as the rounds pass', async () => {
