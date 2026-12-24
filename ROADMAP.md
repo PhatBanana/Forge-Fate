@@ -265,7 +265,8 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
   way through included, and the party taken from one to another.
 - `[x]` **Ways out on the map** — §190: a square that leads to another scene, for the party to
   leave by and come back by.
-- `[ ]` **Shared journals and handouts.** **L**. What the party has found, quests, and people.
+- `[x]` **Shared journals and handouts** — §191: letters, quests, people and places, given to the
+  party when the DM says, and lines of the players' own.
 - `[ ]` **Reactions from a seat.** **M**. A prompt on the phone on somebody else's turn.
 - `[ ]` **A long spell list on a phone.** **S**. It is one row that slides. It wants groups and
   a search.

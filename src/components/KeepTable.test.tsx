@@ -16,7 +16,7 @@ vi.mock('./SeatBoard', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 it('shows a kept view with movement disabled, even if live movement was enabled', () => {
-  render(<AwayTable view={{ board: { moves: true } as PlayersBoard, roster: loadRoster() }}
+  render(<AwayTable view={{ board: { moves: true } as PlayersBoard, roster: loadRoster(), journal: [] }}
     seatId={null} onLeave={vi.fn()} />);
   expect(screen.getByRole('status')).toHaveTextContent('The DM is away. This is the table as it was left.');
   expect(screen.getByRole('button', { name: 'Ask to move' })).toBeDisabled();

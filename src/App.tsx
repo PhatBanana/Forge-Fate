@@ -23,6 +23,7 @@ import {
   isPristine,
   hydrateRoster,
   loadRoster,
+  newId,
   saveRoster,
   updateActive,
   updateEncounter,
@@ -40,10 +41,13 @@ import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import { markRoster } from './playMark';
 import { useTableTalk } from './components/useTableTalk';
 import { TalkOverlay } from './components/TableTalk';
+import { emptyJournal, journalSender, takeNews } from './journal';
+import type { Jotting, SharedEntry } from './journal';
+import { makeLimiter } from './tableTalk';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import type { ActAsk } from './seatTurn';
 import type { SessionRole, TableSession } from './sync';
-import { artSender, heldPieces, holdArt } from './mapArt';
+import { artSender, heldPieces, holdArt, pictureOf } from './mapArt';
 import type { HeldArt } from './mapArt';
 import { called } from './checkCall';
 import type { CheckCall } from './checkCall';
@@ -107,6 +111,7 @@ const CharactersTab = lazy(async () => ({
   blocks fetched on first use. A player who never runs a game pays for neither.
 */
 const AwayTable = lazy(async () => ({ default: (await import('./components/AwayTable')).AwayTable }));
+const HandoutOver = lazy(async () => ({ default: (await import('./components/Journal')).HandoutOver }));
 const TableTab = lazy(async () => ({ default: (await import('./components/TableTab')).TableTab }));
 const CampaignTab = lazy(async () => ({
   default: (await import('./components/CampaignTab')).CampaignTab,
@@ -496,6 +501,31 @@ export default function App() {
     if (view) sessionRef.current?.announce('state');
     else setSteps([]); // nobody left to take them
   }, [art]);
+  /* §191: the journal. The DM's side sends what is shared of it as it changes,
+     a seat's holds what came. */
+  const [heldJournal, setHeldJournal] = useState(emptyJournal);
+  const heldJournalRef = useRef(heldJournal);
+  const [jottings, setJottings] = useState<Jotting[]>([]);
+  const [slowNotes] = useState(() => makeLimiter());
+  const sharedRef = useRef<SharedEntry[]>([]);
+  const lastStateRef = useRef<Parameters<ReturnType<typeof publishKeptView>['publish']>[0] | null>(null);
+  const [journal] = useState(() =>
+    journalSender((news) => sessionRef.current?.say({ kind: 'journal', news }), pictureOf),
+  );
+  const keepState = useCallback(() => {
+    const shared = sharedRef.current;
+    if (!lastStateRef.current) return;
+    // The relay keeps one frame of it, and the map is the part to save.
+    const fits = JSON.stringify(shared).length < 200_000;
+    keptPublisher.current?.publish(lastStateRef.current, fits ? shared : []);
+  }, []);
+  const shareJournal = useCallback((entries: SharedEntry[] | null) => {
+    sharedRef.current = entries ?? [];
+    journal.show(entries);
+    if (entries) keepState();
+  }, [journal, keepState]);
+  const setJournalUp = (id: string | null) =>
+    setHeldJournal((heldJournalRef.current = { ...heldJournalRef.current, up: id === null ? null : { id } }));
   const seatIdRef = useRef(seatId);
   seatIdRef.current = seatId;
   /* §97: whether the line to the table is up. Always true on the
@@ -550,6 +580,8 @@ export default function App() {
     },
   });
   const { introduce } = talk;
+  const heldUp = heldJournal.up && heldJournal.entries.find((e) => e.id === heldJournal.up!.id);
+  const wantPicture = (id: string) => sessionRef.current?.say({ kind: 'journal', news: { t: 'want', id } });
   useEffect(() => {
     /*
       §103: the protocol policy - who answers a hello, what a rejoin
@@ -579,7 +611,10 @@ export default function App() {
         onSeats: setSeats,
         onCall: setCall,
         onAnswer: (rosterId, total) => setAnswers((was) => ({ ...was, [rosterId]: total })),
-        onRelayState: (state) => keptPublisher.current?.publish(state),
+        onRelayState: (state) => {
+          lastStateRef.current = state;
+          keepState();
+        },
         onBoard: (next) => {
           if (relay) setLiveRoom(relay);
           setBoard(next);
@@ -593,14 +628,26 @@ export default function App() {
           setHeard(true);
           art.again();
           talk.greet();
+          journal.again();
         },
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
         onTalk: talk.receive,
+        onJournal: (news) => {
+          if (news.t === 'want') return journal.want(news.id);
+          if (news.t === 'write') {
+            // Eight in ten seconds is a stuck key and not a player.
+            if (slowNotes(news.rosterId, Date.now(), 8) !== 'ok') return;
+            const { id, rosterId, text } = news;
+            return setJottings((waiting) => [...waiting, { id, rosterId, text }]);
+          }
+          setHeldJournal((heldJournalRef.current = takeNews(heldJournalRef.current, news)));
+        },
         onStatus: (up) => {
           setLinkUp(up);
           if (!up) return;
           art.again(); // what was said into a dead line was not heard
           talk.greet(); // §172: the mood, after a dead spot
+          journal.again();
         },
       },
     );
@@ -609,6 +656,8 @@ export default function App() {
     setLinkUp(!relay); // a relay starts down and says when it is not
     setBoard(null); // §170: another table's map is not this one's
     talk.reset(); // §172: nor its chat
+    setHeldJournal((heldJournalRef.current = emptyJournal())); // §191: nor what it was given
+    lastStateRef.current = null;
     session?.setRole(roleOf(tabRef.current));
     if (relay) session?.announce('state');
     else talk.introduce(); // a relay's is said when the line comes up
@@ -1411,6 +1460,10 @@ export default function App() {
             answers={answers}
             onPlayersView={watched ? publish : undefined}
             talk={talk}
+            onJournal={shareJournal}
+            onHold={watched ? journal.hold : undefined}
+            jottings={jottings}
+            onJotted={() => setJottings([])}
             steps={steps}
             onStepDone={(ask, why) => {
               setSteps((waiting) => waiting.filter((one) => one !== ask));
@@ -1525,6 +1578,16 @@ export default function App() {
             board={board}
             art={heldPieces(heldArt, board?.art)}
             talk={talk}
+            journal={{
+              held: heldJournal,
+              onWant: wantPicture,
+              onLook: setJournalUp,
+              onWrite: (text) => {
+                const id = newId();
+                sessionRef.current?.say({ kind: 'journal', news: { t: 'write', id, rosterId: seatId!, text } });
+                return id;
+              },
+            }}
             onStep={(ask) => sessionRef.current?.say({ kind: 'step', ...ask })}
             onAct={(ask) => sessionRef.current?.say({ kind: 'act', ...ask })}
             refusal={refusal?.rosterId === seatId ? refusal : null}
@@ -1567,6 +1630,17 @@ export default function App() {
       */}
       <ToastHost toasts={toasts} onChange={setToasts} />
       {(tab === 'table' || tab === 'seat') && <TalkOverlay talk={talk} />}
+      {tab === 'seat' && heldUp && (
+        <Suspense fallback={null}>
+          <HandoutOver
+            key={heldUp.id}
+            entry={heldUp}
+            src={heldUp.picture && heldJournal.pictures[heldUp.picture]}
+            onWant={wantPicture}
+            onClose={() => setJournalUp(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { PlayCard } from './PlayCard';
 import { SeatBoard } from './SeatBoard';
 import { TableTalk } from './TableTalk';
 import type { TableTalkHandle } from './useTableTalk';
+import { SeatJournal } from './Journal';
+import type { ComponentProps } from 'react';
 import { PlanComposer } from './PlanComposer';
 import { ScreenSheet } from './ScreenSheet';
 import { defaultRng, rollD20 } from '../engine/dice';
@@ -79,6 +81,7 @@ export function SeatTab({
   refusal = null,
   say,
   talk,
+  journal,
 }: {
   roster: Roster;
   plans: Intent[];
@@ -127,6 +130,8 @@ export function SeatTab({
   say?: Say;
   /** §172: pings, chat, dice and the sound of the place. */
   talk?: TableTalkHandle;
+  /** §191: what the party has been given to read. */
+  journal?: ComponentProps<typeof SeatJournal>;
 }) {
   /* §96: the join block's scratch. The relay URL is remembered from the
      last table this device sat at; the code is what friends shout. */
@@ -408,6 +413,8 @@ export function SeatTab({
           <TableTalk talk={talk} linkUp={linkUp} />
         </Panel>
       )}
+
+      {journal && <SeatJournal {...journal} linkUp={linkUp} />}
 
       {/*
         §162: the dice in the player's hand - initiative, attacks, saves,

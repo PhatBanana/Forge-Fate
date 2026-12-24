@@ -4,6 +4,8 @@ import type { Monster } from './data/monsters';
 import { flush, read, write } from './persist';
 import { readBoard } from './playersView';
 import type { PlayersView } from './playersView';
+import { readEntries } from './journal';
+import type { SharedEntry } from './journal';
 import { hydrateRoster } from './storage';
 import type { Roster } from './storage';
 import type { RelayConfig, TableMessage } from './sync';
@@ -12,6 +14,8 @@ import { readShelf } from './shelf';
 import type { Shelf } from './shelf';
 
 type PlayerState = Extract<TableMessage, { kind: 'state' }>;
+/** §191: with what the party has to read, so a player can between sessions. */
+export type KeptView = PlayersView & { journal: SharedEntry[] };
 const ROOM = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 const KEY = /^[a-f0-9]{64}$/;
 const INTERVAL = 5000;
@@ -90,11 +94,11 @@ export function keepClient(relay: RelayConfig, request = fetch) {
 
   return {
     putView: (body: string, keepalive: boolean) => put('view', dmKey(relay, true)!, body, keepalive),
-    async getView(signal?: AbortSignal): Promise<PlayersView | null> {
+    async getView(signal?: AbortSignal): Promise<KeptView | null> {
       const { value } = await send('view', signal ? { signal } : {});
       const board = readBoard(value?.board);
       const roster = value?.kind === 'state' ? hydrateRoster(value.roster) : null;
-      return board && roster ? { roster, board } : null;
+      return board && roster ? { roster, board, journal: readEntries(value.board.journal) } : null;
     },
     async putTable(table: KeptTable): Promise<number> {
       const key = dmKey(relay, true)!;
@@ -239,8 +243,11 @@ export function publishKeptView(relay: RelayConfig, request = fetch) {
   });
 
   return {
-    publish(state: PlayerState) {
-      latest = JSON.stringify(state);
+    publish(state: PlayerState, journal: SharedEntry[] = []) {
+      // In the board, because a relay refuses a view with a field it does not know.
+      latest = JSON.stringify(
+        journal.length && state.board ? { ...state, board: { ...state.board, journal } } : state,
+      );
       schedule();
     },
     close() {
@@ -255,7 +262,7 @@ export function publishKeptView(relay: RelayConfig, request = fetch) {
 }
 
 export function useKeptView(relay: RelayConfig | null, live: boolean) {
-  const [kept, setKept] = useState<{ relay: RelayConfig; view: PlayersView } | null>(null);
+  const [kept, setKept] = useState<{ relay: RelayConfig; view: KeptView } | null>(null);
   useEffect(() => {
     setKept(null);
     if (!relay || live) return;

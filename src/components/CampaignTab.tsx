@@ -3,6 +3,7 @@ import { ConfirmButton, Panel } from './shared';
 import {
   activeCampaign,
   addCampaign,
+  changeJournal,
   loadCampaigns,
   removeCampaign,
   saveCampaigns,
@@ -13,6 +14,7 @@ import {
   writeEpitaph,
 } from '../campaign';
 import type { CampaignFile } from '../campaign';
+import { JournalPanel } from './Journal';
 import type { Roster } from '../storage';
 import { canRedo, canUndo, emptyHistory, record, recordStep, redo, undo } from '../undo';
 import type { History } from '../undo';
@@ -243,6 +245,15 @@ export function CampaignTab({
             </p>
           )}
         </Panel>
+      )}
+
+      {campaign && (
+        <JournalPanel
+          key={campaign.id}
+          entries={campaign.journal ?? []}
+          onChange={(next) => setFile(changeJournal(file, () => next))}
+          onType={(next) => typeIntoFile(changeJournal(file, () => next))}
+        />
       )}
 
       {campaign && (

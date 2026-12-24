@@ -90,6 +90,7 @@ import { easedByShortRest, restoredOn } from '../sheet';
 import { describeSpoils, spoilsFor } from '../engine/spoils';
 import {
   activeCampaign,
+  changeJournal,
   layToRest,
   loadCampaigns,
   remember,
@@ -97,6 +98,9 @@ import {
   updateCampaign,
 } from '../campaign';
 import type { CampaignFile } from '../campaign';
+import { JournalPanel } from './Journal';
+import { sharedIn, writeDown } from '../journal';
+import type { Jotting, SharedEntry } from '../journal';
 import { describeIntent, intentFor, queueIntent, withdrawIntent } from '../seats';
 import type { RelayConfig } from '../sync';
 import type { Intent, Seat } from '../seats';
@@ -388,6 +392,10 @@ export function TableTab({
   steps,
   onStepDone,
   talk,
+  onJournal,
+  onHold,
+  jottings,
+  onJotted,
   say,
   aside,
 }: {
@@ -443,6 +451,13 @@ export function TableTab({
   relay?: RelayConfig | null;
   onRelayChange?: (relay: RelayConfig | null) => void;
   keep?: KeepTableActions;
+  /** §191: what the party may read, whenever it changes, and null on the way out. */
+  onJournal?: (entries: SharedEntry[] | null) => void;
+  /** Open one on every player's screen. */
+  onHold?: (id: string) => void;
+  /** Notes players have sent to be written down. */
+  jottings?: Jotting[];
+  onJotted?: () => void;
   /** §96: who sat where, for the lobby under the room code. */
   seats?: Seat[];
   /** §141: the skill this screen is asking the table for, if any. */
@@ -746,6 +761,23 @@ export function TableTab({
   const [campaigns, setCampaigns] = useState<CampaignFile>(loadCampaigns);
   useEffect(() => saveCampaigns(campaigns), [campaigns]);
   const campaign = activeCampaign(campaigns);
+  /* §191: the journal is the campaign's, and what is shared of it is the table's. */
+  const journal = campaign?.journal;
+  useEffect(() => onJournal?.(sharedIn(journal)), [journal, onJournal]);
+  useEffect(() => () => onJournal?.(null), [onJournal]);
+  useEffect(() => {
+    if (!jottings?.length) return;
+    onJotted?.();
+    setCampaigns((file) =>
+      changeJournal(file, (entries) =>
+        jottings.reduce((now, note) => {
+          const who = roster.entries.find((e) => e.id === note.rosterId);
+          return who ? writeDown(now, who.build.name || 'Unnamed', note) : now;
+        }, entries),
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jottings]);
 
   /*
     "Everyone make a DEX save, DC 15" - the call, then the answers, then the
@@ -7129,6 +7161,24 @@ export function TableTab({
        to not echo a panel title it sits above. */
     { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}{forecastPanel}{libraryPanel}</> },
     { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}{debriefPanel}{fallenPanel}{logPanel}</> },
+    {
+      id: 'journal',
+      label: 'Journal',
+      hint: 'What the party has found and been told, and what you have not given them yet',
+      content: (
+        <JournalPanel
+          entries={journal ?? []}
+          onChange={(next) => setCampaigns(changeJournal(campaigns, () => next))}
+          onHold={
+            onHold &&
+            ((id) => {
+              onHold(id);
+              say?.('It is on every player’s screen.');
+            })
+          }
+        />
+      ),
+    },
     ...(talk
       ? [{ id: 'talk', label: talk.unread ? `Talk (${talk.unread})` : 'Talk', hint: 'Chat, table dice and the sound of the place', content: talkPanel }]
       : []),

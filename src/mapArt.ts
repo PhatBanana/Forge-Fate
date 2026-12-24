@@ -52,6 +52,9 @@ const LONG_SIDE = 4096;
 const MAX_BYTES = 8_000_000;
 const IS_JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
+/** It becomes the address of an image, so it may only be one. */
+export const isPicture = (v: unknown): v is string => typeof v === 'string' && IS_JPEG.test(v);
+
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -105,9 +108,9 @@ export const picturesIn = (text: string): string[] => [...new Set(text.match(/\b
 
 export const pictureOf = (id: string): string | null => read(ART_KEY + id);
 
-/** One from the relay. It becomes the address of an image, so it may only be one. */
+/** One from the relay. */
 export function addPicture(id: string, src: unknown): boolean {
-  if (typeof src !== 'string' || src.length > MAX_BYTES || !IS_JPEG.test(src)) return false;
+  if (!isPicture(src) || src.length > MAX_BYTES) return false;
   write(ART_KEY + id, src);
   return true;
 }
@@ -160,8 +163,10 @@ export function sizeFor(w: number, h: number): MapSize {
 
 export type ArtResult = { ok: true; art: MapArt } | { ok: false; error: string };
 
-/** Read a file, make it a size worth keeping, and keep it. It lies on the first floor until moved. */
-export async function takeArt(file: File, across: number): Promise<ArtResult> {
+type Kept = { ok: true; id: string; width: number; height: number } | { ok: false; error: string };
+
+/** Read a file, make it a size worth keeping, and keep it. */
+async function keepPicture(file: File, longSide: number, most: number): Promise<Kept> {
   if (!file.type.startsWith('image/')) return { ok: false, error: 'That is not a picture.' };
   let picture: ImageBitmap;
   try {
@@ -169,7 +174,7 @@ export async function takeArt(file: File, across: number): Promise<ArtResult> {
   } catch {
     return { ok: false, error: 'This browser cannot open that picture. A JPEG, PNG or WebP works.' };
   }
-  const shrink = Math.min(1, LONG_SIDE / Math.max(picture.width, picture.height));
+  const shrink = Math.min(1, longSide / Math.max(picture.width, picture.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(picture.width * shrink);
   canvas.height = Math.round(picture.height * shrink);
@@ -180,19 +185,34 @@ export async function takeArt(file: File, across: number): Promise<ArtResult> {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = 'high';
   context.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  const ratio = picture.height / picture.width;
-  const w = guessAcross(file.name, picture.width, picture.height, across);
+  const { width, height } = picture;
   picture.close();
   for (const quality of [0.85, 0.7, 0.5]) {
     const src = canvas.toDataURL('image/jpeg', quality);
-    if (src.length > MAX_BYTES) continue;
+    if (src.length > most) continue;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) =>
       b.toString(16).padStart(2, '0'),
     ).join('');
     write(ART_KEY + id, src);
-    return { ok: true, art: { id, x: 0, y: 0, w, h: Math.round(w * ratio * 100) / 100 } };
+    return { ok: true, id, width, height };
   }
   return { ok: false, error: 'That picture is too large to keep, even made smaller.' };
+}
+
+/** A map's picture. It lies on the first floor until moved. */
+export async function takeArt(file: File, across: number): Promise<ArtResult> {
+  const kept = await keepPicture(file, LONG_SIDE, MAX_BYTES);
+  if (!kept.ok) return kept;
+  const { id, width, height } = kept;
+  const w = guessAcross(file.name, width, height, across);
+  return { ok: true, art: { id, x: 0, y: 0, w, h: Math.round(((w * height) / width) * 100) / 100 } };
+}
+
+/** §191: a handout's. It goes to the phones whole, so it has to fit a message. */
+export async function takePicture(file: File): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const kept = await keepPicture(file, 1600, 900_000);
+  // A photograph of a page is busy enough to need it.
+  return kept.ok || !file.type.startsWith('image/') ? kept : keepPicture(file, 1100, 900_000);
 }
 
 // ------------------------------------------------------ cutting it for players
@@ -220,9 +240,7 @@ export const isArtCut = (raw: unknown): raw is ArtCut => {
     cut.at[0] < MAX_STOREYS * FLOOR_PIECES &&
     cut.at[0] % FLOOR_PIECES < 32 &&
     cut.at[1] < 32 &&
-    typeof cut.src === 'string' &&
-    // It becomes the address of an image, so it may only be an image.
-    (cut.src === '' || IS_JPEG.test(cut.src))
+    (cut.src === '' || isPicture(cut.src))
   );
 };
 

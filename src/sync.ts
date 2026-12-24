@@ -14,6 +14,8 @@ import { isActAsk } from './seatTurn';
 import type { ActAsk } from './seatTurn';
 import { isTalk } from './tableTalk';
 import type { Talk } from './tableTalk';
+import { isJournalNews } from './journal';
+import type { JournalNews } from './journal';
 
 /**
  * §94: the wire between the table and its seats.
@@ -117,6 +119,9 @@ export type TableMessage =
   /** §172: pings, chat, dice and the mood - see tableTalk.ts for who says
       what. None of it changes a store. */
   | { kind: 'talk'; talk: Talk }
+  /** §191: what the party has been given to read - see journal.ts for who
+      says what. */
+  | { kind: 'journal'; news: JournalNews }
   /** Seat → host: just joined; answer with state, plans and seats. */
   | { kind: 'hello' };
 
@@ -230,8 +235,10 @@ export function hostApply(
     case 'act':
     case 'refused':
     case 'art':
-    /* §172: talk changes no store; the session hands it on. */
+    /* §172: talk changes no store; the session hands it on. §191: nor does
+       the journal, which is the campaign's. */
     case 'talk':
+    case 'journal':
     case 'hello':
       return {};
   }
@@ -271,6 +278,7 @@ export function seatApply(
     case 'art':
     /* §172: nor this. */
     case 'talk':
+    case 'journal':
     case 'hello':
       return {};
   }
@@ -525,6 +533,8 @@ export function isTableMessage(value: unknown): value is TableMessage {
       return isArtCut(m);
     case 'talk':
       return isTalk(m.talk);
+    case 'journal':
+      return isJournalNews(m.news);
     case 'hello':
       return true;
     default:
@@ -684,6 +694,8 @@ export interface SessionEvents {
   onHello?(): void;
   /** §172: a ping, a line, a roll or a question about one. */
   onTalk?(talk: Talk): void;
+  /** §191: something for the journal, or asked of it. */
+  onJournal?(news: JournalNews): void;
   onStatus?(up: boolean): void;
 }
 
@@ -780,8 +792,13 @@ export function tableSession(
   let missed = false;
 
   const off = line.onMessage((message) => {
-    if (role === 'off' && (message.kind === 'state' || message.kind === 'talk')) missed = true;
+    if (role === 'off' && (message.kind === 'state' || message.kind === 'talk' || message.kind === 'journal')) missed = true;
     if (role !== 'off' && message.kind === 'talk') events.onTalk?.(message.talk);
+    /* §191: each side hears only what the other may say. */
+    if (message.kind === 'journal') {
+      const asked = message.news.t === 'want' || message.news.t === 'write';
+      if (role === (asked ? 'host' : 'seat')) events.onJournal?.(message.news);
+    }
     if (role === 'host') {
       const applied = hostApply(message, world.roster(), world.plans(), world.seats());
       if (applied.roster) events.onRoster(applied.roster, 'own');

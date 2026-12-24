@@ -155,3 +155,20 @@ it('waits for live state, then yields to it as soon as it arrives', async () => 
   rerender({ live: true });
   expect(result.current).toBeNull();
 });
+
+it('§191: keeps what the party has to read, in fields every relay takes', async () => {
+  vi.useFakeTimers();
+  const kept: unknown[] = [];
+  const request = vi.fn(async (_url: URL | RequestInfo, options: RequestInit = {}) => {
+    if (options.method === 'PUT') kept.push(JSON.parse(String(options.body)));
+    return json(options.method === 'PUT' ? { savedAt: 1 } : { keep: true, value: kept.at(-1) });
+  }) as unknown as typeof fetch;
+  const publisher = publishKeptView(relay, request);
+  const board = { size: 'medium', layout: { rooms: [], corridors: [], doors: [], traps: [] } } as unknown as PlayersBoard;
+  const letter = { id: 'a', kind: 'handout' as const, title: 'A letter', text: 'Come' };
+  publisher.publish({ kind: 'state', roster: loadRoster(), board }, [letter]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(Object.keys(kept[0] as object).sort()).toEqual(['board', 'kind', 'roster']);
+  expect((await keepClient(relay, request).getView())?.journal).toEqual([letter]);
+  publisher.close();
+});

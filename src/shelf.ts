@@ -51,9 +51,9 @@ function merged<T extends { id: string }>(mine: T[], kept: T[], when: (one: T) =
   return [...out.values()];
 }
 
-/** A campaign has no "last changed", but it has a dated chronicle. */
-const lastWritten = ({ createdAt, chronicle, fallen = [] }: Campaign): number =>
-  Math.max(createdAt, ...chronicle.map((c) => c.at), ...fallen.map((m) => m.at));
+/** A campaign has no "last changed", but it has a dated chronicle and journal. */
+const lastWritten = ({ createdAt, chronicle, fallen = [], journal = [] }: Campaign): number =>
+  Math.max(createdAt, ...[...chronicle, ...fallen, ...journal].map((one) => one.at));
 
 export function addShelf({ campaigns, dungeons, encounters, houseRules }: Shelf): void {
   const mine = loadCampaigns();

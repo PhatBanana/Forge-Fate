@@ -10583,3 +10583,34 @@ The party still goes together. Some going and some staying would be two maps in 
 there is one table.
 
 Gates: `scratchpad/run190.mjs`, down and up again with a phone watching.
+
+## 191. A journal the party can read
+
+A campaign had one box of notes and it was the DM's. A letter found in a drawer was read aloud and
+gone, and the name of the miller lived in whoever's memory was best.
+
+**There is a journal now**, of handouts, quests, people, places and notes, on the Campaign screen
+and in a drawer of the battle. An entry has a title, words, a picture if it wants one, and a box of
+the DM's own that is never sent. It is the DM's alone until they give it to the party, and can be
+taken back. One that has been given can be held up, which opens it on every player's screen.
+
+**A player can write in it.** A line from a phone goes to the DM's device and comes back to
+everybody under the character's name. The words stay in the box until they do, so a line said into
+a dead spot is still there to say again.
+
+**What goes is named, field by field**, as the players' board is, so the next field added is
+private until somebody decides otherwise. An entry goes when it changes and not with every other
+one. A picture goes to a phone that opens it: a journal of thirty maps is thirty titles to somebody
+who has just sat down. It is made small enough for one message first, and a phone asks for it by
+an id that only counts if it is in something handed over.
+
+With a relay that keeps the table, the words are there between sessions too. The pictures are not,
+because the DM is who gives them out.
+
+It belongs to the campaign, and a table that never started one gets one called "Our campaign" when
+the first thing is written down. Somebody noting a name is not asking to be sent to another screen.
+
+A note is signed with the character it was sent for and nobody checks who sent it, like everything
+else a seat says. Entries given are given to all: there is no handing a letter to one of them.
+
+Gates: `scratchpad/run191.mjs`, both ends, with a reload in the middle.

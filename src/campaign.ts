@@ -1,5 +1,7 @@
 import { newId } from './storage';
 import { read, write } from './persist';
+import { hydrateJournal } from './journal';
+import type { JournalEntry } from './journal';
 
 /**
  * The thing that outlives a fight.
@@ -90,6 +92,8 @@ export interface Campaign {
   fallen?: Memorial[];
   /** The DM's own, for everything the app has no field for. */
   notes: string;
+  /** §191: newest first. Who has read what is on each entry. */
+  journal?: JournalEntry[];
 }
 
 export interface CampaignFile {
@@ -137,6 +141,7 @@ function hydrateCampaign(parsed: unknown): Campaign | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const raw = parsed as Partial<Campaign>;
   if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
+  const journal = hydrateJournal(raw.journal);
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : newId(),
     name: raw.name,
@@ -160,6 +165,7 @@ function hydrateCampaign(parsed: unknown): Campaign | null {
         }
       : {}),
     notes: typeof raw.notes === 'string' ? raw.notes : '',
+    ...(journal && { journal }),
   };
 }
 
@@ -193,6 +199,19 @@ export function updateCampaign(
 
 export const activeCampaign = (file: CampaignFile): Campaign | null =>
   file.campaigns.find((c) => c.id === file.activeId) ?? null;
+
+/**
+ * §191: the journal of the campaign being played. A table that never started
+ * one gets one here: somebody writing down a name is not asking to be sent to
+ * another screen first.
+ */
+export function changeJournal(file: CampaignFile, change: (entries: JournalEntry[]) => JournalEntry[]): CampaignFile {
+  const now = activeCampaign(file);
+  const next = change(now?.journal ?? []);
+  if (next === now?.journal || (!now && !next.length)) return file;
+  const into = now ? file : addCampaign(file, 'Our campaign');
+  return updateCampaign(into, into.activeId!, (c) => ({ ...c, journal: next.length ? next : undefined }));
+}
 
 /** In or out of the party, which is the one question this store exists for. */
 export function toggleMember(campaign: Campaign, rosterId: string): Campaign {
