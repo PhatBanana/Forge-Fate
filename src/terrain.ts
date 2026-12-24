@@ -32,7 +32,26 @@ export type TerrainKind =
   | 'tree'
   | 'water'
   | 'rubble'
-  | 'floor';
+  | 'floor'
+  // §175: the building kit.
+  | 'planks'
+  | 'grass'
+  | 'earth'
+  | 'stairs'
+  | 'table'
+  | 'bench'
+  | 'chest'
+  | 'barrel'
+  | 'crates'
+  | 'bed'
+  | 'bookcase'
+  | 'altar'
+  | 'statue'
+  | 'brazier'
+  | 'well'
+  | 'cart'
+  | 'fence'
+  | 'bush';
 
 export interface TerrainInfo {
   kind: TerrainKind;
@@ -56,13 +75,20 @@ export interface TerrainInfo {
    * paid the same ten feet a Dwarf in plate did.
    */
   swim?: boolean;
+  /** Which drawer of the workshop it is kept in. */
+  drawer: 'Ground' | 'Obstacles' | 'Furniture';
 }
 
+const CLEAR = { blocksSight: false, blocksMovement: false, difficult: false };
+const LOW = { ...CLEAR, difficult: true };
+const SOLID = { ...CLEAR, blocksMovement: true };
+const TALL = { ...SOLID, blocksSight: true };
+
 export const TERRAIN: TerrainInfo[] = [
-  { kind: 'wall', label: 'Wall', blocksSight: true, blocksMovement: true, difficult: false },
-  { kind: 'pillar', label: 'Pillar', blocksSight: true, blocksMovement: true, difficult: false },
-  { kind: 'rock', label: 'Rock', blocksSight: true, blocksMovement: true, difficult: false },
-  { kind: 'tree', label: 'Tree', blocksSight: true, blocksMovement: false, difficult: true },
+  { kind: 'wall', label: 'Wall', drawer: 'Obstacles', ...TALL },
+  { kind: 'pillar', label: 'Pillar', drawer: 'Obstacles', ...TALL },
+  { kind: 'rock', label: 'Rock', drawer: 'Obstacles', ...TALL },
+  { kind: 'tree', label: 'Tree', drawer: 'Obstacles', ...LOW, blocksSight: true },
   /*
     Water carries `swim` and *not* `difficult`, which looks like a downgrade
     and is not: both cost ten feet to a creature that cannot swim, and the
@@ -70,9 +96,36 @@ export const TERRAIN: TerrainInfo[] = [
     swim speed worth nothing here, since the difficult half nothing waives
     would still be charged.
   */
-  { kind: 'water', label: 'Water', blocksSight: false, blocksMovement: false, difficult: false, swim: true },
-  { kind: 'rubble', label: 'Rubble', blocksSight: false, blocksMovement: false, difficult: true },
-  { kind: 'floor', label: 'Floor', blocksSight: false, blocksMovement: false, difficult: false },
+  { kind: 'water', label: 'Water', drawer: 'Ground', ...CLEAR, swim: true },
+  { kind: 'rubble', label: 'Rubble', drawer: 'Obstacles', ...LOW },
+  { kind: 'floor', label: 'Floor', drawer: 'Ground', ...CLEAR },
+  { kind: 'planks', label: 'Planks', drawer: 'Ground', ...CLEAR },
+  { kind: 'grass', label: 'Grass', drawer: 'Ground', ...CLEAR },
+  { kind: 'earth', label: 'Earth', drawer: 'Ground', ...CLEAR },
+  /*
+    §175. The SRD's own examples of difficult terrain begin "low furniture,
+    rubble, undergrowth", so a thing you could clamber over is `LOW` and
+    nothing here is a ruling. What you could not get over blocks the way, and
+    what you could not see past blocks sight.
+
+    Stairs are the exception worth having: they are what makes going up not a
+    climb. `entryCost` in `engine/path.ts` reads them.
+  */
+  { kind: 'stairs', label: 'Stairs', drawer: 'Ground', ...CLEAR },
+  { kind: 'fence', label: 'Fence', drawer: 'Obstacles', ...LOW },
+  { kind: 'bush', label: 'Bush', drawer: 'Obstacles', ...LOW },
+  { kind: 'statue', label: 'Statue', drawer: 'Obstacles', ...TALL },
+  { kind: 'well', label: 'Well', drawer: 'Obstacles', ...SOLID },
+  { kind: 'cart', label: 'Cart', drawer: 'Obstacles', ...SOLID },
+  { kind: 'table', label: 'Table', drawer: 'Furniture', ...LOW },
+  { kind: 'bench', label: 'Bench', drawer: 'Furniture', ...LOW },
+  { kind: 'chest', label: 'Chest', drawer: 'Furniture', ...LOW },
+  { kind: 'barrel', label: 'Barrel', drawer: 'Furniture', ...LOW },
+  { kind: 'crates', label: 'Crates', drawer: 'Furniture', ...LOW },
+  { kind: 'bed', label: 'Bed', drawer: 'Furniture', ...LOW },
+  { kind: 'bookcase', label: 'Bookcase', drawer: 'Furniture', ...TALL },
+  { kind: 'altar', label: 'Altar', drawer: 'Furniture', ...LOW },
+  { kind: 'brazier', label: 'Brazier', drawer: 'Furniture', ...LOW },
 ];
 
 export const TERRAIN_BY_KIND: Record<TerrainKind, TerrainInfo> = Object.fromEntries(

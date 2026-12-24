@@ -89,7 +89,9 @@ function entryCost(
     as the floor beside it - the archers' high ground was free. Only *up*:
     coming down a ledge is a drop, and the rules charge nothing for gravity.
   */
-  if (from && elevationAt(ctx.elevation, at) > elevationAt(ctx.elevation, from)) {
+  // §175: unless there are stairs, at either end of the step.
+  const stairs = kind === 'stairs' || (from && ctx.terrain[keyOf(from)] === 'stairs');
+  if (from && !stairs && elevationAt(ctx.elevation, at) > elevationAt(ctx.elevation, from)) {
     conditions.climbing = true;
   }
 

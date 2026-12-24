@@ -13,7 +13,7 @@ import { keyOf } from '../terrain';
 import { EDGE_H, EDGE_W, CURB_H, SIDES, layGround, meshGround } from './ground';
 import type { Ground } from './ground';
 import { SCENERY, doorway } from './scenery';
-import type { Scenery } from './scenery';
+import { FURNITURE, facingFor, flame } from './furniture';
 import { surfaceTexture } from './textures';
 import type { Surface } from './textures';
 import { beastFigure, figureHeight, heroFigure } from './figures';
@@ -131,6 +131,7 @@ export class World {
 
   /** Something the props do not carry arrived, a portrait: draw again. */
   private wake: () => void;
+  private glowing = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   constructor(canvas: HTMLCanvasElement, wake: () => void) {
     this.wake = wake;
@@ -310,25 +311,29 @@ export class World {
     }
 
     // Trees and the like: one instanced mesh a kind, however many there are.
-    for (const kind of Object.keys(SCENERY) as Scenery[]) {
+    const things = { ...SCENERY, ...FURNITURE };
+    for (const kind of Object.keys(things) as (keyof typeof things)[]) {
       const on = ground.cells.filter((at) => terrain[keyOf(at)] === kind);
       if (!on.length) continue;
-      const mesh = new InstancedMesh(this.solid(kind, SCENERY[kind]), this.painted(), on.length);
+      const mesh = new InstancedMesh(this.solid(kind, things[kind]!), this.painted(), on.length);
       on.forEach((at, i) => {
         // Turned and sized by where it stands, so a wood is not a parade.
-        const luck = kind === 'pillar' ? 0 : ((at.x * 73 + at.y * 151) % 97) / 97;
-        const size = kind === 'pillar' ? 1 : 0.88 + luck * 0.26;
+        const wild = kind === 'tree' || kind === 'rock' || kind === 'rubble' || kind === 'bush';
+        const luck = ((at.x * 73 + at.y * 151) % 97) / 97;
+        const size = wild ? 0.88 + luck * 0.26 : 1;
+        const turn = wild ? luck * Math.PI * 2 : (-facingFor(kind, at.x, at.y, terrain, ground) * Math.PI) / 2;
         mesh.setMatrixAt(
           i,
           new Matrix4().compose(
             new Vector3(at.x + 0.5, ground.floorAt(at), at.y + 0.5),
-            new Quaternion().setFromAxisAngle(UP, luck * Math.PI * 2),
+            new Quaternion().setFromAxisAngle(UP, turn),
             new Vector3(size, size, size),
           ),
         );
         mesh.setColorAt(i, shade(keyOf(at)));
       });
       stand(this.land, mesh);
+      if (kind === 'brazier') this.kindle(on.filter((at) => !fog || fog.visible.has(keyOf(at))));
     }
 
     // A room's walls, with a door's width left out where there is a door.
@@ -361,6 +366,21 @@ export class World {
         bar.rotation.y = turn;
         this.land.add(bar);
       }
+    }
+  }
+
+  /** Fire in the braziers. The first few cast light; past that the glow is
+      paint, because every light is paid for by every pixel. */
+  private kindle(on: Square[]) {
+    for (const at of on) {
+      const fire = new Mesh(this.solid('flame', flame), this.glowing);
+      fire.position.set(at.x + 0.5, this.ground!.floorAt(at), at.y + 0.5);
+      this.land.add(fire);
+    }
+    for (const at of on.slice(0, 6)) {
+      const light = new PointLight(0xff9a45, 5, 6, 1.5);
+      light.position.set(at.x + 0.5, this.ground!.floorAt(at) + 1.2, at.y + 0.5);
+      this.land.add(light);
     }
   }
 
@@ -797,6 +817,7 @@ export class World {
       material.dispose();
     }
     for (const material of this.flats.values()) material.dispose();
+    this.glowing.dispose();
     for (const geometry of this.solids.values()) geometry.dispose();
     this.renderer.dispose();
   }

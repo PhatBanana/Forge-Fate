@@ -45,7 +45,13 @@ describe('the kinds', () => {
     // Floor is ground you built, and does nothing at all.
     expect(TERRAIN_BY_KIND.floor.blocksSight).toBe(false);
     expect(TERRAIN_BY_KIND.floor.blocksMovement).toBe(false);
-    expect(TERRAIN.length).toBe(7);
+    // §175: furniture is in the way, and tall furniture is in the way of looking.
+    expect(TERRAIN_BY_KIND.table).toMatchObject({ difficult: true, blocksMovement: false, blocksSight: false });
+    expect(TERRAIN_BY_KIND.bookcase).toMatchObject({ blocksMovement: true, blocksSight: true });
+    expect(TERRAIN_BY_KIND.well).toMatchObject({ blocksMovement: true, blocksSight: false });
+    expect(TERRAIN_BY_KIND.stairs).toMatchObject({ difficult: false, blocksMovement: false });
+    expect(TERRAIN.length).toBe(25);
+    expect(new Set(TERRAIN.map((t) => t.kind)).size).toBe(25);
   });
 });
 

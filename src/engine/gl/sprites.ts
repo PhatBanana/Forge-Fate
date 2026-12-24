@@ -1,5 +1,6 @@
 import type { Square } from '../../encounter';
 import { keyOf, squareOf } from '../../terrain';
+import { MARKS } from '../../terrainMarks';
 import type { TerrainMap } from '../../terrain';
 import type { Token } from '../../components/DungeonMap';
 import { BASE_H, HH, HW, PAWN_H, PAWN_W, ZH } from '../iso';
@@ -213,6 +214,8 @@ const GLYPHS: Record<string, { w: number; h: number } | undefined> = {
   pillar: { w: HW * 0.75, h: ZH * 1.8 },
   rock: { w: HW * 0.7, h: ZH * 1.1 },
   rubble: { w: HW * 0.8, h: ZH * 0.7 },
+  // §175: flat marks, a whole tile across.
+  ...Object.fromEntries(Object.keys(MARKS).map((kind) => [kind, { w: HW * 2, h: HH * 2 }])),
 };
 
 /**
@@ -228,7 +231,8 @@ export function glyphSprites(terrain: TerrainMap, proj: IsoProjection): SpritePl
     const cn = proj.centreOf(at, proj.drawZ(at));
     out.push({
       x: cn.x,
-      y: cn.y,
+      // A mark lies on its tile; everything else stands on the middle of it.
+      y: MARKS[kind] ? cn.y + HH : cn.y,
       w: size.w,
       h: size.h,
       depth: proj.depthOf(at),

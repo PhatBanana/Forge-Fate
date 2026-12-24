@@ -1,3 +1,5 @@
+import { MARKS } from '../../terrainMarks';
+import type { TerrainKind } from '../../terrain';
 import type { PackedRect } from './atlas';
 import type { Palette } from './palette';
 import { CLASS_ART, SPRITE_H, SPRITE_W, colorOf, spriteFor } from './pixelart';
@@ -90,6 +92,19 @@ export function paintGlyph(
     ctx.fillStyle = css(palette.wall);
     ctx.fillRect(x + w * 0.15, y + h * 0.35, w * 0.7, h * 0.65);
     ctx.fillRect(x + w * 0.35, y + h * 0.1, w * 0.35, h * 0.35);
+  } else if (kind in MARKS) {
+    // §175: the same line the plan draws, laid down on the tile.
+    const mark = MARKS[kind as TerrainKind]!;
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.transform(w / 28, h / 28, -w / 28, h / 28, 0, 0);
+    const path = new Path2D(mark.d);
+    ctx.fillStyle = mark.fill;
+    ctx.fill(path, 'evenodd');
+    ctx.strokeStyle = 'rgba(28,23,19,0.75)';
+    ctx.lineWidth = mark.floor ? 0.4 : 0.9;
+    ctx.stroke(path);
+    ctx.restore();
   } else {
     // Rubble: three lumps.
     ctx.fillStyle = css(palette.wall);

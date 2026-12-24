@@ -4,6 +4,7 @@ import { toUserSpace, viewBoxAttr } from '../engine/letterbox';
 import type { ViewBox } from '../engine/letterbox';
 import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
+import { MARKS } from '../terrainMarks';
 import type { MapCoreProps, IsoExtraProps, MapZone } from './mapContract';
 import { useMapCamera } from './useMapCamera';
 import { BASE_H, HH, HW, LIP, PAWN_H, PAWN_W, ZH, groundCells, isoProjection } from '../engine/iso';
@@ -181,6 +182,15 @@ export function IsoMap({
         {/* data-at names the square, for tests and for anyone debugging a
             projection: the DOM says which diamond is which. */}
         <polygon className="iso-top" data-at={keyOf(at)} points={facePoints(at, z)} />
+        {kind && MARKS[kind] && (
+          <path
+            className={MARKS[kind].floor ? 'dmap-t-ground' : 'dmap-t-thing'}
+            transform={`matrix(${HW / 14} ${HH / 14} ${-HW / 14} ${HH / 14} ${cn.x} ${cn.y - (MARKS[kind].floor ? 0 : ZH * 0.4)})`}
+            d={MARKS[kind].d}
+            fill={MARKS[kind].fill}
+            fillRule="evenodd"
+          />
+        )}
         {kind === 'pillar' && <ellipse className="iso-pillar" cx={cn.x} cy={cn.y} rx={HW * 0.35} ry={HH * 0.35} />}
         {kind === 'tree' && (
           <g className="iso-tree">

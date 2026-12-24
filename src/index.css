@@ -6661,6 +6661,9 @@ input.pcard-amount {
 .dmap-t-tree { fill: #a9b592; stroke: #55643f; stroke-width: 1.2; }
 .dmap-t-trunk { fill: #55643f; }
 .dmap-t-rubble circle { fill: #6b5f50; }
+/* §175: each thing brings its own fill; the ink round it is the map's. */
+.dmap-t-thing { stroke: #1c1713; stroke-width: 0.7; stroke-linejoin: round; }
+.dmap-t-ground { stroke: #1c1713; stroke-width: 0.35; stroke-opacity: 0.45; }
 
 /* Height: a wash and a numeral. Up washes light, down washes dark, and the
    numeral is what makes +2 legible against +1 without a legend. */

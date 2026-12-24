@@ -4,7 +4,7 @@ import { groundCells } from '../engine/iso';
 import { cellJitter } from '../engine/gl/palette';
 import { STEP_H } from '../engine/orbit';
 import { elevationAt, keyOf } from '../terrain';
-import type { ElevationMap, TerrainMap } from '../terrain';
+import type { ElevationMap, TerrainKind, TerrainMap } from '../terrain';
 import type { Square } from '../encounter';
 import { SPAN } from './textures';
 import type { Surface } from './textures';
@@ -111,6 +111,34 @@ export function layGround({ dungeon, terrain, elevation, known }: GroundInput): 
   return { cells, has: (key) => here.has(key), topAt, floorAt, edges, doorways };
 }
 
+const LAID: Partial<Record<TerrainKind, Surface>> = {
+  wall: 'wall',
+  floor: 'stone',
+  stairs: 'stone',
+  planks: 'wood',
+  grass: 'grass',
+  earth: 'earth',
+};
+
+/**
+ * What a square is floored with. A square holds one kind, so a table painted
+ * in a plank room has nowhere to say what is under it: it is the same as next
+ * door.
+ */
+export function surfaceAt(terrain: TerrainMap, x: number, y: number, indoors: boolean): Surface {
+  const kind = terrain[`${x},${y}`];
+  const laid = kind && LAID[kind];
+  if (laid) return laid;
+  if (kind && kind !== 'water') {
+    for (const { dx, dy } of SIDES) {
+      const beside = terrain[`${x + dx},${y + dy}`];
+      const next = beside && beside !== 'wall' && beside !== 'stairs' && LAID[beside];
+      if (next) return next;
+    }
+  }
+  return indoors ? 'stone' : 'grass';
+}
+
 /** Growing lists of vertex data for one material. */
 class Sheet {
   position: number[] = [];
@@ -157,8 +185,7 @@ export function meshGround(input: GroundInput, ground: Ground, shade: Shade): Ma
     const kind = terrain[key];
     const top = topOf(key, x, y);
     const tint = shade(key).clone().multiplyScalar(cellJitter(x, y));
-    const cap: Surface =
-      kind === 'wall' ? 'wall' : kind === 'floor' || dungeon.rooms.length ? 'stone' : 'grass';
+    const cap = surfaceAt(terrain, x, y, dungeon.rooms.length > 0);
     const flat = [[x, y + 1], [x + 1, y + 1], [x + 1, y], [x, y]];
     const uvs = flat.map(([u, v]) => [u / SPAN, -v / SPAN]);
     sheet(cap).quad(flat.map(([px, pz]) => [px, top, pz]), [0, 1, 0], uvs, tint);

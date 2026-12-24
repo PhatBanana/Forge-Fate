@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Color } from 'three';
-import { layGround, meshGround, SIDES } from './ground';
+import { layGround, meshGround, SIDES, surfaceAt } from './ground';
 import type { GroundInput } from './ground';
 import { dungeonFrom } from '../engine/dungeon';
 import { STEP_H } from '../engine/orbit';
@@ -67,6 +67,14 @@ describe('the ground of the 3D board', () => {
     expect(ground.edges).toEqual([]);
     const meshes = meshGround(open, ground, white);
     expect([...meshes.keys()].sort()).toEqual(['cliff', 'grass', 'stone', 'wall', 'water']);
+  });
+
+  it('floors a table with whatever is beside it', () => {
+    const terrain = { '2,2': 'planks', '3,2': 'table', '5,5': 'table', '1,1': 'earth' } as const;
+    expect(surfaceAt(terrain, 3, 2, true)).toBe('wood');
+    expect(surfaceAt(terrain, 5, 5, true)).toBe('stone');
+    expect(surfaceAt(terrain, 5, 5, false)).toBe('grass');
+    expect(surfaceAt(terrain, 1, 1, true)).toBe('earth');
   });
 
   it('faces every triangle outwards', () => {

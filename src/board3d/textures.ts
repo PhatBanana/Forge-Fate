@@ -10,7 +10,7 @@ import { makeRng } from '../engine/dungeon';
  * not repeat on every tile.
  */
 
-export type Surface = 'stone' | 'grass' | 'wall' | 'cliff' | 'water' | 'wood';
+export type Surface = 'stone' | 'grass' | 'wall' | 'cliff' | 'water' | 'wood' | 'earth';
 
 /** Squares along one side of a painted canvas. */
 export const SPAN = 4;
@@ -84,6 +84,16 @@ function stone(ctx: Paint, rng: Rng) {
   speckle(ctx, rng, 5000, 2, 0.05);
 }
 
+/** Faint lines where one square ends, for ground with no joints of its own. */
+function gridLines(ctx: Paint) {
+  ctx.strokeStyle = 'rgba(30,26,14,0.36)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= SPAN; i++) {
+    ctx.strokeRect(-9, i * TILE, PX + 18, 0.01);
+    ctx.strokeRect(i * TILE, -9, 0.01, PX + 18);
+  }
+}
+
 function grass(ctx: Paint, rng: Rng) {
   ctx.fillStyle = 'rgb(112,128,74)';
   ctx.fillRect(0, 0, PX, PX);
@@ -112,12 +122,7 @@ function grass(ctx: Paint, rng: Rng) {
     ctx.lineTo(x + (rng() - 0.5) * 5, y - 3 - rng() * 6);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(30,34,14,0.34)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= SPAN; i++) {
-    ctx.strokeRect(-9, i * TILE, PX + 18, 0.01);
-    ctx.strokeRect(i * TILE, -9, 0.01, PX + 18);
-  }
+  gridLines(ctx);
 }
 
 function wall(ctx: Paint, rng: Rng) {
@@ -178,9 +183,23 @@ function wood(ctx: Paint, rng: Rng) {
       ctx.stroke();
     }
   }
+  gridLines(ctx);
 }
 
-const PAINT: Record<Surface, (ctx: Paint, rng: Rng) => void> = { stone, grass, wall, cliff, water, wood };
+function earth(ctx: Paint, rng: Rng) {
+  ctx.fillStyle = 'rgb(134,108,78)';
+  ctx.fillRect(0, 0, PX, PX);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = rng() < 0.6 ? 'rgba(92,70,46,0.16)' : 'rgba(178,150,112,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(rng() * PX, rng() * PX, 3 + rng() * 14, 2 + rng() * 7, rng() * 3, 0, 7);
+    ctx.fill();
+  }
+  speckle(ctx, rng, 5000, 3, 0.07);
+  gridLines(ctx);
+}
+
+const PAINT: Record<Surface, (ctx: Paint, rng: Rng) => void> = { stone, grass, wall, cliff, water, wood, earth };
 
 export function surfaceTexture(surface: Surface): CanvasTexture {
   const canvas = document.createElement('canvas');

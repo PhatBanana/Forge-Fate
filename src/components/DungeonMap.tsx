@@ -8,6 +8,7 @@ import type { Frame } from '../engine/camera';
 import type { MapCoreProps, TopDownExtraProps } from './mapContract';
 import { useMapCamera } from './useMapCamera';
 import { squareOf } from '../terrain';
+import { MARKS } from '../terrainMarks';
 import type { TerrainKind } from '../terrain';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
 
@@ -198,6 +199,21 @@ function TerrainGlyph({
             <circle cx={cx + 3} cy={cy + 3} r={1} />
           </g>
         );
+      default: {
+        // §175: the building kit, one path a kind.
+        const mark = MARKS[kind];
+        return (
+          mark && (
+            <path
+              className={mark.floor ? 'dmap-t-ground' : 'dmap-t-thing'}
+              transform={`translate(${cx} ${cy})`}
+              d={mark.d}
+              fill={mark.fill}
+              fillRule="evenodd"
+            />
+          )
+        );
+      }
     }
   })();
 
