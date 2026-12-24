@@ -350,7 +350,7 @@ without anyone noticing.
 **And the map with it.** A player sees the board as the party knows it, through
 their own character's eyes or everyone's, and walks their own token: on their
 turn in a fight, freely outside one. On their turn they can also attack, cast a
-spell, put a fireball on the map, dash, dodge, hide or help, and end it. Hidden rooms, traps, unseen monsters and hit points are never
+spell, put a fireball on the map, dash, dodge, hide or help, grapple, shove, drink a potion, and end it. Hidden rooms, traps, unseen monsters and hit points are never
 sent to a player's device. The DM's screen checks every ask, rolls the dice, and
 can switch all of it off.
 

@@ -3520,6 +3520,7 @@ export function TableTab({
     const done = takeAct(fight, field, { rosterId: ask.rosterId, act });
     if ('why' in done) return done.why;
     noteLunge(who.me.id, done.toward);
+    playFightEvents(done.events ?? []);
     setTold({ id: ask.id, turn: turnKey(fight), lines: done.lines });
     onChange(done.roster);
     return undefined;

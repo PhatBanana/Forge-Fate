@@ -296,8 +296,8 @@ describe('Extra Attack', () => {
     const once = table(done(swing(veteran())).roster);
     expect(once.turn).toMatchObject({ left: { action: false }, swings: 1 });
     expect(once.turn!.attacks).toHaveLength(1);
-    // The rest of what an action buys went with the first.
-    expect(once.turn!.deeds.filter((d) => !d.bonus)).toEqual([]);
+    // The rest of what an action buys went with the first. A grab is a swing.
+    expect(once.turn!.deeds.filter((d) => !d.bonus).map((d) => d.id)).toEqual(['grapple', 'shove', 'trip']);
     const twice = table(done(swing(once)).roster);
     expect(twice.turn!.attacks).toEqual([]);
     expect(swing(twice)).toEqual({ why: 'Your action is spent.' });
@@ -374,6 +374,150 @@ describe('everything else an action goes on', () => {
   });
 });
 
+/** §180: hands on somebody. */
+describe('grappling and shoving', () => {
+  const wins = (): (() => number) => { let n = 0; return () => (n++ % 2 ? 0.05 : 0.95); };
+  const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], target?: string, rng = wins()) =>
+    t.act('c0', { type: 'deed', deed: what, ...(target ? { target } : {}) }, rng);
+  const ids = (t: ReturnType<typeof table>) => t.turn!.deeds.map((d) => d.id);
+
+  it('takes hold, says so with no number in it, and leaves the second swing', () => {
+    const roster = fight('c0');
+    roster.entries[0].build.classes = [{ classId: 'fighter', level: 5 }];
+    const t = table(roster);
+    const held = done(deed(t, 'grapple', t.id('Goblin')));
+    expect(held.lines).toEqual(['Basher has hold of Goblin.']);
+    expect(named(activeEncounter(held.roster), 'Goblin').conditions).toContain('grappled');
+    const next = table(held.roster);
+    expect(next.turn).toMatchObject({ left: { action: false }, swings: 1 });
+    expect(next.turn!.attacks).toHaveLength(1);
+    // One hold at a time, and letting go of it costs nothing.
+    expect(ids(next)).toEqual(['release', 'shove', 'trip']);
+    const loose = done(deed(next, 'release'));
+    expect(named(activeEncounter(loose.roster), 'Goblin').conditions).not.toContain('grappled');
+    expect(loose.roster.entries[0].play.turn.swings).toBe(1);
+  });
+
+  it('shoves them a square and says where they went, and knocks them down', () => {
+    const t = table(fight('c0'));
+    const back = done(deed(t, 'shove', t.id('Goblin')));
+    expect(named(activeEncounter(back.roster), 'Goblin').at).toEqual({ x: 7, y: 5 });
+    expect(back.events).toEqual([expect.objectContaining({ kind: 'walk', slide: true })]);
+    expect(back.lines).toEqual(['Basher shoves Goblin back five feet.']);
+    const down = done(deed(t, 'trip', t.id('Goblin')));
+    expect(named(activeEncounter(down.roster), 'Goblin').conditions).toContain('prone');
+    const again = table(updatePlay(down.roster, 'c0', { ...down.roster.entries[0].play, turn: fight('c0').entries[0].play.turn }));
+    expect(ids(again)).not.toContain('trip');
+    const firm = done(deed(t, 'shove', t.id('Goblin'), () => 0.5));
+    expect(firm.lines[0]).not.toMatch(/\d/);
+  });
+
+  it('is not offered on what is too big, out of reach or unseen, and needs a hand', () => {
+    const beside = fight('c0', (e) => placeCombatant(e, named(e, 'Ogre').id, { x: 4, y: 5 }));
+    const targets = (r: Roster) => table(r).turn!.deeds.find((d) => d.id === 'shove')!.targets;
+    const ogre = table(beside).id('Ogre');
+    expect(targets(beside)).toContain(ogre); // one size up
+    beside.entries[0].build.raceId = 'halfling-lightfoot';
+    expect(targets(beside)).not.toContain(ogre); // two
+    expect(targets(beside)).not.toContain(table(beside).id('Orc'));
+    const lurking = table(fight('c0', change('Goblin', { hidden: 20 })));
+    expect(ids(lurking)).not.toContain('shove');
+    expect(deed(lurking, 'shove', lurking.id('Goblin'))).toHaveProperty('why');
+    const roster = fight('c0');
+    roster.entries[0].build.weapons = { mainHandId: 'greatsword', magicBonus: {} };
+    const full = table(roster);
+    expect(ids(full)).toContain('shove');
+    expect(ids(full)).not.toContain('grapple');
+    expect(full.turn!.blocked!.find((b) => b.label === 'Grapple')!.why).toMatch(/hands are full/);
+  });
+});
+
+/** §180: something out of the pack. */
+describe('potions', () => {
+  const stocked = (ruleset: '2014' | '2024' = '2014', more = {}) => {
+    const roster = fight('c0');
+    roster.entries[0].build = {
+      ...roster.entries[0].build,
+      ruleset,
+      items: [
+        { itemId: 'cloak-of-protection', attuned: false },
+        { itemId: 'potion-of-healing', quantity: 2, attuned: false },
+        { itemId: 'potion-of-climbing', attuned: false },
+        { itemId: 'oil-of-sharpness', attuned: false },
+      ],
+    };
+    roster.entries[1].play = { ...roster.entries[1].play, currentHp: 0, ...more };
+    return roster;
+  };
+  const use = (t: ReturnType<typeof table>, itemId: string, target: string) => t.act('c0', { type: 'use', itemId, target }, () => 0);
+
+  it('brings up somebody who is down beside them, for one potion and the action', () => {
+    const t = table(stocked());
+    expect(t.turn!.items).toEqual([
+      { id: 'potion-of-healing', label: 'Potion of Healing', count: 2, targets: [t.id('c0'), t.id('c1')] },
+      { id: 'potion-of-climbing', label: 'Potion of Climbing', count: 1, targets: [t.id('c0'), t.id('c1')] },
+    ]);
+    const { roster, lines } = done(use(t, 'potion-of-healing', t.id('c1')));
+    expect(roster.entries[1].play.currentHp).toBe(4); // 2d4+2, all ones
+    expect(roster.entries[0].build.items![1]).toMatchObject({ quantity: 1 });
+    expect(roster.entries[0].play.turn).toMatchObject({ action: true, bonusAction: false });
+    expect(lines[0]).toMatch(/^Basher gives .+ Potion of Healing: 4 back\.$/);
+    expect(table(roster).turn!.items).toEqual([]);
+  });
+
+  it('is a bonus action in 2024, and one the app cannot track says what it does', () => {
+    const t = table(stocked('2024'));
+    expect(t.turn!.items[0].bonus).toBe(true);
+    const { roster, lines } = done(use(t, 'potion-of-climbing', t.id('c0')));
+    expect(roster.entries[0].play.turn).toMatchObject({ action: false, bonusAction: true });
+    expect(roster.entries[0].build.items!.map((i) => i.itemId)).not.toContain('potion-of-climbing');
+    expect(lines[0]).toMatch(/drinks Potion of Climbing: A climbing speed/);
+  });
+
+  it('not for the dead, for a monster, or out of nowhere', () => {
+    const t = table(stocked('2014', { deathSaves: { successes: 0, failures: 3 } }));
+    expect(t.turn!.items[0].targets).toEqual([t.id('c0')]);
+    for (const [item, who] of [['potion-of-healing', 'c1'], ['potion-of-healing', 'Goblin'], ['oil-of-sharpness', 'c0'], ['potion-of-flying', 'c0']]) {
+      expect(use(t, item, t.id(who))).toHaveProperty('why');
+    }
+  });
+});
+
+/** §180: spells pointed at several who have to be close together. */
+describe('each creature you choose', () => {
+  const casting = (ids: string[], level = 5, ruleset: '2014' | '2024' = '2014', classId: 'wizard' | 'bard' = 'wizard') => {
+    const roster = fight('c1');
+    const build = { ...mage(), ruleset, classes: [{ classId, level }], spellIds: ids, preparedIds: ids };
+    return table({ ...roster, entries: [roster.entries[0], { ...roster.entries[1], build }] });
+  };
+
+  it('two within five feet of each other for Acid Splash', () => {
+    const t = casting(['acid-splash']);
+    expect(t.turn!.spells[0]).toMatchObject({ near: 5, ways: [{ picks: 2 }] });
+    const cast = (...targets: string[]) => t.act('c1', { type: 'cast', spellId: 'acid-splash', slot: 0, targets });
+    expect(cast(t.id('Goblin'), t.id('Orc'))).toEqual({ why: 'The others have to be within 5 feet of the first.' });
+    expect(done(cast(t.id('Goblin'))).lines.join(' ')).toMatch(/Goblin/);
+  });
+
+  it('a bolt and three that leap thirty feet for Chain Lightning, one more a slot above', () => {
+    const t = casting(['chain-lightning'], 13);
+    expect(t.turn!.spells[0]).toMatchObject({ near: 30, ways: [{ level: 6, picks: 4 }, { level: 7, picks: 5 }] });
+  });
+
+  it('as many as there are for Compulsion', () => {
+    const t = casting(['compulsion'], 7, '2024', 'bard');
+    const [spell] = t.turn!.spells;
+    expect(spell.targets.length).toBeGreaterThan(0);
+    expect(spell.ways[0].picks).toBe(spell.targets.length);
+  });
+
+  it('and a wall is the DM’s to lay, said rather than left out', () => {
+    const { spells, blocked } = casting(['wall-of-ice'], 11).turn!;
+    expect(spells).toEqual([]);
+    expect(blocked).toContainEqual({ label: 'Wall of Ice', why: 'the DM has to lay this one out' });
+  });
+});
+
 describe('whose act it is', () => {
   const roster = fight('c0');
   const view = viewOf(roster);
@@ -399,6 +543,7 @@ describe('whose act it is', () => {
       { type: 'place', spellId: 'x', slot: 1, at: { x: 1.5, y: 2 } },
       { type: 'place', spellId: 'x', slot: 1, at: '1,2' },
       { type: 'deed', deed: 'win' },
+      { type: 'use', itemId: 'potion-of-healing' },
     ]) {
       expect(isActAsk({ ...good, act })).toBe(false);
     }

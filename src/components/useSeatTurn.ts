@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Act, CastWay, Deed, SeatTurn } from '../seatTurn';
+import { distanceBetween } from '../encounter';
 import type { Square } from '../encounter';
 import { isAimed, isRooted, placeOf } from '../castGround';
 import { keyOf } from '../terrain';
@@ -10,6 +11,7 @@ export type Armed =
   | { kind: 'attack'; id: string }
   | { kind: 'cast'; id: string; slot: CastWay['slot'] }
   | { kind: 'deed'; id: Deed; bonus?: true }
+  | { kind: 'item'; id: string }
   | { kind: 'end' };
 
 /**
@@ -21,7 +23,12 @@ export type Armed =
  * hand is looked up in the latest list, so an option that goes away goes out
  * of the player's hand with it.
  */
-export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me?: Square) {
+export function useSeatTurn(
+  turn: SeatTurn | null,
+  onAct: (act: Act) => void,
+  me?: Square,
+  whereIs: (id: string) => Square | undefined = () => undefined,
+) {
   const [armed, setArmed] = useState<Armed | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   /** §176: where a spell's ground was put, and which way it points. */
@@ -35,8 +42,14 @@ export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me
     armed?.kind === 'deed'
       ? turn?.deeds.find((d) => d.id === armed.id && !!d.bonus === !!armed.bonus)
       : undefined;
-  const option = attack ?? (way && spell) ?? deed;
-  const targets = option?.targets ?? [];
+  const item = armed?.kind === 'item' ? turn?.items.find((i) => i.id === armed.id) : undefined;
+  const option = attack ?? (way && spell) ?? deed ?? item;
+  /* §180: once the first is chosen, only whoever is close enough to them. */
+  const first = spell?.near && chosen[0] ? whereIs(chosen[0]) : undefined;
+  const targets = (option?.targets ?? []).filter((id) => {
+    const at = first && whereIs(id);
+    return !at || distanceBetween(first, at) <= spell!.near!;
+  });
   const area = way && spell?.area;
   const placed = area ? placeOf(area, me, spot.at, spot.toward) : null;
   /** What the next tap on the map says about it. */
@@ -61,6 +74,7 @@ export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me
   const act = (at = picks) => {
     if (ending) onAct({ type: 'end' });
     else if (attack && at[0]) onAct({ type: 'attack', attackId: attack.id, target: at[0] });
+    else if (item && at[0]) onAct({ type: 'use', itemId: item.id, target: at[0] });
     else if (deed) {
       onAct({
         type: 'deed',
@@ -88,6 +102,7 @@ export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me
       if (picks[0] === id) act([id]);
       else setChosen([id]);
     } else if (!each && picks.includes(id)) setChosen(picks.filter((x) => x !== id));
+    else if (spell?.near && picks.length === limit) setChosen([...picks.slice(0, -1), id]); // the first is what the rest hang on
     else setChosen([...picks, id].slice(-limit)); // one too many lets go of the first
     return true;
   };
@@ -104,6 +119,7 @@ export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me
   return {
     turn,
     deed,
+    item,
     targets,
     area,
     placed,

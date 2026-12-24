@@ -9,7 +9,7 @@ import type { CastingBlock } from './engine/components';
 import { sourceForSpell } from './engine/spellcasting';
 import { effectOf, rayBonus } from './engine/spellEffects';
 import { discipleOfLife } from './engine/healing';
-import { areaOf, fromCaster } from './data/spellAreas';
+import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
 import { inflictsOf } from './data/spellConditions';
 
 /**
@@ -80,7 +80,7 @@ export function castingOf(ctx: BuildContext, spell: Spell, slotLevel: number): C
   const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
   const castingMod = source?.mod ?? 0;
   const inflicts = inflictsOf(spell, ctx.build.ruleset);
-  const effect = effectOf(spell, {
+  const found = effectOf(spell, {
     ...(inflicts ? { inflicts } : {}),
     slotLevel,
     characterLevel: ctx.totalLevel,
@@ -90,13 +90,19 @@ export function castingOf(ctx: BuildContext, spell: Spell, slotLevel: number): C
     saveDc: source?.saveDc ?? null,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
   });
-  if (!effect) return null;
+  if (!found) return null;
   const area = areaOf(spell, ctx.build.ruleset);
+  const cluster = clusterOf(spell, ctx.build.ruleset);
+  const effect =
+    cluster && found.kind === 'save'
+      ? { ...found, limit: cluster.limit + (cluster.perSlot ?? 0) * Math.max(0, slotLevel - spell.level) }
+      : found;
   return {
     label: spell.name,
     effect,
     spell: true,
     ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
+    ...(cluster ? { near: cluster.near } : {}),
   };
 }
 

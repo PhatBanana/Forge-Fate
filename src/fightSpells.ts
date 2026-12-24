@@ -47,6 +47,8 @@ export interface Casting {
   spell: boolean;
   /** The ground it covers; `self` when that ground starts at the caster. */
   area?: SpellArea & { self: boolean };
+  /** §180: feet the others have to be within of the first one chosen. */
+  near?: number;
 }
 
 export interface Arrival {

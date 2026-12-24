@@ -8,6 +8,8 @@ import type { PlayState } from './play';
 import { maySpend, maySwing, setTurnSlot } from './play';
 import { caughtIn, isRooted, mayPlace, placeOf } from './castGround';
 import { deedsFor, doDeed } from './seatDeeds';
+import { drink, drinksFor } from './seatItems';
+import type { FightEvent } from './fightEvents';
 import { keyOf } from './terrain';
 import type { Spell } from './data/spells';
 import { cannotAct } from './engine/advantage';
@@ -86,8 +88,9 @@ const groundFor = ({ effect, area }: Casting, spell: Spell): GroundOption | null
 };
 
 /**
- * How many this casting is pointed at, or null for one a seat cannot aim:
- * "everyone you choose" is a list only the DM has the whole of.
+ * How many this casting is pointed at, Infinity for "each creature you choose",
+ * or null for one a seat cannot aim: a wall, or ten cubes put anywhere, that the
+ * grid cannot draw. Those have damage and no count.
  */
 function picksOf({ effect, area }: Casting): number | null {
   if (area && effect.kind !== 'strikes') return effect.kind === 'save' ? 1 : null;
@@ -99,7 +102,7 @@ function picksOf({ effect, area }: Casting): number | null {
     case 'heal':
       return effect.targets;
     case 'save':
-      return effect.limit ?? (effect.many ? null : 1);
+      return effect.limit ?? (!effect.many ? 1 : effect.rolls.length ? null : Infinity);
   }
 }
 
@@ -110,22 +113,29 @@ function spellOption(
   ctx: BuildContext,
   play: PlayState,
   spell: Spell,
-): SpellOption | null {
+): SpellOption | 'unaimed' | null {
   if (!maySpend(play, spell)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
   let kind: Casting['effect']['kind'] | undefined;
   let area: GroundOption | null = null;
+  let near: number | undefined;
+  let unaimed = false;
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, spell, level);
     const picks = casting && picksOf(casting);
+    if (casting && picks === null) unaimed = true;
     if (!casting || !picks) return [];
+    near = casting.near;
     kind = casting.effect.kind;
     area = groundFor(casting, spell);
     return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks }];
   });
-  if (!ways.length) return null;
+  if (!ways.length) return unaimed ? 'unaimed' : null;
   const mends = kind === 'heal';
+  const targets = (area ? [] : within(view, field, me, feetOf(spell)))
+    .filter((c) => (mends ? mendable(view, c) : mayTarget(view, field.visible, c)))
+    .map((c) => c.id);
   return {
     id: spell.id,
     label: spell.name,
@@ -133,11 +143,11 @@ function spellOption(
     ...(spell.castingTime === 'bonus' ? { bonus: true } : {}),
     ...(mends ? { mends: true } : {}),
     ...(kind === 'strikes' || kind === 'sure' ? { each: true } : {}),
-    ways,
+    // "Each you choose" is as many as there are.
+    ways: ways.map((w) => (Number.isFinite(w.picks) ? w : { ...w, picks: Math.max(1, targets.length) })),
     ...(area ? { area } : {}),
-    targets: (area ? [] : within(view, field, me, feetOf(spell)))
-      .filter((c) => (mends ? mendable(view, c) : mayTarget(view, field.visible, c)))
-      .map((c) => c.id),
+    ...(near ? { near } : {}),
+    targets,
   };
 }
 
@@ -164,6 +174,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
     attacks: [],
     spells: [],
     deeds: [],
+    items: [],
   };
   const held = hpNowOf(view, me) <= 0 ? 'Down' : cannotAct(conditionsOf(view, me));
   if (held) return { ...turn, held };
@@ -177,16 +188,21 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   for (const spell of listed.values()) {
     const option = spellOption(view, field, me, ctx, play, spell);
     if (!option) continue;
+    if (option === 'unaimed') {
+      blocked.push({ label: spell.name, why: 'the DM has to lay this one out' });
+      continue;
+    }
     // Said rather than left out, as the DM's menu does: hands can be emptied.
     const blocks = blocksOn(ctx, spell, silenced);
     if (blocks.length) blocked.push({ label: spell.name, why: blocks.map((b) => b.why).join('; and ') });
     else spells.push(option);
   }
-  const does = deedsFor(view, field, me, ctx, left);
+  const does = deedsFor(view, field, me, ctx, left, maySwing(play.turn));
   blocked.push(...does.blocked);
   return {
     ...turn,
     deeds: does.deeds,
+    items: drinksFor(ctx, left, within(view, field, me, 5).filter((c) => mendable(view, c)).map((c) => c.id)),
     attacks: ctx.attacks.flatMap((line, i): AttackOption[] => {
       const off = line.hand === 'off';
       if (off ? !left.bonus : !maySwing(play.turn)) return [];
@@ -230,6 +246,8 @@ export interface Done {
   lines: string[];
   /** Who was swung at, for the board to lean towards. */
   toward?: Square;
+  /** Bodies that moved, for the board to slide. */
+  events?: FightEvent[];
 }
 
 /**
@@ -262,7 +280,14 @@ export function takeAct(
     if (deed.targets && !(against && deed.targets.includes(against.id))) {
       return { why: 'You cannot reach them from here.' };
     }
-    return doDeed(view, me, deed, deed.targets && against, rng);
+    return doDeed(view, field, me, deed, deed.targets && against, rng);
+  }
+  if (act.type === 'use') {
+    const item = turn.items.find((i) => i.id === act.itemId);
+    if (!item || me.kind !== 'character') return cannot();
+    const drinker = view.encounter.combatants.find((c) => c.id === act.target);
+    if (drinker?.kind !== 'character' || !item.targets.includes(drinker.id)) return { why: 'You cannot reach them from here.' };
+    return drink(view, ctx, me, item.id, drinker, rng);
   }
   if (act.type === 'place') return layGround(view, field, { turn, me, ctx, entry }, act, rng);
   const option =
@@ -297,6 +322,11 @@ export function takeAct(
   const { each } = option as SpellOption;
   if (each ? targets.length !== way.picks : targets.length > way.picks || new Set(targetIds).size !== targets.length) {
     return { why: `${spell.name} is aimed at ${way.picks} with that slot.` };
+  }
+  const { near } = option as SpellOption;
+  const first = targets[0]?.at;
+  if (near && first && targets.some((c) => c.at && distanceBetween(first, c.at) > near)) {
+    return { why: `The others have to be within ${near} feet of the first.` };
   }
   const { effect } = castingOf(ctx, spell, way.level)!;
   let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);

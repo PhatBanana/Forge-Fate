@@ -79,5 +79,29 @@ const AREAS_2024: Record<string, SpellArea> = {
 export const areaOf = (spell: Spell, ruleset: Ruleset): SpellArea | undefined =>
   (ruleset === '2024' ? AREAS_2024[spell.id] : undefined) ?? AREAS[spell.id];
 
+/**
+ * §180: pointed at a few creatures who have to be close together. The damage
+ * table's `targets` is how many it can be expected to catch, not this.
+ *
+ * "If you choose two, they must be within 5 feet of each other", and a bolt at
+ * one with three more that leap "as many as three other targets, each of which
+ * must be within 30 feet of the first" and one more "for each slot level above
+ * 6th". SRD 5.1; Acid Splash is an area in 5.2.
+ */
+export interface SpellCluster {
+  limit: number;
+  /** Feet from the first one chosen. */
+  near: number;
+  perSlot?: number;
+}
+
+const CLUSTERS: Record<string, SpellCluster> = {
+  'acid-splash': { limit: 2, near: 5 },
+  'chain-lightning': { limit: 4, near: 30, perSlot: 1 },
+};
+
+export const clusterOf = (spell: Spell, ruleset: Ruleset): SpellCluster | undefined =>
+  areaOf(spell, ruleset) ? undefined : CLUSTERS[spell.id];
+
 /** Whether the area starts at the caster, as a cone of fire from the hands does. */
 export const fromCaster = (spell: Spell): boolean => spell.range.startsWith('Self');

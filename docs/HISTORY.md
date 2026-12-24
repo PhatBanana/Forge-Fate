@@ -10213,3 +10213,31 @@ callers by address, and there every caller had the proxy's. `--proxied` tells it
 believe the proxy.
 
 Gates: `scratchpad/run179.mjs`, with everything a phone must not see painted magenta.
+
+## 180. The last of a seat's turn
+
+A player could attack, cast on most things and take the plain actions. Grabbing
+somebody, drinking a potion and a spell on "each creature you choose" still meant
+asking the DM out loud.
+
+**Grapple, Shove back, Knock down and Let go** are offered while there is a swing
+left, on foes within 5 feet the seat can see and no more than one size larger. A
+grapple needs a free hand, and the seat says so when there is none. The DM's screen
+rolls the contest or the save. The player hears who won it and none of the numbers.
+
+**A grab used to cost the whole action**, on the DM's screen as well. It replaces
+one attack, so a fighter with Extra Attack lost the rest of them. It now takes a
+swing, the way a sword does.
+
+**Potions.** Anything in the pack that is a potion can go to the drinker or to a
+character within 5 feet, somebody at 0 hit points included. It is an action in 2014
+and a bonus action in 2024. Healing is rolled and applied. Any other potion is used
+up and its text is said, for the DM to apply.
+
+**Each creature you choose** has no cap now where the spell has none. Two spells had
+one that nothing enforced, on either screen: Acid Splash's second creature is within
+5 feet of the first, and Chain Lightning's bolts leap 30 feet from its first target
+(SRD 5.1). Wall of Ice, Fire Storm and Storm of Vengeance are shapes no seat can lay
+out, so they are listed as the DM's to place.
+
+Gates: `scratchpad/run180.mjs`, a grab and a splash on a phone, a potion on a desktop.

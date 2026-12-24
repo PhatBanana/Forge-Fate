@@ -3,7 +3,8 @@ import { setHidden, toggleMonsterCondition, setConditionSource } from './monster
 import type { Combatant, EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { moveBy, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
+import { moveBy, setPlayConditionSource, setTurnSlot, takeSwing, toggleCondition } from './play';
+import { attacksPerAction } from './engine/features';
 import { defaultRng, rollD20 } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { GRAPPLED, canGrapple, escapeCheck, escapeContest } from './engine/grapple';
@@ -119,7 +120,8 @@ export const letGo = (roster: Roster, id: string): Roster => setHeld(roster, id,
  * the reach, the size rule and the cost. Only the last step differs.
  *
  * The attempt costs the same whether it worked - it replaces one attack
- * of the Attack action, so the pip is spent on the *try*. The three
+ * of the Attack action, so a swing is spent on the *try*, and Extra Attack
+ * leaves the rest of them (§180). The three
  * refusals above the contest are mis-clicks rather than attempts, and
  * spend nothing.
  */
@@ -150,6 +152,7 @@ export function resolveGrab(
 
   /** Every ending that *was* an attempt: the pip is spent on the try. */
   const finish = (
+    said: string,
     enc: EncounterState,
     then?: (r: Roster) => Roster,
     events: Resolution['events'] = [],
@@ -158,9 +161,10 @@ export function resolveGrab(
     if (then) updated = then(updated);
     if (shover.kind === 'character') {
       const entry = updated.entries.find((e) => e.id === shover.rosterId);
-      if (entry) updated = updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true));
+      const each = attacksPerAction(view.buildOf(shover.rosterId)?.features ?? []);
+      if (entry) updated = updatePlay(updated, entry.id, takeSwing(entry.play, each));
     }
-    return { roster: updated, events };
+    return { roster: updated, events, said: `${name} ${said}` };
   };
 
   if (Math.max(Math.abs(shover.at.x - target.at.x), Math.abs(shover.at.y - target.at.y)) > 1) {
@@ -212,6 +216,7 @@ export function resolveGrab(
 
   if (!success) {
     return finish(
+      mode === 'grapple' ? `grabs at ${them}, who twists away.` : `shoves ${them}, who holds firm.`,
       appendLog(
         encounter,
         mode === 'grapple'
@@ -223,13 +228,14 @@ export function resolveGrab(
 
   if (mode === 'grapple') {
     return finish(
+      `has hold of ${them}.`,
       appendLog(encounter, `${name} has hold of ${them} — ${roll}: grappled, speed 0.`),
       (r) => holdOn(r, target.id, shover.id),
     );
   }
 
   if (mode === 'prone') {
-    return finish(appendLog(encounter, `${name} trips ${them} — ${roll}: down they go.`), (r) =>
+    return finish(`knocks ${them} down.`, appendLog(encounter, `${name} trips ${them} — ${roll}: down they go.`), (r) =>
       knockProne(r, target.id),
     );
   }
@@ -243,7 +249,10 @@ export function resolveGrab(
       (c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y,
     );
   if (blocked) {
-    return finish(appendLog(encounter, `${name} shoves ${them} — ${roll}: nowhere to go, they stay put.`));
+    return finish(
+      `shoves ${them}, who has nowhere to go.`,
+      appendLog(encounter, `${name} shoves ${them} — ${roll}: nowhere to go, they stay put.`),
+    );
   }
 
   const drop = fallFeet(
@@ -265,6 +274,7 @@ export function resolveGrab(
   */
   const dice = fallDamage(drop);
   return finish(
+    `shoves ${them} back five feet${drop > 0 ? `, off a ${drop} ft drop` : ''}.`,
     enc,
     (r) => {
       if (!dice) return r;

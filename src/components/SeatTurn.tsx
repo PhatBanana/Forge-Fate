@@ -1,5 +1,5 @@
 import type { SeatTurnHand } from './useSeatTurn';
-import type { AttackOption, CastWay, DeedOption, SpellOption, Told } from '../seatTurn';
+import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told } from '../seatTurn';
 
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
@@ -29,7 +29,7 @@ export function SeatTurn({
   /** Put it where this one is, or point it at them. */
   onAimAt?: (id: string) => void;
 }) {
-  const { turn, option, spell, deed, way, limit, each, picks, ending, area, placed, wants } = hand;
+  const { turn, option, spell, deed, item, way, limit, each, picks, ending, area, placed, wants } = hand;
   // The board's names have a friend's hit points after them.
   const called = (ids: string[]) => [...new Set(ids)].map((id) => names[id]?.split(' — ')[0] ?? 'them').join(', ');
   const outcome = told && (
@@ -45,7 +45,7 @@ export function SeatTurn({
     <button className="btn btn-primary" disabled={busy || !hand.ready} onClick={hand.act}>
       {ending
         ? 'End my turn'
-        : `${deed ? '' : spell ? 'Cast ' : 'Attack with '}${option?.label}${picks.length ? `: ${called(picks)}` : ''}`}
+        : `${deed ? '' : item ? 'Use ' : spell ? 'Cast ' : 'Attack with '}${option?.label}${picks.length ? `: ${called(picks)}` : ''}`}
     </button>
   );
   const back = (
@@ -81,12 +81,12 @@ export function SeatTurn({
                   ? `on ${called(inside)}.`
                   : 'on nobody you can see.'
             : deed && !deed.targets
-            ? deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
+            ? deed.id === 'release' ? 'costs nothing.' : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
             : each
             ? `aim all ${limit}. ${picks.length} aimed.`
             : limit > 1
-              ? `up to ${limit}. ${picks.length} chosen.`
-              : 'who at?'}
+              ? `up to ${limit}${spell?.near ? `, the others within ${spell.near} feet of the first` : ''}. ${picks.length} chosen.`
+              : item ? 'who drinks it?' : 'who at?'}
         </p>
         {spell && spell.ways.length > 1 && (
           <select
@@ -141,7 +141,7 @@ export function SeatTurn({
     );
   }
 
-  const choice = (one: AttackOption | SpellOption | DeedOption, note: string, take: () => void) => {
+  const choice = (one: AttackOption | SpellOption | DeedOption | ItemOption, note: string, take: () => void) => {
     const nobody = !('area' in one) && one.targets?.length === 0;
     return (
       <button key={`${one.id}${one.bonus ?? ''}`} className="btn" disabled={busy || nobody} onClick={take}>
@@ -177,9 +177,16 @@ export function SeatTurn({
       {turn.deeds.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Other actions">
           {turn.deeds.map((one) =>
-            choice(one, one.free ? 'movement' : '', () =>
+            choice(one, one.id === 'release' ? 'free' : one.free ? 'movement' : '', () =>
               hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
             ),
+          )}
+        </div>
+      )}
+      {turn.items.length > 0 && (
+        <div className="seat-turn-list" role="group" aria-label="Potions">
+          {turn.items.map((one) =>
+            choice(one, one.count > 1 ? `${one.count} left` : '', () => hand.arm({ kind: 'item', id: one.id })),
           )}
         </div>
       )}

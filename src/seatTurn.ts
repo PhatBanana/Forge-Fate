@@ -48,10 +48,25 @@ export interface SpellOption {
   /** Nobody, for one that is put on the ground instead. */
   targets: string[];
   area?: GroundOption;
+  /** §180: how close, in feet, the others have to be to the first one picked. */
+  near?: number;
+}
+
+/** §180: something in the pack that is drunk. */
+export interface ItemOption {
+  id: string;
+  label: string;
+  count: number;
+  bonus?: true;
+  targets: string[];
 }
 
 /** §176: what a turn goes on besides swings and spells. */
-export const DEEDS = ['dash', 'disengage', 'dodge', 'hide', 'help', 'ready', 'escape', 'stand'] as const;
+export const DEEDS = [
+  'dash', 'disengage', 'dodge', 'hide', 'help', 'ready', 'escape', 'stand',
+  // §180: each of the first three takes the place of one attack.
+  'grapple', 'shove', 'trip', 'release',
+] as const;
 export type Deed = (typeof DEEDS)[number];
 
 export interface DeedOption {
@@ -59,9 +74,9 @@ export interface DeedOption {
   label: string;
   /** A rogue's Dash and the like. The same deed may be here both ways. */
   bonus?: true;
-  /** Getting up costs feet and nothing else. */
+  /** Getting up costs feet, and letting go costs nothing. */
   free?: true;
-  /** Help is against somebody. */
+  /** Who, for the ones that are done to somebody. */
   targets?: string[];
 }
 
@@ -79,6 +94,7 @@ export interface SeatTurn {
   attacks: AttackOption[];
   spells: SpellOption[];
   deeds: DeedOption[];
+  items: ItemOption[];
   /** What they could do but for something they can put right. */
   blocked?: { label: string; why: string }[];
 }
@@ -90,6 +106,7 @@ export type Act =
       out where the shape has no such choice. */
   | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square }
   | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
+  | { type: 'use'; itemId: string; target: string }
   | { type: 'end' };
 
 export interface ActAsk {
@@ -132,6 +149,8 @@ function isAct(v: unknown): v is Act {
       return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare);
     case 'deed':
       return isDeed(v.deed) && orNone(v.target, isId);
+    case 'use':
+      return isId(v.itemId) && isId(v.target);
     case 'end':
       return true;
     default:
@@ -170,7 +189,11 @@ const isSpell = (v: unknown): v is SpellOption =>
   v.ways.length > 0 &&
   v.ways.every(isWay) &&
   isIds(v.targets) &&
-  orNone(v.area, isGround);
+  orNone(v.area, isGround) &&
+  orNone(v.near, Number.isFinite);
+
+const isItem = (v: unknown): v is ItemOption =>
+  isObject(v) && isId(v.id) && isText(v.label) && Number.isInteger(v.count) && isIds(v.targets);
 
 const isBlocked = (v: unknown): v is { label: string; why: string } =>
   isObject(v) && isText(v.label) && isText(v.why);
@@ -187,6 +210,7 @@ export function readTurn(v: unknown): SeatTurn | null {
     attacks: Array.isArray(v.attacks) ? v.attacks.filter(isAttack) : [],
     spells: Array.isArray(v.spells) ? v.spells.filter(isSpell) : [],
     deeds: Array.isArray(v.deeds) ? v.deeds.filter(isDeedOption) : [],
+    items: Array.isArray(v.items) ? v.items.filter(isItem) : [],
     ...(Array.isArray(v.blocked) ? { blocked: v.blocked.filter(isBlocked) } : {}),
   };
 }

@@ -146,6 +146,7 @@ describe('acting from the seat', () => {
     key: '1:me',
     left: { action: true, bonus: true },
     deeds: [],
+    items: [],
     attacks: [{ id: '0', label: 'Longsword', targets: ['orc'] }],
     spells: [
       { id: 'bolt', label: 'Fire Bolt', level: 0, targets: ['orc'], ways: [{ slot: 0, level: 0, picks: 1 }] },
@@ -225,6 +226,29 @@ describe('acting from the seat', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Targets' })).getByRole('button', { name: /Orc/ }));
     press(/^Help: Orc/);
     expect(again.onAct.mock.calls[0][0].act).toEqual({ type: 'deed', deed: 'help', target: 'orc' });
+  });
+
+  it('§180: a potion is for whoever is chosen, and the button says so', () => {
+    const items = [{ id: 'potion-of-healing', label: 'Potion of Healing', count: 2, targets: ['me'] }];
+    const { onAct } = mount({ board: acting({ turn: turn({ items }) }) });
+    press(/Potion of Healing/);
+    press('Wren');
+    press('Use Potion of Healing: Wren');
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'use', itemId: 'potion-of-healing', target: 'me' });
+  });
+
+  it('§180: once the first is chosen, only those near them can be the others', () => {
+    const splash = { id: 'acid', label: 'Acid Splash', level: 0, near: 5, targets: ['orc', 'elf', 'imp'], ways: [{ slot: 0, level: 0, picks: 2 }] };
+    const tokens = [...acting().tokens, { id: 'imp', label: 'I', at: { x: 6, y: 2 }, kind: 'monster' as const, title: 'Imp' }];
+    const { onAct } = mount({ board: acting({ tokens, turn: turn({ spells: [splash] }) }) });
+    press(/Acid Splash/);
+    const list = () => within(screen.getByRole('group', { name: 'Targets' })).getAllByRole('button').map((b) => b.textContent);
+    expect(list()).toEqual(['Orc', 'Elf', 'Imp']);
+    press('Orc');
+    expect(list()).toEqual(['Orc', 'Imp']);
+    press('Imp');
+    press(/^Cast Acid Splash/);
+    expect(onAct.mock.calls[0][0].act).toMatchObject({ targets: ['orc', 'imp'] });
   });
 
   it('an attack takes a choice and two taps on the map', () => {

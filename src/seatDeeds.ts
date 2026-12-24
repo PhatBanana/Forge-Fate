@@ -7,13 +7,17 @@ import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import { dash, helpAgainst, setStance, setTurnSlot } from './play';
 import type { Rng } from './engine/dice';
+import { handsFree, handsOf } from './engine/components';
+import { canShove } from './engine/shove';
+import type { GrabMode } from './engine/grapple';
 import { lineOfSight } from './engine/sight';
-import { conditionsOf, grapplerOf } from './fightFacts';
+import { conditionsOf, grapplerOf, heldBy, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { lightSees } from './fightSight';
 import { mayTarget } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
-import { escapeGrapple, rollHide, standUpFrom } from './fightGrapple';
+import type { FightEvent } from './fightEvents';
+import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, standUpFrom } from './fightGrapple';
 import { combatantName } from './hitPoints';
 import { isKnownTo } from './playersView';
 
@@ -37,7 +41,14 @@ const LABELS: Record<Deed, string> = {
   ready: 'Ready an attack',
   escape: 'Break the hold',
   stand: 'Stand up',
+  grapple: 'Grapple',
+  shove: 'Shove back',
+  trip: 'Knock down',
+  release: 'Let go',
 };
+
+/** §180: hands on somebody, and what the contest calls it. */
+const GRABS: Partial<Record<Deed, GrabMode>> = { grapple: 'grapple', shove: 'push', trip: 'prone' };
 
 /** The ones this character may also do with the bonus action, at no cost. A
     monk's 2014 versions cost ki, so those stay with the DM. */
@@ -68,6 +79,8 @@ export function deedsFor(
   me: Combatant,
   ctx: BuildContext,
   left: { action: boolean; bonus: boolean },
+  /** Whether there is a swing to spend: each grab takes the place of one. */
+  swing: boolean,
 ): { deeds: DeedOption[]; blocked: { label: string; why: string }[] } {
   const quick = left.bonus ? bonusDeeds(ctx) : new Set<Deed>();
   const deeds: DeedOption[] = [];
@@ -81,6 +94,27 @@ export function deedsFor(
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
   }
   if (left.action && grapplerOf(view, me)) deeds.push({ id: 'escape', label: LABELS.escape });
+  const holds = heldBy(view, me);
+  if (holds) deeds.push({ id: 'release', label: LABELS.release, free: true });
+  if (swing) {
+    const near = view.encounter.combatants.filter(
+      (c) =>
+        !!me.at &&
+        !!c.at &&
+        distanceBetween(me.at, c.at) <= 5 &&
+        mayTarget(view, field.visible, c) &&
+        lineOfSight(field.sight, me.at, c.at).visible &&
+        canShove(sizeOf(view, me), sizeOf(view, c)),
+    );
+    const grab = (id: Deed, who: Combatant[]) =>
+      who.length && deeds.push({ id, label: LABELS[id], targets: who.map((c) => c.id) });
+    if (near.length && !holds) {
+      if (handsFree(handsOf(ctx.build), ctx.build.ruleset)) grab('grapple', near);
+      else blocked.push({ label: LABELS.grapple, why: 'both hands are full, and it takes a free one' });
+    }
+    grab('shove', near);
+    grab('trip', near.filter((c) => !conditionsOf(view, c).includes('prone')));
+  }
   offer('dash');
   offer('disengage');
   offer('dodge');
@@ -103,11 +137,12 @@ export function deedsFor(
 /** Do one that was offered. The last line of the log is what it came to. */
 export function doDeed(
   view: FightView,
+  field: Field,
   me: Combatant & { kind: 'character' },
   { id, bonus }: DeedOption,
   target: Combatant | undefined,
   rng: Rng,
-): { roster: Roster; lines: string[] } {
+): { roster: Roster; lines: string[]; events?: FightEvent[] } | { why: string } {
   const name = combatantName(me, view.roster);
   const slot = bonus ? 'bonusAction' : 'action';
   const change = (roster: Roster, by: (play: PlayState) => PlayState) =>
@@ -121,6 +156,15 @@ export function doDeed(
     );
 
   switch (id) {
+    case 'grapple':
+    case 'shove':
+    case 'trip': {
+      const out = target && resolveGrab(view, view.roster, me.id, target.id, GRABS[id]!, field.sight, rng);
+      if (!out?.said) return { why: 'You cannot reach them from here.' };
+      return { roster: out.roster, lines: [out.said], events: out.events };
+    }
+    case 'release':
+      return said(releaseGrapple(view, view.roster, me) ?? view.roster);
     case 'stand':
       return said(standUpFrom(view, view.roster, me) ?? view.roster);
     case 'escape': {

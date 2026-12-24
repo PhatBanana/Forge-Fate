@@ -243,7 +243,7 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **Attacks, spells and ending the turn from the seat** — §173.
 - `[x]` **The rest of a turn from the seat** — §176: spells on the ground, Extra
   Attack, and Dash, Dodge, Hide, Help and the others.
-- `[ ]` **The last of a seat's turn.** **S**. Grapples and shoves, potions, and
+- `[x]` **The last of a seat's turn** — §180: grapples and shoves, potions, and
   spells on "each creature you choose".
 - `[x]` **Table feel** — §172: pings, chat, shared dice and ambient sound.
 - `[ ]` **Whispers that are private on the wire.** **S**. The relay hands every

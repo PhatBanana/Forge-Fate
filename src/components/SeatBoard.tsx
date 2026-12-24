@@ -142,7 +142,7 @@ export function SeatBoard({
     setNote(null);
     setAsking(true);
     onAct!({ rosterId, id: newId(), turn: turn.key, act });
-  }, token?.at);
+  }, token?.at, (id) => board.tokens.find((t) => t.id === id)?.at);
   const inHand = hand.option;
   /* §176: ground to put down. The DM's screen checks it all again. */
   const { area, placed } = hand;
@@ -331,7 +331,9 @@ export function SeatBoard({
                     : 'Tap where it should go.'
                 : hand.deed && !hand.deed.targets
                   ? 'Press the button to do it.'
-                  : 'Tap somebody lit, or a name below.'
+                  : hand.item
+                    ? 'Tap yourself, or somebody beside you.'
+                    : 'Tap somebody lit, or a name below.'
               : chosen
               ? 'Tap the square again, or press the button.'
               : running

@@ -41,6 +41,8 @@ export type FightEvent =
 export interface Resolution {
   roster: Roster;
   events: FightEvent[];
+  /** What came of it with no number to beat in it, where a player is told. */
+  said?: string;
 }
 
 /** A resolution that changed nothing and has nothing to say - the
