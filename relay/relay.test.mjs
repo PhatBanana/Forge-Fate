@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join as pathJoin } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startRelay } from './server.mjs';
@@ -215,5 +218,106 @@ describe('a server left running (§170)', () => {
     expect(brisk.rooms()).toBe(1);
     here.terminate();
     await brisk.close();
+  });
+});
+
+describe('a relay that keeps tables', () => {
+  let kept;
+  let data;
+  const key = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  const view = { kind: 'state', roster: { entries: [] }, board: {} };
+  const table = { version: 1, roster: { encounter: { secret: 'traps' } } };
+  const call = (path, options) => fetch(`http://localhost:${kept.port()}/keep/${path}`, options);
+  const get = (path, secret = key) => call(path, { headers: { Authorization: 'Bearer ' + secret } });
+  const put = (path, body, secret = key) => call(path, {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const drop = (path, secret = key) => call(path, {
+    method: 'DELETE', headers: { Authorization: 'Bearer ' + secret },
+  });
+
+  beforeEach(async () => {
+    data = await mkdtemp(pathJoin(tmpdir(), 'forge-keep-'));
+    kept = startRelay({ port: 0, data, viewLimit: 256, tableLimit: 512, maxRooms: 1 });
+  });
+
+  afterEach(async () => {
+    await kept.close();
+    await rm(data, { recursive: true, force: true });
+  });
+
+  it('claims once, survives restart and keeps the private copy behind the key', async () => {
+    expect((await put('aaaaaa/view', view)).status).toBe(200);
+    expect((await put('AAAAAA/table', table, other)).status).toBe(403);
+    expect((await put('AAAAAA/table', table)).status).toBe(200);
+    const disk = await readFile(pathJoin(data, 'AAAAAA.json'), 'utf8');
+    expect(disk).not.toContain(key);
+
+    await kept.close();
+    kept = startRelay({ port: 0, data });
+    expect((await (await call('AAAAAA/view')).json()).value).toEqual(view);
+    expect((await call('AAAAAA/table')).status).toBe(401);
+    expect((await get('AAAAAA/table', other)).status).toBe(403);
+    expect((await (await get('AAAAAA/table')).json()).value).toEqual(table);
+    expect((await drop('AAAAAA/view', other)).status).toBe(403);
+    expect((await drop('AAAAAA/view')).status).toBe(204);
+    expect((await call('AAAAAA/view')).status).toBe(404);
+    expect((await drop('AAAAAA/table')).status).toBe(204);
+    expect((await put('AAAAAA/table', table, other)).status).toBe(200);
+  });
+
+  it('enforces expiry and the room limit', async () => {
+    expect((await put('AAAAAA/view', view)).status).toBe(200);
+    expect((await put('BBBBBB/view', view)).status).toBe(507);
+    const stale = new Date(Date.now() - 91 * 86400000);
+    await utimes(pathJoin(data, 'AAAAAA.json'), stale, stale);
+    expect((await put('BBBBBB/view', view)).status).toBe(200);
+    expect((await call('AAAAAA/view')).status).toBe(404);
+  });
+
+  it('refuses traversal, malformed JSON and bodies past either limit', async () => {
+    for (const path of ['..%2fAAAAAA/view', '%2e%2e%5cAAAAAA/view', 'AAAAA0/view', '%FF/view']) {
+      expect((await put(path, view)).status).toBe(404);
+    }
+    expect((await put('AAAAAA/view', { ...view, board: { tooBig: 'x'.repeat(256) } })).status).toBe(413);
+    expect((await put('AAAAAA/table', { tooBig: 'x'.repeat(512) })).status).toBe(413);
+    expect((await call('AAAAAA/view', { method: 'PUT', body: '{}' })).status).toBe(401);
+    expect((await call('AAAAAA/view', {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: '{',
+    })).status).toBe(400);
+    expect((await put('AAAAAA/view', table)).status).toBe(400);
+    expect((await put('AAAAAA/view', view, other)).status).toBe(200);
+  });
+
+  it('serializes simultaneous claims and limits requests per peer', async () => {
+    const claims = await Promise.all([put('AAAAAA/view', view), put('AAAAAA/table', table, other)]);
+    expect(claims.map((response) => response.status).sort()).toEqual([200, 403]);
+    await kept.close();
+    kept = startRelay({ port: 0, data, requestsPerMinute: 1 });
+    expect((await call('health')).status).toBe(200);
+    expect((await call('health')).status).toBe(429);
+  });
+
+  it('advertises CORS and no-store, and reports disabled mode', async () => {
+    const preflight = await call('AAAAAA/table', {
+      method: 'OPTIONS', headers: {
+        Origin: 'https://app.example',
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': 'Authorization, Content-Type',
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain('DELETE');
+    expect(preflight.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
+    expect(preflight.headers.get('Cache-Control')).toBe('no-store');
+    expect((await (await call('health')).json()).keep).toBe(true);
+    const disabled = await fetch(`http://localhost:${relay.port()}/keep/health`);
+    expect(disabled.status).toBe(404);
+    expect(disabled.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 });

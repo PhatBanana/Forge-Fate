@@ -775,10 +775,14 @@ describe('§170: the shared board', () => {
     expect(heard.filter((m) => m.kind === 'state')).toEqual([]);
   });
 
-  it('sends a relay the players’ view in its place', () => {
-    const { host, heard } = hosting(room, { view: () => sharedView });
+  it('sends a relay and the keeper the same players’ view', () => {
+    const kept: TableMessage[] = [];
+    const { host, heard } = hosting(room, { view: () => sharedView }, {
+      ...quiet, onRelayState: (state) => kept.push(state),
+    });
     host.announce('state');
     const said = heard.find((m) => m.kind === 'state');
+    expect(kept).toEqual([said]);
     expect(said?.roster.entries[0].build.name).toBe(sharedView.roster.entries[0].build.name);
     expect(said?.board).toEqual(sharedView.board);
   });

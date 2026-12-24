@@ -104,6 +104,7 @@ import { deriveBuild } from '../engine/character';
 import type { MapCoreProps } from './mapContract';
 import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
+import type { KeepTableActions } from './KeepTable';
 import { TablePanel } from './TablePanel';
 import { playersView, stepsFor, whoSteps } from '../playersView';
 import type { PlayersView, StepAsk } from '../playersView';
@@ -354,6 +355,7 @@ export function TableTab({
   onPlansChange,
   relay,
   onRelayChange,
+  keep,
   seats = [],
   call = null,
   onCall,
@@ -415,6 +417,7 @@ export function TableTab({
       it. Both from App, which owns the wire. */
   relay?: RelayConfig | null;
   onRelayChange?: (relay: RelayConfig | null) => void;
+  keep?: KeepTableActions;
   /** §96: who sat where, for the lobby under the room code. */
   seats?: Seat[];
   /** §141: the skill this screen is asking the table for, if any. */
@@ -6042,6 +6045,7 @@ export function TableTab({
     <TablePanel
       relay={relay ?? null}
       onRelayChange={onRelayChange}
+      keep={keep}
       seats={seats}
       entries={roster.entries.map((e) => ({ id: e.id, name: e.build.name || 'Unnamed' }))}
       playersMove={playersMove}
