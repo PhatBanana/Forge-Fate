@@ -273,6 +273,7 @@ export interface EncounterState {
   zones?: import('./zones').Zone[];
   /** §167: the conditions spells are holding on people, and what ends them. */
   afflictions?: Affliction[];
+  marks?: import('./fightMarks').Mark[];
   /**
    * §81: the secret rooms this party has found, by room id.
    *

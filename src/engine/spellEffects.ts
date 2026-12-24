@@ -111,13 +111,15 @@ export interface SpellHold extends Inflicts {
  */
 export type SpellEffect =
   | { kind: 'strikes'; strikes: Strike[] }
+  | { kind: 'mark'; mark: import('../fightMarks').MarkSpell; move?: true }
   | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean;
+      rollOnly?: true;
       /** What failing does besides the damage, which may be none at all. */
       inflicts?: SpellHold;
       /** The most creatures it may be pointed at, where the book counts. */
       limit?: number }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */
-  | { kind: 'sure'; rolls: SpellRoll[]; times: number }
+  | { kind: 'sure'; rolls: SpellRoll[]; times: number; laterRolls?: SpellRoll[] }
   | { kind: 'heal'; dice: string; targets: number };
 
 /** "120 feet" and "Touch", as the reach an attack has. */
@@ -147,7 +149,7 @@ function holdOf(spell: Spell, cast: Cast, row: Inflicts): SpellHold {
  * spell does no damage, or does it later, or needs a table this app has not
  * got. Null is an ordinary answer and most of the list gives it.
  */
-export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
+export function effectOf(spell: Spell, cast: Cast): Exclude<SpellEffect, { kind: 'mark' }> | null {
   const { healing, damage } = spell;
   if (healing) {
     const levels = above(spell, cast);

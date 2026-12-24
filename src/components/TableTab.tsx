@@ -156,6 +156,7 @@ import {
 } from '../fightSight';
 import {
   groundFor as moveGroundFor,
+  slowedBy,
   movementLeftFor as moveMovementLeftFor,
   partyApproach as movePartyApproach,
   speedOf as moveSpeedOf,
@@ -227,6 +228,9 @@ import { listed, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictio
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
+import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
+import { inMarkRange, movingMark, settleMarks } from '../fightMarks';
+import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
@@ -348,6 +352,7 @@ type Tool =
       /** The area as put down. Null until it is, and moved by another click. */
       placed: { at: Square; angle: number } | null;
       chosen: string[];
+      spared?: string[];
     }
   /** A grapple, a shove or a trip, waiting for whoever is within reach. */
   | { kind: 'grab'; byId: string; mode: GrabMode }
@@ -943,7 +948,11 @@ export function TableTab({
   // §167: whatever this change ends - a spell nobody is concentrating on any
   // more, a sleeper who was just hit - ends in the same step.
   const onChange = (next: Roster) => {
-    if (next !== roster) commit(settleAfflictions(fight, roster, next, defaultRng));
+    if (next !== roster) {
+      const moved = guardiansOnPlacement(fight, roster, next, defaultRng, strikeContext);
+      const settled = settleAfflictions(fight, roster, moved, defaultRng);
+      commit(settleMarks(fight, settleGuardians(fight, settled)));
+    }
   };
 
   /*
@@ -1423,6 +1432,10 @@ export function TableTab({
       // Spirit Guardians does not burn the cleric who cast it.
       if (!zoneReaches(zone, sideOf(self.kind))) continue;
       next = biteZone(next, self.id, zone, 'walks into');
+    }
+    next = guardiansOnWalk(fight, next, self.id, route, defaultRng, strikeContext);
+    if (dragged?.at && draggedTo) {
+      next = guardiansOnWalk(fight, next, dragged.id, [dragged.at, draggedTo], defaultRng, strikeContext);
     }
     /*
       §146: and whoever was waiting for them.
@@ -2188,7 +2201,7 @@ export function TableTab({
 
       const speed = speedOf(c);
       const budget = { base: speed, dash: speed * 2 };
-      const mWalk = walkMap(sightContext, c.at, budget.dash, overlays, walkerOf(c));
+      const mWalk = walkMap(sightContext, c.at, budget.dash, { ...overlays, slowed: slowedBy(encounter.zones, c.id) }, walkerOf(c));
       const taken = new Set(
         encounter.combatants.filter((o) => o.id !== c.id && o.at).map((o) => keyOf(o.at!)),
       );
@@ -2384,7 +2397,7 @@ export function TableTab({
     who: { name: string; id?: string },
     strikes: Strike[],
     targetRef: Combatant,
-    opts?: { spendAction?: boolean; tell?: (line: string) => void },
+    opts?: Parameters<typeof strikeInto>[6],
   ) => strikeInto(fight, strikeContext, updated, who, strikes, targetRef, opts);
 
   /** The same exchange, written. Every hand-driven attack comes through here. */
@@ -2392,7 +2405,7 @@ export function TableTab({
     who: { name: string; id?: string },
     strikes: Strike[],
     target: Combatant,
-    opts?: { spendAction?: boolean },
+    opts?: Parameters<typeof strikeInto>[6],
   ) => {
     noteLunge(who.id, target.at);
     onChange(strikesInto(roster, who, strikes, target, opts));
@@ -2462,6 +2475,7 @@ export function TableTab({
     if (tool?.kind !== 'aim') return;
     const [first, ...rest] = tool.strikes;
     const now = tool.oneByOne ? [first] : tool.strikes;
+    let empowered = false;
     const who = { name: tool.attacker, id: tool.attackerId };
     const { monsterCost } = tool;
     if (monsterCost && who.id) {
@@ -2471,10 +2485,11 @@ export function TableTab({
       if (monsterCost.ability) enc = spendMonsterAbilityUse(enc, who.id, monsterCost.ability);
       onChange(updateEncounter(next, enc));
     } else {
-      resolveStrikes(who, now, target);
+      resolveStrikes(who, now, target, { onEvocation: () => { empowered = true; } });
     }
+    const remaining = empowered ? rest.map((strike) => ({ ...strike, evocationBonus: undefined })) : rest;
     // §197: the remaining swings belong to the same action.
-    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: rest, monsterCost: undefined } : null);
+    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: remaining, monsterCost: undefined } : null);
   };
 
   /**
@@ -2505,23 +2520,32 @@ export function TableTab({
       casting: { ...casting, effect },
       from,
       placed: around,
-      chosen: around ? inGround(casting, caster.id, around) : [],
+      chosen: around && !casting.guardians ? inGround(casting, caster.id, around) : [],
     });
   };
 
   /** Hit points left, or a character on the floor - who a fireball still burns. */
   const canBeHurt = (c: Combatant) => (hpOf(c)?.now ?? 0) > 0 || c.kind === 'character';
 
+  const isUndead = (c: Combatant) => c.kind === 'monster' && /undead/i.test(byId.get(c.monsterId)?.type ?? '');
+
   /** Who is standing in it, as a first answer the DM can edit. */
-  const inGround = ({ area }: Casting, casterId: string, placed: Placed): string[] =>
+  const inGround = ({ area, excludesUndead }: Casting, casterId: string, placed: Placed): string[] =>
     area
-      ? caughtIn(sightContext, area, placed, casterId, encounter.combatants.filter(canBeHurt)).map((c) => c.id)
+      ? caughtIn(sightContext, area, placed, casterId, encounter.combatants.filter(canBeHurt))
+        .filter((c) => !excludesUndead || !isUndead(c))
+        .map((c) => c.id)
       : [];
 
   /** Put its ground down, or move it: the click is where, or which way. */
   const placeCast = (at: Square) => {
     if (tool?.kind !== 'cast' || !tool.casting.area) return;
     const { area } = tool.casting;
+    if (tool.casting.guardians) return;
+    if (tool.casting.range && !area.self) {
+      const from = encounter.combatants.find((c) => c.id === tool.casterId)?.at;
+      if (from && (distanceBetween(from, at) > tool.casting.range || !lineOfSight(sightContext, from, at).visible)) return;
+    }
     const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
     if (aimed && (!tool.from || (tool.placed && !area.self))) {
       setTool({ ...tool, from: at, placed: null, chosen: [] });
@@ -2532,7 +2556,7 @@ export function TableTab({
     const placed = aimed
       ? { at: tool.from!, angle: Math.atan2(at.y - tool.from!.y, at.x - tool.from!.x) }
       : { at, angle: 0 };
-    setTool({ ...tool, placed, chosen: inGround(tool.casting, tool.casterId, placed) });
+    setTool({ ...tool, placed, chosen: inGround(tool.casting, tool.casterId, placed), spared: [] });
   };
 
   /** How many creatures this one may be pointed at. */
@@ -2556,13 +2580,18 @@ export function TableTab({
     if (tool?.kind !== 'cast') return;
     const { effect, label, spell } = tool.casting;
     const by = { name: tool.caster, id: tool.casterId };
+    const spared = tool.spared?.filter((id) => ids.includes(id));
     if (effect.kind === 'zone') {
       if (!tool.placed) return;
       onChange(placeSpellZone(fight, roster, by.id, label, effect, tool.placed, ids));
-    } else onChange(arrive(fight, roster, { by, label, effect, spell, coverAt: castCover }, ids));
+    } else {
+      onChange(tool.casting.guardians
+        ? placeGuardians(roster, by.id, tool.casting, ids)
+        : arrive(fight, roster, { by, label, effect, spell, coverAt: castCover, spared }, ids));
+    }
     setTool(
       effect.kind === 'sure' && effect.times > 1
-        ? { ...tool, casting: { ...tool.casting, effect: { ...effect, times: effect.times - 1 } } }
+        ? { ...tool, casting: { ...tool.casting, effect: { ...effect, rolls: effect.laterRolls ?? effect.rolls, times: effect.times - 1 } } }
         : null,
     );
   };
@@ -2576,7 +2605,10 @@ export function TableTab({
     }
     const without = tool.chosen.filter((x) => x !== id);
     if (without.length === tool.chosen.length && without.length >= castLimit) return;
-    setTool({ ...tool, chosen: without.length < tool.chosen.length ? without : [...without, id] });
+    setTool({
+      ...tool, chosen: without.length < tool.chosen.length ? without : [...without, id],
+      spared: tool.spared?.filter((spared) => spared !== id),
+    });
   };
 
   /*
@@ -2985,6 +3017,14 @@ export function TableTab({
       .flatMap((c) => {
         const hp = hpOf(c);
         if (!hp || !canBeHurt(c)) return [];
+        if (tool.casting.excludesUndead && isUndead(c)) return [];
+        const hidden = !!caster?.at && !!c.at && !lineOfSight(sightContext, caster.at, c.at).visible;
+        if (!tool.casting.area && tool.casting.range &&
+            (hidden || (caster?.at && c.at && distanceBetween(caster.at, c.at) > tool.casting.range))) return [];
+        if (tool.casting.guardians && c.id === tool.casterId) return [];
+        if (effect.kind === 'mark' &&
+            (!caster || c.id === caster.id || hidden || !inMarkRange(caster, c) ||
+              (effect.move && encounter.marks?.some((mark) => mark.by === caster.id && mark.on === c.id)))) return [];
         // Three failed saves is past what healing answers.
         if (c.kind === 'character') {
           const failures = roster.entries.find((e) => e.id === c.rosterId)?.play.deathSaves.failures;
@@ -3031,6 +3071,7 @@ export function TableTab({
     if (effect.kind === 'zone') return `${effect.rule.ability.toUpperCase()} save DC ${effect.dc}`;
     if (effect.kind === 'hp') return 'dice' in effect.rule ? `${effect.rule.dice} hit point pool`
       : effect.rule.word === 'divine' ? `CHA save DC ${effect.rule.dc}` : 'current hit points';
+    if (effect.kind === 'mark') return effect.move ? 'Move the mark' : 'Mark a creature';
     const does = effect.rolls.map((r) => `${r.dice} ${r.type}`);
     if (effect.kind !== 'save') return does.join(' + ');
     if (effect.inflicts) does.push(listed(effect.inflicts.conditions));
@@ -3142,6 +3183,7 @@ export function TableTab({
       */
       const under = grantsUnder(encounter.zones, active.at, sideOf(active.kind));
       for (const dice of under.heals) base = healFromZone(base, active.id, dice);
+      base = guardiansAtEdge(fight, base, active.id, 'end', defaultRng, strikeContext);
     }
     // And the spells on them get their save, the ones that run out run out.
     // Settled first, so ground that has just woken a sleeper does not leave
@@ -3152,6 +3194,8 @@ export function TableTab({
     if (!how && isRunning(encounter) && active) {
       base = rageEdge(fight, turnEdge(fight, base, active.id, 'end', defaultRng, sightContext), active.id);
     }
+    // §202: stamped with the turn it happened in, not the one opening.
+    base = settleMarks(fight, base);
     let encNow = activeEncounter(base);
 
     /*
@@ -3398,6 +3442,7 @@ export function TableTab({
     if (began && !resumed && isRunning(next)) {
       const opened = updated;
       updated = turnEdge(fight, opened, began.id, 'start', defaultRng);
+      updated = guardiansAtEdge(fight, updated, began.id, 'start', defaultRng, strikeContext);
       const ready = settleAfflictions(fight, opened, updated, defaultRng);
       updated = settleAfflictions(fight, ready, spellZoneEdge(fight, ready, began.id, 'start'), defaultRng);
     }
@@ -3416,7 +3461,7 @@ export function TableTab({
     // walk. An aim carries the combatant it was armed for, so surviving
     // into somebody else's turn meant pointing at the last one.
     setTool(null);
-    commit(updated);
+    commit(settleMarks(fight, settleGuardians(fight, updated)));
   };
 
   /** Out of the fight, and on to the next turn if this one was theirs. */
@@ -4544,6 +4589,7 @@ export function TableTab({
           ? `Place ${tool.casting.label} — Esc cancels`
         : castLimit === 1
           ? `Pick who ${tool.casting.label} lands on — Esc cancels`
+          : tool.casting.guardians ? `Choose creatures to spare, then cast ${tool.casting.label}`
           : `${tool.casting.label} on ${tool.chosen.length} — add or drop anybody below, then resolve`
     : tool?.kind === 'zone' && ZONE_SHAPES.find((s) => s.shape === tool.shape)?.aimed && !tool.from
       ? 'Click the origin square, then point the shape'
@@ -5168,14 +5214,29 @@ export function TableTab({
                 Place {tool.casting.label}
               </button>
             )}
+            {!!tool.casting.sculpt && !!tool.placed && tool.chosen.length > 0 && (
+              <div role="group" aria-label="Sculpt Spells">
+                <span>Sculpt Spells · spare up to {tool.casting.sculpt}</span>
+                {castTargets.filter((t) => t.chosen && t.id !== tool.casterId).map((t) => {
+                  const spared = tool.spared ?? [];
+                  return (
+                    <button key={t.id} type="button" className="btn btn-sm"
+                      aria-pressed={spared.includes(t.id)}
+                      disabled={!spared.includes(t.id) && spared.length >= tool.casting.sculpt!}
+                      onClick={() => setTool({ ...tool, spared: spared.includes(t.id) ? spared.filter((id) => id !== t.id) : [...spared, t.id] })}
+                    >Spare {t.name}</button>
+                  );
+                })}
+              </div>
+            )}
             {castLimit > 1 && (
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                disabled={!tool.chosen.length}
+                disabled={tool.casting.guardians ? !tool.placed : !tool.chosen.length}
                 onClick={() => landCast(tool.chosen)}
               >
-                Resolve on {tool.chosen.length}
+                {tool.casting.guardians ? `Cast ${tool.casting.label}` : `Resolve on ${tool.chosen.length}`}
               </button>
             )}
           </div>
@@ -6568,6 +6629,7 @@ export function TableTab({
     />
   ) : null;
 
+  const moveMark = selected && movingMark(fight, roster, selected);
   const selectedPanel = !selected ? (
     <p className="muted">
       Pick somebody in the turn order to see what is left of them.
@@ -6589,6 +6651,12 @@ export function TableTab({
         setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });
       }}
       onCast={(casting) => armCast(selected, casting)}
+      onMoveMark={moveMark ? {
+        label: `Move ${moveMark.spell}`,
+        act: () => armCast(selected, {
+          label: moveMark.spell, spell: true, effect: { kind: 'mark', mark: moveMark.spell, move: true },
+        }),
+      } : undefined}
       onMoveCommand={
         !isRunning(encounter) || selected.id === active?.id
           ? () => {
@@ -6966,14 +7034,16 @@ export function TableTab({
                 className="hud-act hud-act-sub"
                 disabled={cost > left || !!cannotAct(selected.conditions)}
                 title={ability.desc}
-                onClick={() =>
+                onClick={() => {
+                  const casting = legendarySaveOf(ability);
+                  if (casting) armCast(selected, casting);
                   setEncounter(
                     appendLog(
                       spendLegendary(encounter, selected.id, cost),
                       `${nameOf(selected)} uses ${ability.name} (${cost} legendary).`,
                     ),
-                  )
-                }
+                  );
+                }}
               >
                 {ability.name}
               </button>

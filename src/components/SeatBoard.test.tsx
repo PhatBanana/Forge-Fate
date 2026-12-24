@@ -188,6 +188,21 @@ describe('acting from the seat', () => {
     expect(onAct.mock.calls[0][0].act).toEqual({ type: 'place', spellId: 'fire', slot: 3, at: { x: 6, y: 2 } });
   });
 
+  it('§202: Sculpt Spells names who is spared, and waits for the button', () => {
+    const burst = fire({ shape: 'sphere', feet: 5, range: 150 });
+    burst.spells[0].ways[0].sculpt = 1;
+    const { onAct, tap } = mount({ board: acting({ turn: burst }) });
+    press(/Fireball/);
+    tap(6, 2);
+    tap(6, 2);
+    expect(onAct).not.toHaveBeenCalled();
+    const spare = within(screen.getByRole('group', { name: 'Creatures to spare' }));
+    fireEvent.click(spare.getByRole('button', { name: 'Elf' }));
+    expect(spare.getByRole('button', { name: 'Orc' }).hasAttribute('disabled')).toBe(true);
+    press(/^Cast Fireball/);
+    expect(onAct.mock.calls[0][0].act).toMatchObject({ type: 'place', spared: ['elf'] });
+  });
+
   it('§176: a cone starts at them and only wants pointing', () => {
     const { onAct } = mount({ board: acting({ turn: fire({ shape: 'cone', feet: 60, self: true }, 'Cone of Cold') }) });
     press(/Cone of Cold/);

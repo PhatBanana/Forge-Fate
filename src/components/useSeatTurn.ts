@@ -31,6 +31,7 @@ export function useSeatTurn(
 ) {
   const [armed, setArmed] = useState<Armed | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [spared, setSpared] = useState<string[]>([]);
   /** §176: where a spell's ground was put, and which way it points. */
   const [spot, setSpot] = useState<{ at?: Square; toward?: Square }>({});
 
@@ -46,7 +47,7 @@ export function useSeatTurn(
   const option = attack ?? (way && spell) ?? deed ?? item;
   /* §180: once the first is chosen, only whoever is close enough to them. */
   const first = spell?.near && chosen[0] ? whereIs(chosen[0]) : undefined;
-  const targets = (option?.targets ?? []).filter((id) => {
+  const targets = (spell?.guardians ? [] : option?.targets ?? []).filter((id) => {
     const at = first && whereIs(id);
     return !at || distanceBetween(first, at) <= spell!.near!;
   });
@@ -69,6 +70,7 @@ export function useSeatTurn(
     if (next?.kind !== 'cast' || next.id !== spell?.id) {
       setChosen([]);
       setSpot({});
+      setSpared([]);
     }
   };
   const act = (at = picks) => {
@@ -90,6 +92,8 @@ export function useSeatTurn(
         slot: way.slot,
         ...(isRooted(area) ? {} : { at: placed.at }),
         ...(isAimed(area) ? { toward: spot.toward } : {}),
+        // A smaller slot picked since spares fewer.
+        ...(spared.length ? { spared: spell.guardians ? spared : spared.slice(0, way.sculpt ?? 0) } : {}),
       });
     } else if (spell && way && at.length) {
       onAct({ type: 'cast', spellId: spell.id, slot: way.slot, targets: at });
@@ -111,9 +115,15 @@ export function useSeatTurn(
       for a step and for somebody aimed at. */
   const place = (at: Square) => {
     const last = spot.toward ?? spot.at;
-    if (placed && last && keyOf(last) === keyOf(at)) act();
-    else if (wants === 'spot') setSpot({ at });
-    else if (wants === 'way' && keyOf(at) !== keyOf(spot.at ?? me ?? at)) setSpot({ ...spot, toward: at });
+    if (placed && last && keyOf(last) === keyOf(at)) {
+      if (!way?.sculpt) act();
+    } else if (wants === 'spot') {
+      setSpot({ at });
+      setSpared([]);
+    } else if (wants === 'way' && keyOf(at) !== keyOf(spot.at ?? me ?? at)) {
+      setSpot({ ...spot, toward: at });
+      setSpared([]);
+    }
   };
 
   return {
@@ -133,6 +143,9 @@ export function useSeatTurn(
     limit,
     each,
     picks,
+    spared,
+    spare: (id: string, max: number) =>
+      setSpared((old) => old.includes(id) ? old.filter((x) => x !== id) : old.length < max ? [...old, id] : old),
     ready,
     arm,
     act: () => act(),

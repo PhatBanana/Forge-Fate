@@ -53,6 +53,8 @@ export interface Strike {
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */
   halfOnMiss?: boolean;
+  /** §202: the first damage roll that lands in this casting. */
+  evocationBonus?: number;
   /**
    * The gear id of the ammunition this consumes, when it consumes any.
    *

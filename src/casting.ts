@@ -8,7 +8,7 @@ import { recordRoll, recordSpellCast, setTurnSlot, spendPact, spendSlot, startCo
 import { castingBlocks, handsOf } from './engine/components';
 import type { CastingBlock } from './engine/components';
 import { sourceForSpell } from './engine/spellcasting';
-import { effectOf } from './engine/spellEffects';
+import { damageRolls, effectOf } from './engine/spellEffects';
 import { discipleOfLife } from './engine/healing';
 import { isInnate } from './innateSorcery';
 import { isRaging } from './rage';
@@ -91,9 +91,7 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   const dc = source ? source.saveDc + (innate ? 1 : 0) : null;
   const hp = hitPointSpellOf(spell.id, ctx.build.ruleset, slotLevel, dc);
   const zone = zoneConditionOf(spell.id, ctx.build.ruleset);
-  const found = hp ? { kind: 'hp' as const, rule: hp }
-    : zone && dc !== null ? { kind: 'zone' as const, rule: zone, dc }
-    : effectOf(spell, {
+  const at = {
     ...(inflicts ? { inflicts } : {}),
     slotLevel,
     characterLevel: ctx.totalLevel,
@@ -102,22 +100,57 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     toHit: source?.attackBonus ?? null,
     saveDc: dc,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
-  });
+  };
+  if (spell.id === 'hex' || spell.id === 'hunters-mark') {
+    return { label: spell.name, spell: true, effect: { kind: 'mark', mark: spell.id === 'hex' ? 'Hex' : "Hunter's Mark" } };
+  }
+  const spiritGuardians = spell.id === 'spirit-guardians';
+  const woodland = spell.id === 'conjure-woodland-beings' && ctx.build.ruleset === '2024';
+  if ((spiritGuardians || woodland) && at.saveDc !== null) {
+    const roll = damageRolls(spell, at)[0];
+    const evil = /\bevil\b/i.test(ctx.build.details.alignment);
+    return {
+      label: spell.name, spell: true, guardians: ctx.build.ruleset,
+      area: { shape: 'sphere', feet: woodland ? 10 : 15, self: true },
+      effect: {
+        kind: 'save', ability: 'wis', dc: at.saveDc, half: true, many: true,
+        rolls: [spiritGuardians ? { ...roll, type: evil ? 'necrotic' : 'radiant' } : roll],
+      },
+    };
+  }
+  const found = hp ? { kind: 'hp' as const, rule: hp }
+    : zone && dc !== null ? { kind: 'zone' as const, rule: zone, dc }
+    : effectOf(spell, at);
   if (!found) return null;
   const area = zone ? { shape: zone.shape, feet: zone.feet } : areaOf(spell, ctx.build.ruleset);
   const cluster = clusterOf(spell, ctx.build.ruleset);
-  const effect =
+  let effect =
     cluster && found.kind === 'save'
       ? { ...found, limit: cluster.limit + (cluster.perSlot ?? 0) * Math.max(0, slotLevel - spell.level) }
       : innate && found.kind === 'strikes'
         ? { ...found, strikes: found.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) }
         : found;
+  const evoker = ctx.slices.find(({ klass, subclass }) => klass.id === 'wizard' && subclass?.id === 'evocation');
+  const evokerLevel = spell.school === 'evocation' ? evoker?.entry.level ?? 0 : 0;
+  const empowered = evokerLevel >= 10 && source?.classId === 'wizard' ? ctx.mods.int : 0;
+  if (empowered && effect.kind === 'strikes') {
+    effect = { ...effect, strikes: effect.strikes.map((strike) => ({ ...strike, evocationBonus: empowered })) };
+  } else if (empowered && (effect.kind === 'save' || effect.kind === 'sure') && effect.rolls.length) {
+    const [first, ...rest] = effect.rolls;
+    effect = {
+      ...effect, rolls: [{ ...first, dice: `${first.dice}${empowered > 0 ? '+' : ''}${empowered}` }, ...rest],
+      ...(effect.kind === 'sure' ? { laterRolls: effect.rolls } : {}),
+    };
+  }
   return {
     label: spell.name,
     effect,
     spell: true,
     ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
     ...(cluster ? { near: cluster.near } : {}),
+    ...(area && effect.kind === 'save' && evokerLevel >= (ctx.build.ruleset === '2014' ? 2 : 6)
+      ? { sculpt: 1 + slotLevel }
+      : {}),
   };
 }
 

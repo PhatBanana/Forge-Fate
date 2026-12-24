@@ -2,6 +2,7 @@ import type { MonsterAbility } from '../data/monsters';
 import type { SpellArea } from '../data/spellAreas';
 import type { Ability } from '../types';
 import type { SpellEffect } from './spellEffects';
+import type { Casting } from '../fightSpells';
 
 /**
  * A dragon's breath, as something the fight can resolve. §166.
@@ -67,5 +68,27 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       many,
     },
     ...(area ? { area } : {}),
+  };
+}
+
+/** §202: legendary rows enter the same aiming flow as ordinary saves. */
+export function legendarySaveOf(ability: MonsterAbility): Casting | null {
+  const { desc = '', save } = ability;
+  if (!save || /ends its turn there|teleports.*destination space/i.test(desc)) return null;
+  const immediate = saveAttackOf(ability);
+  if (!immediate && (ability.damage?.length || ability.toHit !== undefined)) return null;
+  // "Each creature", not the "each of its turns" a gaze talks about.
+  const many = /\beach (?:[\w-]+ )?(?:creature|enemy|target)\b/i.test(desc);
+  const area = immediate?.area ?? (many ? groundOf(desc) ?? undefined : undefined);
+  const range = Number(/within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1]) || undefined;
+  const effect = immediate?.effect ?? {
+    kind: 'save' as const, ability: save.ability as Ability, dc: save.dc, half: false,
+    rolls: [], many, rollOnly: true as const,
+  };
+  return {
+    label: ability.name, spell: false, effect,
+    ...(area ? { area: /searing burst/i.test(ability.name) ? { ...area, self: true } : area } : {}),
+    ...(range ? { range } : {}),
+    ...(/living creature|isn.t an Undead|non-undead/i.test(desc) ? { excludesUndead: true } : {}),
   };
 }

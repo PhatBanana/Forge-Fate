@@ -15,6 +15,7 @@ import { hydrateElevation, hydrateTerrain } from './terrain';
 import { hydrateArt } from './mapArt';
 import { hydrateLayout } from './engine/dungeon';
 import { hydrateZones } from './zones';
+import { hydrateMarks } from './fightMarks';
 import { hydrateFurniture } from './engine/furniture';
 import { emptyBuild, weaponsForProfile } from './engine/character';
 import { defaultDefenses } from './engine/defense';
@@ -234,6 +235,7 @@ function hydrateEncounter(
     terrain,
     elevation,
     zones: hydrateZones(parsed.zones),
+    marks: hydrateMarks(parsed.marks),
     afflictions: hydrateAfflictions(parsed.afflictions, present),
     delayed: Array.isArray(parsed.delayed) ? parsed.delayed.filter((id) => present.has(id)) : undefined,
     // §73: a hand-built architecture, believed only as far as it verifies.

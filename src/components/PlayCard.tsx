@@ -65,6 +65,7 @@ export function PlayCard({
   onStandUp,
   onReleaseGrapple,
   onHit,
+  onMoveMark,
   onHide,
   foesBeside,
   silenced,
@@ -104,6 +105,7 @@ export function PlayCard({
   onReleaseGrapple?: () => void;
   /** §185: what may be added to a hit just made. */
   onHit?: { label: string; act: () => void }[];
+  onMoveMark?: { label: string; act: () => void };
   onHide?: () => void;
   foesBeside?: { id: string; name: string }[];
   /**
@@ -286,6 +288,7 @@ export function PlayCard({
           onStandUp={onStandUp}
           onReleaseGrapple={onReleaseGrapple}
           onHit={onHit}
+          onMoveMark={onMoveMark}
           onHide={onHide}
           foesBeside={foesBeside}
           silenced={silenced}

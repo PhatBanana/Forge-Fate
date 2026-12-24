@@ -63,7 +63,7 @@ export function biteZone(
   roster: Roster,
   combatantId: string,
   zone: Zone,
-  how: 'walks into' | 'ends their turn in' | 'is caught by',
+  how: 'walks into' | 'starts their turn in' | 'ends their turn in' | 'is caught by',
   rng: Rng = defaultRng,
 ): Roster {
   const effect = zone.effect;
@@ -104,7 +104,7 @@ export function biteZone(
     which is the point: a party that walks into a wall of fire during setup
     took that damage, and the recap should say where it went.
   */
-  return landDamage(view, updateEncounter(roster, enc), combatant, dealt, ENVIRONMENT, rng);
+  return landDamage(view, updateEncounter(roster, enc), combatant, dealt, zone.guardians?.by ?? ENVIRONMENT, rng);
 }
 
 /**

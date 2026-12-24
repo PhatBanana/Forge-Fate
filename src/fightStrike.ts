@@ -40,6 +40,7 @@ import {
 } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
+import { markOf, settleMarks } from './fightMarks';
 
 /**
  * §115: the swing - the last and largest step of ROADMAP §9.
@@ -119,6 +120,7 @@ export function strikesInto(
     /** §173: each blow said for the players, who are not told what armour
         class it had to beat or what the target shrugged off. */
     tell?: (line: string) => void;
+    onEvocation?: () => void;
   },
   rng: Rng = defaultRng,
 ): Roster {
@@ -303,6 +305,10 @@ export function strikesInto(
   let drained = false;
   let pactHit = false;
   let pactCrit = false;
+  const mark = attacker && markOf(updated, attacker);
+  const marked = mark?.on === target.id;
+  const oldHunter = mark?.spell === "Hunter's Mark" && !!attacker && rulesetOf(view, attacker) === '2014';
+  let empowered = false;
   const lines: string[] = [];
   /*
     What the defences had to say, gathered once rather than repeated per
@@ -350,11 +356,25 @@ export function strikesInto(
     let dealt = 0;
     const parts: string[] = [];
     const felt: string[] = [];
-    for (const [index, part] of strike.damage.entries()) {
+    const markType = mark?.spell === 'Hex' ? 'necrotic' : oldHunter ? strike.damage[0]?.type : 'force';
+    const markedPart = hit && marked && (!oldHunter || !strike.spell) && markType;
+    const damage = strike.damage.map((part) => ({ ...part }));
+    if (markedPart) {
+      const same = damage.find((part) => part.type === markedPart);
+      if (same) same.dice += '+1d6';
+      else damage.push({ dice: '1d6', type: markedPart });
+    }
+    for (const [index, part] of damage.entries()) {
       const rider = index === 0 && firstStrengthHit ? frenzy : 0;
       const parsed = parseNotation(rider ? `${part.dice}+${rider}d6` : part.dice);
       if (!parsed) continue;
-      const full = rollDamage(parsed, crit, rng);
+      const add = !empowered && index === 0 ? strike.evocationBonus ?? 0 : 0;
+      if (add) {
+        empowered = true;
+        opts?.onEvocation?.();
+      }
+      const full = rollDamage({ ...parsed, modifier: parsed.modifier + add }, crit, rng);
+      full.total = Math.max(0, full.total);
       const rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
       /*
         Through the target's defences, per damage part - a strike that deals
@@ -520,7 +540,7 @@ export function strikesInto(
     const { helping: _used, ...turn } = helped.play.turn;
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
-  return next;
+  return settleMarks(view, next);
   }
 
 /** Everything they can swing, either side of the table, for the

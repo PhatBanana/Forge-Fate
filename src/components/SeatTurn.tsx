@@ -96,6 +96,8 @@ export function SeatTurn({
   }
 
   if (option) {
+    const spareLimit = spell?.guardians ? Infinity : way?.sculpt ?? 0;
+    const canSpare = spell?.guardians ? spell.targets : inside.filter((id) => id !== turn.combatantId);
     return (
       <section ref={box} tabIndex={-1} className="seat-turn" aria-label="Your turn">
         <p className="seat-turn-ask">
@@ -105,7 +107,7 @@ export function SeatTurn({
               ? 'where?'
               : wants === 'way' && !placed
                 ? 'which way?'
-                : inside.length
+                : spell?.guardians ? 'choose who is unaffected.' : inside.length
                   ? `on ${called(inside)}.`
                   : 'on nobody you can see.'
             : deed && !deed.targets
@@ -161,6 +163,18 @@ export function SeatTurn({
             );
           })}
         </div>
+        {placed && spareLimit > 0 && canSpare.length > 0 && (
+          <div className="seat-turn-list" role="group" aria-label="Creatures to spare">
+            <b>{spell?.guardians ? 'Spare creatures' : `Sculpt Spells · spare up to ${spareLimit}`}</b>
+            {canSpare.map((id) => (
+              <button
+                key={id} className="btn" aria-pressed={hand.spared.includes(id)}
+                disabled={busy || (!hand.spared.includes(id) && hand.spared.length >= spareLimit)}
+                onClick={() => hand.spare(id, spareLimit)}
+              >{called([id])}</button>
+            ))}
+          </div>
+        )}
         <div className="seat-turn-go">
           {go}
           {back}

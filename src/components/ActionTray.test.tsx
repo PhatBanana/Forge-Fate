@@ -176,6 +176,8 @@ describe('spells', () => {
       label: 'Fireball',
       spell: true,
       area: { shape: 'sphere', feet: 20, self: false },
+      // §202: an Evoker may spare one more than the slot's level.
+      sculpt: 4,
       effect: {
         kind: 'save', ability: 'dex', dc: view.ctx.spellcasting.saveDc, half: true, many: true,
         rolls: [{ dice: '8d6', type: 'fire' }],

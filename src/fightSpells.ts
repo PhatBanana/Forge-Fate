@@ -18,6 +18,7 @@ import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
 import { landHitPointSpell } from './fightHitPointSpells';
+import { setMark } from './fightMarks';
 
 /**
  * §166: a spell arriving.
@@ -53,6 +54,10 @@ export interface Casting {
   area?: SpellArea & { self: boolean };
   /** §180: feet the others have to be within of the first one chosen. */
   near?: number;
+  sculpt?: number;
+  guardians?: '2014' | '2024';
+  range?: number;
+  excludesUndead?: true;
 }
 
 export interface Arrival {
@@ -63,6 +68,7 @@ export interface Arrival {
   spell: boolean;
   /** What stands between a square and where this came from. */
   coverAt?: (at: Square) => Cover;
+  spared?: readonly string[];
   /** §173: what came of it, said for the players: who saved, but not by how
       much, and no reason why something shrugged it off. `about` is whose line
       it is, so one about somebody the players cannot see can be kept back. */
@@ -124,10 +130,15 @@ const concentrates = (roster: Roster, c: Combatant) =>
 export function arrive(
   view: FightView,
   roster: Roster,
-  { by, label, effect, spell, coverAt, tell }: Arrival,
+  { by, label, effect, spell, coverAt, tell, spared }: Arrival,
   targetIds: string[],
   rng: Rng = defaultRng,
 ): Roster {
+  if (effect.kind === 'mark') {
+    const next = setMark(view, roster, by.id, targetIds[0], effect.mark, !!effect.move);
+    if (next !== roster) tell?.(`${by.name} ${effect.move ? 'moves' : 'places'} ${effect.mark}.`);
+    return next;
+  }
   const standing = (r: Roster, id: string) => activeEncounter(r).combatants.find((c) => c.id === id);
   if (spell) roster = targetIds.reduce((r, id) => shatter(view, r, id), roster);
   const targets = targetIds.flatMap((id) => standing(roster, id) ?? []);
@@ -178,6 +189,11 @@ export function arrive(
     let failed = false;
 
     if (effect.kind === 'save') {
+      if (spared?.includes(id)) {
+        out = say(out, `${name} — automatically saves, no damage (Sculpt Spells).`);
+        tell?.(`${name} automatically saves and takes no damage (Sculpt Spells).`, id);
+        continue;
+      }
       const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
       if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
       if (!odds || typeof odds === 'string') {
@@ -222,7 +238,8 @@ export function arrive(
         : null;
     const does = [
       ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
-      ...(held?.landed.length ? [listed(held.landed)] : rolled.length ? [] : ['unaffected']),
+      ...(held?.landed.length ? [listed(held.landed)] : effect.kind === 'save' && effect.rollOnly
+        ? [failed ? 'fails the save' : 'passes the save'] : rolled.length ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
