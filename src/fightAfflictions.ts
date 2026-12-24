@@ -10,7 +10,8 @@ import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, ragingAs } from './fightFacts';
+import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
 import { rollSave, saveOddsFor } from './fightSaves';
@@ -102,7 +103,14 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
 
 /** Which of its conditions can land on this one at all. */
 function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'conditions' | 'together'>): string[] {
-  if (c.kind !== 'monster') return hold.conditions;
+  if (c.kind !== 'monster') {
+    const ctx = ragingAs(view, c);
+    const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play;
+    // §183: neither edition's Mindless Rage lets these two in.
+    return ctx && play && isMindless(ctx, play)
+      ? hold.conditions.filter((id) => id !== 'charmed' && id !== 'frightened')
+      : hold.conditions;
+  }
   const immune = view.monsterById(c.monsterId)?.conditionImmunities ?? [];
   if (hold.together && immune.includes(hold.conditions[0])) return [];
   return hold.conditions.filter((id) => !immune.includes(id));
@@ -253,6 +261,17 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
     out = landDamage(now(view, out), out, c, through.dealt, a.by, rng);
   }
   return out;
+}
+
+/** §183: a turn has ended, and a rage nothing kept going ends with it. */
+export function rageEdge(view: FightView, roster: Roster, id: string): Roster {
+  const c = find(roster, id);
+  const entry = c?.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId) : undefined;
+  const ctx = entry && view.buildOf(entry.id);
+  if (!c || !entry || !ctx) return roster;
+  const { play, ended } = rageAfterTurn(ctx, entry.play);
+  const out = play === entry.play ? roster : updatePlay(roster, entry.id, play);
+  return ended ? say(out, `${combatantName(c, out)}'s rage runs out: nothing kept it going.`) : out;
 }
 
 /** One combatant's turn starts or ends: their saves, and the clocks on it. */

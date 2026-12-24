@@ -1,13 +1,15 @@
 import { ABILITIES, ABILITY_NAMES } from './types';
+import type { Ability } from './types';
 import { saveBonusOf } from './engine/character';
 import type { BuildContext } from './engine/character';
 import { primalModifier } from './engine/proficiency';
+import { damageOf, isRaging } from './rage';
+import type { PlayState } from './play';
 import { parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { D20Mode, Rng } from './engine/dice';
 import { appendLog, isRunning, setInitiative } from './encounter';
 import { activeEncounter, updateEncounter } from './storage';
 import type { Roster } from './storage';
-import { signed } from './format';
 
 /**
  * §162: the dice in the player's hand.
@@ -42,7 +44,10 @@ export interface SeatRoll {
 }
 
 /** Everything this character can roll, grouped the way a sheet reads. */
-export function rollOptionsFor(ctx: BuildContext): RollOption[] {
+export function rollOptionsFor(ctx: BuildContext, play: PlayState): RollOption[] {
+  // §183: advantage on whatever Strength is rolled for.
+  const raging = isRaging(ctx, play);
+  const upFor = (ability: Ability) => (raging && ability === 'str' ? { up: true as const } : {});
   const out: RollOption[] = [
     { id: 'initiative', label: 'Initiative', group: 'Initiative', kind: 'd20', modifier: ctx.mods.dex, initiative: true },
   ];
@@ -51,24 +56,23 @@ export function rollOptionsFor(ctx: BuildContext): RollOption[] {
     out.push({ id: `hit:${i}`, label: `${name} to hit`, group: 'Attacks', kind: 'd20', modifier: attack.toHit });
     // The net deals no damage, and says so with a dash rather than dice.
     if (!parseNotation(attack.damage.dice)) return;
-    const bonus = attack.damage.bonus;
-    const notation = `${attack.damage.dice}${bonus ? signed(bonus) : ''}`;
+    const notation = damageOf(ctx, play, attack);
     out.push({ id: `dmg:${i}`, label: `${name} damage`, group: 'Attacks', kind: 'damage', notation, crit: false });
     out.push({ id: `crit:${i}`, label: `${name} damage, critical`, group: 'Attacks', kind: 'damage', notation, crit: true });
   });
   for (const ability of ABILITIES) {
-    out.push({ id: `save:${ability}`, label: `${ABILITY_NAMES[ability]} save`, group: 'Saving throws', kind: 'd20', modifier: saveBonusOf(ctx, ability) });
+    out.push({ id: `save:${ability}`, label: `${ABILITY_NAMES[ability]} save`, group: 'Saving throws', kind: 'd20', modifier: saveBonusOf(ctx, ability), ...upFor(ability) });
   }
   for (const line of ctx.proficiencies.skills) {
-    out.push({ id: `skill:${line.skill}`, label: line.name, group: 'Skills', kind: 'd20', modifier: line.modifier });
+    out.push({ id: `skill:${line.skill}`, label: line.name, group: 'Skills', kind: 'd20', modifier: line.modifier, ...upFor(line.ability) });
     // §182: Rage gives advantage on Strength checks, and this is one.
-    const primal = primalModifier(line, ctx);
+    const primal = raging ? primalModifier(line, ctx) : null;
     if (primal !== null) {
       out.push({ id: `primal:${line.skill}`, label: `${line.name} (Strength, raging)`, group: 'Skills', kind: 'd20', modifier: primal, up: true });
     }
   }
   for (const ability of ABILITIES) {
-    out.push({ id: `check:${ability}`, label: `${ABILITY_NAMES[ability]} check`, group: 'Ability checks', kind: 'd20', modifier: ctx.mods[ability] });
+    out.push({ id: `check:${ability}`, label: `${ABILITY_NAMES[ability]} check`, group: 'Ability checks', kind: 'd20', modifier: ctx.mods[ability], ...upFor(ability) });
   }
   return out;
 }

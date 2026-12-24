@@ -9,6 +9,8 @@ import { abilityMod } from '../engine/character';
 import type { BuildContext } from '../engine/character';
 import { innateNote } from '../innateSorcery';
 import { InnateSwitch } from './InnateSwitch';
+import { RageSwitch } from './RageSwitch';
+import { damageOf, rageNote } from '../rage';
 import { resourcesOf, sheetOf } from '../sheet';
 import { verdict } from '../checkCall';
 import type { Called } from '../checkCall';
@@ -267,8 +269,7 @@ export function ScreenSheet({
                   </span>
                   <b>{signed(attack.toHit)}</b>
                   <b>
-                    {attack.damage.dice}
-                    {attack.damage.bonus !== 0 ? signed(attack.damage.bonus) : ''} {attack.damage.type}
+                    {damageOf(ctx, play, attack)} {attack.damage.type}
                   </b>
                 </div>
               ))
@@ -427,9 +428,13 @@ export function ScreenSheet({
                   {held.resource.id === 'innate-sorcery' && (
                     <InnateSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
                   )}
+                  {held.resource.id === 'rage' && (
+                    <RageSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
+                  )}
                 </div>
               ))}
               {innateNote(ctx, play) && <p className="hint">{innateNote(ctx, play)}</p>}
+              {rageNote(ctx, play) && <p className="hint">{rageNote(ctx, play)}</p>}
             </section>
           )}
         </div>

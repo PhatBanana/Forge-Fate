@@ -1,6 +1,6 @@
 import type { Square } from '../encounter';
 import { rollD20 } from './dice';
-import type { Rng } from './dice';
+import type { D20Mode, Rng } from './dice';
 
 /**
  * Shoving, and what the ground does to whoever lands on it.
@@ -66,6 +66,19 @@ export const sizeRank = (size: string): number => {
 export const canShove = (shover: string, target: string): boolean =>
   sizeRank(target) - sizeRank(shover) <= 1;
 
+/** §183: which of the two they could answer with is rolled with advantage. */
+export interface Up {
+  str?: boolean;
+  dex?: boolean;
+}
+
+export const modeOf = (up?: boolean): D20Mode => (up ? 'advantage' : 'normal');
+
+/** Advantage is worth about three, so a raging Barbarian answers with Strength
+    until Dexterity is better by more than that. */
+export const picksDex = (str: number, dex: number, up: Up): boolean =>
+  dex + (up.dex ? 3 : 0) > str + (up.str ? 3 : 0);
+
 export interface Contest {
   shoverRoll: number;
   targetRoll: number;
@@ -87,12 +100,13 @@ export function shoveContest(
   targetAthletics: number,
   targetAcrobatics: number,
   rng: Rng,
+  up: { shover?: boolean } & Up = {},
 ): Contest {
-  const useAcrobatics = targetAcrobatics > targetAthletics;
-  const shoverRoll = rollD20(shoverAthletics, 'normal', rng).total;
+  const useAcrobatics = picksDex(targetAthletics, targetAcrobatics, up);
+  const shoverRoll = rollD20(shoverAthletics, modeOf(up.shover), rng).total;
   const targetRoll = rollD20(
     useAcrobatics ? targetAcrobatics : targetAthletics,
-    'normal',
+    modeOf(useAcrobatics ? up.dex : up.str),
     rng,
   ).total;
   return {
@@ -139,9 +153,10 @@ export function saveAgainstGrab(
   targetStrSave: number,
   targetDexSave: number,
   rng: Rng,
+  up: Up = {},
 ): GrabSave {
-  const useDex = targetDexSave > targetStrSave;
-  const roll = rollD20(useDex ? targetDexSave : targetStrSave, 'normal', rng).total;
+  const useDex = picksDex(targetStrSave, targetDexSave, up);
+  const roll = rollD20(useDex ? targetDexSave : targetStrSave, modeOf(useDex ? up.dex : up.str), rng).total;
   return {
     dc,
     roll,

@@ -52,7 +52,7 @@ export interface CastingHands {
 
 /** One thing standing between a caster and a spell. */
 export interface CastingBlock {
-  component: 'verbal' | 'somatic' | 'material';
+  component: 'verbal' | 'somatic' | 'material' | 'rage';
   /** What a player would do about it. */
   why: string;
 }

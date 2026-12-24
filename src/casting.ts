@@ -10,6 +10,7 @@ import { sourceForSpell } from './engine/spellcasting';
 import { effectOf, rayBonus } from './engine/spellEffects';
 import { discipleOfLife } from './engine/healing';
 import { isInnate } from './innateSorcery';
+import { isRaging } from './rage';
 import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
 import { inflictsOf } from './data/spellConditions';
 
@@ -68,13 +69,15 @@ export function waysToPay(ctx: BuildContext, play: PlayState, spell: Spell): Pay
  * character who stowed their shield this turn can cast what they could not a
  * moment ago. `silenced` is left out where nobody knows.
  */
-export const blocksOn = (ctx: BuildContext, spell: Spell, silenced?: boolean): CastingBlock[] =>
-  castingBlocks(spell, {
-    held: handsOf(ctx.build),
-    warCaster: ctx.featIds.has('war-caster'),
-    subtleSpell: (ctx.build.classOptionIds ?? []).includes('subtle-spell'),
-    ...(silenced === undefined ? {} : { canSpeak: !silenced }),
-  });
+export const blocksOn = (ctx: BuildContext, play: PlayState, spell: Spell, silenced?: boolean): CastingBlock[] =>
+  isRaging(ctx, play)
+    ? [{ component: 'rage', why: 'you cannot cast while you rage' }]
+    : castingBlocks(spell, {
+        held: handsOf(ctx.build),
+        warCaster: ctx.featIds.has('war-caster'),
+        subtleSpell: (ctx.build.classOptionIds ?? []).includes('subtle-spell'),
+        ...(silenced === undefined ? {} : { canSpeak: !silenced }),
+      });
 
 /** What this casting does to somebody, when the battle can resolve it. */
 export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slotLevel: number): Casting | null {

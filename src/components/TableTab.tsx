@@ -200,10 +200,11 @@ import { PlayCard } from './PlayCard';
 import { InitiativeStrip } from './InitiativeStrip';
 import { MonsterCommandMenu } from './MonsterTray';
 import type { Strike } from './MonsterTray';
-import { routineOptions, routineReach, strikeOfLine } from '../engine/strikes';
+import { routineOptions, routineReach } from '../engine/strikes';
+import { strikeFor } from '../rage';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { listed, settleAfflictions, turnEdge } from '../fightAfflictions';
+import { listed, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
@@ -2621,8 +2622,9 @@ export function TableTab({
   const strikesFor = (combatant: Combatant): Strike[] => {
     if (combatant.kind !== 'character') return [];
     const ctx = derived.get(combatant.rosterId)?.ctx;
-    if (!ctx) return [];
-    return ctx.attacks.filter((line) => line.hand !== 'off').map(strikeOfLine);
+    const play = roster.entries.find((e) => e.id === combatant.rosterId)?.play;
+    if (!ctx || !play) return [];
+    return ctx.attacks.filter((line) => line.hand !== 'off').map((line) => strikeFor(ctx, play, line));
   };
 
   /*
@@ -2982,7 +2984,9 @@ export function TableTab({
     // them saving against the sleep.
     base = settleAfflictions(fight, roster, base, defaultRng);
     const settled = base;
-    if (!how && isRunning(encounter) && active) base = turnEdge(fight, base, active.id, 'end', defaultRng);
+    if (!how && isRunning(encounter) && active) {
+      base = rageEdge(fight, turnEdge(fight, base, active.id, 'end', defaultRng), active.id);
+    }
     let encNow = activeEncounter(base);
 
     /*

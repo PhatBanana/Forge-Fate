@@ -454,9 +454,9 @@ is written from the books, and the app says which is which.
   they keep their 2014 wording.
 - **Artificer infusions are not modelled**, and two class resources are
   2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
-- **Rage is counted and not applied in a fight.** The damage estimates
-  include its bonus damage. At the table that, the resistance and the advantage on
-  Strength are yours to add.
+- **Rage is applied in a fight; Frenzy is not.** Neither edition's extra attack or
+  damage is added, nor 2014's exhaustion afterwards. The DM's group save takes a
+  number with no damage type, so nobody's resistance touches it.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 

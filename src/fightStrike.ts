@@ -3,7 +3,8 @@ import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterRea
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { concentrationDc, damage, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { concentrationDc, damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { relentless } from './fightDamage';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
@@ -361,6 +362,7 @@ export function strikesInto(
   // Damage into whichever store owns it; the log onto the fight; the
   // score onto the tally - kill marked when this blow is what dropped them.
   const hpBefore = hpNowIn(view, updated, target);
+  const grit = relentless(view, updated, target, totalDamage, rng);
   if (target.kind === 'monster' && totalDamage > 0) {
     enc = damageMonster(enc, target.id, totalDamage);
   }
@@ -370,7 +372,7 @@ export function strikesInto(
       by: who.id,
       to: target.id,
       amount: Math.min(totalDamage, hpBefore),
-      downed: hpBefore > 0 && hpBefore - totalDamage <= 0,
+      downed: hpBefore > 0 && hpBefore - totalDamage <= 0 && !grit?.stands,
       hits,
     });
   }
@@ -389,6 +391,7 @@ export function strikesInto(
     enc = appendLog(enc, `${targetName} — ${[...rulingNotes].join('; ')}.`);
   }
   for (const line of lines.reverse()) enc = appendLog(enc, line);
+  if (grit) enc = appendLog(enc, grit.line);
   // The concentration reminder rides with the damage, because that is the
   // moment the rule fires: CON save, DC 10 or half the damage.
   /*
@@ -420,7 +423,7 @@ export function strikesInto(
   if (target.kind === 'character' && totalDamage > 0) {
     const entry = next.entries.find((e) => e.id === target.rosterId);
     const max = maxOf(target.rosterId);
-    if (entry) next = updatePlay(next, entry.id, damage(entry.play, totalDamage, max, anyCrit));
+    if (entry) next = updatePlay(next, entry.id, grit?.play ?? damage(entry.play, totalDamage, max, anyCrit));
   }
   // The spell drops in the same write as the damage that broke it.
   if (concentrationBroken) {
@@ -446,6 +449,12 @@ export function strikesInto(
         if (play !== entry.play) next = updatePlay(next, entry.id, play);
       }
     }
+  }
+
+  // §183: any swing at an enemy keeps a rage going, whichever door it came by.
+  if (attacker?.kind === 'character' && target.kind === 'monster' && strikes.length) {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    if (entry) next = updatePlay(next, entry.id, pressOn(entry.play));
   }
 
   // A token-click attack is taking the Attack action: the pip rides the

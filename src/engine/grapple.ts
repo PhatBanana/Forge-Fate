@@ -2,7 +2,8 @@ import { INCAPACITATING } from '../data/conditions';
 import type { Square } from '../encounter';
 import { rollD20 } from './dice';
 import type { Rng } from './dice';
-import { canShove, sizeRank } from './shove';
+import { canShove, modeOf, picksDex, sizeRank } from './shove';
+import type { Up } from './shove';
 
 /**
  * Grappling: the hold, the escape, and what it costs to drag somebody.
@@ -98,14 +99,15 @@ export function escapeContest(
   escapeeAcrobatics: number,
   grapplerAthletics: number,
   rng: Rng,
+  up: { grappler?: boolean } & Up = {},
 ): Escape {
-  const useAcrobatics = escapeeAcrobatics > escapeeAthletics;
+  const useAcrobatics = picksDex(escapeeAthletics, escapeeAcrobatics, up);
   const escapeeRoll = rollD20(
     useAcrobatics ? escapeeAcrobatics : escapeeAthletics,
-    'normal',
+    modeOf(useAcrobatics ? up.dex : up.str),
     rng,
   ).total;
-  const grapplerRoll = rollD20(grapplerAthletics, 'normal', rng).total;
+  const grapplerRoll = rollD20(grapplerAthletics, modeOf(up.grappler), rng).total;
   return {
     escapeeRoll,
     grapplerRoll,
@@ -136,11 +138,12 @@ export function escapeCheck(
   escapeeAthletics: number,
   escapeeAcrobatics: number,
   rng: Rng,
+  up: Up = {},
 ): EscapeCheck {
-  const useAcrobatics = escapeeAcrobatics > escapeeAthletics;
+  const useAcrobatics = picksDex(escapeeAthletics, escapeeAcrobatics, up);
   const roll = rollD20(
     useAcrobatics ? escapeeAcrobatics : escapeeAthletics,
-    'normal',
+    modeOf(useAcrobatics ? up.dex : up.str),
     rng,
   ).total;
   return {

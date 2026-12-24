@@ -22,7 +22,7 @@ import { walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { elevationAt } from './terrain';
 import { combatantName } from './hitPoints';
-import { grapplerOf, heldBy, rulesetOf, saveBonusFor, sizeOf, skillBonusFor } from './fightFacts';
+import { grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor } from './fightFacts';
 import { monsterMod } from './data/monsters';
 import type { FightView } from './fightFacts';
 import { movementLeftFor, speedOf, standUpCostFor } from './fightMovement';
@@ -107,6 +107,10 @@ function grabDcFor(view: FightView, c: Combatant): number {
   const ctx = view.buildOf(c.rosterId);
   return ctx ? grabDc(ctx.mods.str, ctx.proficiency) : grabDc(0, 2);
 }
+
+/** The two skills a hold is resisted with. */
+const eitherOf = (view: FightView, c: Combatant) =>
+  [skillFor(view, c, 'athletics', 'str'), skillFor(view, c, 'acrobatics', 'dex')] as const;
 
 /** Let go: the condition off and the source cleared, so nothing is left
     pointing at a grappler who is no longer holding anybody. */
@@ -200,16 +204,14 @@ export function resolveGrab(
       saveBonusFor(view, target, 'str') ?? 0,
       saveBonusFor(view, target, 'dex') ?? 0,
       rng,
+      { str: !!ragingAs(view, target) },
     );
     success = !save.success;
     roll = `${save.used} ${save.roll} vs DC ${dc}`;
   } else {
-    const contest = shoveContest(
-      skillBonusFor(view, shover, 'athletics', 'str'),
-      skillBonusFor(view, target, 'athletics', 'str'),
-      skillBonusFor(view, target, 'acrobatics', 'dex'),
-      rng,
-    );
+    const mine = skillFor(view, shover, 'athletics', 'str');
+    const [str, dex] = eitherOf(view, target);
+    const contest = shoveContest(mine.bonus, str.bonus, dex.bonus, rng, { shover: mine.up, str: str.up, dex: dex.up });
     success = contest.success;
     roll = `Athletics ${contest.shoverRoll} vs ${contest.targetUsed} ${contest.targetRoll}`;
   }
@@ -328,23 +330,15 @@ export function escapeGrapple(
   */
   let success: boolean;
   let roll: string;
+  const [str, dex] = eitherOf(view, c);
   if (rulesetOf(view, grappler) === '2024') {
     const dc = grabDcFor(view, grappler);
-    const out = escapeCheck(
-      dc,
-      skillBonusFor(view, c, 'athletics', 'str'),
-      skillBonusFor(view, c, 'acrobatics', 'dex'),
-      rng,
-    );
+    const out = escapeCheck(dc, str.bonus, dex.bonus, rng, { str: str.up, dex: dex.up });
     success = out.success;
     roll = `${out.escapeeUsed} ${out.roll} vs DC ${dc}`;
   } else {
-    const out = escapeContest(
-      skillBonusFor(view, c, 'athletics', 'str'),
-      skillBonusFor(view, c, 'acrobatics', 'dex'),
-      skillBonusFor(view, grappler, 'athletics', 'str'),
-      rng,
-    );
+    const grip = skillFor(view, grappler, 'athletics', 'str');
+    const out = escapeContest(str.bonus, dex.bonus, grip.bonus, rng, { grappler: grip.up, str: str.up, dex: dex.up });
     success = out.success;
     roll = `${out.escapeeUsed} ${out.escapeeRoll} vs Athletics ${out.grapplerRoll}`;
   }
@@ -448,13 +442,16 @@ export function rollHide(
     would quietly give every non-proficient character their DEX on a
     hide - defensible as a rule, but a rules change, and this was a move.
   */
-  const bonus =
-    c.kind === 'monster'
+  // §183: Primal Knowledge, for a Barbarian who hides raging.
+  const raging = ragingAs(view, c) ? skillFor(view, c, 'stealth', 'dex') : null;
+  const bonus = raging
+    ? raging.bonus
+    : c.kind === 'monster'
       ? (view.monsterById(c.monsterId)?.skills?.stealth ??
         monsterMod(view.monsterById(c.monsterId)?.scores.dex ?? 10))
       : (view.buildOf(c.rosterId)?.proficiencies.skills.find((s) => s.skill === 'stealth')
           ?.modifier ?? 0);
-  const roll = rollD20(bonus, 'normal', rng).total;
+  const roll = rollD20(bonus, raging?.up ? 'advantage' : 'normal', rng).total;
   // §176: 2024 asks for a 15 before anybody's Perception comes into it.
   const fails = rulesetOf(view, c) === '2024' && roll < 15;
   let updated = updateEncounter(

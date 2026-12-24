@@ -21,6 +21,7 @@ import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, standUpFrom } fro
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
+import { keepRage, rageOf, startRage } from './rage';
 
 /**
  * §176: what a turn is spent on that is neither a swing nor a spell.
@@ -47,6 +48,8 @@ const LABELS: Record<Deed, string> = {
   trip: 'Knock down',
   release: 'Let go',
   innate: 'Innate Sorcery',
+  rage: 'Rage',
+  'keep-rage': 'Keep raging',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -122,6 +125,10 @@ export function deedsFor(
   if (left.bonus && innate && innate.cost && !innate.rounds) {
     deeds.push({ id: 'innate', label: innateLabel(innate), bonus: true });
   }
+  const rage = play && left.bonus ? rageOf(ctx, play) : null;
+  if (rage?.why) blocked.push({ label: LABELS.rage, why: rage.why });
+  else if (rage && !rage.on) deeds.push({ id: 'rage', label: LABELS.rage, bonus: true });
+  if (rage?.slipping) deeds.push({ id: 'keep-rage', label: LABELS['keep-rage'], bonus: true });
   offer('dash');
   offer('disengage');
   offer('dodge');
@@ -192,6 +199,12 @@ export function doDeed(
       const ctx = view.buildOf(me.rosterId);
       return take('calls on Innate Sorcery', (play) => (ctx ? startInnate(ctx, play) : play));
     }
+    case 'rage': {
+      const ctx = view.buildOf(me.rosterId);
+      return take('flies into a rage', (play) => (ctx ? startRage(ctx, play) : play));
+    }
+    case 'keep-rage':
+      return take('keeps their rage going', keepRage);
     case 'disengage':
       return take('disengages', (play) => setStance(play, 'disengage'));
     case 'dodge':

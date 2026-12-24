@@ -6,12 +6,13 @@ import { addCharacter, emptyEncounter, nextTurn } from './encounter';
 import { activeEncounter, updateEncounter } from './storage';
 import { fighter, rosterOf } from './test/factories';
 import type { Rng } from './engine/dice';
+import { emptyPlay } from './play';
 
 /** Every die lands on `face`. */
 const always = (face: number): Rng => () => (face - 1) / 20 + 0.001;
 
 describe('§162: what a player can roll', () => {
-  const options = rollOptionsFor(deriveBuild(fighter()));
+  const options = rollOptionsFor(deriveBuild(fighter()), emptyPlay());
   const byId = (id: string) => options.find((o) => o.id === id)!;
 
   it('offers initiative, every attack, saves, skills and checks', () => {

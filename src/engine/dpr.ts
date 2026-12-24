@@ -8,6 +8,7 @@ import { hasFeatureTag } from './features';
 import { attacksPerAction } from './features';
 import type { HeldFeature } from './features';
 import type { ClassSlice } from './character';
+import { rageDamage } from './rageDamage';
 import type { ItemEffects } from './items';
 import { averageRoll, damageRolls, rayBonus } from './spellEffects';
 import { sourceForSpell } from './spellcasting';
@@ -333,17 +334,6 @@ function tabledRiders(slices: ClassSlice[]): { name: string; die: number; dice: 
     if (dice > 0) out.push({ name: rider.name, die: rider.die, dice });
   }
   return out;
-}
-
-/** Rage adds a flat amount to every Strength melee hit. */
-function rageDamage(slices: ClassSlice[]): number {
-  const barbarian = slices
-    .filter((s) => s.klass.id === 'barbarian')
-    .reduce((n, s) => n + s.entry.level, 0);
-  if (barbarian === 0) return 0;
-  if (barbarian >= 16) return 4;
-  if (barbarian >= 9) return 3;
-  return 2;
 }
 
 /**

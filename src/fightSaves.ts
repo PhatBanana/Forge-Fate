@@ -9,7 +9,7 @@ import { exhaustionEffect } from './engine/exhaustion';
 import { COVER_AC } from './engine/sight';
 import type { Cover } from './engine/sight';
 import { grantsUnder, sideOf } from './zones';
-import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
+import { conditionsOf, exhaustionOf, hpNowIn, ragingAs, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 
 /**
@@ -112,6 +112,7 @@ export function saveOddsFor(
   if (steady) up.push(steady);
   if (helps) up.push(helps);
   if (hinders) down.push(hinders);
+  if (ability === 'str' && ragingAs(view, c)) up.push('Rage');
   if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
   if (ability === 'dex' && conditions.includes('restrained')) down.push('restrained');
   if (tired.disadvantage) down.push('exhausted');

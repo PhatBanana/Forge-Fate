@@ -3,6 +3,7 @@ import { appendRoll } from './engine/dice';
 import type { RollRecord } from './engine/dice';
 import type { ShortRestReturn } from './engine/resources';
 import type { ClassId, CustomResource } from './types';
+import { INCAPACITATING } from './data/conditions';
 
 /**
  * What changes during a session rather than between them.
@@ -82,6 +83,8 @@ export interface TurnState {
    */
   spellCast?: boolean;
   bonusSpellCast?: boolean;
+  /** §183: attacked this turn, or spent what keeps a 2024 rage going. */
+  pressed?: true;
 }
 
 export function emptyTurn(): TurnState {
@@ -190,6 +193,14 @@ export interface PlayState {
   inspiration?: boolean;
   /** §182: rounds left of a 2024 Sorcerer's Innate Sorcery, while it is on. */
   innateSorcery?: number;
+  /** §183: a Barbarian's rage, while it is on. `fragile` is one that being
+      incapacitated ends and not only being knocked out; `fresh` has not yet
+      reached the end of a turn. Both are 2024's. */
+  rage?: { rounds: number; fragile?: true; fresh?: true };
+  /** §183: attacked, or been hurt, since their last turn ended. */
+  roused?: true;
+  /** §183: times Relentless Rage has been tried since a rest. */
+  relentless?: number;
 }
 
 export function emptyPlay(): PlayState {
@@ -353,8 +364,28 @@ export const maySwing = ({ action, swings = 0 }: TurnState): boolean => !action 
     Attack's come out of what it left. */
 export function takeSwing(play: PlayState, perAction: number): PlayState {
   const { action, swings = 0 } = play.turn;
-  return { ...play, turn: { ...play.turn, action: true, swings: Math.max(0, (action ? swings : perAction) - 1) } };
+  return pressOn({
+    ...play,
+    turn: { ...play.turn, action: true, swings: Math.max(0, (action ? swings : perAction) - 1) },
+  });
 }
+
+/** §183: they have attacked, which is what keeps a rage going. */
+export const pressOn = (play: PlayState): PlayState => ({
+  ...play,
+  roused: true,
+  turn: { ...play.turn, pressed: true },
+});
+
+export function endRage(play: PlayState): PlayState {
+  if (!play.rage) return play;
+  const { rage: _over, ...rest } = play;
+  return rest;
+}
+
+/** A condition has landed, and some of them end a rage. */
+const afterCondition = (play: PlayState, id: string): PlayState =>
+  id === 'unconscious' || (play.rage?.fragile && INCAPACITATING.includes(id)) ? endRage(play) : play;
 
 /** Whether anything of this turn has been used. */
 export function turnSpent(turn: TurnState): boolean {
@@ -400,7 +431,8 @@ export function damage(
   const hp = clamp(hpNow(play, max) - remaining, 0, max);
 
   return {
-    ...play,
+    ...(hp === 0 ? endRage(play) : play),
+    roused: true,
     tempHp: play.tempHp - absorbed,
     currentHp: hp,
     // Nobody at 0 is holding a spell: unconscious is incapacitated. §167.
@@ -668,6 +700,9 @@ export function shortRest(
     // and so is a minute of anything.
     turn: emptyTurn(),
     innateSorcery: undefined,
+    rage: undefined,
+    roused: undefined,
+    relentless: undefined,
   };
 }
 
@@ -786,7 +821,7 @@ export function toggleCondition(play: PlayState, id: string): PlayState {
     delete conditionTimers[id];
     return { ...play, conditions: play.conditions.filter((c) => c !== id), conditionTimers };
   }
-  return { ...play, conditions: [...play.conditions, id] };
+  return afterCondition({ ...play, conditions: [...play.conditions, id] }, id);
 }
 
 /**
@@ -814,11 +849,14 @@ export function setPlayConditionSource(
 
 /** Put a condition on with a clock: gone after this many rounds pass. */
 export function addTimedCondition(play: PlayState, id: string, rounds: number): PlayState {
-  return {
-    ...play,
-    conditions: play.conditions.includes(id) ? play.conditions : [...play.conditions, id],
-    conditionTimers: { ...play.conditionTimers, [id]: Math.max(1, Math.round(rounds)) },
-  };
+  return afterCondition(
+    {
+      ...play,
+      conditions: play.conditions.includes(id) ? play.conditions : [...play.conditions, id],
+      conditionTimers: { ...play.conditionTimers, [id]: Math.max(1, Math.round(rounds)) },
+    },
+    id,
+  );
 }
 
 /**
@@ -827,8 +865,11 @@ export function addTimedCondition(play: PlayState, id: string, rounds: number): 
  * is made or the spell drops, which is the table's call.
  */
 export function tickConditions(was: PlayState): PlayState {
-  // §182: the same clock, for the one feature that runs on it.
-  const play = was.innateSorcery ? { ...was, innateSorcery: was.innateSorcery - 1 || undefined } : was;
+  // §182: the same clock, for the two features that run on it.
+  let play = was.innateSorcery ? { ...was, innateSorcery: was.innateSorcery - 1 || undefined } : was;
+  if (play.rage) {
+    play = play.rage.rounds > 1 ? { ...play, rage: { ...play.rage, rounds: play.rage.rounds - 1 } } : endRage(play);
+  }
   if (!play.conditionTimers || !Object.keys(play.conditionTimers).length) return play;
   const conditionTimers: Record<string, number> = {};
   const expired: string[] = [];

@@ -21,6 +21,7 @@ import { preferredReach, strikeOfLine } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from './casting';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
+import { strikeFor } from './rage';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { now, settleAfflictions } from './fightAfflictions';
@@ -193,7 +194,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
       continue;
     }
     // Said rather than left out, as the DM's menu does: hands can be emptied.
-    const blocks = blocksOn(ctx, spell, silenced);
+    const blocks = blocksOn(ctx, play, spell, silenced);
     if (blocks.length) blocked.push({ label: spell.name, why: blocks.map((b) => b.why).join('; and ') });
     else spells.push(option);
   }
@@ -309,7 +310,7 @@ export function takeAct(
   if (act.type === 'attack') {
     const line = ctx.attacks[Number(act.attackId)];
     const off = line.hand === 'off';
-    let roster = strikesInto(view, field, view.roster, who, [strikeOfLine(line)], targets[0], { spendAction: !off, tell }, rng);
+    let roster = strikesInto(view, field, view.roster, who, [strikeFor(ctx, entry.play, line)], targets[0], { spendAction: !off, tell }, rng);
     const after = roster.entries.find((e) => e.id === entry.id)!.play;
     if (off) roster = updatePlay(roster, entry.id, setTurnSlot(after, 'bonusAction', true));
     else if (loads(ctx, line)) roster = updatePlay(roster, entry.id, { ...after, turn: { ...after.turn, shot: true } });

@@ -225,9 +225,7 @@ written and is not now.
 - `[x]` **Small limited uses** — §169.
 - `[x]` **What those features do in play** — §182: Innate Sorcery, Primal
   Knowledge and Tireless.
-- `[ ]` **Rage in a fight, both editions.** **M**. Rages are counted and nothing
-  else: no bonus damage (only the damage estimates have it), no resistance, and no
-  advantage on Strength checks and saves.
+- `[x]` **Rage in a fight, both editions** — §183.
 - `[ ]` **Invocations and subclass spells, checked.** **M**. Invocation text and
   level requirements are unchecked for 2024, and each subclass has one spell
   list for both editions; the SRD's Fiend list differs from it.

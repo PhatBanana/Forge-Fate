@@ -70,6 +70,8 @@ import type { PlayState, TurnSlot } from '../play';
 import { easedByShortRest, restoredOn, sheetOf } from '../sheet';
 import { innateNote } from '../innateSorcery';
 import { InnateSwitch } from './InnateSwitch';
+import { RageSwitch } from './RageSwitch';
+import { damageOf, isRaging, rageNote } from '../rage';
 import { primalModifier } from '../engine/proficiency';
 import { raised } from '../seatRolls';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollDie, rollNotation } from '../engine/dice';
@@ -363,6 +365,8 @@ export function CharacterSheet({
     );
 
   /** A d20 roll under the current advantage setting: checks, saves, attacks. */
+  // §183: advantage on whatever Strength is rolled for.
+  const raging = isRaging(ctx, play);
   const rollCheck = (kind: RollKind, label: string, modifier: number, up = false) =>
     logRoll(play, kind, label, rollD20(modifier, up ? raised(mode) : mode, defaultRng));
 
@@ -559,7 +563,7 @@ export function CharacterSheet({
                     <Rollable
                       label={`a ${ABILITY_NAMES[ability]} check`}
                       onRoll={() =>
-                        rollCheck('check', `${ABILITY_NAMES[ability]} check`, ctx.mods[ability])
+                        rollCheck('check', `${ABILITY_NAMES[ability]} check`, ctx.mods[ability], raging && ability === 'str')
                       }
                     >
                       {signed(ctx.mods[ability])}
@@ -587,7 +591,7 @@ export function CharacterSheet({
                           <Rollable
                             label={`a ${ABILITY_NAMES[ability]} save`}
                             onRoll={() =>
-                              rollCheck('save', `${ABILITY_NAMES[ability]} save`, bonus)
+                              rollCheck('save', `${ABILITY_NAMES[ability]} save`, bonus, raging && ability === 'str')
                             }
                           >
                             {signed(bonus)}
@@ -625,7 +629,7 @@ export function CharacterSheet({
                       <span className="val">
                         <Rollable
                           label={skill.name}
-                          onRoll={() => rollCheck('check', skill.name, skill.modifier)}
+                          onRoll={() => rollCheck('check', skill.name, skill.modifier, raging && skill.ability === 'str')}
                         >
                           {signed(skill.modifier)}
                         </Rollable>
@@ -1035,7 +1039,7 @@ export function CharacterSheet({
                 </thead>
                 <tbody>
                   {ctx.attacks.map((attack, i) => {
-                    const line = `${attack.damage.dice}${attack.damage.bonus !== 0 ? signed(attack.damage.bonus) : ''}`;
+                    const line = damageOf(ctx, play, attack);
                     return (
                       <tr key={i}>
                         <td>
@@ -1147,6 +1151,7 @@ export function CharacterSheet({
                 </p>
               ))}
             {innateNote(ctx, play) && <p className="cs-para">{innateNote(ctx, play)}</p>}
+            {rageNote(ctx, play) && <p className="cs-para">{rageNote(ctx, play)}</p>}
           </Box>
 
           {(resources.length > 0 || customResources.length > 0) && (
@@ -1174,6 +1179,9 @@ export function CharacterSheet({
                     </span>
                     {held.resource.id === 'innate-sorcery' && (
                       <InnateSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
+                    )}
+                    {held.resource.id === 'rage' && (
+                      <RageSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
                     )}
                     {held.resource.display === 'pips' ? (
                       <Pips

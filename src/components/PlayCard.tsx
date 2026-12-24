@@ -22,6 +22,7 @@ import { defaultRng, rollD20 } from '../engine/dice';
 import { useState } from 'react';
 import type { Build } from '../types';
 import { CommandMenu } from './ActionTray';
+import { damageOf } from '../rage';
 import { DamageField } from './shared';
 import type { GrabMode } from '../engine/grapple';
 import type { Strike } from '../engine/strikes';
@@ -298,8 +299,7 @@ export function PlayCard({
             <p key={i}>
               {/* §119: the die the engine settled, not one re-derived here. */}
               <b>{attack.weapon.name}</b> {signed(attack.toHit)} ·{' '}
-              {attack.damage.dice}
-              {attack.damage.bonus ? signed(attack.damage.bonus) : ''} {attack.damage.type}
+              {damageOf(ctx, play, attack)} {attack.damage.type}
             </p>
           ))}
         </div>

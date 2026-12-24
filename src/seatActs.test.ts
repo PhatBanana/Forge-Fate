@@ -551,6 +551,42 @@ describe('whose act it is', () => {
   });
 });
 
+/** §183: a Barbarian in the wizard's place. */
+describe('Rage', () => {
+  const barbarian = (play = {}, armorId = 'none', ruleset: Build['ruleset'] = '2024') => {
+    const roster = fight('c1');
+    const was = mage();
+    const build: Build = { ...was, ruleset, classes: [{ classId: 'barbarian', level: 5 }], defenses: { ...was.defenses, armorId } };
+    return {
+      ...roster,
+      entries: roster.entries.map((e) => (e.id === 'c1' ? { ...e, build, play: { ...e.play, ...play } } : e)),
+    };
+  };
+  const playOf = (roster: Roster) => roster.entries.find((e) => e.id === 'c1')!.play;
+  const ids = (roster: Roster) => table(roster).turn!.deeds.map((d) => d.id);
+
+  it('takes the bonus action and a use', () => {
+    const t = table(barbarian());
+    const after = done(t.act('c1', { type: 'deed', deed: 'rage', bonus: true })).roster;
+    expect(playOf(after)).toMatchObject({ rage: { rounds: 100 }, resourcesSpent: { 'barbarian:rage': 1 } });
+    expect(playOf(after).turn.bonusAction).toBe(true);
+  });
+
+  it('is kept with a bonus action, on a 2024 turn that has not attacked', () => {
+    const on = { rage: { rounds: 50 } };
+    expect(ids(barbarian(on))).toContain('keep-rage');
+    expect(ids(barbarian(on))).not.toContain('rage');
+    expect(ids(barbarian(on, 'none', '2014'))).not.toContain('keep-rage');
+    const kept = done(table(barbarian(on)).act('c1', { type: 'deed', deed: 'keep-rage', bonus: true })).roster;
+    expect(playOf(kept).turn).toMatchObject({ pressed: true, bonusAction: true });
+  });
+
+  it('says why not, in heavy armor', () => {
+    expect(ids(barbarian({}, 'plate'))).not.toContain('rage');
+    expect(table(barbarian({}, 'plate')).turn!.blocked).toContainEqual({ label: 'Rage', why: 'not in heavy armor' });
+  });
+});
+
 /** §182: a 2024 Sorcerer in the wizard's place. */
 describe('Innate Sorcery', () => {
   const sorcerer = (level: number, play = {}) => {

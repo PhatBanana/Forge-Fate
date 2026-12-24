@@ -66,8 +66,8 @@ export const DEEDS = [
   'dash', 'disengage', 'dodge', 'hide', 'help', 'ready', 'escape', 'stand',
   // §180: each of the first three takes the place of one attack.
   'grapple', 'shove', 'trip', 'release',
-  // §182.
-  'innate',
+  // §182 and §183.
+  'innate', 'rage', 'keep-rage',
 ] as const;
 export type Deed = (typeof DEEDS)[number];
 

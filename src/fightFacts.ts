@@ -9,6 +9,8 @@ import type { Defences } from './engine/defences';
 import { hitPointsOf } from './hitPoints';
 import type { MaxHpOf } from './hitPoints';
 import type { Ruleset } from './types';
+import { RAGE_RESISTS, isRaging } from './rage';
+import { primalModifier } from './engine/proficiency';
 
 /**
  * §110: what is true of one combatant right now.
@@ -126,24 +128,38 @@ export const rulesetOf = (view: FightView, c: Combatant): Ruleset =>
     ? view.roster.entries.find((e) => e.id === c.rosterId)?.build.ruleset
     : view.ruleset) ?? '2014';
 
+/** §183: the character behind this one, while they are raging. */
+export function ragingAs(view: FightView, c: Combatant): BuildContext | null {
+  if (c.kind !== 'character') return null;
+  const play = playOf(view, c.rosterId);
+  const ctx = play?.rage && view.buildOf(c.rosterId);
+  return ctx && isRaging(ctx, play) ? ctx : null;
+}
+
 /** What a skill is worth to them: the stat block's number, or the
-    derived one, falling back to a raw ability modifier. */
-export function skillBonusFor(
+    derived one, falling back to a raw ability modifier. `up` is Rage's
+    advantage, on the ones that are Strength checks. */
+export function skillFor(
   view: FightView,
   c: Combatant,
   skill: string,
   fallback: 'str' | 'dex',
-): number {
+): { bonus: number; up: boolean } {
   if (c.kind === 'monster') {
     const monster = view.monsterById(c.monsterId);
-    if (!monster) return 0;
-    return monster.skills?.[skill] ?? monsterMod(monster.scores[fallback]);
+    if (!monster) return { bonus: 0, up: false };
+    return { bonus: monster.skills?.[skill] ?? monsterMod(monster.scores[fallback]), up: false };
   }
   const ctx = view.buildOf(c.rosterId);
-  if (!ctx) return 0;
-  return (
-    ctx.proficiencies.skills.find((s) => s.skill === skill)?.modifier ?? ctx.mods[fallback]
-  );
+  if (!ctx) return { bonus: 0, up: false };
+  const line = ctx.proficiencies.skills.find((s) => s.skill === skill);
+  const raging = !!ragingAs(view, c);
+  // Primal Knowledge makes a Strength check of a few that are not.
+  const primal = raging && line ? primalModifier(line, ctx) : null;
+  return {
+    bonus: primal ?? line?.modifier ?? ctx.mods[fallback],
+    up: raging && (primal !== null || (line?.ability ?? fallback) === 'str'),
+  };
 }
 
 /**
@@ -163,10 +179,10 @@ export const isDisengaged = (view: FightView, c: Combatant): boolean =>
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
   c.kind === 'monster' ? !!c.reactionSpent : !!playOf(view, c.rosterId)?.turn.reaction;
 
-/** What they resist, ignore or take double from - a stat block's, since
-    a character's defences are already in their derived build. */
+/** What they resist, ignore or take double from: a stat block's, or what
+    Rage gives a character. */
 export function defencesOf(view: FightView, c: Combatant): Defences {
-  if (c.kind !== 'monster') return {};
+  if (c.kind !== 'monster') return ragingAs(view, c) ? RAGE_RESISTS : {};
   const monster = view.monsterById(c.monsterId);
   return monster
     ? { resist: monster.resist, immune: monster.immune, vulnerable: monster.vulnerable }

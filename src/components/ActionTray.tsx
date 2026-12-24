@@ -12,6 +12,7 @@ import {
   setTurnSlot,
   takeSwing,
   maySpend,
+  pressOn,
   slotsLeft,
 } from '../play';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '../engine/dice';
@@ -20,7 +21,7 @@ import { consumeItem, isConsumable, quantityOf } from '../engine/items';
 import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
-import { strikeOfLine } from '../engine/strikes';
+import { damageOf, isRaging, keepRage, rageOf, startRage, strikeFor } from '../rage';
 import { attacksPerAction } from '../engine/features';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
@@ -174,7 +175,7 @@ export function CommandMenu({
     .filter(({ line }) => (slot === 'bonus' ? line.hand === 'off' : line.hand !== 'off'));
 
   const swung = (hand: string) =>
-    hand === 'off' ? setTurnSlot(play, 'bonusAction', true) : takeSwing(play, attacksPerAction(ctx.features));
+    hand === 'off' ? pressOn(setTurnSlot(play, 'bonusAction', true)) : takeSwing(play, attacksPerAction(ctx.features));
 
   const attack = (i: number) => {
     const line = ctx.attacks[i];
@@ -188,8 +189,7 @@ export function CommandMenu({
 
   const damageFor = (i: number, crit: boolean) => {
     const line = ctx.attacks[i];
-    const notation = `${line.damage.dice}${line.damage.bonus ? signed(line.damage.bonus) : ''}`;
-    const parsed = parseNotation(notation);
+    const parsed = parseNotation(damageOf(ctx, play, line));
     if (!parsed) return;
     log(
       play,
@@ -204,7 +204,7 @@ export function CommandMenu({
   const casting = ctx.spellcasting;
   const spells = spellsFor(ctx, slot);
 
-  const rituals = spells.filter((s) => s.ritual && s.level > 0);
+  const rituals = isRaging(ctx, play) ? [] : spells.filter((s) => s.ritual && s.level > 0);
 
   /*
     What is stopping each spell right now, §64.
@@ -213,7 +213,7 @@ export function CommandMenu({
     list would look like a bug, and "both hands are full" is a problem the
     player can solve on their own turn.
   */
-  const blocksFor = (spell: Spell) => blocksOn(ctx, spell, silenced);
+  const blocksFor = (spell: Spell) => blocksOn(ctx, play, spell, silenced);
 
   /**
    * How a spell gets paid for, or null when nothing can: the cheapest slot
@@ -388,6 +388,7 @@ export function CommandMenu({
   };
 
   const innate = innateSorcery(ctx, play);
+  const rage = rageOf(ctx, play);
   const slotSummary = casting.casts
     ? casting.bySpellLevel
         .map((total, i) => ({ level: i + 1, left: slotsLeft(play, i + 1, total), total }))
@@ -443,6 +444,7 @@ export function CommandMenu({
     >
       {sub === null && (
         <>
+          {slot === 'bonus' && rage?.why && <p className="cmd-note">Rage: {rage.why}.</p>}
           <div className="cmd-grid">
             {slot === 'action' && onMoveCommand &&
               item(
@@ -480,6 +482,24 @@ export function CommandMenu({
                   done();
                 },
                 '+1 to your Sorcerer spell DC and advantage on Sorcerer spell attacks, for ten rounds',
+              )}
+            {slot === 'bonus' && rage && !rage.on && !rage.why &&
+              item(
+                'Rage',
+                () => {
+                  onAct({ play: setTurnSlot(startRage(ctx, play), 'bonusAction', true), log: 'flies into a rage.' });
+                  done();
+                },
+                'More damage on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, and no spells',
+              )}
+            {slot === 'bonus' && rage?.slipping &&
+              item(
+                'Keep raging',
+                () => {
+                  onAct({ play: setTurnSlot(keepRage(play), 'bonusAction', true), log: 'keeps their rage going.' });
+                  done();
+                },
+                'Another round of it, on a turn without an attack',
               )}
             {slot === 'action' &&
               item(
@@ -614,8 +634,7 @@ export function CommandMenu({
                 title={`Roll ${line.weapon.name} damage`}
                 onClick={() => damageFor(index, false)}
               >
-                {line.damage.dice}
-                {line.damage.bonus ? signed(line.damage.bonus) : ''}
+                {damageOf(ctx, play, line)}
               </button>
               <button
                 type="button"
@@ -631,7 +650,7 @@ export function CommandMenu({
                   className="hud-act hud-act-sub"
                   title={`Aim the ${line.weapon.name} at somebody — the app compares the roll to their armor class and applies the damage`}
                   onClick={() => {
-                    onAim([strikeOfLine(line)]);
+                    onAim([strikeFor(ctx, play, line)]);
                     // Aiming is taking the Attack action, same as rolling.
                     onAct({
                       play: swung(line.hand),

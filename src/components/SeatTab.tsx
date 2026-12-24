@@ -7,6 +7,7 @@ import type { TableTalkHandle } from './useTableTalk';
 import { PlanComposer } from './PlanComposer';
 import { ScreenSheet } from './ScreenSheet';
 import { defaultRng, rollD20 } from '../engine/dice';
+import { isRaging } from '../rage';
 import { signed } from '../format';
 import { called } from '../checkCall';
 import type { CheckCall } from '../checkCall';
@@ -412,7 +413,7 @@ export function SeatTab({
         result shows here at once, whether or not a table is listening.
       */}
       {(() => {
-        const options = rollOptionsFor(ctx);
+        const options = rollOptionsFor(ctx, entry.play);
         const roll = (option: RollOption | undefined) => {
           if (!option) return;
           const result = performRoll(option, option.kind === 'd20' ? rollMode : 'normal', defaultRng);
@@ -527,7 +528,11 @@ export function SeatTab({
             <button
               className="btn btn-sm btn-primary"
               onClick={() => {
-                const roll = rollD20(answer.mine, 'normal', defaultRng);
+                const roll = rollD20(
+                  answer.mine,
+                  answer.ability === 'str' && isRaging(ctx, entry.play) ? 'advantage' : 'normal',
+                  defaultRng,
+                );
                 setRolled(roll.total);
                 onAnswer(entry.id, roll.total);
               }}

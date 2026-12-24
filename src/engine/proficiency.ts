@@ -48,7 +48,7 @@ export function primalModifier(
   { features, mods }: { features: { name: string }[]; mods: Record<Ability, number> },
 ): number | null {
   if (!PRIMAL.includes(line.skill) || !features.some((f) => f.name === 'Primal Knowledge')) return null;
-  return mods.str > mods[line.ability] ? line.modifier - mods[line.ability] + mods.str : null;
+  return mods.str >= mods[line.ability] ? line.modifier - mods[line.ability] + mods.str : null;
 }
 
 export interface ProficiencyResult {

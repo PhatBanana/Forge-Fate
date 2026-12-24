@@ -3,13 +3,13 @@ import { castingOf } from './casting';
 import { endInnate, innateNote, innateSorcery, startInnate } from './innateSorcery';
 import { easedByShortRest } from './sheet';
 import { emptyPlay, longRest, shortRest, tickConditions } from './play';
-import { ctxOf } from './test/factories';
+import { buildOf, ctxOf } from './test/factories';
 import { performRoll, raised, rollOptionsFor } from './seatRolls';
 import type { Build, ClassId, Ruleset } from './types';
 
 /** §182: the 2024 features that were text. */
 const at = (classId: ClassId, level: number, ruleset: Ruleset = '2024', more: Partial<Build> = {}) =>
-  ctxOf({ ruleset, classes: [{ classId, level }], ...more });
+  ctxOf({ ruleset, classes: [{ classId, level }], defenses: { ...buildOf().defenses, armorId: 'none' }, ...more });
 
 describe('Innate Sorcery', () => {
   it('runs for ten rounds of the fight’s clock', () => {
@@ -59,7 +59,7 @@ describe('Innate Sorcery', () => {
 describe('Primal Knowledge', () => {
   const strong = { baseScores: { str: 15, dex: 10, con: 14, int: 8, wis: 8, cha: 8 } };
   const raging = (level: number, ruleset: Ruleset, more = strong) =>
-    rollOptionsFor(at('barbarian', level, ruleset, more)).filter((o) => o.id.startsWith('primal:'));
+    rollOptionsFor(at('barbarian', level, ruleset, more), { ...emptyPlay(), rage: { rounds: 5 } }).filter((o) => o.id.startsWith('primal:'));
 
   it('offers its five skills as Strength checks', () => {
     expect(raging(3, '2024').map((o) => o.label.split(' (')[0]).sort()).toEqual([

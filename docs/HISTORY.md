@@ -10299,3 +10299,38 @@ this one now, and it is on the roadmap.
 
 Gates: `scratchpad/run182.mjs`, a sorcerer on a phone, a barbarian's seat and a
 ranger's short rest.
+
+## 183. Rage, in the fight
+
+§182 found that a rage was a pip crossed off and nothing more. Now it is on or off,
+in both editions, from the DM's bonus menu, a player's own turn, or a button beside
+its uses on either sheet.
+
+**While it is on.** The weapon's damage has the bonus in it wherever it is printed or
+rolled, and the log names it. Bludgeoning, piercing and slashing are halved from every
+source that says its type: a blade, a spell, burning ground. Strength saves, checks and
+grapples roll twice, for the DM's dice and the player's. Spells are refused with the
+reason, and concentration is let go. In 2014 the bonus is for melee weapons; in 2024 it
+is for any Strength attack.
+
+**What keeps it going is where the editions part.** 2014 ends it with a turn on which
+you have neither attacked nor been hurt since the last one. 2024 gives you the turn you
+start on, and after that wants an attack or a bonus action on your own turn, which the
+menus offer as Keep raging. The end of a turn asks, and the log says when it ran out.
+Being knocked out ends either, being stunned ends 2024's, a rest ends both, and heavy
+armor stops one from starting.
+
+**Three features came with it**, because they only mean something once a rage is known.
+Relentless Rage rolls its save when a blow would drop them, five harder each time until
+a rest. Persistent Rage stops the turn's end from asking. Mindless Rage clears charm and
+fear and lets neither in; 2014 only suspends the ones already there, and the app takes
+them off, so a DM who wants one back puts it back. Primal Knowledge's rolls are offered
+while raging and not otherwise, and hiding uses them.
+
+**Left to the table.** Frenzy in either edition, Instinctive Pounce's free movement, and
+the DM's group save, which takes a number and not a type of damage.
+
+SRD 5.1 for 2014 and SRD 5.2 for 2024.
+
+Gates: `scratchpad/run183.mjs`, a 2024 barbarian on a phone and a 2014 one in the DM's
+menu.

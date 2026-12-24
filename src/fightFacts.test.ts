@@ -15,7 +15,7 @@ import {
   rulesetOf,
   saveBonusFor,
   sizeOf,
-  skillBonusFor,
+  skillFor,
   sourcesOf,
   stanceOf,
 } from './fightFacts';
@@ -98,7 +98,7 @@ describe('facts that come from two different stores', () => {
     const gob = monsterOf(blind);
     expect(sizeOf(blind, gob)).toBe('Medium');
     expect(passivePerceptionOf(blind, gob)).toBe(10);
-    expect(skillBonusFor(blind, gob, 'stealth', 'dex')).toBe(0);
+    expect(skillFor(blind, gob, 'stealth', 'dex')).toEqual({ bonus: 0, up: false });
     expect(defencesOf(blind, gob)).toEqual({});
   });
 });

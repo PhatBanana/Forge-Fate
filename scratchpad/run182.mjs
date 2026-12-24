@@ -18,7 +18,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 
 const base = { ruleset: '2024', raceId: 'human', baseScores: { str: 16, dex: 10, con: 14, int: 8, wis: 12, cha: 16 }, weapons: { magicBonus: {} } };
 const wren = { id: 'a', updatedAt: 1, build: { ...base, name: 'Wren', classes: [{ classId: 'sorcerer', level: 5 }], spellIds: ['fire-bolt', 'fireball'], preparedIds: ['fireball'] } };
-const odo = { id: 'b', updatedAt: 1, build: { ...base, name: 'Odo', classes: [{ classId: 'barbarian', level: 5 }] } };
+const odo = { id: 'b', updatedAt: 1, build: { ...base, name: 'Odo', defenses: { armorId: 'none' }, classes: [{ classId: 'barbarian', level: 5 }] }, play: { rage: { rounds: 50 } } };
 const ash = { id: 'c', updatedAt: 1, build: { ...base, name: 'Ash', classes: [{ classId: 'ranger', level: 10 }] }, play: { exhaustion: 2 } };
 const encounter = {
   mapSize: 'small', mapSeed: 'SECRETSEED', fog: true,
