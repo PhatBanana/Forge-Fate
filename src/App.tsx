@@ -836,7 +836,8 @@ export default function App() {
     setTab('builder');
   };
 
-  const ctx = useMemo(() => deriveBuild(build), [build]);
+  const landCircle = activePlay(roster).landCircle;
+  const ctx = useMemo(() => deriveBuild(build, landCircle), [build, landCircle]);
 
   useEffect(() => saveRoster(roster), [roster]);
   useEffect(() => saveBestiary(bestiary), [bestiary]);

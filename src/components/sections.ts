@@ -1,3 +1,4 @@
+import { landDruidLevel } from '../data/landSpells';
 import { BACKGROUNDS_BY_ID } from '../data/backgrounds';
 import { subclassLevelFor } from '../data/classes';
 import { masterySlots } from '../engine/attacks';
@@ -147,6 +148,14 @@ export function waitingChoices(ctx: BuildContext): WaitingChoice[] {
       'ranked',
     );
   }
+  add(
+    'circle-land',
+    'identity',
+    build.ruleset === '2014' && landDruidLevel(ctx.slices, build.ruleset) && !build.landCircle ? 1 : 0,
+    'Your circle land',
+    'Class features & options',
+    'ranked',
+  );
   add(
     'background',
     'identity',

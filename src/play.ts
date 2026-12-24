@@ -1,3 +1,4 @@
+import type { Land2024 } from './data/landSpells';
 import { SORCERY_POINT_SLOT_COSTS } from './data/classResources';
 import { appendRoll } from './engine/dice';
 import type { RollRecord } from './engine/dice';
@@ -102,6 +103,8 @@ export function emptyTurn(): TurnState {
 }
 
 export interface PlayState {
+  /** The 2024 Circle of the Land choice from the last long rest. */
+  landCircle?: Land2024;
   /**
    * Null means "at full". Storing it that way rather than as a number means
    * levelling up, or a Constitution increase, does not strand you on a maximum
@@ -724,6 +727,7 @@ export function longRest(
   play: PlayState,
   hitDiceByClass: Partial<Record<ClassId, number>>,
   customResources: CustomResource[] = [],
+  landCircle = play.landCircle,
 ): PlayState {
   const totalDice = Object.values(hitDiceByClass).reduce((sum, n) => sum + (n ?? 0), 0);
   let toRecover = Math.max(1, Math.floor(totalDice / 2));
@@ -744,6 +748,7 @@ export function longRest(
     currentHp: null,
     tempHp: 0,
     hitDiceSpent,
+    ...(landCircle && { landCircle }),
     slotsSpent: [],
     // Slots made out of sorcery points vanish at the end of a long rest, so
     // they are cleared rather than refilled.

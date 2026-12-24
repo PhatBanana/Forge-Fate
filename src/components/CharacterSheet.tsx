@@ -1,3 +1,5 @@
+import { LAND_RESISTANCE, land2024Of, landDruidLevel, landName } from '../data/landSpells';
+import { RestLandSelect } from './RestLandSelect';
 import { useState } from 'react';
 import { signed } from '../format';
 import { ABILITIES, ABILITY_NAMES } from '../types';
@@ -281,6 +283,10 @@ export function CharacterSheet({
   onPlayChange: (play: PlayState) => void;
   onBuildChange: (build: Build) => void;
 }) {
+  const [restLand, setRestLand] = useState<PlayState['landCircle']>();
+  const landLevel = landDruidLevel(ctx.slices, ctx.build.ruleset);
+  const choosesLand = ctx.build.ruleset === '2024' && landLevel > 0;
+  const activeLand = land2024Of(play.landCircle);
   const [amount, setAmount] = useState('');
   /*
     Advantage is a state of the character right now, not of one button, so it
@@ -1343,9 +1349,15 @@ export function CharacterSheet({
             >
               Short rest
             </button>
+            {choosesLand && (
+              <RestLandSelect value={restLand ?? activeLand} onChange={setRestLand} />
+            )}
             <button
               className="btn btn-sm btn-primary"
-              onClick={() => onPlayChange(longRest(play, hitDiceByClass, customResources))}
+              onClick={() => {
+                onPlayChange(longRest(play, hitDiceByClass, customResources, choosesLand ? restLand ?? activeLand : undefined));
+                setRestLand(undefined);
+              }}
             >
               Long rest
             </button>
@@ -1523,6 +1535,15 @@ export function CharacterSheet({
       {/* ------------------------------------------------ the second page */}
       {casting.casts && (
         <section className="cs-page">
+          {choosesLand && (
+            <p className="cs-para">
+              Circle land: {landName(activeLand)}
+              {landLevel >= 10 && ` · ${LAND_RESISTANCE[activeLand]} resistance`}
+            </p>
+          )}
+          {ctx.build.ruleset === '2014' && landLevel > 0 && ctx.build.landCircle && (
+            <p className="cs-para">Circle land: {landName(ctx.build.landCircle)}</p>
+          )}
           {/*
             One header row per casting class. A single-class caster has one and
             sees exactly what they always saw; a Cleric/Wizard has two, because

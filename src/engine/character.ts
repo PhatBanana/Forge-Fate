@@ -1,3 +1,4 @@
+import type { Land2024 } from '../data/landSpells';
 import { ABILITIES, emptyDetails } from '../types';
 import type {
   Ability,
@@ -263,7 +264,7 @@ function mergeAbilityPriority(
   return out;
 }
 
-export function deriveBuild(build: Build): BuildContext {
+export function deriveBuild(build: Build, landCircle?: Land2024): BuildContext {
   const race = RACES_BY_ID[build.raceId] ?? RACES_BY_ID['human'];
   const slices: ClassSlice[] = build.classes.flatMap((entry) => {
     const klass = CLASSES_BY_ID[entry.classId];
@@ -367,6 +368,7 @@ export function deriveBuild(build: Build): BuildContext {
   const subclassIds = new Set(slices.map((s) => s.subclass?.id).filter(Boolean) as string[]);
   const spellcasting = computeSpellcasting({
     build,
+    landCircle,
     slices,
     mods,
     proficiency,

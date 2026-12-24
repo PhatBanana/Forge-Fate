@@ -1,3 +1,4 @@
+import { land2014Of, land2024Of } from './data/landSpells';
 import { emptyDetails } from './types';
 import type { Build, Loadout, WeaponStyle } from './types';
 import { emptyPlay } from './play';
@@ -123,6 +124,7 @@ export function hydrateBuild(parsed: unknown): Build | null {
     ...emptyBuild(),
     ...candidate,
     classes,
+    landCircle: land2014Of(candidate.landCircle),
     // Anything saved before the ruleset switch existed was built under 2014.
     ruleset: candidate.ruleset ?? '2014',
     originFeatIds: candidate.originFeatIds ?? [],
@@ -271,7 +273,11 @@ export function hydrateRoster(parsed: unknown): Roster | null {
             build,
             updatedAt: entry.updatedAt || 0,
             // Absent on anything saved before play tracking existed.
-            play: { ...emptyPlay(), ...entry.play },
+            play: {
+              ...emptyPlay(),
+              ...entry.play,
+              ...(entry.play?.landCircle === undefined ? {} : { landCircle: land2024Of(entry.play.landCircle) }),
+            },
           }
         : null;
     })

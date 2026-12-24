@@ -981,7 +981,7 @@ export const SUBCLASS_FEATURES_2024: Record<string, ClassFeature[]> = {
     f(3, 'Circle of the Land Spells', 'Pick arid, polar, temperate or tropical after each long rest for a prepared list.'),
     f(3, "Land's Aid", 'Spend a Wild Shape use for damage in a 10-foot sphere and healing to one creature in it.'),
     f(6, 'Natural Recovery', 'Cast one circle spell free once a day, and recover slots on a short rest.'),
-    f(10, "Nature's Ward", 'Immune to poison, and resistant to a damage type set by your chosen land.'),
+    f(10, "Nature's Ward", 'Immune to the Poisoned condition, and resistant to a damage type set by your chosen land.'),
     f(14, "Nature's Sanctuary", 'Spend a Wild Shape use for a 15-foot cube of spectral growth that gives you and your allies half cover, and allies your Nature\'s Ward resistance.'),
   ],
   champion: [

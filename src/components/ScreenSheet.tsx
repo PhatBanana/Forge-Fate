@@ -381,9 +381,12 @@ export function ScreenSheet({
                   checking you still have rather than a thing you are reading. */}
               {spells.length > 0 && (
                 <div className="ss-chips" style={{ marginTop: 8 }}>
-                  {spells.map((name) => (
-                    <span className={chipClass(name)} key={name}>
-                      {name}
+                  {ctx.spellcasting.chosen.map((spell) => (
+                    <span className={chipClass(spell.name)} key={spell.id}>{spell.name}</span>
+                  ))}
+                  {ctx.spellcasting.granted.map((spell) => (
+                    <span className={chipClass(spell.name)} key={spell.id}>
+                      {spell.name} · always prepared
                     </span>
                   ))}
                 </div>

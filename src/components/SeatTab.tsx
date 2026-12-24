@@ -1,3 +1,4 @@
+import { LAND_RESISTANCE, land2024Of, landDruidLevel, landName } from '../data/landSpells';
 import { useEffect, useMemo, useState } from 'react';
 import { Panel } from './shared';
 import { PlayCard } from './PlayCard';
@@ -154,7 +155,7 @@ export function SeatTab({
   useEffect(() => setRolled(null), [call]);
 
   const entry = roster.entries.find((e) => e.id === seatId);
-  const ctx = useMemo(() => (entry ? deriveBuild(entry.build) : null), [entry]);
+  const ctx = useMemo(() => (entry ? deriveBuild(entry.build, entry.play.landCircle) : null), [entry]);
 
   /*
     §160: keep the phone awake while seated at a relayed table - a locked
@@ -496,6 +497,15 @@ export function SeatTab({
 
       {/* The sheet's play surface: their own hit points, slots and
           conditions, written to the same roster the battle reads. */}
+      {ctx.build.ruleset === '2024' && landDruidLevel(ctx.slices, '2024') > 0 && (
+        <p className="hint">
+          Circle land: {landName(land2024Of(entry.play.landCircle))}
+          {landDruidLevel(ctx.slices, '2024') >= 10 && (
+            <> · {LAND_RESISTANCE[land2024Of(entry.play.landCircle)]} resistance</>
+          )}
+          . The DM can choose a land when you take a long rest.
+        </p>
+      )}
       <PlayCard
         ctx={ctx}
         play={entry.play}

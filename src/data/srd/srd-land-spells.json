@@ -1,0 +1,208 @@
+{
+  "source": [
+    "https://www.dnd5eapi.co/api/2014/subclasses/land",
+    "https://www.dnd5eapi.co/api/2024/subclasses/circle-of-the-land"
+  ],
+  "records": {
+    "2014": {
+      "arctic": {
+        "3": [
+          "Hold Person",
+          "Spike Growth"
+        ],
+        "5": [
+          "Sleet Storm",
+          "Slow"
+        ],
+        "7": [
+          "Freedom of Movement",
+          "Ice Storm"
+        ],
+        "9": [
+          "Commune With Nature",
+          "Cone of Cold"
+        ]
+      },
+      "coast": {
+        "3": [
+          "Mirror Image",
+          "Misty Step"
+        ],
+        "5": [
+          "Water Breathing",
+          "Water Walk"
+        ],
+        "7": [
+          "Control Water",
+          "Freedom of Movement"
+        ],
+        "9": [
+          "Conjure Elemental",
+          "Scrying"
+        ]
+      },
+      "desert": {
+        "3": [
+          "Blur",
+          "Silence"
+        ],
+        "5": [
+          "Create Food and Water",
+          "Protection From Energy"
+        ],
+        "7": [
+          "Blight",
+          "Hallucinatory Terrain"
+        ],
+        "9": [
+          "Insect Plague",
+          "Wall of Stone"
+        ]
+      },
+      "forest": {
+        "3": [
+          "Barkskin",
+          "Spider Climb"
+        ],
+        "5": [
+          "Call Lightning",
+          "Plant Growth"
+        ],
+        "7": [
+          "Divination",
+          "Freedom of Movement"
+        ],
+        "9": [
+          "Commune With Nature",
+          "Tree Stride"
+        ]
+      },
+      "grassland": {
+        "3": [
+          "Invisibility",
+          "Pass Without Trace"
+        ],
+        "5": [
+          "Daylight",
+          "Haste"
+        ],
+        "7": [
+          "Divination",
+          "Freedom of Movement"
+        ],
+        "9": [
+          "Dream",
+          "Insect Plague"
+        ]
+      },
+      "mountain": {
+        "3": [
+          "Spider Climb",
+          "Spike Growth"
+        ],
+        "5": [
+          "Lightning Bolt",
+          "Meld Into Stone"
+        ],
+        "7": [
+          "Stone Shape",
+          "Stoneskin"
+        ],
+        "9": [
+          "Passwall",
+          "Wall of Stone"
+        ]
+      },
+      "swamp": {
+        "3": [
+          "Acid Arrow",
+          "Darkness"
+        ],
+        "5": [
+          "Water Walk",
+          "Stinking Cloud"
+        ],
+        "7": [
+          "Freedom of Movement",
+          "Locate Creature"
+        ],
+        "9": [
+          "Insect Plague",
+          "Scrying"
+        ]
+      }
+    },
+    "2024": {
+      "arid": {
+        "3": [
+          "Blur",
+          "Burning Hands",
+          "Fire Bolt"
+        ],
+        "5": [
+          "Fireball"
+        ],
+        "7": [
+          "Blight"
+        ],
+        "9": [
+          "Wall of Stone"
+        ]
+      },
+      "polar": {
+        "3": [
+          "Fog Cloud",
+          "Hold Person",
+          "Ray of Frost"
+        ],
+        "5": [
+          "Sleet Storm"
+        ],
+        "7": [
+          "Ice Storm"
+        ],
+        "9": [
+          "Cone of Cold"
+        ]
+      },
+      "temperate": {
+        "3": [
+          "Misty Step",
+          "Shocking Grasp",
+          "Sleep"
+        ],
+        "5": [
+          "Lightning Bolt"
+        ],
+        "7": [
+          "Freedom of Movement"
+        ],
+        "9": [
+          "Tree Stride"
+        ]
+      },
+      "tropical": {
+        "3": [
+          "Acid Splash",
+          "Ray of Sickness",
+          "Web"
+        ],
+        "5": [
+          "Stinking Cloud"
+        ],
+        "7": [
+          "Polymorph"
+        ],
+        "9": [
+          "Insect Plague"
+        ]
+      }
+    },
+    "ward2024": {
+      "arid": "fire",
+      "polar": "cold",
+      "temperate": "lightning",
+      "tropical": "poison"
+    }
+  }
+}

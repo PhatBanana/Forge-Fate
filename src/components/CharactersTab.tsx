@@ -83,7 +83,7 @@ export function CharactersTab({
     return () => document.removeEventListener('keydown', onKey);
   }, [menuFor]);
 
-  const derived = roster.entries.map((entry) => ({ entry, ctx: deriveBuild(entry.build) }));
+  const derived = roster.entries.map((entry) => ({ entry, ctx: deriveBuild(entry.build, entry.play.landCircle) }));
   const active = derived.find((d) => d.entry.id === roster.activeId);
 
   const share = async (entry: RosterEntry) => {
