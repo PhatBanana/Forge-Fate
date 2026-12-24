@@ -13,6 +13,8 @@ import { isInnate } from './innateSorcery';
 import { isRaging } from './rage';
 import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
 import { inflictsOf } from './data/spellConditions';
+import { hitPointSpellOf } from './data/hitPointSpells';
+import { zoneConditionOf } from './data/zoneConditions';
 
 /**
  * §173: what a cast is offered, costs and does, out of the command menu.
@@ -85,18 +87,23 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   const innate = isInnate(play, spell, source);
   const castingMod = source?.mod ?? 0;
   const inflicts = inflictsOf(spell, ctx.build.ruleset);
-  const found = effectOf(spell, {
+  const dc = source ? source.saveDc + (innate ? 1 : 0) : null;
+  const hp = hitPointSpellOf(spell.id, ctx.build.ruleset, slotLevel, dc);
+  const zone = zoneConditionOf(spell.id, ctx.build.ruleset);
+  const found = hp ? { kind: 'hp' as const, rule: hp }
+    : zone && dc !== null ? { kind: 'zone' as const, rule: zone, dc }
+    : effectOf(spell, {
     ...(inflicts ? { inflicts } : {}),
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod,
     perRay: rayBonus(spell, ctx.build.classOptionIds, castingMod),
     toHit: source?.attackBonus ?? null,
-    saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
+    saveDc: dc,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
   });
   if (!found) return null;
-  const area = areaOf(spell, ctx.build.ruleset);
+  const area = zone ? { shape: zone.shape, feet: zone.feet } : areaOf(spell, ctx.build.ruleset);
   const cluster = clusterOf(spell, ctx.build.ruleset);
   const effect =
     cluster && found.kind === 'save'

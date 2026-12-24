@@ -48,6 +48,12 @@ export interface FightView {
   ruleset: Ruleset;
 }
 
+/** §201: Retching spends the action without stopping a creature's movement. */
+export function losesActionInZone(view: FightView, id: string) {
+  const effects = view.encounter.afflictions?.filter((a) => a.on === id && a.noAction);
+  return effects?.some((a) => a.noAction === 'both') ? 'both' : effects?.length ? 'action' : undefined;
+}
+
 const playOf = (view: FightView, rosterId: string) =>
   view.roster.entries.find((e) => e.id === rosterId)?.play;
 

@@ -5756,3 +5756,27 @@ describe('one tool in hand', () => {
   });
 
 });
+
+describe('§201: a spell that stays on the ground', () => {
+  it('is put down from the command menu and survives the write that follows', async () => {
+    const user = userEvent.setup();
+    const caster = { ...wizard(), weapons: { magicBonus: {} }, spellIds: ['web'], preparedIds: ['web'] };
+    const view = setup(rosterOf(caster));
+    await open(user, 'Party');
+    await user.click(screen.getByRole('button', { name: caster.name }));
+    await open(user, 'Field');
+    await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
+    await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    const standing = view.encounter.combatants[0].at!;
+
+    const menu = document.querySelector('.pcard .cmd-menu') as HTMLElement;
+    await user.click(within(menu).getByRole('button', { name: /^Cast/ }));
+    await user.click(within(menu).getByRole('button', { name: /^Web/ }));
+    boxMap();
+    fireEvent.pointerDown(mapEl(), { clientX: (standing.x + 0.5) * 10, clientY: (standing.y + 0.5) * 10 });
+    await user.click(screen.getByRole('button', { name: 'Place Web' }));
+
+    expect(view.encounter.zones).toMatchObject([{ label: 'Web', condition: { id: 'web', ruleset: '2014' } }]);
+    expect(view.roster.entries[0].play.concentratingOn).toBe('Web');
+  });
+});

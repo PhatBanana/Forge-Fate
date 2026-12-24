@@ -1,0 +1,182 @@
+import { appendLog, currentCombatant, isRunning, placeCombatant, turnKeyOf } from './encounter';
+import type { Combatant, Square } from './encounter';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import { defaultRng, parseNotation, rollNotation } from './engine/dice';
+import type { Rng } from './engine/dice';
+import { applyDefences } from './engine/defences';
+import { zoneConditionOf } from './data/zoneConditions';
+import type { ZoneTrigger } from './data/zoneConditions';
+import { combatantsIn, inZone } from './zones';
+import type { Zone } from './zones';
+import type { Placed } from './castGround';
+import type { ZoneCasting } from './fightSpells';
+import { dropZone } from './fightZones';
+import { combatantName } from './hitPoints';
+import { conditionsOf, defencesOf, hpNowIn } from './fightFacts';
+import type { FightView } from './fightFacts';
+import { afflict, dropConcentration, listed, now, settleSpellZones, sparedBy } from './fightAfflictions';
+import { rollSave, saveOddsFor } from './fightSaves';
+import { landDamage } from './fightDamage';
+import { setTurnSlot } from './play';
+
+const HOW: Record<ZoneTrigger, string> = {
+  place: 'is caught by', start: 'starts their turn in', enter: 'walks into', end: 'ends their turn in',
+};
+type Tell = (line: string, about?: string) => void;
+const say = (r: Roster, line: string) => updateEncounter(r, appendLog(activeEncounter(r), line));
+
+function refusesPoison(view: FightView, c: Combatant): boolean {
+  const monster = c.kind === 'monster' ? view.monsterById(c.monsterId) : undefined;
+  const traits = c.kind === 'character' ? view.buildOf(c.rosterId)?.race.traits.map((t) => t.text)
+    : monster?.traits.map((t) => t.desc);
+  return !!monster?.conditionImmunities.includes('poisoned') ||
+    defencesOf(view, c).immune?.some((s) => /^poison$/i.test(s)) ||
+    !!traits?.some((t) => /(?:does not|doesn't|don't|no need to|need not) (?:need to )?breathe/i.test(t));
+}
+
+/** §201: a save at the moment ground gets hold of somebody. */
+function conditionBite(
+  view: FightView, roster: Roster, id: string, zone: Zone, when: ZoneTrigger, rng: Rng, tell?: Tell,
+): Roster {
+  const enc = activeEncounter(roster);
+  const source = enc.zones?.find((z) => z.id === zone.id)?.condition;
+  const rule = source && zoneConditionOf(source.id, source.ruleset);
+  if (!source || !rule?.triggers.includes(when)) return roster;
+  const c = enc.combatants.find((x) => x.id === id);
+  if (!c || hpNowIn(view, roster, c) <= 0) return roster;
+  if (when === 'enter' && rule.ownTurn && isRunning(enc) && currentCombatant(enc)?.id !== id) return roster;
+
+  const turn = isRunning(enc) ? turnKeyOf(enc) : undefined;
+  const seen = source.seen?.turn === turn ? source.seen?.targets ?? [] : [];
+  const limited = rule.once === 'turn' || (rule.once === 'entry' && when === 'enter');
+  if (limited && turn && seen.includes(id)) return roster;
+  if (rule.id === 'web' && enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id)) return roster;
+  let out = limited && turn ? updateEncounter(roster, {
+    ...enc,
+    zones: enc.zones?.map((z) => z.id === zone.id ? { ...z, condition: { ...source, seen: { turn, targets: [...seen, id] } } } : z),
+  }) : roster;
+  const live = now(view, out);
+  const hold = { save: rule.ability, conditions: rule.conditions, concentration: false };
+  const text = `${combatantName(c, out)} ${HOW[when]} ${zone.label}`;
+  const cloud = rule.id === 'stinking-cloud';
+  const sleet = rule.id === 'sleet-storm';
+  const tentacles = rule.id === 'evards-black-tentacles';
+  const old = rule.ruleset === '2014';
+  const spared = cloud && old ? (refusesPoison(live, c) ? 'unaffected by the poison' : null)
+    : !tentacles && !sleet ? sparedBy(live, c, hold) : null;
+  if (spared) return say(out, `${text} — ${spared}.`);
+
+  const alreadyCaught = tentacles && old && when === 'start' &&
+    enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id);
+  const against = cloud ? ['poisoned'] : rule.conditions;
+  const odds = saveOddsFor(live, out, c, rule.ability, { spell: true, against });
+  const save = !alreadyCaught && odds ? rollSave(odds, rule.ability, source.dc, rng) : undefined;
+  const failed = save !== undefined && !save.pass;
+  const notes: string[] = [];
+  if (tentacles && (alreadyCaught || failed)) {
+    const rolled = rollNotation(parseNotation('3d6')!, rng).total;
+    const through = applyDefences(rolled, { type: 'bludgeoning', spell: true, magical: true }, defencesOf(live, c));
+    const damage = through.dealt;
+    notes.push(`takes ${damage} bludgeoning${through.notes.length ? ` (${through.notes.join('; ')})` : ''}`);
+    out = landDamage(live, out, c, damage, source.by, rng);
+  }
+  const survivor = activeEncounter(out).combatants.find((x) => x.id === id)!;
+  // A second failure hurts again; the one hold is enough.
+  const held = enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id);
+  if (failed && !held && hpNowIn(now(view, out), out, survivor) > 0) {
+    const held = afflict(now(view, out), out, survivor, {
+      by: source.by, label: zone.label, dc: source.dc, spell: true, hold,
+      ...(rule.id === 'web' || tentacles ? { zone: { id: zone.id, ...(rule.id === 'web' ? { whileInside: true as const } : {}) } } : {}),
+      ...(cloud ? { noAction: old ? 'action' as const : 'both' as const, untilTurnEnd: true as const } : {}),
+    });
+    out = held.roster;
+    if (held.landed.length) notes.push(listed(held.landed));
+    if (cloud && (old || held.landed.length)) {
+      notes.push(old ? 'spends their action retching' : 'cannot take an action or bonus action this turn');
+      const entry = c.kind === 'character' ? out.entries.find((e) => e.id === c.rosterId) : undefined;
+      if (entry) {
+        const play = setTurnSlot(entry.play, 'action', true);
+        out = updatePlay(out, entry.id, old ? play : setTurnSlot(play, 'bonusAction', true));
+      }
+    }
+    if (sleet && !old) out = dropConcentration(out, c);
+  }
+  if (sleet && old && c.kind === 'character' && out.entries.find((e) => e.id === c.rosterId)?.play.concentratingOn) {
+    const grip = saveOddsFor(now(view, out), out, c, 'con', { spell: true });
+    if (grip) {
+      const kept = rollSave(grip, 'con', source.dc, rng);
+      out = say(out, `${combatantName(c, out)} — ${kept.text} to keep concentrating.`);
+      if (!kept.pass) out = dropConcentration(out, c);
+    }
+  }
+  const verdict = notes.join(', ') || 'unaffected';
+  tell?.(`${text} — ${save ? (save.pass ? 'saves, ' : 'fails the save, ') : ''}${verdict}.`, id);
+  return say(out, `${text} — ${save ? `${save.text}, ` : ''}${verdict}.`);
+}
+
+export function placeSpellZone(
+  view: FightView, roster: Roster, by: string, label: string, effect: ZoneCasting,
+  placed: Placed, caught: string[], rng = defaultRng, tell?: Tell,
+): Roster {
+  const { rule, dc } = effect;
+  const enc = activeEncounter(roster);
+  const zone: Zone = {
+    id: `z${enc.nextSeq}`, label, ...placed, shape: rule.shape, feet: rule.feet,
+    rounds: rule.rounds, tint: (enc.zones?.length ?? 0) % 4,
+    effect: { difficult: rule.difficult, spell: true, ...(rule.surface ? { surface: rule.surface } : {}) },
+    condition: { id: rule.id, ruleset: rule.ruleset, by, dc },
+  };
+  const zones = enc.zones?.filter((z) => z.condition?.by !== by || !zoneConditionOf(z.condition.id, z.condition.ruleset)?.concentration);
+  const cleared = rule.concentration && zones?.length !== enc.zones?.length
+    ? updateEncounter(roster, { ...enc, zones }) : roster;
+  let out = dropZone(now(view, cleared), cleared, zone, rng);
+  const opening = `${label} spreads across the ground.`;
+  tell?.(opening);
+  out = say(out, opening);
+  return caught.reduce((r, id) => settleSpellZones(view, conditionBite(view, r, id, zone, 'place', rng, tell)), out);
+}
+
+export function spellZoneEdge(
+  view: FightView, roster: Roster, id: string, when: 'start' | 'end', rng = defaultRng,
+): Roster {
+  let out = roster;
+  for (const { id: zoneId } of activeEncounter(roster).zones ?? []) {
+    const enc = activeEncounter(out);
+    const zone = enc.zones?.find((z) => z.id === zoneId);
+    if (!zone?.condition || !combatantsIn(zone, enc.combatants).some((c) => c.id === id)) continue;
+    const bitten = conditionBite(view, out, id, zone, when, rng);
+    out = settleSpellZones(view, bitten);
+  }
+  return out;
+}
+
+/** Work along the route so a web can stop the creature at its first square. */
+export function crossSpellZones(
+  view: FightView, roster: Roster, id: string, route: Square[], rng = defaultRng,
+): { roster: Roster; route: Square[] } {
+  let out = roster;
+  const zones = activeEncounter(roster).zones?.filter((z) => z.condition &&
+    zoneConditionOf(z.condition.id, z.condition.ruleset)?.triggers.includes('enter'));
+  if (!zones?.length) return { roster, route };
+  for (let i = 1; i < route.length; i++) {
+    const step = route[i];
+    for (const { id: zoneId } of zones) {
+      const enc = activeEncounter(out);
+      const c = enc.combatants.find((x) => x.id === id);
+      const zone = enc.zones?.find((z) => z.id === zoneId);
+      if (!c || !zone || !inZone(zone, step) || inZone(zone, route[i - 1])) continue;
+      const before = conditionsOf(now(view, out), c);
+      const staged = updateEncounter(out, placeCombatant(enc, id, step));
+      const bitten = conditionBite(view, staged, id, zone, 'enter', rng);
+      out = settleSpellZones(view, bitten);
+      const live = now(view, out);
+      const moved = live.encounter.combatants.find((x) => x.id === id)!;
+      const after = conditionsOf(live, moved);
+      if (hpNowIn(live, out, moved) <= 0 || ['restrained', 'prone'].some((key) => after.includes(key) && !before.includes(key))) {
+        return { roster: out, route: route.slice(0, i + 1) };
+      }
+    }
+  }
+  return { roster: out, route };
+}

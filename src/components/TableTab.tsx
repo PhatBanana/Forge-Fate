@@ -214,6 +214,8 @@ import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
 import { listed, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
+import { losesActionInZone } from '../fightFacts';
+import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
@@ -327,7 +329,7 @@ type Tool =
       kind: 'cast';
       caster: string;
       casterId: string;
-      casting: Casting & { effect: ArrivingEffect };
+      casting: Casting & { effect: ArrivingEffect | Extract<Casting['effect'], { kind: 'zone' }> };
       /** An aimed shape's origin: the caster, or the first of two clicks. */
       from: Square | null;
       /** The area as put down. Null until it is, and moved by another click. */
@@ -1186,9 +1188,7 @@ export function TableTab({
     */
     const choice = routeChoice(keyOf(to));
     if (!choice || choice.cost > walkBudget.dash) return null;
-    const cost = choice.cost;
-    const needsDash = cost > walkBudget.base;
-    const route = routeTo(choice.via, self.at, to) ?? [self.at, to];
+    let route = routeTo(choice.via, self.at, to) ?? [self.at, to];
 
     /*
       The opportunity attack, taken rather than mentioned.
@@ -1259,8 +1259,13 @@ export function TableTab({
     const stillUp = encAfter.combatants.find((c) => c.id === self.id);
     if (!stillUp || (hpOf(stillUp)?.now ?? 0) <= 0) return afterReactions;
 
-    updated = afterReactions;
-    let enc = placeCombatant(encAfter, self.id, to);
+    const crossed = crossSpellZones(fight, afterReactions, self.id, route);
+    updated = crossed.roster;
+    route = crossed.route;
+    to = route[route.length - 1];
+    const cost = choice.via.cost.get(keyOf(to)) ?? choice.cost;
+    const needsDash = cost > walkBudget.base;
+    let enc = placeCombatant(activeEncounter(updated), self.id, to);
     if (needsDash) enc = appendLog(enc, `${nameOf(self)} Dashes.`);
 
     /*
@@ -1329,6 +1334,9 @@ export function TableTab({
       */
       next = updateEncounter(updated, spendMonsterMovement(enc, self.id, cost));
     }
+
+    // §201: dragged in is still in.
+    if (dragged?.at && draggedTo) next = crossSpellZones(fight, next, dragged.id, [dragged.at, draggedTo]).roster;
 
     // The ground settles up: every biting zone the route entered, once each.
     for (const zone of hazardsCrossed(encNow.zones, route)) {
@@ -2028,7 +2036,7 @@ export function TableTab({
     if (active?.kind !== 'monster' || selected?.id !== active.id || !active.at) return null;
     if ((hpOf(active)?.now ?? 0) <= 0 || active.dormant) return null;
     // §169: nothing to propose for something that cannot act.
-    if (cannotAct(active.conditions)) return null;
+    if (cannotAct(active.conditions) || losesActionInZone(fight, active.id)) return null;
     const monster = byId.get(active.monsterId);
     if (!monster || !walk) return null;
 
@@ -2443,6 +2451,7 @@ export function TableTab({
     if (tool?.kind !== 'cast') return 0;
     const { effect, area } = tool.casting;
     if (effect.kind === 'heal') return effect.targets;
+    if (effect.kind === 'hp') return area || effect.rule.word === 'divine' ? Infinity : 1;
     if (effect.kind !== 'save') return 1;
     return area ? Infinity : (effect.limit ?? (effect.many ? Infinity : 1));
   })();
@@ -2458,7 +2467,10 @@ export function TableTab({
     if (tool?.kind !== 'cast') return;
     const { effect, label, spell } = tool.casting;
     const by = { name: tool.caster, id: tool.casterId };
-    onChange(arrive(fight, roster, { by, label, effect, spell, coverAt: castCover }, ids));
+    if (effect.kind === 'zone') {
+      if (!tool.placed) return;
+      onChange(placeSpellZone(fight, roster, by.id, label, effect, tool.placed, ids));
+    } else onChange(arrive(fight, roster, { by, label, effect, spell, coverAt: castCover }, ids));
     setTool(
       effect.kind === 'sure' && effect.times > 1
         ? { ...tool, casting: { ...tool.casting, effect: { ...effect, times: effect.times - 1 } } }
@@ -2468,7 +2480,7 @@ export function TableTab({
 
   /** Somebody pointed at: the whole answer for one target, a tick for several. */
   const pickForCast = (id: string) => {
-    if (tool?.kind !== 'cast' || !castTargets.some((t) => t.id === id)) return;
+    if (tool?.kind !== 'cast' || tool.casting.effect.kind === 'zone' || !castTargets.some((t) => t.id === id)) return;
     if (castLimit === 1) {
       landCast([id]);
       return;
@@ -2873,6 +2885,7 @@ export function TableTab({
   const castTargets = (() => {
     if (tool?.kind !== 'cast') return [];
     const { effect, spell } = tool.casting;
+    if (effect.kind === 'zone') return [];
     const caster = encounter.combatants.find((c) => c.id === tool.casterId);
     const mends = effect.kind === 'heal';
     return encounter.combatants
@@ -2922,6 +2935,9 @@ export function TableTab({
     if (tool?.kind !== 'cast') return '';
     const { effect } = tool.casting;
     if (effect.kind === 'heal') return `${effect.dice} back`;
+    if (effect.kind === 'zone') return `${effect.rule.ability.toUpperCase()} save DC ${effect.dc}`;
+    if (effect.kind === 'hp') return 'dice' in effect.rule ? `${effect.rule.dice} hit point pool`
+      : effect.rule.word === 'divine' ? `CHA save DC ${effect.rule.dc}` : 'current hit points';
     const does = effect.rolls.map((r) => `${r.dice} ${r.type}`);
     if (effect.kind !== 'save') return does.join(' + ');
     if (effect.inflicts) does.push(listed(effect.inflicts.conditions));
@@ -3037,10 +3053,11 @@ export function TableTab({
     // And the spells on them get their save, the ones that run out run out.
     // Settled first, so ground that has just woken a sleeper does not leave
     // them saving against the sleep.
+    if (!how && isRunning(encounter) && active) base = spellZoneEdge(fight, base, active.id, 'end');
     base = settleAfflictions(fight, roster, base, defaultRng);
     const settled = base;
     if (!how && isRunning(encounter) && active) {
-      base = rageEdge(fight, turnEdge(fight, base, active.id, 'end', defaultRng), active.id);
+      base = rageEdge(fight, turnEdge(fight, base, active.id, 'end', defaultRng, sightContext), active.id);
     }
     let encNow = activeEncounter(base);
 
@@ -3288,7 +3305,8 @@ export function TableTab({
     if (began && !resumed && isRunning(next)) {
       const opened = updated;
       updated = turnEdge(fight, opened, began.id, 'start', defaultRng);
-      updated = settleAfflictions(fight, opened, updated, defaultRng);
+      const ready = settleAfflictions(fight, opened, updated, defaultRng);
+      updated = settleAfflictions(fight, ready, spellZoneEdge(fight, ready, began.id, 'start'), defaultRng);
     }
 
     // The phase card: a round wrap announces the round, otherwise whoever
@@ -4354,6 +4372,8 @@ export function TableTab({
                 ? 'starts, then point it'
                 : 'lands'
             }`
+        : tool.casting.effect.kind === 'zone'
+          ? `Place ${tool.casting.label} — Esc cancels`
         : castLimit === 1
           ? `Pick who ${tool.casting.label} lands on — Esc cancels`
           : `${tool.casting.label} on ${tool.chosen.length} — add or drop anybody below, then resolve`
@@ -4946,6 +4966,11 @@ export function TableTab({
                 )}
               </button>
             ))}
+            {tool.casting.effect.kind === 'zone' && tool.placed && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => landCast(tool.chosen)}>
+                Place {tool.casting.label}
+              </button>
+            )}
             {castLimit > 1 && (
               <button
                 type="button"
@@ -6515,6 +6540,7 @@ export function TableTab({
         <MonsterCommandMenu
           monster={selectedMonster}
           combatant={selected}
+          actionLost={losesActionInZone(fight, selected.id)}
           onAim={(strikes) => {
             putDownTools();
             setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });

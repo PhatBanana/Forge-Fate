@@ -5,9 +5,8 @@ import type { Spell } from './spells';
 /**
  * The ground a spell covers at the moment it is cast. §166.
  *
- * Only the spells that do something to somebody on casting are here, because
- * this exists to answer one question - who is standing in it - and a Web or a
- * Silence is already served by the battle screen's own area tool.
+ * These shapes answer who is standing in the spell when it lands. Spells
+ * that keep asking after they land get their shape from zoneConditions.ts.
  *
  * Cylinders and emanations are written as spheres: seen from above, which is
  * how the map sees everything, they are the same squares. A spell whose shape
@@ -33,6 +32,8 @@ const line = (feet: number): SpellArea => ({ shape: 'line', feet });
 const AREAS: Record<string, SpellArea> = {
   entangle: cube(20),
   grease: cube(10),
+  'color-spray': cone(15),
+  sleep: sphere(20),
   'burning-hands': cone(15),
   thunderwave: cube(15),
   shatter: sphere(10),

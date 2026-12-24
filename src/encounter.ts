@@ -169,6 +169,10 @@ export interface Affliction {
   save: { ability: Ability; dc: number; spell: boolean };
   /** They save again at this edge of their own turn. */
   repeat?: 'start' | 'end';
+  repeatOutOfSight?: true;
+  /** §201: Ground that holds a condition until it goes away. */
+  zone?: { id: string; whileInside?: true };
+  noAction?: 'action' | 'both';
   /** What failing that costs. */
   hurts?: { dice: string; type: string };
   passes: number;
@@ -371,7 +375,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.on === 'string' &&
       typeof a.by === 'string' &&
       present.has(a.on) &&
-      conditions(a.conditions) &&
+      ((!!(a.rooted || a.noAction) && Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.worsens === undefined || conditions(a.worsens)) &&
       !!a.save &&
       ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(a.save.ability) &&
@@ -380,6 +384,9 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       Number.isFinite(a.fails) &&
       (a.need === undefined || Number.isFinite(a.need)) &&
       oneOf(a.repeat, ['start', 'end']) &&
+      flag(a.repeatOutOfSight) &&
+      oneOf(a.noAction, ['action', 'both']) &&
+      (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
       [a.together, a.rooted, a.brittle, a.lasting, a.concentration].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&

@@ -5,6 +5,7 @@ import { dragSpeed } from './engine/grapple';
 import { walkMap } from './engine/path';
 import type { Walk, Walker } from './engine/path';
 import type { SightContext } from './engine/sight';
+import { losesActionInZone } from './fightFacts';
 import { bitesOnEnter, sideOf, zoneReaches, zoneSquareKeys } from './zones';
 import type { Zone } from './zones';
 import { emptyPlay, movementLeft } from './play';
@@ -114,17 +115,18 @@ export function standUpCostFor(view: FightView, c: Combatant): number {
  */
 export function walkBudget(view: FightView, c: Combatant | null): { base: number; dash: number } {
   if (!c) return { base: 0, dash: 0 };
+  const canDash = !losesActionInZone(view, c.id);
   const speed = speedOf(view, c);
   if (c.kind === 'character') {
     const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play ?? emptyPlay();
     const left = movementLeft(play, speed);
     // A Dash adds the full speed to the budget, whatever is left of it.
-    return { base: left, dash: left + speed };
+    return { base: left, dash: canDash ? left + speed : left };
   }
   // Monsters spend the same resource: what is walked this turn is on the
   // combatant, and a Dash offers one more speed's worth on top.
   const spent = c.moved ?? 0;
-  return { base: Math.max(0, speed - spent), dash: Math.max(0, speed * 2 - spent) };
+  return { base: Math.max(0, speed - spent), dash: Math.max(0, speed * (canDash ? 2 : 1) - spent) };
 }
 
 export interface ZoneOverlays {
