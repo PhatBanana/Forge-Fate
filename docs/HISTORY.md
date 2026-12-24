@@ -10614,3 +10614,295 @@ A note is signed with the character it was sent for and nobody checks who sent i
 else a seat says. Entries given are given to all: there is no handing a letter to one of them.
 
 Gates: `scratchpad/run191.mjs`, both ends, with a reload in the middle.
+
+## 192. Keeping on the Worker
+
+A table on the Worker used to go away with the DM. A Worker with keeping
+turned on now answers the same HTTP requests as the relay on a laptop.
+The room code opens the public view. The first DM key claims the room,
+and its hash guards the private table and its pictures.
+
+The room claims and the picture budget live in one SQLite-backed Durable
+Object. A big table or picture is written in several chunks so it fits
+under the limit for one stored value. An alarm clears rooms after 90
+days without a room write, along with the pictures they held.
+
+Keeping starts off. A lost DM key still needs the DM's own backup, and
+moving a table between relays still goes through the app.
+
+## 193. Whose chair it is, and a mark nobody was there to hear
+
+Two things §181 and §188 left open. A relay passed messages on without saying who sent them, so
+anybody with the room code could wound, walk or act as any character. And a mark made while the DM's
+page was reloading was lost: the phone's own line was up, so it did not know nobody was there.
+
+**The relay says which device is speaking.** A device keeps a secret and tells it to the relay when
+it joins. The relay puts a name on everything it passes on from that device: a one-way hash of the
+secret and the room. The name is outside the message, behind the listener's own secret, which only
+the listener and the relay know, so nothing inside a message can pass for it, on an old relay or a
+new one. The relay still stores nothing and still does not read what it carries.
+
+A connection's number was the other way to do it, and would have been a new stranger after every dead
+spot. Signing with a key on the device would have kept the relay out of it, and needs encryption that
+a browser does not offer to a page opened over plain http, which is how a laptop at the table is
+often reached.
+
+**The first device to sit in a chair holds it** (`chairs.ts`) until it leaves or the DM gives the
+chair away. A dead spot, a reload and a DM's reload change nothing, because the name is the same and
+the DM's browser remembers who holds what. Anybody else's mark, step, act, roll, answer, plan, chat or
+whisper key for that character is turned down, and the device that tried is told why. The player in
+the chair is not bothered with it.
+
+**A second device asks the DM**, who sees it over the board: let it in, or no. The chair does not open
+by itself when the first phone goes quiet. Phones go quiet every time a screen locks, and that would
+have given the chair to whoever was waiting for it.
+
+**A mark is kept until it is answered.** Each has an id. The DM's screen says it heard it, whether or
+not it was allowed. When it comes to the table, from a reload or from another of the app's screens, it
+says so, and every phone says again what was not answered, oldest first and without what it did to a
+turn, as after a dead spot. The ids already dealt with are kept in the DM's browser, so a mark heard
+twice is made once (`heardMarks.ts`).
+
+**Old copies.** A relay that has not been updated gives no names, and nobody is turned away: it is the
+table as it was, though marks are kept all the same. An older app on a new relay can sit in an open
+chair but does not hold it, and cannot speak for a chair that is held. A DM's screen that does not
+answer marks is never told one twice.
+
+**What it still does not do.** The first to sit is believed, so a stranger who gets to an empty chair
+before its player has it until the DM says otherwise. The names guard the DM's screen only: a stranger
+can still pose as the DM to the phones, with a false board, a false whisper key, or a false "heard"
+that makes a phone forget a mark. The name on a sealed whisper to the DM is still the writer's word.
+Whoever runs the relay sees the secrets and could use them. Clearing a browser's data, a private window
+or a DM on another computer starts again with nobody known. A phone that reloads forgets the marks it
+was holding. If the DM's machine loses power in the moment between answering a mark and saving it,
+that mark is gone.
+
+Gates: `scratchpad/run193.mjs`, a DM who reloads twice, a phone that marks meanwhile, and a second
+phone that wants its chair. `scratchpad/run188.mjs` ends with a stranger marking damage on a seated
+character, which is now refused.
+
+## 194. A potion drunk from the seat’s own card
+
+The phone’s card rolled the healing, spent the pip and handed back a pack with one fewer potion. The seat only sent the change to the play state, so the DM got the healing and the spent pip and still had the potion. A scroll read from the card stayed in the pack too.
+
+The card now says which item was used and how much it rolled. The DM’s screen takes one from the pack as it stands, checks the roll against the potion’s dice and applies it to the hit points it has. It says why if the item is gone or the pip is already spent in a fight. Scrolls of the same level are told apart by the spell written on them.
+
+A use made while the line is down stays out of the reconnect pocket. The pack, the healing and the pip go together, and the turn that could pay for them may have passed.
+
+## 195. A long spell list on a phone
+
+The spells of a turn (§173) were one row of chips that slid sideways. A level 9 wizard has
+dozens, so finding Fireball meant dragging past everything before it, and nothing said how
+many slots were left to cast it with.
+
+**By level, with what is left.** Cantrips come first, then each level with its slots, and pact
+magic counted beside them or on its own. The DM's screen sends the counts with the turn, since
+the phone is told what can be done and works nothing out. From eight spells up the list is a
+short box that scrolls, under a search. Below that it is the same single row, with the levels
+named inside it, and one level alone gets no heading at all.
+
+**Searching goes down the page.** The turn still stops being pinned while something is typed
+(§188), because a phone's keyboard would cover a bar at the foot of the screen. The page
+follows the search box to the top, what is found is all shown under it, and choosing one
+brings the map back.
+
+Gates: `scratchpad/run195.mjs`, a wizard and a warlock on a phone and a wizard by keyboard on
+a desktop. The keyboard itself is only stood in for: no probe has one.
+
+## 196. Reactions from a seat
+
+A player could do everything on their own turn from a phone and nothing on anybody else's. When a
+goblin walked away from the fighter the swing took itself. Nobody was asked, and a reaction somebody
+was saving was gone.
+
+**What there was to ask.** The battle screen models two reactions, the opportunity attack and the
+readied one, and both come out of a creature walking. Shield, Counterspell, Uncanny Dodge and the
+rest are words on a sheet that no fight acts on. So there are two questions, and no new rule.
+
+**The walk waits.** When a monster's walk would give a swing to a character whose player is sitting
+down, nothing moves and nothing is rolled. The phone is asked and so is the DM, and the first answer
+settles it. Then the walk is taken once by the code that always took it, and a turn started with
+"Run it" goes on to its attack. It is still one write and one undo. The DM can also call the move off.
+
+**A phone in a pocket holds nothing up.** The DM's own buttons are there from the start, whether the
+phone is locked, offline or gone. For a character nobody is sitting as, with no phones listening, or
+with players' turns switched off, the swing takes itself as before.
+
+**Answered once.** An answer names the question and not the turn. One that comes late, for another
+walk or for a turn that is over is told "That moment has passed". Somebody else's question is not
+theirs to answer, and a reaction spent while it was being asked is not waited for. A readied attack
+that is let go is still held, because nothing has fired.
+
+**What the phone is told.** Who is leaving, and what they would swing. Somebody the party cannot see
+as it is asked is "Something". One they would not see even then is not asked about at all, because
+the question would give it away, and that swing takes itself. What came of it is told without the
+armour class, as on their own turn, and without the turn's key, which would have carried the
+monster's id.
+
+**At the top of the screen**, over whatever they were reading, with two buttons for a thumb. The
+bottom is where their own turn goes. It buzzes, flashes three times and leaves the keyboard alone.
+
+Not here: an iPhone cannot be made to buzz by a page, and a locked phone shows nothing until it is
+picked up. Everybody asked about one walk has to answer, or be answered for, before it is taken. The
+swing is the first melee weapon on the sheet, as it was. Reactions that are not swings need the
+fight to know about them first.
+
+Gates: `scratchpad/run196.mjs`, on a phone and a desktop: a swing, one let go by the DM at something
+coming round a corner, and one with the phone gone.
+
+## 197. Whether a monster has acted
+
+The monster's menu counted feet. Now it also counts the action and the bonus action, and the commands dim and say what was spent. The DM can still press them, or give a spent action back. The count lives on the monster in the fight, comes back with Undo and clears when its turn comes round.
+
+A Multiattack pays on its first swing, even when the DM looses the swings separately. Nimble Escape pays from the bonus action. The reaction and the legendary tally keep their own clocks, and the two new counts stay at the DM's screen.
+
+## 198. Frenzy, concentration, and the Warlock's cantrip
+
+Concentration saves from weapon hits and other damage now ask the same rule. Eldritch Mind and War Caster each carry the grant on their record, so having both still rolls just two dice. The fight log names the advantage.
+
+A 2014 Berserker can choose Frenzied Rage when starting a rage. The bonus menu and the seat offer a melee swing on later turns, and ending the rage costs one level of exhaustion. In 2024 the player declares Reckless Attack before the first attack roll. While raging, a Berserker's first Strength hit on their own turn adds the Rage damage bonus in d6s. A miss leaves the dice for the next hit, and a critical doubles them. The dice go through the same defenses as the weapon's damage. Loose damage rolls still leave the hit rider to the table.
+
+Agonizing Blast adds Charisma to the cantrip chosen on the 2024 build, in the damage curve, the fight and the spell lists on the sheets. Each distinct pick costs one invocation. Older builds with the invocation and no choices keep Eldritch Blast. The choices travel with a share link.
+
+SRD 5.2 supplies the wording for Eldritch Mind, Agonizing Blast and Reckless Attack. SRD 5.1 supplies the earlier Agonizing Blast. The subclass fixtures list Frenzy by level and omit its prose, so the code uses the existing feature summaries and the edition mechanics in the brief. War Caster's concentration grant comes from the existing feat record.
+
+## 199. The Circle of the Land's spells
+
+The Circle of the Land said it gave spells, but there was nowhere to tell it
+which land. The 2014 Builder now asks when a Druid takes the circle. The land
+is part of the build. The 2024 land lives with the rest of the character's
+play state. A long rest on the paper sheet or at the battle table can choose
+one, and another rest keeps it unless a different one is chosen. Old 2024
+characters start on temperate land.
+
+The spells go straight onto the prepared list, outside the usual count. The
+sheet and the fight read the same thing, and a spell from the circle casts
+through the Druid even if a second class could teach it. The phone shows the
+current land. Its choice is made by the DM at the table, so it comes back with
+the rest of the table's state.
+
+The seven 2014 tables and four 2024 tables are checked against dnd5eapi's SRD
+records. Acid Arrow is already in the app under Melf's name. The fight reads
+the 2024 Nature's Ward resistance from the land and applies the 2014 ward's
+poison damage immunity. The wards keep Poisoned off when a spell would
+apply it. Natural Recovery's slot-free cast and the shared ward in Nature's
+Sanctuary are still for the table to adjudicate, as are disease and the 2014
+ward against charm and fear from elementals and fey.
+
+## 200. Claws that paralyze
+
+A ghoul hit, the hit points came off, and the rest was the DM's: call for the Constitution save,
+tick Paralyzed, and remember to ask again at the end of each turn. A save attack was worse off. It
+knew its damage and not its condition, and one with no damage, a gorgon's breath or a dragon's
+Frightful Presence, did not aim at all.
+
+**A hit now brings what it says it brings** (`fightHits.ts`). The save is rolled as a spell's is,
+for a character or a monster, and a failure is an affliction like any other (§167): the same
+repeats, clocks and ways out. A save attack puts its condition on whoever fails. A grapple keeps
+the DC the stat block prints and is escaped against it. Whoever a block says is immune for a day
+once they have got over it is left alone. Ray of Sickness and Conjure Fey do theirs too, in 2024,
+which is the edition that says so.
+
+**It is read off the block or not at all** (`engine/monsterHolds.ts`). Everything after the damage
+has to be accounted for, sentence by sentence, or nothing is read, because a wrong condition in a
+fight is worse than none. Of the 369 abilities in both SRDs that name a condition, 228 are read and
+141 are left as text. `monsterHolds.test.ts` pins both numbers and every reading, so a change to
+either shows in a diff.
+
+Among those left: a condition that depends on a charge, or on failing by five or more; poison that
+only matters at 0 hit points; swallowing; disease; escapes at disadvantage; and the 2014 metallic
+dragons, whose two breaths share one line of the block with no save to read. A vampire's Charm is
+read without its second save, which is for harm from the vampire's side only, and a hit does not
+say whose side it came from.
+
+**A grapple off the map is not made.** The screen lets go of one as soon as nobody is beside the
+other, so the log says it is the DM's to keep. A monster also grabs no more than it has claws for.
+
+Still by hand: damage that comes round each turn and healing that is lost while poisoned; waking a
+sleeper, leaving line of sight, holy water and cutting a web; and reactions, which have no button,
+so what is read off them waits for one. A save attack that both hurts and
+spares somebody, a ghost's face against the undead, keeps the condition off them and leaves the
+damage to whom the DM aims at.
+
+## 201. Hit points, standing ground and a second look
+
+§167 taught spells to put conditions on people, and listed what it left out. Power
+Word Stun spent its slot and stunned nobody. A Web was the DM's to draw and to
+remember: whoever walked into it next walked out again. Fear held until somebody
+remembered that it should not.
+
+**The ones that count hit points.** Power Word Stun lands at 150 or fewer with no
+first save, and 2024's stops anything bigger where it stands for a turn. Power Word
+Kill kills at 100 or fewer, past temporary hit points and death saves, and 2024's
+does 12d12 to the rest. Divine Word reads its table. 2014's Sleep and Color Spray
+roll their pool and spend it on the lowest first, skipping who the text skips.
+2024's are saves and stay saves. A player is told that somebody was unaffected, and
+the DM's log says why.
+
+**Ground that asks.** Web, Stinking Cloud, Sleet Storm, Grease and Black Tentacles
+are put on the map as spells, and ask when somebody walks in or starts or ends a
+turn there, as each edition words it. A web stops a walk at its first square. Where
+the text says "the first time on a turn", walking in is counted once and starting a
+turn there is its own question. 2024's Tentacles say one save a turn, and get one.
+Fire burns a web and catches 2014's grease, and what the web held goes with it.
+
+**Nobody is given an escape button.** Breaking out of a web or the tentacles costs
+an action and a check. Rolling that is left to the table: the DM takes Restrained
+off with one click, and a creature still in the web saves again when its next turn
+starts.
+
+**Fear asks again** at the end of a turn spent where a wall is between them and the
+caster, and not otherwise.
+
+**Still not done.** Only a walk or a shove in a running fight counts as walking in,
+not placing a token by hand. An opportunity attack is judged on the square that was
+clicked, even when a web stops the walker short of it. A walker stopped on a square
+an ally holds shares it. Stinking Cloud tests the square a creature stands on, not
+all of a large one, and wind does not move it. Webs burn all at once, not five feet
+at a time, and do not have to be anchored. Line of sight for Fear means walls, not
+darkness. Divine Word's banishment is the DM's to do.
+
+## 202. Damage that comes later
+
+Hex and Hunter's Mark spent their slot and added nothing, so the extra die was the player's to
+remember on every hit. Spirit Guardians was a shape the DM put down and then dragged about. A
+dragon's Wing Attack spent its legendary actions and rolled nothing, and an Evoker's two damage
+features were a line of text each.
+
+**A mark is kept with the fight.** It lasts while the caster concentrates, and every attack that
+hits the marked creature carries its die. 2014's Hunter's Mark is weapon attacks only, in the
+weapon's own type; 2024's is force on any attack roll; Hex is necrotic. When the creature drops,
+the mark can be moved with a bonus action: at once for 2024's Hunter's Mark, and on a later turn
+for the others, which is what each text says.
+
+**An aura follows its caster.** Spirit Guardians, and 2024's Conjure Woodland Beings, are cast by
+choosing who is spared. In 2014 Spirit Guardians bites a creature that enters it or starts a turn
+there, so walking the cleric onto somebody does nothing. In 2024 it bites when it reaches them,
+when they enter and when they end a turn there, once a turn. 2014 limits only entering to the
+first time on a turn, so starting there is counted apart. It halves the speed of whoever it was not
+told to spare. It goes when concentration does, and bites nobody once the caster is down or
+incapacitated. Somebody the caster is dragging travels inside it and does not walk into it.
+
+**Sculpt Spells** asks, on either screen, which creatures in an evocation's area to spare: up to
+one more than the slot's level. They save without rolling and take nothing. **Empowered
+Evocation** adds Intelligence to one damage roll of a wizard's evocation: the one roll of a burst,
+the first ray that lands, the first dart. The app does not ask which. Nothing else had been adding
+it.
+
+**A legendary save is an ordinary save attack.** The button still spends the actions, and now puts
+the save in the DM's hand, with the area or the range read from the row. Where the row has no
+damage, the save is rolled and said. What §200 can read off the row comes with it, so a 2014 dragon's
+Wing Attack knocks down whoever fails, and a Lich's gaze frightens.
+
+The SRD fixtures carry the wording for both marks, both auras and the monsters' rows. They have
+only the names and levels of Sculpt Spells and Empowered Evocation, so those two follow the books
+as remembered. 2014's Hex is not in SRD 5.1 and is treated as 2024's.
+
+Not done. The dragon's flight after its Wing Attack is the DM's, and so is what a row says that is
+not a condition: a halved speed, a penalty to AC, a demiplane. The rows that bite later, Ink Cloud and Radiant Teleport,
+are still by hand, and 2024's "not again until its next turn" is not held to. An aura does not
+bite at the moment it appears. Two casters' Spirit Guardians over one creature both bite, where the
+book would count one. Hex's disadvantage on a check, Hunter's Mark's advantage on tracking and
+Woodland Beings' bonus Disengage are the table's.
+
+Gates: `scratchpad/run202.mjs`, one fight with all of it and §200's claws, in both themes.

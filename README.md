@@ -351,12 +351,17 @@ without anyone noticing.
 **And the map with it.** A player sees the board as the party knows it, through
 their own character's eyes or everyone's, and walks their own token: on their
 turn in a fight, freely outside one. On their turn they can also attack, cast a
-spell, put a fireball on the map, dash, dodge, hide or help, grapple, shove, drink a potion, and end it. Hidden rooms, traps, unseen monsters and hit points are never
+spell, put a fireball on the map, dash, dodge, hide or help, grapple, shove, drink a potion, and end it.
+When a monster walks out of their reach on its own turn, the walk waits and the phone asks whether to
+swing. The first phone in a chair keeps it, and the DM is asked before another takes it. Hidden rooms, traps, unseen monsters and hit points are never
 sent to a player's device. The DM's screen checks every ask, rolls the dice, and
 can switch all of it off.
 
+**A journal.** Letters, quests, people and places, with pictures, private to the DM until
+they hand one over. Players can add a line of their own under their character's name.
+
 The room forwards messages and stores nothing, unless you run your own server with
-a folder to keep tables in: then players can look at the map between sessions, and
+a folder to keep tables in, or a Worker with keeping turned on: then players can look at the map between sessions, and
 you can pick the table up on another device. There is one deployed for this
 project — the DM's screen shows the address — or you can run your own from
 `relay/`, a Node server for the laptop at the table or your own server, or a free Cloudflare Worker.

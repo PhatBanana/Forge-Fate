@@ -181,19 +181,22 @@ checked in the code, not recalled.
   feed carries, so the 2024 numbers are unverified; what is verified there is
   that difficult terrain is unchanged and that all four remain ordinary
   movement.
-- `[~]` **Spells and breath weapons resolve** — §166. What a casting still
-  leaves to the table:
-  - **Conditions that are not on a failed save.** **M**. §167 did those. Still by
-    hand: a condition that rides on a hit (Ray of Sickness, a ghoul's claws), one
-    that goes by hit points (Power Word Stun, 2014's Sleep and Color Spray), one
-    that asks when you walk in (Web, Stinking Cloud), and a monster's own save
-    attacks, which know their damage and not their condition.
-  - **Fear's second save**, which comes only out of sight of the caster. **S**.
-  - **Damage that arrives later** (Hex, Spirit Guardians) is logged as cast and
-    not rolled.
-  - **Sculpt Spells, Empowered Evocation** and a monster's *legendary* save
-    attacks are not in it. Nor is which cantrip a 2024 Agonizing Blast was taken
-    for, which the build does not record.
+- `[x]` **Spells and breath weapons resolve** — §166, and what it left: conditions on
+  a hit and on a monster's save (§200), by hit points and on standing ground, and
+  Fear's second save (§201), damage that comes later, Sculpt Spells, Empowered
+  Evocation and legendary saves (§202), and which cantrip Agonizing Blast is for (§198).
+- `[ ]` **What those still leave to the table.** Each is a small one, and the section
+  named says why it was left:
+  - **Breaking out** of a Web or Black Tentacles has no button. **S**. §201.
+  - **Damage that comes round each turn** from a monster's poison, and healing lost
+    to it. **M**. §200.
+  - **What a failed save does that is not a condition**: a halved speed, a penalty to
+    AC, Hex's disadvantage on a check. **M**. §202.
+  - **The 141 stat block abilities** that name a condition and are not read. Mostly
+    ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
+  - **Reactions that are not swings**: Shield, Counterspell, Uncanny Dodge. **L**. §196.
+  - **Two casters' Spirit Guardians** over one creature both bite. **S**. §202.
+  - **Natural Recovery** and Nature's Sanctuary. **S**. §199.
 - `[–]` **Four rules ruled out on purpose** — mounted and underwater combat,
   chases, and massive damage. Listed once, under **Decisions on record**;
   they count toward "every line is a recorded decision" rather than toward
@@ -229,8 +232,9 @@ written and is not now.
 - `[x]` **Invocations and subclass spells, checked** — §184.
 - `[x]` **Eldritch Smite and Lifedrinker in a fight** — §185.
 - `[x]` **The flow of a fight, and the Builder on a phone** — §186.
-- `[ ]` **Whether a monster has acted.** **S**. Its menu counts feet and nothing else, so its
-  commands never dim the way a character's do.
+- `[x]` **Whether a monster has acted** — §197.
+- `[x]` **Eldritch Mind, Frenzy and Agonizing Blast** — §198.
+- `[x]` **The Circle of the Land's spells** — §199.
 
 ### 12. The virtual tabletop — `[~]` **the goal; most of it is in**
 
@@ -252,24 +256,21 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **A table that keeps itself** — §174, on the Node relay.
 - `[x]` **Keeping the rest of it** — §177: campaigns, saved dungeons and fights,
   house rules and map pictures.
-- `[ ]` **Keeping on the Worker.** **S**. It still only forwards.
+- `[x]` **Keeping on the Worker** — §192.
 - `[x]` **The rest of who may write what** — §188: a seat sends what its player did, and the
   DM's screen makes it to the character as they stand or says why not.
-- `[ ]` **A mark made while the DM's page reloads.** **S**. The phone's own line is up, so it does
-  not know nobody is there. Wants the DM's screen to answer each one.
-- `[ ]` **Who is asking.** **M**. The relay forwards a message without saying which device sent
-  it, so anybody with the room code can still name any character. Wants a word from the relay.
-- `[ ]` **A potion drunk from the seat's own card.** **S**. It heals and stays in the pack. The
-  one in the turn at the bottom of the screen is used up as it should be.
+- `[x]` **A mark made while the DM's page reloads, and who is asking** — §193.
+- `[ ]` **Who is the DM.** **M**. The relay names the players' devices to the DM's screen, and
+  nothing names the DM to the phones: somebody with the room code can still pose as one. §193.
+- `[x]` **A potion drunk from the seat's own card** — §194.
 - `[x]` **Scenes that keep** — §189: several maps to a table, each left as it was, a fight half
   way through included, and the party taken from one to another.
 - `[x]` **Ways out on the map** — §190: a square that leads to another scene, for the party to
   leave by and come back by.
 - `[x]` **Shared journals and handouts** — §191: letters, quests, people and places, given to the
   party when the DM says, and lines of the players' own.
-- `[ ]` **Reactions from a seat.** **M**. A prompt on the phone on somebody else's turn.
-- `[ ]` **A long spell list on a phone.** **S**. It is one row that slides. It wants groups and
-  a search.
+- `[x]` **Reactions from a seat** — §196: the opportunity attack and the readied one.
+- `[x]` **A long spell list on a phone** — §195.
 
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 

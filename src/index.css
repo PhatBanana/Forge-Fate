@@ -7004,6 +7004,21 @@ input.pcard-amount {
   opacity: 1;
 }
 
+/* §202: who a sculpted spell goes round, on the same dark glass. */
+.hud-spare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: #e3b861;
+  font-size: 12px;
+}
+
+.hud-target:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* A slot in the cast menu is a tag you can press to upcast with it. */
 .cmd-slot {
   cursor: pointer;
@@ -10338,7 +10353,8 @@ body:has(.hud-aim-row) .btl-tail {
   opacity: 0.75;
 }
 
-.seat-turn-list .btn.is-on {
+.seat-turn-list .btn.is-on,
+.seat-turn-list .btn[aria-pressed='true'] {
   outline: 2px solid var(--accent);
 }
 

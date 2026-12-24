@@ -94,6 +94,9 @@ export default defineConfig({
           if (id.includes('/src/data/srd/srd-2024-text.json')) return undefined;
           if (id.includes('/src/data/srd/srd-2014-monsters.json')) return undefined;
           if (id.includes('/src/data/srd/srd-2024-monsters.json')) return undefined;
+          // §202: what a casting does to somebody is only asked in a fight, so
+          // these go where the battle screen goes.
+          if (/\/src\/data\/(spellConditions|spellAreas|hitPointSpells)\./.test(id)) return undefined;
           if (/\/src\/data\/|\/src\/engine\/(race|background)Matrix\./.test(id)) return 'data';
           return undefined;
         },

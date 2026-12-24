@@ -5215,12 +5215,12 @@ export function TableTab({
               </button>
             )}
             {!!tool.casting.sculpt && !!tool.placed && tool.chosen.length > 0 && (
-              <div role="group" aria-label="Sculpt Spells">
+              <div className="hud-spare" role="group" aria-label="Sculpt Spells">
                 <span>Sculpt Spells · spare up to {tool.casting.sculpt}</span>
                 {castTargets.filter((t) => t.chosen && t.id !== tool.casterId).map((t) => {
                   const spared = tool.spared ?? [];
                   return (
-                    <button key={t.id} type="button" className="btn btn-sm"
+                    <button key={t.id} type="button" className="hud-target"
                       aria-pressed={spared.includes(t.id)}
                       disabled={!spared.includes(t.id) && spared.length >= tool.casting.sculpt!}
                       onClick={() => setTool({ ...tool, spared: spared.includes(t.id) ? spared.filter((id) => id !== t.id) : [...spared, t.id] })}
