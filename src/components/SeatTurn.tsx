@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { SeatSpells } from './SeatSpells';
 import type { SeatTurnHand } from './useSeatTurn';
 import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told } from '../seatTurn';
 
@@ -211,13 +212,10 @@ export function SeatTurn({
         </div>
       )}
       {turn.spells.length > 0 && (
-        <div className="seat-turn-list" role="group" aria-label="Spells">
-          {turn.spells.map((one) =>
-            choice(one, one.level ? `level ${one.level}` : 'cantrip', () =>
-              hand.arm({ kind: 'cast', id: one.id, slot: one.ways[0].slot }),
-            ),
-          )}
-        </div>
+        <SeatSpells
+          turn={turn}
+          chip={(one, note) => choice(one, note, () => hand.arm({ kind: 'cast', id: one.id, slot: one.ways[0].slot }))}
+        />
       )}
       {others.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Other actions">

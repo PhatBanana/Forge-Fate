@@ -92,6 +92,16 @@ describe('what the one who is up can do', () => {
     expect(t.turn!.attacks).toEqual([{ id: '0', label: 'Longsword', targets: [t.id('Goblin')] }]);
   });
 
+  it('§195: says how many slots are left at each level they have', () => {
+    expect(table(fight('c1')).turn!.slots).toEqual([
+      { level: 1, left: 4 },
+      { level: 2, left: 3 },
+      { level: 3, left: 3 },
+      { level: 4, left: 3 },
+      { level: 5, left: 1 },
+    ]);
+  });
+
   it('spells reach further, but not through a wall or to someone hiding', () => {
     const t = table(fight('c1'));
     const bolt = t.turn!.spells.find((s) => s.id === 'fire-bolt')!;
