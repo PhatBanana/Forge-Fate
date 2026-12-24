@@ -7,6 +7,8 @@ import type { ViewBox } from '../engine/letterbox';
 import type { Frame } from '../engine/camera';
 import type { MapCoreProps, TopDownExtraProps } from './mapContract';
 import { useMapCamera } from './useMapCamera';
+import { PingMarks } from './PingMarks';
+import { usePointCapture } from './usePointer';
 import { squareOf } from '../terrain';
 import type { TerrainKind } from '../terrain';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
@@ -294,6 +296,9 @@ export function DungeonMap({
   focus = null,
   authoring = false,
   sprung = [],
+  pings,
+  pointing,
+  onPoint,
 }: /*
   §104: the props are the shared map contract plus the top-down extras -
   one named interface for all three renderers, so a prop added to one
@@ -357,6 +362,8 @@ MapCoreProps & TopDownExtraProps) {
     return { x, y };
   };
 
+  const pointer = usePointCapture(onPoint, pointing, squareAt);
+
   // Which squares the corridors cover, deduplicated, so overlapping runs are
   // drawn once rather than stacking their strokes into a darker line.
   const floor = new Map<string, { x: number; y: number }>();
@@ -412,6 +419,7 @@ MapCoreProps & TopDownExtraProps) {
       role="img"
       aria-label={`Dungeon map from seed ${dungeon.seed}: ${dungeon.rooms.length} rooms`}
       onContextMenu={cam.onContextMenu}
+      {...pointer}
       onPointerDown={(e) => {
         /*
           The camera looks first, and only ever claims a right-drag, a
@@ -900,6 +908,13 @@ MapCoreProps & TopDownExtraProps) {
           height={CELL}
         />
       )}
+
+      <PingMarks
+        pings={pings}
+        centre={(at) => ({ x: (at.x + 0.5) * CELL, y: (at.y + 0.5) * CELL })}
+        rx={CELL * 0.6}
+        ry={CELL * 0.6}
+      />
 
       {/*
         The note rides the cursor rather than sitting in a corner: measuring

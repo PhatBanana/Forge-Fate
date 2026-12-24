@@ -1,0 +1,288 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { TableTalk, TalkOverlay } from './TableTalk';
+import { useTableTalk } from './useTableTalk';
+import type { TableTalkHandle } from './useTableTalk';
+import { SeatBoard } from './SeatBoard';
+import { DungeonMap } from './DungeonMap';
+import { packSquares } from '../playersView';
+import type { PlayersBoard } from '../playersView';
+import { dungeonFrom } from '../engine/dungeon';
+import type { Talk } from '../tableTalk';
+
+/** §172. A small blank board; the player at 2,2 and only that row found. */
+const found = ['2,2', '3,2', '4,2', '5,2'];
+const board: PlayersBoard = {
+  size: 'small',
+  layout: { rooms: [], corridors: [], doors: [], traps: [] },
+  terrain: {},
+  elevation: {},
+  sprung: [],
+  gloom: {},
+  zones: [],
+  tokens: [{ id: 'me', label: 'W', at: { x: 2, y: 2 }, kind: 'character', title: 'Wren' }],
+  fog: { visible: packSquares(found, 36, 27), explored: packSquares(found, 36, 27) },
+  eyes: {},
+  steps: { combatantId: 'me', tiles: [{ at: { x: 3, y: 2 } }] },
+  moves: true,
+};
+
+const NAMES: Record<string, string> = { a: 'Wren', b: 'Odo' };
+
+/** Two devices in one test: a DM and Wren's seat, joined by their `say`. */
+function mountTable() {
+  const sent: { dm: Talk[]; seat: Talk[] } = { dm: [], seat: [] };
+  const handles = {} as { dm: TableTalkHandle; seat: TableTalkHandle };
+  function Device({ side }: { side: 'dm' | 'seat' }) {
+    const talk = useTableTalk({
+      side,
+      me: side === 'seat' ? 'a' : null,
+      say: (news) => {
+        sent[side].push(news);
+        handles[side === 'dm' ? 'seat' : 'dm'].receive(news);
+      },
+      board: () => board,
+      nameOf: (id) => NAMES[id] ?? null,
+    });
+    handles[side] = talk;
+    return (
+      <section aria-label={side}>
+        <TableTalk talk={talk} people={[{ id: 'a', name: 'Wren' }, { id: 'b', name: 'Odo' }]} />
+        <TalkOverlay talk={talk} />
+      </section>
+    );
+  }
+  render(
+    <>
+      <Device side="dm" />
+      <Device side="seat" />
+    </>,
+  );
+  const section = (side: 'dm' | 'seat') => screen.getByRole('region', { name: side });
+  const at = (side: 'dm' | 'seat') => within(section(side));
+  const say = (side: 'dm' | 'seat', text: string) => {
+    fireEvent.change(at(side).getByLabelText('Message'), { target: { value: text } });
+    fireEvent.click(at(side).getByRole('button', { name: 'Send' }));
+  };
+  const log = (side: 'dm' | 'seat') => at(side).getByRole('log').textContent!;
+  const faces = (side: 'dm' | 'seat') =>
+    [...section(side).querySelectorAll('.talk-die')].map((d) => d.getAttribute('data-face')!);
+  return { sent, handles, section, at, say, log, faces };
+}
+
+const done = () => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+};
+
+describe('the chat', () => {
+  afterEach(done);
+
+  it('goes both ways through the DM’s screen', () => {
+    const { say, log } = mountTable();
+    say('seat', 'I open the door');
+    expect(log('dm')).toContain('Wren I open the door');
+    expect(log('seat')).toContain('Wren I open the door');
+    say('dm', 'It creaks');
+    expect(log('seat')).toContain('DM It creaks');
+  });
+
+  it('says honestly what a whisper is, and marks it', () => {
+    const { at, say, log } = mountTable();
+    fireEvent.click(at('seat').getByLabelText('Whisper to the DM'));
+    expect(at('seat').getByText(/every device at the table receives it/)).toBeTruthy();
+    say('seat', 'I pocket the ring');
+    expect(log('dm')).toContain('Wren (whisper) I pocket the ring');
+    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'b' } });
+    say('dm', 'only for Odo');
+    expect(log('dm')).toContain('(whisper to Odo) only for Odo');
+    // It reached Wren's device and is not shown there.
+    expect(log('seat')).not.toContain('only for Odo');
+  });
+
+  it('renders words as words, never as markup', () => {
+    const { say, at } = mountTable();
+    say('seat', '<img src=x onerror=alert(1)>');
+    expect(at('dm').getByRole('log').querySelector('img')).toBeNull();
+    expect(at('dm').getByRole('log').textContent).toContain('<img src=x');
+  });
+
+  it('tells a seat when nobody answers', () => {
+    vi.useFakeTimers();
+    const { handles, at, sent } = mountTable();
+    // A DM's screen that is not there.
+    act(() => handles.dm.reset());
+    handles.dm.receive = () => undefined;
+    act(() => handles.seat.chat('anyone?'));
+    expect(sent.seat).toHaveLength(1);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(at('seat').getByText(/No answer from the DM/)).toBeTruthy();
+  });
+
+  it('replays the evening to a newcomer without whispers or secrets', () => {
+    const { handles, say, sent, at } = mountTable();
+    say('dm', 'welcome');
+    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'b' } });
+    say('dm', 'for Odo');
+    act(() => handles.dm.greet());
+    const snapshot = sent.dm.at(-1) as Extract<Talk, { t: 'table' }>;
+    expect(snapshot.lines.map((l) => l.text)).toEqual(['welcome']);
+  });
+});
+
+describe('the dice', () => {
+  afterEach(done);
+
+  it('show at both screens with the number that was rolled', () => {
+    vi.useFakeTimers();
+    const { at, log, faces, section } = mountTable();
+    fireEvent.change(at('seat').getByLabelText('How many dice'), { target: { value: '2' } });
+    fireEvent.change(at('seat').getByLabelText('Modifier'), { target: { value: '3' } });
+    fireEvent.click(at('seat').getByRole('button', { name: 'Roll d6' }));
+    act(() => void vi.advanceTimersByTime(1500));
+    const rolled = faces('dm').map(Number);
+    expect(rolled).toHaveLength(2);
+    expect(faces('seat')).toEqual(faces('dm'));
+    const total = rolled[0] + rolled[1] + 3;
+    expect(log('dm')).toContain(`rolls 2d6+3: ${rolled.join(' ')} +3 = ${total}`);
+    expect(section('seat').querySelector('.talk-total b')?.textContent).toBe(`${total}`);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(faces('dm')).toEqual([]);
+  });
+
+  it('throw a d100 as two ten-sided dice', () => {
+    const { at, faces } = mountTable();
+    fireEvent.click(at('dm').getByRole('button', { name: 'Roll d100' }));
+    expect(faces('seat')).toHaveLength(2);
+    expect(faces('seat')[0]).toMatch(/^[0-9]0$/);
+    expect(faces('seat')[1]).toMatch(/^[0-9]$/);
+  });
+
+  it('never send a secret one', () => {
+    const { at, sent, log, faces } = mountTable();
+    fireEvent.click(at('dm').getByLabelText(/In secret/));
+    fireEvent.click(at('dm').getByRole('button', { name: 'Roll d20' }));
+    expect(sent.dm).toEqual([]);
+    expect(log('dm')).toContain('(secret) rolls 1d20');
+    expect(log('seat')).toBe('');
+    expect(faces('seat')).toEqual([]);
+  });
+
+  it('do not tumble for somebody who asked for stillness', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const { at } = mountTable();
+    fireEvent.click(at('dm').getByRole('button', { name: 'Roll d8' }));
+    const thrown = [...document.querySelectorAll('.talk-dice')];
+    expect(thrown).toHaveLength(2);
+    for (const dice of thrown) expect(dice.getAttribute('data-settled')).toBe('true');
+  });
+});
+
+describe('the sound', () => {
+  afterEach(done);
+
+  it('is off by default, and the DM’s mood reaches the seat', () => {
+    const { at } = mountTable();
+    const off = at('seat').getByRole('button', { name: 'Sound off' });
+    expect(off.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.change(at('dm').getByLabelText('Mood'), { target: { value: 'rain' } });
+    expect(at('seat').getByText('The DM’s mood: Rain')).toBeTruthy();
+    expect(at('seat').queryByLabelText('Mood')).toBeNull();
+    fireEvent.click(off);
+    expect(at('seat').getByRole('button', { name: 'Sound on' })).toBeTruthy();
+    expect(localStorage.getItem('dnd-forge:sound:v1')).toContain('"on":true');
+  });
+});
+
+describe('pointing', () => {
+  afterEach(done);
+
+  /* The seat frames what has been found, so ask the drawing what it is showing
+     and give it a box of exactly that size: one unit, one pixel. */
+  const over = (x: number, y: number) => {
+    const svg = document.querySelector('.dmap')!;
+    const [left, top, width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+    svg.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width, height, right: width, bottom: height }) as DOMRect;
+    return { clientX: x * 14 + 7 - left, clientY: y * 14 + 7 - top, button: 0 };
+  };
+  const tapOn = (svg: Element, x: number, y: number) => {
+    fireEvent.pointerDown(svg, over(x, y));
+    fireEvent.pointerUp(svg);
+  };
+
+  const seat = () => {
+    const ping = vi.fn();
+    const onStep = vi.fn();
+    const talk = { ping, pings: [] } as unknown as TableTalkHandle;
+    render(
+      <SeatBoard
+        board={board}
+        rosterId="a"
+        combatantId="me"
+        running
+        linkUp
+        onStep={onStep}
+        refusal={null}
+        talk={talk}
+      />,
+    );
+    const map = () => document.querySelector('.dmap')!;
+    return { ping, onStep, map };
+  };
+
+  it('takes the next tap after Point, and does not walk there', () => {
+    const { ping, onStep, map } = seat();
+    fireEvent.click(screen.getByRole('button', { name: 'Point' }));
+    tapOn(map(), 3, 2);
+    expect(ping).toHaveBeenCalledWith({ x: 3, y: 2 });
+    expect(screen.queryByRole('button', { name: 'Move there' })).toBeNull();
+    expect(onStep).not.toHaveBeenCalled();
+    // Once: the next tap chooses a step again.
+    tapOn(map(), 3, 2);
+    expect(screen.getByRole('button', { name: 'Move there' })).toBeTruthy();
+  });
+
+  it('takes an Alt+click without being armed, even on a token', () => {
+    const { ping } = seat();
+    const token = document.querySelector('.dmap-token')!;
+    fireEvent.pointerDown(token, { ...over(2, 2), altKey: true });
+    expect(ping).toHaveBeenCalledWith({ x: 2, y: 2 });
+  });
+
+  it('works from the keyboard', () => {
+    const { ping } = seat();
+    fireEvent.click(screen.getByRole('button', { name: 'Point' }));
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(ping).toHaveBeenCalledWith({ x: 3, y: 2 });
+  });
+
+  it('will not point at ground the seat does not know', () => {
+    const { ping, map } = seat();
+    fireEvent.click(screen.getByRole('button', { name: 'Point' }));
+    tapOn(map(), 20, 20);
+    expect(ping).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toMatch(/do not know that ground/);
+  });
+
+  it('draws the ring and who made it', () => {
+    render(
+      <DungeonMap
+        dungeon={dungeonFrom('x', 'small', 0, board.layout)}
+        pings={[{ id: 'p1', at: { x: 3, y: 2 }, by: 'Odo' }]}
+      />,
+    );
+    const mark = document.querySelector('.dmap-ping')!;
+    expect(mark.getAttribute('data-at')).toBe('3,2');
+    expect(mark.textContent).toBe('Odo');
+  });
+});

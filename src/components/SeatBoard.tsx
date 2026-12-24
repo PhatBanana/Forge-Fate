@@ -11,6 +11,9 @@ import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
+import { knownSquare } from '../tableTalk';
+import { usePointer } from './usePointer';
+import type { TableTalkHandle } from './useTableTalk';
 
 /** How long a step may go unanswered before the screen says so. */
 const PATIENCE_MS = 5000;
@@ -48,6 +51,7 @@ export function SeatBoard({
   linkUp,
   onStep,
   refusal,
+  talk,
 }: {
   board: PlayersBoard;
   rosterId: string;
@@ -57,6 +61,8 @@ export function SeatBoard({
   linkUp: boolean;
   onStep?: (ask: StepAsk) => void;
   refusal: { why: string } | null;
+  /** §172: absent where there is no table to point at. */
+  talk?: TableTalkHandle;
 }) {
   const [view, setView] = useState<'map' | 'tactical'>('map');
   const [facing, setFacing] = useState(0);
@@ -124,7 +130,20 @@ export function SeatBoard({
     setAsking(true);
     onStep!({ rosterId, to });
   };
+  /* §172: the DM's screen checks this too. Saying it here saves a player
+     waiting for an answer that will not come. */
+  const pointer = usePointer(
+    talk &&
+      ((at) => {
+        if (!knownSquare(board, at)) return setNote('You do not know that ground yet.');
+        setNote(null);
+        talk.ping(at);
+      }),
+    { width, height },
+    () => token?.at,
+  );
   const choose = (at: Square) => {
+    if (pointer.armed) return pointer.point(at);
     if (!canWalk || asking) return;
     if (chosen && keyOf(chosen) === keyOf(at)) return step(at);
     setNote(null);
@@ -150,14 +169,27 @@ export function SeatBoard({
       : board.tokens,
     fog: party ? { ...party, visible: narrowed ?? party.visible } : null,
     reach: tiles,
-    cursor: chosen,
+    cursor: pointer.cursor ?? chosen,
     camera,
     onCamera: setCamera,
     focus: token?.at ?? null,
-    onPaint: canWalk ? choose : undefined,
+    onPaint: canWalk || pointer.armed ? choose : undefined,
+    pings: talk?.pings,
+    pointing: pointer.armed,
+    onPoint: talk && pointer.point,
+    onTokenClick: pointer.armed
+      ? (id) => {
+          const hit = board.tokens.find((t) => t.id === id);
+          if (hit) pointer.point(hit.at);
+        }
+      : undefined,
   };
 
-  const hint = !token
+  const hint = pointer.armed
+    ? pointer.cursor
+      ? `Column ${pointer.cursor.x + 1}, row ${pointer.cursor.y + 1}. Enter points there.`
+      : 'Tap a square to point at it, or use the arrow keys and Enter.'
+    : !token
     ? 'You are not on the map yet. The DM places you.'
     : token.down
       ? 'You are down.'
@@ -221,6 +253,22 @@ export function SeatBoard({
             </button>
           )}
         </span>
+        {talk && (
+          <span className="seg">
+            <button
+              type="button"
+              className={pointer.armed ? 'is-on' : ''}
+              aria-pressed={pointer.armed}
+              disabled={!linkUp}
+              onClick={() => {
+                setNote(null);
+                pointer.toggle();
+              }}
+            >
+              Point
+            </button>
+          </span>
+        )}
         {party && eyes && (
           <span className="seg" role="group" aria-label="Whose eyes">
             <button type="button" className={mine ? 'is-on' : ''} aria-pressed={mine} onClick={() => setMine(true)}>

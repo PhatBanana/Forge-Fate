@@ -6,6 +6,8 @@ import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
 import type { MapCoreProps, IsoExtraProps, MapZone } from './mapContract';
 import { useMapCamera } from './useMapCamera';
+import { PingMarks } from './PingMarks';
+import { usePointCapture } from './usePointer';
 import { BASE_H, HH, HW, LIP, PAWN_H, PAWN_W, ZH, groundCells, isoProjection } from '../engine/iso';
 
 /**
@@ -86,6 +88,9 @@ export function IsoMap({
   camera,
   onCamera,
   focus = null,
+  pings,
+  pointing,
+  onPoint,
 }: IsoMapProps) {
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef<string | null>(null);
@@ -145,6 +150,8 @@ export function IsoMap({
     proj.squareAtPoint(
       toUserSpace(svg.current?.getBoundingClientRect(), view, clientX, clientY),
     );
+
+  const pointer = usePointCapture(onPoint, pointing, squareAt);
 
   // Back to front in the rotated frame: farther cells first, so nearer
   // tiles and their skirts paint over them whichever way the camera faces.
@@ -239,6 +246,7 @@ export function IsoMap({
       role="group"
       aria-label={`Tactical view of the map from seed ${dungeon.seed}`}
       onContextMenu={cam.onContextMenu}
+      {...pointer}
       onPointerDown={(e) => {
         // The camera first, and only for a right-drag, a middle-drag or a
         // second finger. Left button still paints; see `useMapCamera`.
@@ -556,6 +564,8 @@ export function IsoMap({
       })()}
 
       {cursor && overlay(cursor, 'dmap-cursor', 'cursor')}
+
+      <PingMarks pings={pings} centre={(at) => centre(at)} rx={HW * 0.55} ry={HH * 0.55} />
 
       {/* Clamped inside the visible window rather than the whole drawing -
           they were the same rectangle until the camera arrived, and zoomed in

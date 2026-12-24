@@ -1,0 +1,298 @@
+import { rollNotation } from './engine/dice';
+import type { Rng } from './engine/dice';
+import { MAP_SIZES } from './engine/dungeon';
+import type { Square } from './encounter';
+import { unpackSquares } from './playersView';
+import type { PlayersBoard } from './playersView';
+import { keyOf } from './terrain';
+import { signed } from './format';
+import { isMood } from './ambience';
+import type { Mood } from './ambience';
+
+/**
+ * §172: what the table says to itself - a finger on a square, a line of chat,
+ * a handful of dice, and the sound of the place.
+ *
+ * One wire message family, `talk`, and §92's rule inside it. A seat only ever
+ * *asks* (`ask-ping`, `ask-chat`, `ask-roll`); the DM's device checks the
+ * question and says what happened (`ping`, `line`, `roll`, `table`). The two
+ * directions have different names on purpose, so no device can mistake
+ * another player's question for the table's answer.
+ *
+ * **Nothing here is private on the wire.** The relay hands every frame to
+ * every device in the room, so a whisper is hidden on screen and nowhere else,
+ * and the screens say exactly that. A DM's secret roll is the one thing that
+ * really is secret, because it is never sent at all.
+ */
+
+export const CHAT_LIMIT = 300;
+export const HISTORY_LIMIT = 100;
+export const PING_MS = 3000;
+export const DICE = [4, 6, 8, 10, 12, 20, 100] as const;
+export const MAX_DICE = 20;
+export const MAX_MODIFIER = 99;
+/** A name as it is printed beside a ping or a line. */
+export const NAME_LIMIT = 40;
+
+/** A roll as everybody sees it: the faces decide, the total is their sum. */
+export interface TableRoll {
+  id: string;
+  /** The roster entry who rolled; null is the DM. */
+  from: string | null;
+  by: string;
+  sides: number;
+  modifier: number;
+  values: number[];
+  total: number;
+  /** The DM's own, never sent. */
+  secret?: true;
+}
+
+export interface ChatLine {
+  id: string;
+  /** When the DM's device took it. */
+  at: number;
+  /** The roster entry who said it; null is the DM. */
+  from: string | null;
+  by: string;
+  text: string;
+  /** A whisper: the roster entry it is for, or `dm`. */
+  to?: string;
+  toName?: string;
+  /** Set on the line a roll leaves behind. */
+  rolled?: true;
+  secret?: true;
+}
+
+export type Talk =
+  // Seat → host.
+  | { t: 'ask-ping'; from: string; at: Square }
+  | { t: 'ask-chat'; from: string; text: string; whisper?: boolean }
+  | { t: 'ask-roll'; from: string; count: number; sides: number; modifier: number }
+  // Host → seats.
+  | { t: 'ping'; id: string; from: string | null; by: string; at: Square }
+  | { t: 'line'; line: ChatLine }
+  | { t: 'roll'; roll: TableRoll; at: number }
+  | { t: 'table'; mood: Mood; lines: ChatLine[] }
+  | { t: 'no'; to: string; why: string };
+
+export type TalkAsk = Extract<Talk, { t: 'ask-ping' | 'ask-chat' | 'ask-roll' }>;
+
+export const isAsk = (talk: Talk): talk is TalkAsk => talk.t.startsWith('ask-');
+
+// ----------------------------------------------------------- off the wire
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isText = (v: unknown, most: number): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= most;
+const isInt = (v: unknown, least: number, most: number): v is number =>
+  Number.isInteger(v) && (v as number) >= least && (v as number) <= most;
+/** No map is wider than this; the host checks the real board. */
+const isSquare = (v: unknown): v is Square =>
+  isObject(v) && isInt(v.x, 0, 199) && isInt(v.y, 0, 199);
+const isFrom = (v: unknown): v is string | null => v === null || isText(v, 80);
+const isDie = (v: unknown): v is number => (DICE as readonly number[]).includes(v as number);
+
+const isRoll = (v: unknown): v is TableRoll =>
+  isObject(v) &&
+  isText(v.id, 64) &&
+  isFrom(v.from) &&
+  isText(v.by, NAME_LIMIT) &&
+  isDie(v.sides) &&
+  isInt(v.modifier, -MAX_MODIFIER, MAX_MODIFIER) &&
+  Array.isArray(v.values) &&
+  v.values.length >= 1 &&
+  v.values.length <= MAX_DICE &&
+  v.values.every((face) => isInt(face, 1, v.sides as number)) &&
+  // The total is worked out again rather than believed.
+  v.total === (v.values as number[]).reduce((sum, face) => sum + face, v.modifier as number);
+
+const isLine = (v: unknown): v is ChatLine =>
+  isObject(v) &&
+  isText(v.id, 64) &&
+  Number.isFinite(v.at) &&
+  isFrom(v.from) &&
+  isText(v.by, NAME_LIMIT) &&
+  isText(v.text, CHAT_LIMIT) &&
+  (v.to === undefined || isText(v.to, 80)) &&
+  (v.toName === undefined || isText(v.toName, NAME_LIMIT));
+
+export function isTalk(v: unknown): v is Talk {
+  if (!isObject(v)) return false;
+  switch (v.t) {
+    case 'ask-ping':
+      return isText(v.from, 80) && isSquare(v.at);
+    case 'ask-chat':
+      return isText(v.from, 80) && isText(v.text, CHAT_LIMIT);
+    case 'ask-roll':
+      return (
+        isText(v.from, 80) &&
+        isInt(v.count, 1, MAX_DICE) &&
+        isDie(v.sides) &&
+        isInt(v.modifier, -MAX_MODIFIER, MAX_MODIFIER)
+      );
+    case 'ping':
+      return isText(v.id, 64) && isFrom(v.from) && isText(v.by, NAME_LIMIT) && isSquare(v.at);
+    case 'line':
+      return isLine(v.line);
+    case 'roll':
+      return isRoll(v.roll) && Number.isFinite(v.at);
+    case 'table':
+      return (
+        isMood(v.mood) &&
+        Array.isArray(v.lines) &&
+        v.lines.length <= HISTORY_LIMIT &&
+        v.lines.every(isLine)
+      );
+    case 'no':
+      return isText(v.to, 80) && isText(v.why, 120);
+    default:
+      return false;
+  }
+}
+
+// ------------------------------------------------------------ the DM's rules
+
+/** Control characters and the ones that turn text around, out; ends trimmed. */
+export const tidy = (text: string): string =>
+  text
+    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ')
+    .trim()
+    .slice(0, CHAT_LIMIT);
+
+/** Whether the party's own map has this square: on the board, and found. */
+export function knownSquare(board: PlayersBoard, at: Square): boolean {
+  const { width, height } = MAP_SIZES[board.size];
+  if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) return false;
+  return !board.fog || unpackSquares(board.fog.explored, width, height).has(keyOf(at));
+}
+
+/**
+ * A sliding window per key. Returns `ok` to let it through, `slow` the first
+ * time one is turned away, and `drop` after that - so a flood is not answered
+ * frame for frame.
+ */
+export function makeLimiter(span = 10_000) {
+  const seen = new Map<string, number[]>();
+  const warned = new Set<string>();
+  return (key: string, now: number, most: number): 'ok' | 'slow' | 'drop' => {
+    const recent = (seen.get(key) ?? []).filter((t) => now - t < span);
+    seen.set(key, recent);
+    if (recent.length < most) {
+      recent.push(now);
+      warned.delete(key);
+      return 'ok';
+    }
+    if (warned.has(key)) return 'drop';
+    warned.add(key);
+    return 'slow';
+  };
+}
+export type Limiter = ReturnType<typeof makeLimiter>;
+
+/** How many of each one sender may send in ten seconds, and the whole room. */
+const PER_SENDER = { 'ask-ping': 6, 'ask-chat': 8, 'ask-roll': 6 } as const;
+const PER_ROOM = 40;
+
+export interface HostWorld {
+  /** The character's name on the DM's own roster, or null for a stranger. */
+  nameOf(rosterId: string): string | null;
+  /** The party's map as last worked out, or null when there is none. */
+  board(): PlayersBoard | null;
+  rng: Rng;
+  now: number;
+  id(): string;
+  limiter: Limiter;
+}
+
+export function makeRoll(
+  who: { from: string | null; by: string },
+  { count, sides, modifier }: { count: number; sides: number; modifier: number },
+  rng: Rng,
+  id: string,
+): TableRoll {
+  const rolled = rollNotation({ terms: [{ count, die: sides }], modifier }, rng);
+  return { id, ...who, sides, modifier, values: rolled.groups[0].values, total: rolled.total };
+}
+
+/** `2d6+3` */
+export const rollName = (roll: TableRoll): string =>
+  `${roll.values.length}d${roll.sides}${roll.modifier ? signed(roll.modifier) : ''}`;
+
+/** The line a roll leaves in the chat. */
+export function rollLine(roll: TableRoll, at: number): ChatLine {
+  const faces = roll.values.join(' ');
+  const mod = roll.modifier ? ` ${signed(roll.modifier)}` : '';
+  return {
+    id: roll.id,
+    at,
+    from: roll.from,
+    by: roll.by,
+    text: `rolls ${rollName(roll)}: ${faces}${mod} = ${roll.total}`,
+    rolled: true,
+    ...(roll.secret ? { secret: true as const } : {}),
+  };
+}
+
+/** What the DM's device says to a seat's question. Null is silence. */
+export function hostAnswer(ask: TalkAsk, world: HostWorld): Talk | null {
+  const name = world.nameOf(ask.from);
+  if (name === null) return null; // Nobody at this table.
+  const by = name.slice(0, NAME_LIMIT) || 'Unnamed';
+
+  let allowed = world.limiter(`${ask.t}:${ask.from}`, world.now, PER_SENDER[ask.t]);
+  // Asked second, so one flooder cannot spend everybody's share.
+  if (allowed === 'ok') allowed = world.limiter('*', world.now, PER_ROOM);
+  if (allowed !== 'ok') {
+    return allowed === 'slow' ? { t: 'no', to: ask.from, why: 'Slow down a moment.' } : null;
+  }
+
+  switch (ask.t) {
+    case 'ask-ping': {
+      const board = world.board();
+      if (!board || !knownSquare(board, ask.at)) return null;
+      return { t: 'ping', id: world.id(), from: ask.from, by, at: { x: ask.at.x, y: ask.at.y } };
+    }
+    case 'ask-chat': {
+      const text = tidy(ask.text);
+      if (!text) return null;
+      return {
+        t: 'line',
+        line: {
+          id: world.id(),
+          at: world.now,
+          from: ask.from,
+          by,
+          text,
+          ...(ask.whisper === true ? { to: 'dm', toName: 'the DM' } : {}),
+        },
+      };
+    }
+    case 'ask-roll':
+      return {
+        t: 'roll',
+        roll: makeRoll({ from: ask.from, by }, ask, world.rng, world.id()),
+        at: world.now,
+      };
+  }
+}
+
+// ----------------------------------------------------------- what is shown
+
+/** Add lines, newest last, once each, and no more than the table keeps. */
+export function addLines(lines: ChatLine[], more: ChatLine[]): ChatLine[] {
+  const have = new Set(lines.map((l) => l.id));
+  const fresh = more.filter((l) => !have.has(l.id));
+  if (!fresh.length) return lines;
+  return [...lines, ...fresh].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT);
+}
+
+/** What a newcomer is told of the evening so far: no whispers, no secrets. */
+export const openLines = (lines: ChatLine[]): ChatLine[] => lines.filter((l) => !l.to && !l.secret);
+
+/** Whether this screen shows that line. `me` is null on the DM's. */
+export function showsLine(line: ChatLine, side: 'dm' | 'seat', me: string | null): boolean {
+  if (side === 'dm') return true;
+  if (line.secret) return false;
+  return !line.to || (me !== null && (line.to === me || line.from === me));
+}

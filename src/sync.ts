@@ -8,6 +8,8 @@ import { applySeatRoll, isSeatRoll } from './seatRolls';
 import type { SeatRoll } from './seatRolls';
 import { isStepAsk, readBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
+import { isTalk } from './tableTalk';
+import type { Talk } from './tableTalk';
 
 /**
  * §94: the wire between the table and its seats.
@@ -98,6 +100,9 @@ export type TableMessage =
    * starts takes an initiative roll into the order (see seatRolls.ts).
    */
   | { kind: 'roll'; roll: SeatRoll }
+  /** §172: pings, chat, dice and the mood - see tableTalk.ts for who says
+      what. None of it changes a store. */
+  | { kind: 'talk'; talk: Talk }
   /** Seat → host: just joined; answer with state, plans and seats. */
   | { kind: 'hello' };
 
@@ -203,6 +208,8 @@ export function hostApply(
        to the battle screen, which has them. */
     case 'step':
     case 'refused':
+    /* §172: talk changes no store; the session hands it on. */
+    case 'talk':
     case 'hello':
       return {};
   }
@@ -236,6 +243,8 @@ export function seatApply(
     /* §170: another seat's step, or the answer to one - the screen's. */
     case 'step':
     case 'refused':
+    /* §172: nor this. */
+    case 'talk':
     case 'hello':
       return {};
   }
@@ -467,6 +476,8 @@ export function isTableMessage(value: unknown): value is TableMessage {
       return isStepAsk(m);
     case 'refused':
       return typeof m.rosterId === 'string' && typeof m.why === 'string';
+    case 'talk':
+      return isTalk(m.talk);
     case 'hello':
       return true;
     default:
@@ -611,6 +622,8 @@ export interface SessionEvents {
   onRefused?(rosterId: string, why: string): void;
   /** §170: somebody out there is listening. Host-side only. */
   onHello?(): void;
+  /** §172: a ping, a line, a roll or a question about one. */
+  onTalk?(talk: Talk): void;
   onStatus?(up: boolean): void;
 }
 
@@ -701,7 +714,8 @@ export function tableSession(
   let missed = false;
 
   const off = line.onMessage((message) => {
-    if (role === 'off' && message.kind === 'state') missed = true;
+    if (role === 'off' && (message.kind === 'state' || message.kind === 'talk')) missed = true;
+    if (role !== 'off' && message.kind === 'talk') events.onTalk?.(message.talk);
     if (role === 'host') {
       const applied = hostApply(message, world.roster(), world.plans(), world.seats());
       if (applied.roster) events.onRoster(applied.roster, 'own');
