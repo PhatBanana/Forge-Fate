@@ -423,9 +423,12 @@ is written from the books, and the app says which is which.
   spell in nine carries no verdict and is marked *unrated* rather than given a
   number that means nothing. Eighteen of the 2024 ones are not in SRD 5.2, so
   they keep their 2014 wording.
-- **Artificer infusions are not modelled**, and three class resources are
-  2014-only: Wild Shape, Divine Sense and Flash of Genius, each for a reason the
-  app states.
+- **Artificer infusions are not modelled**, and two class resources are
+  2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
+- **Some 2024 class features are described and not applied.** The extra skills
+  and cantrips from Primal Knowledge and the two Orders, and the later saving
+  throw proficiencies, are yours to add. Smaller limited uses such as Innate
+  Sorcery and Magical Cunning have no counter.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 

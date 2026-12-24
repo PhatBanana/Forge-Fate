@@ -210,7 +210,7 @@ sneak attack / divine smite / rage in the damage model, attunement,
 encumbrance with the variant thresholds, and the frightened movement
 clause.
 
-### 11. The 2024 import — `[~]` **monsters and spells done**
+### 11. The 2024 import — `[~]` **monsters, spells and class features done**
 
 Surveyed 2026-12-23: dnd5eapi's 2024 namespace, which had three monsters and no
 spells in August, now has 341 and 339, plus class levels and 232 features.
@@ -220,12 +220,15 @@ written and is not now.
 - `[x]` **The SRD 5.2 bestiary** — §164.
 - `[x]` **2024 spells** — §165. Eighteen spells the app carries are outside SRD
   5.2 and keep their 2014 entries; there is no licensed source for the rest.
-- `[ ]` **2024 Wild Shape uses.** **S**. The column exists now: 2, 3 at 6th, 4 at
-  17th. A Short Rest returns *one* use rather than all of them, which
-  `Recharge` cannot say yet. Check the other 2024 resources for the same rule
-  when it can.
-- `[ ]` **A 2024 feature audit.** **M**. `CLASS_FEATURES` rows tagged 2024 are
-  still checked against nothing, and now could be.
+- `[x]` **2024 class features and Wild Shape** — §168.
+- `[ ]` **Features that are text and could be numbers.** **M**. Primal
+  Knowledge's skill, Divine and Primal Order, Disciplined Survivor and Slippery
+  Mind's saves, and the spells a class always has prepared.
+- `[ ]` **Small limited uses.** **S**. Innate Sorcery, Magical Cunning, Tireless,
+  Nature's Veil, Divine Intervention and Uncanny Metabolism have no counter.
+- `[ ]` **Invocations and subclass spells, checked.** **M**. Invocation text and
+  level requirements are unchecked for 2024, and each subclass has one spell
+  list for both editions; the SRD's Fiend list differs from it.
 
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 
@@ -627,10 +630,8 @@ difference turned out to matter fourteen times over.
   Grappler and Acolyte. Every other row in both tables is written from the
   books, and no 5.1 fixture can say otherwise. The 2024 halves are auditable
   in principle and blocked on reaching Open5e; item 2 in the live plan.
-- **Written from the books, and 2024-only:** every `CLASS_FEATURES` row
-  tagged `['2024']`, and every untagged row's 2024 behaviour. The feature
-  check is SRD 5.1 and compares the 2014 side only. A source exists now and
-  the audit does not yet use it; see item 11.
+- **Compared by hand, with no test:** the summaries of the 12 SRD subclasses in
+  2024, §168. The class features themselves are audited in both directions.
 - **Written from the books, and not in any SRD:** the whole **Artificer** -
   it is TCoE, so no fixture reaches it, and the audits that pass over every
   other class say nothing about this one. Two of its rules were wrong until

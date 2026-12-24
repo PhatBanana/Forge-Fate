@@ -9777,3 +9777,25 @@ Flesh to Stone's permanence to who can see through Animal Friendship, and the
 audit now asks for each.
 
 Gates: `scratchpad/run167.mjs`, both themes.
+
+## 168. The 2024 classes, checked
+
+Every 2024 class feature had been written from the books and compared with
+nothing. SRD 5.2's own list is a fixture now, and the audit runs both ways: each
+feature it prints is in the app at its level, and each 2024 row is in it or in a
+table of exceptions, where a stale one fails. Numbers in a summary have to appear
+in the feature's text or its class table.
+
+**It was wrong in about thirty places.** Bard Expertise came a level late,
+Reliable Talent four levels late, and Sorcerous Restoration at 20th instead of
+5th. Metamagic and Eldritch Invocations were counted by the 2014 table, and a pact
+was a separate choice where 2024 makes it an invocation. About sixty features
+were missing. A 2024 Draconic Sorcerer's armor class used the 2014 formula, and a
+2024 Ranger never got Roving's ten feet.
+
+**One use back.** Rage, both Channel Divinities, Second Wind and Wild Shape give
+back one use on a short rest in 2024. The app gave back all of them or none, and
+`Recharge` had no word for it; it is `'one-short'` now. That was what kept 2024
+Wild Shape off the sheet, so it is tracked: two uses, three at 6th, four at 17th.
+
+A Warlock saved with a 2024 Pact Boon keeps it, and it takes an invocation slot.
