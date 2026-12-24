@@ -423,6 +423,9 @@ export default function App() {
   plansRef.current = plans;
   const seatsRef = useRef(seats);
   seatsRef.current = seats;
+  /** §181: this device's own chair, name and all, whatever the lobby says. */
+  const chairRef = useRef<Seat | null>(null);
+  chairRef.current = seats.find((s) => s.rosterId === seatId) ?? chairRef.current;
   /*
     §141: what the DM is asking the table for. Ephemeral on purpose, like
     the plan queue - a question outlives nothing but the moment it is
@@ -503,7 +506,17 @@ export default function App() {
       const entry = rosterRef.current.entries.find((e) => e.id === rosterId);
       return entry ? entry.build.name || 'Unnamed' : null;
     },
+    /* §181: a DM's page that has just opened has an empty lobby, and says so
+       to everybody. Players whose line never dropped have to sit again. */
+    onNewDm: () => {
+      const id = seatIdRef.current;
+      const known = tableRosterRef.current ?? rosterRef.current;
+      if (!id || !known.entries.some((e) => e.id === id)) return;
+      const mine = chairRef.current?.rosterId === id ? chairRef.current : claimSeat([], id)[0];
+      sessionRef.current?.say({ kind: 'sit', seat: mine });
+    },
   });
+  const { introduce } = talk;
   useEffect(() => {
     /*
       §103: the protocol policy - who answers a hello, what a rejoin
@@ -561,6 +574,7 @@ export default function App() {
     talk.reset(); // §172: nor its chat
     session?.setRole(roleOf(tabRef.current));
     if (relay) session?.announce('state');
+    else talk.introduce(); // a relay's is said when the line comes up
     return () => {
       session?.close();
       sessionRef.current = null;
@@ -573,7 +587,9 @@ export default function App() {
     sessionRef.current?.setRole(roleOf(tab));
     // §170: the battle screen's effects ran before this one made it the host.
     if (viewRef.current) sessionRef.current?.announce('state');
-  }, [tab]);
+    // §181: a DM coming to the table later than the players needs their keys.
+    if (tab === 'table') introduce();
+  }, [tab, introduce]);
   /* The host says so whenever the truth changes - or the moment it becomes
      the host, which is the same announce. A non-host announcing is a no-op,
      which is the protocol rule kept where the protocol lives. */

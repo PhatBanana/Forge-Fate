@@ -246,8 +246,7 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **The last of a seat's turn** — §180: grapples and shoves, potions, and
   spells on "each creature you choose".
 - `[x]` **Table feel** — §172: pings, chat, shared dice and ambient sound.
-- `[ ]` **Whispers that are private on the wire.** **S**. The relay hands every
-  frame to everybody, so it would have to learn to address one device.
+- `[x]` **Whispers that are private on the wire** — §181.
 - `[x]` **A table that keeps itself** — §174, on the Node relay.
 - `[x]` **Keeping the rest of it** — §177: campaigns, saved dungeons and fights,
   house rules and map pictures.

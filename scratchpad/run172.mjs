@@ -162,7 +162,7 @@ for (const [device, options, theme] of [
   say(/DM You hear dripping water\./.test(await talk.getByRole('log').innerText()), `${device}: and the answer reaches the player`);
 
   await talk.getByLabel('Whisper to the DM').check();
-  say(await talk.getByText('every device at the table receives it').isVisible(), `${device}: a whisper says what it is`);
+  say(await talk.getByText('Only the two of you can read it').isVisible(), `${device}: a whisper says what it is`);
   await talk.getByLabel('Message').fill('I pocket the ring.');
   await talk.getByRole('button', { name: 'Send' }).click();
   await player.waitForTimeout(500);

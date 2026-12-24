@@ -17,6 +17,8 @@ with `ipconfig` / `ip addr`; everyone must be on the same network). Note
 that a page served over **https** (GitHub Pages) can only open **wss:**
 sockets - so the laptop relay pairs with a locally served app, or put a
 TLS proxy in front of it. The cloud worker below avoids all of that.
+An app opened over plain `http` from another machine cannot whisper: browsers
+only offer the encryption to secure pages. It says so and sends nothing.
 
 ## On your own server
 

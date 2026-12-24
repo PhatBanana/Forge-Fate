@@ -10241,3 +10241,35 @@ one that nothing enforced, on either screen: Acid Splash's second creature is wi
 out, so they are listed as the DM's to place.
 
 Gates: `scratchpad/run180.mjs`, a grab and a splash on a phone, a potion on a desktop.
+
+## 181. A whisper only its reader can open
+
+§172 said it plainly: a whisper was hidden on other screens and still delivered to
+every device in the room. The roadmap's answer was a relay that could address one
+device. That would have meant new code on every relay anybody runs, and the relay
+itself could still have read them.
+
+**So the relay learned nothing.** Each page makes a key pair when it loads and tells
+the table the public half. A whisper is sealed on the device it is typed on and goes
+to the whole room like everything else, and one device can open it (`whisper.ts`,
+the browser's own ECDH and AES-GCM). Boxes are padded, so a length says little. An
+old relay carries them without being updated.
+
+**It is sealed or it is not sent.** With no key for the reader, the words stay in the
+box they were typed in and the screen says why. An older copy of the app that still
+whispers in the clear is told to reload, and what it said is not repeated. An app
+opened over plain http from another machine has no encryption to use, so it cannot
+whisper.
+
+**Two faults the check found.** A DM's page that reloaded had an empty lobby until
+each player's line happened to drop, because nobody told them to sit again. They do
+now. And when the person picked under "Who hears it" left the table, the box went
+back to Everybody, so the next whisper was open chat. Now it will not send until
+somebody is picked.
+
+**What it does not do.** The others can tell that a whisper went by. And it does not
+prove who anybody is: the room code is still the only lock, so somebody who sits in
+Odo's chair, or poses as the DM, hears what is whispered to them.
+
+Gates: `scratchpad/run181.mjs`, two players, a DM who reloads, and a bare socket in
+the room reading every frame.

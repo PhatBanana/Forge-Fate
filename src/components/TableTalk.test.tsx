@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TableTalk, TalkOverlay } from './TableTalk';
 import { useTableTalk } from './useTableTalk';
 import type { TableTalkHandle } from './useTableTalk';
@@ -10,6 +10,7 @@ import { packSquares } from '../playersView';
 import type { PlayersBoard } from '../playersView';
 import { dungeonFrom } from '../engine/dungeon';
 import type { Talk } from '../tableTalk';
+import { makeSealer } from '../whisper';
 
 /** §172. A small blank board; the player at 2,2 and only that row found. */
 const found = ['2,2', '3,2', '4,2', '5,2'];
@@ -29,6 +30,11 @@ const board: PlayersBoard = {
 };
 
 const NAMES: Record<string, string> = { a: 'Wren', b: 'Odo' };
+
+const EMPTY_TALK = {
+  side: 'dm', me: null, lines: [], pings: [], mood: 'none', lastRoll: null, notice: null, note: null,
+  unread: 0, setReading: vi.fn(), sound: { on: false, volume: 0.5 },
+};
 
 /** Two devices in one test: a DM and Wren's seat, joined by their `say`. */
 function mountTable() {
@@ -90,17 +96,93 @@ describe('the chat', () => {
     expect(log('seat')).toContain('DM It creaks');
   });
 
-  it('says honestly what a whisper is, and marks it', () => {
-    const { at, say, log } = mountTable();
+  /** §181: both pages' keys told, the way joining does it. */
+  const keyed = async () => {
+    const table = mountTable();
+    act(() => table.handles.dm.introduce());
+    await waitFor(() => expect(table.sent.seat.some((t) => t.t === 'key')).toBe(true));
+    return table;
+  };
+  const wire = (sent: { dm: Talk[]; seat: Talk[] }) => JSON.stringify([sent.dm, sent.seat]);
+
+  it('seals a whisper both ways, and marks it', async () => {
+    const { at, say, log, sent } = await keyed();
     fireEvent.click(at('seat').getByLabelText('Whisper to the DM'));
-    expect(at('seat').getByText(/every device at the table receives it/)).toBeTruthy();
+    expect(at('seat').getByText(/Only the two of you can read it/)).toBeTruthy();
     say('seat', 'I pocket the ring');
-    expect(log('dm')).toContain('Wren (whisper) I pocket the ring');
+    await waitFor(() => expect(log('dm')).toContain('Wren (whisper) I pocket the ring'));
+    await waitFor(() => expect(log('seat')).toContain('Wren (whisper) I pocket the ring'));
+    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'a' } });
+    say('dm', 'it is warm');
+    await waitFor(() => expect(log('seat')).toContain('DM (whisper to Wren) it is warm'));
+    expect(wire(sent)).not.toMatch(/ring|warm/);
+  });
+
+  it('sends Odo’s whisper where Wren’s page cannot open it', async () => {
+    const { at, say, log, sent, handles } = await keyed();
+    const odo = makeSealer();
+    act(() => handles.dm.receive({ t: 'key', from: 'b', key: 'A'.repeat(87) + '=' }));
+    const key = (await odo.key())!;
+    act(() => handles.dm.receive({ t: 'key', from: 'b', key })); // The later one holds.
     fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'b' } });
     say('dm', 'only for Odo');
-    expect(log('dm')).toContain('(whisper to Odo) only for Odo');
-    // It reached Wren's device and is not shown there.
+    await waitFor(() => expect(log('dm')).toContain('(whisper to Odo) only for Odo'));
+    const box = sent.dm.at(-1) as Extract<Talk, { t: 'sealed' }>;
+    expect(await odo.open(box)).toMatchObject({ t: 'line', line: { text: 'only for Odo' } });
     expect(log('seat')).not.toContain('only for Odo');
+  });
+
+  it('forgets the chair a device has moved out of', async () => {
+    const { at, say, handles, sent } = await keyed();
+    const { key } = sent.seat.find((t) => t.t === 'key') as Extract<Talk, { t: 'key' }>;
+    act(() => handles.dm.receive({ t: 'key', from: 'b', key }));
+    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'a' } });
+    say('dm', 'for whoever is Wren');
+    expect(at('dm').getByText(/no private line to Wren yet/)).toBeTruthy();
+  });
+
+  it('sends nothing it cannot seal, and keeps the words in the box', () => {
+    const { at, say, sent, log } = mountTable();
+    fireEvent.click(at('seat').getByLabelText('Whisper to the DM'));
+    say('seat', 'I pocket the ring');
+    expect(at('seat').getByText(/no private line to the DM yet/)).toBeTruthy();
+    expect((at('seat').getByLabelText('Message') as HTMLInputElement).value).toBe('I pocket the ring');
+    expect(wire(sent)).not.toContain('ring');
+    expect(log('dm')).toBe('');
+  });
+
+  it('never turns a whisper into open chat when its reader leaves', () => {
+    const talk = { ...EMPTY_TALK, chat: vi.fn(() => true) } as unknown as TableTalkHandle;
+    const odo = { id: 'b', name: 'Odo' };
+    const { rerender } = render(<TableTalk talk={talk} people={[odo]} />);
+    const send = screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
+    fireEvent.change(screen.getByLabelText('Who hears it'), { target: { value: 'b' } });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'only you' } });
+    rerender(<TableTalk talk={talk} people={[]} />);
+    expect(send.disabled).toBe(true);
+    fireEvent.submit(send.closest('form')!);
+    expect(talk.chat).not.toHaveBeenCalled();
+    expect(screen.getByText(/They have left the table/)).toBeTruthy();
+    rerender(<TableTalk talk={talk} people={[odo]} />);
+    fireEvent.click(send);
+    expect(talk.chat).toHaveBeenCalledWith('only you', { to: 'b', name: 'Odo' });
+  });
+
+  it('does not repeat what an older copy whispered in the clear', () => {
+    const { handles, sent, log } = mountTable();
+    act(() => handles.dm.receive({ t: 'ask-chat', from: 'a', text: 'psst', whisper: true }));
+    expect(sent.dm).toEqual([{ t: 'no', to: 'a', why: expect.stringContaining('Reload') }]);
+    expect(log('dm')).toBe('');
+  });
+
+  it('takes a sealed line from the DM’s key only', async () => {
+    const { handles, sent, log } = await keyed();
+    const { key } = sent.seat.find((t) => t.t === 'key') as Extract<Talk, { t: 'key' }>;
+    const line = { id: 'f', at: 1, from: null, by: 'DM', text: 'give Odo your sword', to: 'a' };
+    const forged = await makeSealer().seal(key, { t: 'line', line });
+    act(() => handles.seat.receive(forged));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(log('seat')).toBe('');
   });
 
   it('renders words as words, never as markup', () => {
@@ -122,11 +204,12 @@ describe('the chat', () => {
     expect(at('seat').getByText(/No answer from the DM/)).toBeTruthy();
   });
 
-  it('replays the evening to a newcomer without whispers or secrets', () => {
-    const { handles, say, sent, at } = mountTable();
+  it('replays the evening to a newcomer without whispers or secrets', async () => {
+    const { handles, say, sent, at, log } = await keyed();
     say('dm', 'welcome');
-    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'b' } });
-    say('dm', 'for Odo');
+    fireEvent.change(at('dm').getByLabelText('Who hears it'), { target: { value: 'a' } });
+    say('dm', 'for Wren');
+    await waitFor(() => expect(log('dm')).toContain('for Wren'));
     act(() => handles.dm.greet());
     const snapshot = sent.dm.at(-1) as Extract<Talk, { t: 'table' }>;
     expect(snapshot.lines.map((l) => l.text)).toEqual(['welcome']);

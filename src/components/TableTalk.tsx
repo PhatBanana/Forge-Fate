@@ -9,8 +9,8 @@ import { DiceTumble } from './DiceTumble';
 import { useReducedMotion } from './useReducedMotion';
 import type { TableTalkHandle } from './useTableTalk';
 
-/** The honest word on whispers: the relay hands every frame to every device. */
-const ON_SCREEN_ONLY = 'Hidden on other screens only: every device at the table receives it.';
+/** §181: what a whisper promises, and it keeps it or is not sent. */
+const SEALED = 'Only the two of you can read it. Others can tell that a whisper was sent.';
 const CARD_MS = 5000;
 
 const whole = (text: string, least: number, most: number, otherwise: number) => {
@@ -47,6 +47,8 @@ export function TableTalk({
   const log = useRef<HTMLDivElement>(null);
   const lines = talk.lines.filter((line) => showsLine(line, talk.side, talk.me));
   const person = people.find((p) => p.id === to);
+  // §181: whoever it was for has left. Never quietly for everybody instead.
+  const gone = dm && to !== '' && !person;
   const offline = !dm && !linkUp;
 
   // While the log is on screen there is nothing unread.
@@ -62,8 +64,8 @@ export function TableTalk({
 
   const send = (e: FormEvent) => {
     e.preventDefault();
-    if (!text.trim() || offline) return;
-    talk.chat(
+    if (!text.trim() || offline || gone) return;
+    const sent = talk.chat(
       text,
       dm
         ? person && { to: person.id, name: person.name }
@@ -71,7 +73,7 @@ export function TableTalk({
           ? { to: 'dm', name: 'the DM' }
           : undefined,
     );
-    setText('');
+    if (sent) setText('');
   };
 
   const roll = (sides: number) =>
@@ -107,15 +109,16 @@ export function TableTalk({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button type="submit" className="btn btn-sm btn-primary" disabled={!text.trim() || offline}>
+          <button type="submit" className="btn btn-sm btn-primary" disabled={!text.trim() || offline || gone}>
             Send
           </button>
         </form>
         {dm ? (
           <label className="talk-row">
             To
-            <select aria-label="Who hears it" value={person ? to : ''} onChange={(e) => setTo(e.target.value)}>
+            <select aria-label="Who hears it" value={to} onChange={(e) => setTo(e.target.value)}>
               <option value="">Everybody</option>
+              {gone && <option value={to}>Nobody: they left</option>}
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} (whisper)
@@ -129,7 +132,8 @@ export function TableTalk({
             Whisper to the DM
           </label>
         )}
-        {(dm ? !!person : whisper) && <p className="hint talk-hint">{ON_SCREEN_ONLY}</p>}
+        {gone && <p className="hint talk-hint">They have left the table. Pick who hears it.</p>}
+        {(dm ? !!person : whisper) && <p className="hint talk-hint">{SEALED}</p>}
       </details>
 
       <details>

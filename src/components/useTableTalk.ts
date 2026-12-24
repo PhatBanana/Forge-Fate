@@ -12,6 +12,7 @@ import {
   hostAnswer,
   isAsk,
   knownSquare,
+  isTalk,
   makeLimiter,
   makeRoll,
   openLines,
@@ -20,11 +21,15 @@ import {
   tidy,
 } from '../tableTalk';
 import type { ChatLine, Talk, TableRoll } from '../tableTalk';
+import { makeSealer } from '../whisper';
+import type { Sealed } from '../whisper';
 import type { MapPing } from './mapContract';
 
 /** How long a seat waits for the DM's device before saying so. */
 const PATIENCE_MS = 5000;
 const NOTICE_MS = 4500;
+/** §181: sealed frames a DM's device will open in ten seconds. */
+const MOST_SEALED = 40;
 
 interface State {
   lines: ChatLine[];
@@ -61,6 +66,8 @@ export function useTableTalk(options: {
   /** The party's map as last worked out, DM's side only. */
   board: () => PlayersBoard | null;
   nameOf: (rosterId: string) => string | null;
+  /** §181: a DM's page this seat has not met before, a reloaded one included. */
+  onNewDm?: () => void;
 }) {
   const world = useRef(options);
   world.current = options;
@@ -150,14 +157,84 @@ export function useTableTalk(options: {
     [commit, showLine, showPing, showRoll],
   );
 
+  // ------------------------------------------------------------- §181: whispers
+
+  const [sealer] = useState(() => makeSealer());
+  /** The DM's public key on a seat; on the DM's side, each chair's. */
+  const dmKey = useRef<string | null>(null);
+  const chairs = useRef(new Map<string, string>());
+  // One at a time and in order: sealing takes a moment, and a different one.
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback((work: () => Promise<void>) => {
+    line.current = line.current.then(work).catch(() => undefined);
+  }, []);
+
+  /** Tell the table this page's key. A seat answers the DM's with its own. */
+  const introduce = useCallback(() => {
+    void sealer.key().then((key) => {
+      const { side, me, say } = world.current;
+      if (key && (side === 'dm' || (side === 'seat' && me))) {
+        say({ t: 'key', from: side === 'dm' ? null : me, key });
+      }
+    });
+  }, [sealer]);
+  useEffect(() => {
+    if (options.side === 'seat' && options.me) introduce();
+  }, [options.side, options.me, introduce]);
+
+  /** Seal it, send it, and only then do the rest. */
+  const whisperTo = useCallback(
+    (to: string, talk: Talk, then?: () => void) =>
+      inTurn(async () => {
+        let sealed: Sealed;
+        try {
+          sealed = await sealer.seal(to, talk);
+        } catch {
+          clearTimeout(waiting.current);
+          warn('That whisper could not be sealed, so it was not sent.');
+          return;
+        }
+        world.current.say(sealed);
+        then?.();
+      }),
+    [inTurn, sealer, warn],
+  );
+
   // ----------------------------------------------------------------- the wire
 
   const receive = useCallback(
     (talk: Talk) => {
       const { side, me, say, board, nameOf } = world.current;
+      if (talk.t === 'key') {
+        if (side === 'dm' && talk.from !== null && nameOf(talk.from) !== null) {
+          // A device sits in one chair: moving leaves the last one's behind.
+          for (const [id, key] of chairs.current) if (key === talk.key) chairs.current.delete(id);
+          chairs.current.set(talk.from, talk.key);
+        } else if (side === 'seat' && talk.from === null) {
+          const met = dmKey.current === talk.key;
+          dmKey.current = talk.key;
+          introduce();
+          if (!met) world.current.onNewDm?.();
+        }
+        return;
+      }
+      if (talk.t === 'sealed') {
+        if (side === 'dm' && limiter.current('sealed', Date.now(), MOST_SEALED) !== 'ok') return;
+        if (side === 'seat' && talk.key !== dmKey.current) return;
+        inTurn(async () => {
+          const words = await sealer.open(talk);
+          if (isTalk(words)) unsealed.current(words, talk.key);
+        });
+        return;
+      }
       if (side === 'dm') {
         // The DM's device answers questions and takes nobody's word for news.
         if (!isAsk(talk)) return;
+        if (talk.t === 'ask-chat' && talk.whisper) {
+          // An older copy of the app, whispering in the clear.
+          say({ t: 'no', to: talk.from, why: 'That was not private. Reload this page to whisper.' });
+          return;
+        }
         const answer = hostAnswer(talk, {
           nameOf,
           board,
@@ -187,31 +264,58 @@ export function useTableTalk(options: {
         show(talk);
       }
     },
-    [commit, show, warn],
+    [commit, inTurn, introduce, sealer, show, warn],
   );
+
+  /** What was in the box: a seat's question, or the DM's answer to one. */
+  const unsealed = useRef<(talk: Talk, key: string) => void>(() => undefined);
+  unsealed.current = (talk, key) => {
+    const { side, board, nameOf } = world.current;
+    if (side === 'seat') {
+      if (talk.t === 'line' || talk.t === 'no') receive(talk);
+      return;
+    }
+    if (side !== 'dm' || talk.t !== 'ask-chat' || !talk.whisper) return;
+    const answer = hostAnswer(talk, {
+      nameOf,
+      board,
+      rng: defaultRng,
+      now: Date.now(),
+      id: newId,
+      limiter: limiter.current,
+    });
+    // Back to the device that asked, whichever chair it says it is in.
+    if (answer) {
+      show(answer);
+      whisperTo(key, answer);
+    }
+  };
 
   /** Tell a newcomer what the table already knows. DM's side only. */
   const greet = useCallback(() => {
     const { side, say } = world.current;
     if (side !== 'dm') return;
     say({ t: 'table', mood: held.current.mood, lines: openLines(held.current.lines) });
-  }, []);
+    introduce();
+  }, [introduce]);
 
   /** Another room: nothing said in the last one belongs here. */
   const reset = useCallback(() => {
+    dmKey.current = null;
+    chairs.current.clear();
     commit((now) => ({ ...EMPTY, mood: world.current.side === 'dm' ? now.mood : 'none' }));
   }, [commit]);
 
   // -------------------------------------------------------- what is done here
 
   const ask = useCallback(
-    (talk: Talk) => {
+    (talk: Talk, send: (talk: Talk) => void = world.current.say) => {
       clearTimeout(waiting.current);
       commit(() => ({ note: null }));
       waiting.current = later(PATIENCE_MS, () =>
         warn('No answer from the DM. Their battle screen has to be open.'),
       );
-      world.current.say(talk);
+      send(talk);
     },
     [commit, later, warn],
   );
@@ -240,14 +344,29 @@ export function useTableTalk(options: {
     [ask, showPing, warn],
   );
 
+  /** False when it was not sent, so the words can stay where they were typed. */
   const chat = useCallback(
-    (text: string, whisper?: { to: string; name: string }) => {
+    (text: string, whisper?: { to: string; name: string }): boolean => {
       const clean = tidy(text);
-      if (!clean) return;
+      if (!clean) return false;
       const { side, me, say } = world.current;
+      const key = whisper && (side === 'dm' ? chairs.current.get(whisper.to) : dmKey.current);
+      if (whisper && !key) {
+        warn(
+          !globalThis.crypto?.subtle
+            ? 'Not sent: a whisper needs a page opened over https.'
+            : side === 'dm'
+              ? `Not sent: no private line to ${whisper.name} yet. Their page may need a reload.`
+              : 'Not sent: no private line to the DM yet. Their battle screen has to be open.',
+        );
+        return false;
+      }
       if (side === 'seat') {
-        if (me) ask({ t: 'ask-chat', from: me, text: clean, ...(whisper ? { whisper: true } : {}) });
-        return;
+        if (!me) return false;
+        if (key) {
+          ask({ t: 'ask-chat', from: me, text: clean, whisper: true }, (talk) => whisperTo(key, talk));
+        } else ask({ t: 'ask-chat', from: me, text: clean });
+        return true;
       }
       const line: ChatLine = {
         id: newId(),
@@ -257,10 +376,14 @@ export function useTableTalk(options: {
         text: clean,
         ...(whisper ? { to: whisper.to, toName: whisper.name.slice(0, NAME_LIMIT) } : {}),
       };
-      showLine(line);
-      say({ t: 'line', line });
+      if (key) whisperTo(key, { t: 'line', line }, () => showLine(line));
+      else {
+        showLine(line);
+        say({ t: 'line', line });
+      }
+      return true;
     },
-    [ask, showLine],
+    [ask, showLine, warn, whisperTo],
   );
 
   const throwDice = useCallback(
@@ -308,6 +431,7 @@ export function useTableTalk(options: {
     me: options.me,
     receive,
     greet,
+    introduce,
     reset,
     ping,
     chat,

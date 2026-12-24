@@ -9,6 +9,8 @@ import { keyOf } from './terrain';
 import { signed } from './format';
 import { isMood } from './ambience';
 import type { Mood } from './ambience';
+import { isPublicKey, isSealed } from './whisper';
+import type { Sealed } from './whisper';
 
 /**
  * §172: what the table says to itself - a finger on a square, a line of chat,
@@ -20,10 +22,9 @@ import type { Mood } from './ambience';
  * directions have different names on purpose, so no device can mistake
  * another player's question for the table's answer.
  *
- * **Nothing here is private on the wire.** The relay hands every frame to
- * every device in the room, so a whisper is hidden on screen and nowhere else,
- * and the screens say exactly that. A DM's secret roll is the one thing that
- * really is secret, because it is never sent at all.
+ * The relay hands every frame to every device in the room. So a whisper goes
+ * `sealed` (§181): the same question and the same answer, in a box one other
+ * device can open, and never in the clear. A DM's secret roll is not sent.
  */
 
 export const CHAT_LIMIT = 300;
@@ -75,7 +76,10 @@ export type Talk =
   | { t: 'line'; line: ChatLine }
   | { t: 'roll'; roll: TableRoll; at: number }
   | { t: 'table'; mood: Mood; lines: ChatLine[] }
-  | { t: 'no'; to: string; why: string };
+  | { t: 'no'; to: string; why: string }
+  // §181, both ways: the public half of this page's key, and a whisper.
+  | { t: 'key'; from: string | null; key: string }
+  | Sealed;
 
 export type TalkAsk = Extract<Talk, { t: 'ask-ping' | 'ask-chat' | 'ask-roll' }>;
 
@@ -147,6 +151,10 @@ export function isTalk(v: unknown): v is Talk {
       );
     case 'no':
       return isText(v.to, 80) && isText(v.why, 120);
+    case 'key':
+      return isFrom(v.from) && isPublicKey(v.key);
+    case 'sealed':
+      return isSealed(v);
     default:
       return false;
   }
