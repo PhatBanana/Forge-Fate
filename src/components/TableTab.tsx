@@ -224,7 +224,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { listed, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
+import { listed, now, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -1345,7 +1345,11 @@ export function TableTab({
     */
     const encAfter = activeEncounter(afterReactions);
     const stillUp = encAfter.combatants.find((c) => c.id === self.id);
-    if (!stillUp || (hpOf(stillUp)?.now ?? 0) <= 0) return afterReactions;
+    // Read from the write being built: `hpOf` is this render's, and a character's
+    // hit points live on the roster, so it never saw them fall.
+    if (!stillUp || (hitPointsOf(stillUp, afterReactions, maxHpOf)?.now ?? 0) <= 0) return afterReactions;
+    // §200: nor does somebody the swing has caught hold of, or paralyzed.
+    if (moveSpeedOf(now(fight, afterReactions), stillUp) <= 0) return afterReactions;
 
     const crossed = crossSpellZones(fight, afterReactions, self.id, route);
     updated = crossed.roster;
@@ -1450,11 +1454,11 @@ export function TableTab({
       A creature whose held swing has gone is not holding one any more.
     */
     const arrived = activeEncounter(next).combatants.find((c) => c.id === self.id);
-    if (arrived && (hpOf(arrived)?.now ?? 0) > 0) {
+    if (arrived && (hitPointsOf(arrived, next, maxHpOf)?.now ?? 0) > 0) {
       for (const taker of swingersReady(activeEncounter(next), self, to)) {
         const waiting = activeEncounter(next).combatants.find((c) => c.id === taker.id);
         const mover = activeEncounter(next).combatants.find((c) => c.id === self.id);
-        if (!waiting || !mover || (hpOf(mover)?.now ?? 0) <= 0) continue;
+        if (!waiting || !mover || (hitPointsOf(mover, next, maxHpOf)?.now ?? 0) <= 0) continue;
         const strikes = opportunitySwing(waiting);
         if (!strikes.length) continue;
         const said = asked?.answers.get(waiting.id);
@@ -2398,7 +2402,8 @@ export function TableTab({
     strikes: Strike[],
     targetRef: Combatant,
     opts?: Parameters<typeof strikeInto>[6],
-  ) => strikeInto(fight, strikeContext, updated, who, strikes, targetRef, opts);
+    // As the write stands: what an earlier swing or a web just did to them counts.
+  ) => strikeInto(now(fight, updated), strikeContext, updated, who, strikes, targetRef, opts);
 
   /** The same exchange, written. Every hand-driven attack comes through here. */
   const resolveStrikes = (
@@ -2444,11 +2449,22 @@ export function TableTab({
       updated = walked;
     }
 
-    if (enemyPlan.targetId && enemyPlan.strikes.length) {
+    // §201: a web or a grip can stop the walk short, and the bite was planned from
+    // where it was going. A walk that ends in a fire can end it as well.
+    const mover = activeEncounter(updated).combatants.find((c) => c.id === active.id);
+    const to = enemyPlan.move?.to;
+    const there =
+      !to ||
+      (mover?.at?.x === to.x && mover.at.y === to.y &&
+        (hitPointsOf(mover, updated, maxHpOf)?.now ?? 0) > 0 &&
+        !cannotAct(factConditionsOf(now(fight, updated), mover)) &&
+        !losesActionInZone(now(fight, updated), mover.id));
+
+    if (there && enemyPlan.targetId && enemyPlan.strikes.length) {
       const target = activeEncounter(updated).combatants.find((c) => c.id === enemyPlan.targetId);
       // Dropped by the hazard it just walked through, or already gone: the
       // walk still stands, the swing does not.
-      if (target && (hpOf(target)?.now ?? 0) > 0) {
+      if (target && (hitPointsOf(target, updated, maxHpOf)?.now ?? 0) > 0) {
         noteLunge(active.id, target.at);
         updated = strikesInto(
           updated,

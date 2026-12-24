@@ -23,7 +23,7 @@ import {
   toggleCondition,
 } from './play';
 import type { PlayState, TurnSlot, TurnState } from './play';
-import { rageOf, startRage } from './rage';
+import { canDeclareReckless, declareReckless, rageOf, startRage } from './rage';
 import { sheetOf } from './sheet';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -71,6 +71,8 @@ export interface PlayChange {
   inspiration?: boolean;
   /** Started or ended. The cost is the rules' to take, not the phone's to say. */
   rage?: boolean;
+  /** §198: with a frenzy in it, where the edition has one to start. */
+  frenzy?: true;
   innate?: boolean;
   roused?: true;
   turn?: TurnChange;
@@ -87,6 +89,7 @@ export interface TurnChange {
   pressed?: true;
   spellCast?: true;
   bonusSpellCast?: true;
+  reckless?: true;
 }
 
 const SLOTS: TurnSlot[] = ['action', 'bonusAction', 'reaction'];
@@ -124,6 +127,7 @@ function turnBetween(was: TurnState, next: TurnState): TurnChange | undefined {
       dashes: next.dashes > was.dashes ? next.dashes - was.dashes : undefined,
       swings: next.swings !== was.swings ? (next.swings ?? 0) : undefined,
       stance: next.stance !== was.stance ? next.stance : undefined,
+      reckless: (next.reckless === 'armed' && !was.reckless) || undefined,
       ...Object.fromEntries(FLAGS.map((flag) => [flag, (next[flag] && !was[flag]) || undefined])),
     }),
   );
@@ -156,6 +160,7 @@ export function markOf(ctx: BuildContext, was: PlayState, next: PlayState): Play
     spell: !started && next.concentratingOn !== was.concentratingOn ? (next.concentratingOn ?? null) : undefined,
     inspiration: !!next.inspiration !== !!was.inspiration ? !!next.inspiration : undefined,
     rage,
+    frenzy: (rage && next.rage?.frenzy) || undefined,
     innate,
     roused: next.roused && !was.roused ? true : undefined,
     turn: turnBetween(was.turn, next.turn),
@@ -203,6 +208,7 @@ const isTurnChange = (v: unknown) =>
   maybe(v.dashes, (n) => whole(n, 1, 1)) &&
   maybe(v.swings, (n) => whole(n, 0, 9)) &&
   maybe(v.stance, (s) => STANCES.includes(s as string)) &&
+  maybe(v.reckless, isTrue) &&
   FLAGS.every((flag) => maybe(v[flag], isTrue));
 
 /** The wire carries only what passes this. */
@@ -229,6 +235,7 @@ export function isPlayMark(value: unknown): value is PlayMark {
         maybe(value.spell, (s) => s === null || isShort(s)) &&
         maybe(value.inspiration, isFlag) &&
         maybe(value.rage, isFlag) &&
+        maybe(value.frenzy, isTrue) &&
         maybe(value.innate, isFlag) &&
         maybe(value.roused, isTrue) &&
         maybe(value.turn, isTurnChange) &&
@@ -298,11 +305,15 @@ function change(ctx: BuildContext, was: PlayState, asked: PlayChange, fighting: 
     const turned = changeTurn(play.turn, asked.turn, fighting);
     if ('why' in turned) return turned;
     play = { ...play, turn: turned.turn };
+    if (asked.turn.reckless) {
+      if (!canDeclareReckless(ctx, play)) return { why: 'That has to be said before the first attack of a turn.' };
+      play = declareReckless(play);
+    }
   }
 
   // Already going is what was asked for, by whoever asked first.
   if (asked.rage && !play.rage) {
-    const next = startRage(ctx, play);
+    const next = startRage(ctx, play, asked.frenzy);
     if (next === play) return { why: `You cannot rage: ${rageOf(ctx, play)?.why ?? 'you have not got it'}.` };
     play = next;
   }

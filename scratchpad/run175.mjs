@@ -115,7 +115,7 @@ const device = async (options, store) => {
   p.heard = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('websocket', (ws) => ws.on('framereceived', (f) => p.heard.push(String(f.payload))));
+  p.on('websocket', (ws) => ws.on('framereceived', (f) => p.heard.push(String(f.payload).replace(/^[^{]*/, ''))));
   await p.addInitScript((entries) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');

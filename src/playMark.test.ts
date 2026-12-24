@@ -23,7 +23,7 @@ import {
 import type { PlayState } from './play';
 import { payForCast } from './casting';
 
-import { startRage } from './rage';
+import { declareReckless, startRage } from './rage';
 import { startInnate } from './innateSorcery';
 import { sheetOf } from './sheet';
 import { deriveBuild } from './engine/character';
@@ -35,6 +35,8 @@ import { buildOf, fighter, rosterOf, warlockSorcerer, wizard } from './test/fact
 const wiz = deriveBuild(wizard());
 const barbarian = (ruleset: '2014' | '2024' = '2024') =>
   deriveBuild(buildOf({ ruleset, classes: [{ classId: 'barbarian', level: 5 }], defenses: { ...buildOf().defenses, armorId: 'none' } }));
+const berserker = (ruleset: '2014' | '2024') =>
+  deriveBuild(buildOf({ ruleset, classes: [{ classId: 'barbarian', level: 5, subclassId: 'berserker' }], defenses: { ...buildOf().defenses, armorId: 'none' } }));
 const sorcerer = deriveBuild(buildOf({ ruleset: '2024', classes: [{ classId: 'sorcerer', level: 5 }] }));
 
 /** What the host makes of what a phone did, given what each was looking at. */
@@ -84,6 +86,8 @@ describe('§188: a mark', () => {
     ['a resource', barbarian(), (p) => spendResource(p, sheetOf(barbarian(), p).resources[0].held.key, 3)],
     ['a rage', barbarian(), (p) => setTurnSlot(startRage(barbarian(), p), 'bonusAction', true)],
     ['a 2014 rage', barbarian('2014'), (p) => setTurnSlot(startRage(barbarian('2014'), p), 'bonusAction', true)],
+    ['a frenzy', berserker('2014'), (p) => setTurnSlot(startRage(berserker('2014'), p, true), 'bonusAction', true)],
+    ['a Reckless Attack', berserker('2024'), declareReckless],
     ['Innate Sorcery', sorcerer, (p) => setTurnSlot(startInnate(sorcerer, p), 'bonusAction', true)],
     ['a spell', wiz, (p) => payForCast(wiz, p, wiz.spellcasting.chosen.find((s) => s.id === 'fireball')!, { kind: 'slot', level: 3 } as never).play],
   ];
@@ -101,6 +105,12 @@ describe('§188: a mark', () => {
     expect(played(across(wiz, was, was, { ...next, concentratingOn: undefined }))).toMatchObject({ conditions: [] });
     const raging = startRage(barbarian(), emptyPlay());
     expect(played(across(barbarian(), raging, raging, endRage(raging))).rage).toBeUndefined();
+  });
+
+  it('says why a Reckless Attack is too late', () => {
+    const ctx = berserker('2024');
+    const swung = { ...emptyPlay(), turn: { ...emptyPlay().turn, attacked: true as const } };
+    expect(across(ctx, swung, emptyPlay(), declareReckless(emptyPlay()))).toHaveProperty('why');
   });
 
   it('pays for a rage once when both sides start it', () => {

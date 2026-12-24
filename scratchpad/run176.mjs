@@ -59,7 +59,7 @@ const open = async (options, store) => {
   page.frames_ = [];
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
   page.on('pageerror', (e) => page.errors.push(String(e)));
-  page.on('websocket', (ws) => ws.on('framereceived', (f) => page.frames_.push(String(f.payload))));
+  page.on('websocket', (ws) => ws.on('framereceived', (f) => page.frames_.push(String(f.payload).replace(/^[^{]*/, ''))));
   await page.addInitScript((entries) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
@@ -167,9 +167,10 @@ for (const [device, options, theme, me, name] of [
   const forged = await player.evaluate(async ({ url, room, rosterId }) => {
     const at = new URL(url);
     at.searchParams.set('room', room);
+    at.searchParams.set('me', localStorage.getItem('dnd-forge:device:v1')); // §193: as the phone in the chair
     const ws = new WebSocket(at);
     const heard = [];
-    ws.onmessage = (e) => heard.push(JSON.parse(e.data));
+    ws.onmessage = (e) => heard.push(JSON.parse(String(e.data).replace(/^[^{]*/, '')));
     await new Promise((ok) => (ws.onopen = ok));
     const ask = { kind: 'act', rosterId, id: 'forged', turn: '1:k1', act: { type: 'attack', attackId: '0', target: 'm1' } };
     ws.send(JSON.stringify(ask));

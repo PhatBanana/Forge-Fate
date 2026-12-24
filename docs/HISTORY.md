@@ -10898,6 +10898,13 @@ The SRD fixtures carry the wording for both marks, both auras and the monsters' 
 only the names and levels of Sculpt Spells and Empowered Evocation, so those two follow the books
 as remembered. 2014's Hex is not in SRD 5.1 and is treated as 2024's.
 
+**A walk that is stopped stays stopped.** Reading §196 to this section together found what no one
+of them could see. A frog's bite took hold of a fighter who then walked off out of it. A wolf caught
+in a web bit somebody fifteen feet away. The second swing of a walk did not know what the first had
+done, and a character dropped on the way out finished the walk, which was older than any of this.
+All four now read the fight as it is being written. A Frenzied Rage or a Reckless Attack from the
+phone's own card reaches the table as what it is.
+
 Not done. The dragon's flight after its Wing Attack is the DM's, and so is what a row says that is
 not a condition: a halved speed, a penalty to AC, a demiplane. The rows that bite later, Ink Cloud and Radiant Teleport,
 are still by hand, and 2024's "not again until its next turn" is not held to. An aura does not
