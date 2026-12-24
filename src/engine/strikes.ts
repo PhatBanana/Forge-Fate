@@ -45,6 +45,8 @@ export interface Strike {
   magical?: boolean;
   /** True for a spell attack, which some defences are written against. */
   spell?: boolean;
+  /** §182: what gives the roll advantage, when it is the attack's own doing. */
+  favoured?: string;
   /** A miss still deals half, as Acid Arrow's does. */
   halfOnMiss?: boolean;
   /**

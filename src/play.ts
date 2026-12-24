@@ -188,6 +188,8 @@ export interface PlayState {
    * given one.
    */
   inspiration?: boolean;
+  /** §182: rounds left of a 2024 Sorcerer's Innate Sorcery, while it is on. */
+  innateSorcery?: number;
 }
 
 export function emptyPlay(): PlayState {
@@ -643,6 +645,8 @@ export function shortRest(
   play: PlayState,
   shortRechargeKeys: ShortRestReturn[] = [],
   customResources: CustomResource[] = [],
+  /** §182: levels of exhaustion it takes off, which is a 2024 Ranger's one. */
+  eases = 0,
 ): PlayState {
   const resourcesSpent = { ...play.resourcesSpent };
   for (const back of shortRechargeKeys) {
@@ -659,8 +663,11 @@ export function shortRest(
     pactSpent: 0,
     resourcesSpent,
     customValues: rechargeCustom(play.customValues, customResources, 'short'),
-    // A short rest is an hour long, so whatever was left of a turn is over.
+    exhaustion: Math.max(0, play.exhaustion - eases),
+    // A short rest is an hour long, so whatever was left of a turn is over,
+    // and so is a minute of anything.
     turn: emptyTurn(),
+    innateSorcery: undefined,
   };
 }
 
@@ -819,7 +826,9 @@ export function addTimedCondition(play: PlayState, id: string, rounds: number): 
  * nothing come off. Untimed conditions are untouched - they end when the save
  * is made or the spell drops, which is the table's call.
  */
-export function tickConditions(play: PlayState): PlayState {
+export function tickConditions(was: PlayState): PlayState {
+  // §182: the same clock, for the one feature that runs on it.
+  const play = was.innateSorcery ? { ...was, innateSorcery: was.innateSorcery - 1 || undefined } : was;
   if (!play.conditionTimers || !Object.keys(play.conditionTimers).length) return play;
   const conditionTimers: Record<string, number> = {};
   const expired: string[] = [];

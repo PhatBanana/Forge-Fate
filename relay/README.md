@@ -99,7 +99,8 @@ machine, or with `--proxied`, a caller is the address the proxy passes on. Expir
 swept daily, on startup, and when admitting a new room.
 
 Back up the data directory and preserve file modification times, which
-determine expiry. It contains private table data in plain JSON. Restrict
+determine expiry. `rsync -a` does, and can run while the relay does: every
+file is written whole and then renamed into place. It contains private table data in plain JSON. Restrict
 access to the directory and its backups. Restore it with the relay
 stopped and with the relay user's ownership. To delete either copy, close
 the DM's table first to stop automatic view uploads, then send an

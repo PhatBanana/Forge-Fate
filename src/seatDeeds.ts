@@ -19,6 +19,7 @@ import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
 import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, standUpFrom } from './fightGrapple';
 import { combatantName } from './hitPoints';
+import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
 
 /**
@@ -45,6 +46,7 @@ const LABELS: Record<Deed, string> = {
   shove: 'Shove back',
   trip: 'Knock down',
   release: 'Let go',
+  innate: 'Innate Sorcery',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -115,6 +117,11 @@ export function deedsFor(
     grab('shove', near);
     grab('trip', near.filter((c) => !conditionsOf(view, c).includes('prone')));
   }
+  const play = me.kind === 'character' && view.roster.entries.find((e) => e.id === me.rosterId)?.play;
+  const innate = play && innateSorcery(ctx, play);
+  if (left.bonus && innate && innate.cost && !innate.rounds) {
+    deeds.push({ id: 'innate', label: innateLabel(innate), bonus: true });
+  }
   offer('dash');
   offer('disengage');
   offer('dodge');
@@ -181,6 +188,10 @@ export function doDeed(
       return take(`helps against ${target ? combatantName(target, view.roster) : 'them'}`, (play) =>
         target ? helpAgainst(play, target.id) : play,
       );
+    case 'innate': {
+      const ctx = view.buildOf(me.rosterId);
+      return take('calls on Innate Sorcery', (play) => (ctx ? startInnate(ctx, play) : play));
+    }
     case 'disengage':
       return take('disengages', (play) => setStance(play, 'disengage'));
     case 'dodge':

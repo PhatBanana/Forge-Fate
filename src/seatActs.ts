@@ -122,7 +122,7 @@ function spellOption(
   let unaimed = false;
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
-    const casting = castingOf(ctx, spell, level);
+    const casting = castingOf(ctx, play, spell, level);
     const picks = casting && picksOf(casting);
     if (casting && picks === null) unaimed = true;
     if (!casting || !picks) return [];
@@ -328,7 +328,7 @@ export function takeAct(
   if (near && first && targets.some((c) => c.at && distanceBetween(first, c.at) > near)) {
     return { why: `The others have to be within ${near} feet of the first.` };
   }
-  const { effect } = castingOf(ctx, spell, way.level)!;
+  const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
   let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
 
   if (effect.kind === 'strikes') {
@@ -391,7 +391,7 @@ function layGround(
 
   const who = { name: combatantName(me, view.roster), id: me.id };
   const spell = spellOf(ctx, option.id);
-  const { effect } = castingOf(ctx, spell, way.level)!;
+  const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
   if (effect.kind !== 'save') return { why: 'You cannot do that now.' };
   const caught = caughtIn(field.sight, area, placed, me.id, view.encounter.combatants).filter((c) =>
     c.kind === 'monster' ? c.hp > 0 : mendable(view, c),

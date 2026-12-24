@@ -223,9 +223,11 @@ written and is not now.
 - `[x]` **2024 class features and Wild Shape** — §168.
 - `[x]` **Features that are text and could be numbers** — §169.
 - `[x]` **Small limited uses** — §169.
-- `[ ]` **What those features do in play.** **S**. Innate Sorcery's +1 DC and
-  advantage, Primal Knowledge's Strength checks while raging, and Tireless
-  taking off exhaustion on a short rest are still text.
+- `[x]` **What those features do in play** — §182: Innate Sorcery, Primal
+  Knowledge and Tireless.
+- `[ ]` **Rage in a fight, both editions.** **M**. Rages are counted and nothing
+  else: no bonus damage (only the damage estimates have it), no resistance, and no
+  advantage on Strength checks and saves.
 - `[ ]` **Invocations and subclass spells, checked.** **M**. Invocation text and
   level requirements are unchecked for 2024, and each subclass has one spell
   list for both editions; the SRD's Fiend list differs from it.

@@ -67,7 +67,11 @@ import {
   setCustomValue,
 } from '../play';
 import type { PlayState, TurnSlot } from '../play';
-import { restoredOn, sheetOf } from '../sheet';
+import { easedByShortRest, restoredOn, sheetOf } from '../sheet';
+import { innateNote } from '../innateSorcery';
+import { InnateSwitch } from './InnateSwitch';
+import { primalModifier } from '../engine/proficiency';
+import { raised } from '../seatRolls';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollDie, rollNotation } from '../engine/dice';
 import type { D20Mode, RollKind } from '../engine/dice';
 
@@ -359,8 +363,8 @@ export function CharacterSheet({
     );
 
   /** A d20 roll under the current advantage setting: checks, saves, attacks. */
-  const rollCheck = (kind: RollKind, label: string, modifier: number) =>
-    logRoll(play, kind, label, rollD20(modifier, mode, defaultRng));
+  const rollCheck = (kind: RollKind, label: string, modifier: number, up = false) =>
+    logRoll(play, kind, label, rollD20(modifier, up ? raised(mode) : mode, defaultRng));
 
   /** Damage, which is not a d20 and so is never rolled with advantage. */
   const rollDamageLine = (label: string, notation: string, crit: boolean) => {
@@ -608,7 +612,9 @@ export function CharacterSheet({
                 }
               >
                 <ul className="cs-list">
-                  {profs.skills.map((skill) => (
+                  {profs.skills.map((skill) => {
+                    const primal = primalModifier(skill, ctx);
+                    return (
                     <li
                       key={skill.skill}
                       className={called?.skillId === skill.skill ? 'is-called' : ''}
@@ -627,9 +633,22 @@ export function CharacterSheet({
                       <span className="name">
                         {skill.name} <em>{ABILITY_NAMES[skill.ability].slice(0, 3)}</em>
                         {called?.skillId === skill.skill && <u aria-hidden="true">← called</u>}
+                        {primal !== null && (
+                          <span className="cs-primal" title="Primal Knowledge: a Strength check while you rage, which Rage gives advantage on">
+                            {' '}
+                            <Rollable
+                              label={`${skill.name} with Strength, raging`}
+                              onRoll={() => rollCheck('check', `${skill.name} (Strength, raging)`, primal, true)}
+                            >
+                              {signed(primal)}
+                            </Rollable>{' '}
+                            raging
+                          </span>
+                        )}
                       </span>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </Box>
             </div>
@@ -1127,6 +1146,7 @@ export function CharacterSheet({
                   {casting.sources.length === 1 && ' — the spell list is on the second page.'}
                 </p>
               ))}
+            {innateNote(ctx, play) && <p className="cs-para">{innateNote(ctx, play)}</p>}
           </Box>
 
           {(resources.length > 0 || customResources.length > 0) && (
@@ -1152,6 +1172,9 @@ export function CharacterSheet({
                       {held.detail && <em> {held.detail}</em>}
                       <em> {RECHARGE_LABEL[recharge]}</em>
                     </span>
+                    {held.resource.id === 'innate-sorcery' && (
+                      <InnateSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
+                    )}
                     {held.resource.display === 'pips' ? (
                       <Pips
                         total={held.max}
@@ -1308,7 +1331,7 @@ export function CharacterSheet({
           <div className="cs-screen cs-rests">
             <button
               className="btn btn-sm"
-              onClick={() => onPlayChange(shortRest(play, shortRechargeKeys, customResources))}
+              onClick={() => onPlayChange(shortRest(play, shortRechargeKeys, customResources, easedByShortRest(ctx)))}
             >
               Short rest
             </button>

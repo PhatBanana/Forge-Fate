@@ -9,6 +9,7 @@ import type { CastingBlock } from './engine/components';
 import { sourceForSpell } from './engine/spellcasting';
 import { effectOf, rayBonus } from './engine/spellEffects';
 import { discipleOfLife } from './engine/healing';
+import { isInnate } from './innateSorcery';
 import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
 import { inflictsOf } from './data/spellConditions';
 
@@ -76,8 +77,9 @@ export const blocksOn = (ctx: BuildContext, spell: Spell, silenced?: boolean): C
   });
 
 /** What this casting does to somebody, when the battle can resolve it. */
-export function castingOf(ctx: BuildContext, spell: Spell, slotLevel: number): Casting | null {
+export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slotLevel: number): Casting | null {
   const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
+  const innate = isInnate(play, spell, source);
   const castingMod = source?.mod ?? 0;
   const inflicts = inflictsOf(spell, ctx.build.ruleset);
   const found = effectOf(spell, {
@@ -87,7 +89,7 @@ export function castingOf(ctx: BuildContext, spell: Spell, slotLevel: number): C
     castingMod,
     perRay: rayBonus(spell, ctx.build.classOptionIds, castingMod),
     toHit: source?.attackBonus ?? null,
-    saveDc: source?.saveDc ?? null,
+    saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
   });
   if (!found) return null;
@@ -96,7 +98,9 @@ export function castingOf(ctx: BuildContext, spell: Spell, slotLevel: number): C
   const effect =
     cluster && found.kind === 'save'
       ? { ...found, limit: cluster.limit + (cluster.perSlot ?? 0) * Math.max(0, slotLevel - spell.level) }
-      : found;
+      : innate && found.kind === 'strikes'
+        ? { ...found, strikes: found.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) }
+        : found;
   return {
     label: spell.name,
     effect,

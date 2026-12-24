@@ -379,7 +379,7 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pips',
       minLevel: 1,
       rulesets: IN_2024,
-      note: 'For a minute, +1 to your Sorcerer spell save DC and advantage on your Sorcerer spell attacks. Neither is added for you.',
+      note: 'For a minute, +1 to your Sorcerer spell save DC and advantage on your Sorcerer spell attacks. Both are added in a fight while it is on.',
     },
     {
       id: 'sorcerous-restoration',

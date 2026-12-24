@@ -899,3 +899,23 @@ describe('potions and scrolls', () => {
     expect(view.play.rolls[0].label).toMatch(/potion of healing/i);
   });
 });
+
+describe('§182: the 2024 features on the sheet', () => {
+  it('switches Innate Sorcery on and off, and says what it is doing', async () => {
+    const user = userEvent.setup();
+    const view = setup(buildOf({ ruleset: '2024', classes: [{ classId: 'sorcerer', level: 3 }] }));
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(view.play).toMatchObject({ innateSorcery: 10, resourcesSpent: { 'sorcerer:innate-sorcery': 1 } });
+    expect(screen.getByText(/with advantage to hit\. 10 rounds left/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'End it (10 left)' }));
+    expect(view.play.innateSorcery).toBeUndefined();
+    expect(view.play.resourcesSpent).toEqual({ 'sorcerer:innate-sorcery': 1 });
+  });
+
+  it('rests a Ranger’s exhaustion off', async () => {
+    const user = userEvent.setup();
+    const view = setup(buildOf({ ruleset: '2024', classes: [{ classId: 'ranger', level: 10 }] }), { ...emptyPlay(), exhaustion: 2 });
+    await user.click(screen.getByRole('button', { name: 'Short rest' }));
+    expect(view.play.exhaustion).toBe(1);
+  });
+});

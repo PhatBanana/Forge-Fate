@@ -81,7 +81,7 @@ import {
   cannotAct,
   mayApproach,
 } from '../engine/advantage';
-import { restoredOn } from '../sheet';
+import { easedByShortRest, restoredOn } from '../sheet';
 import { describeSpoils, spoilsFor } from '../engine/spoils';
 import {
   activeCampaign,
@@ -4390,7 +4390,7 @@ export function TableTab({
       );
       const rested =
         kind === 'short'
-          ? shortRest(entry.play, shortKeys, custom)
+          ? shortRest(entry.play, shortKeys, custom, easedByShortRest(info.ctx))
           : longRest(entry.play, hitDice, custom);
       updated = updatePlay(updated, entry.id, rested);
     }

@@ -295,7 +295,7 @@ export function strikesInto(
   if (wornDown) rulingNotes.add(`exhaustion −${wornDown} to the roll`);
 
   for (const [i, strike] of strikes.entries()) {
-    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0 });
+    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0, favoured: strike.favoured });
     // Names every circumstance, including the ones that cancelled, and the die
     // that follows is the die it describes.
     const said = [...rulings, describeOdds(odds)].filter(Boolean);

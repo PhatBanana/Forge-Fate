@@ -169,3 +169,8 @@ export function restoredOn(ctx: BuildContext, moment: 'encounter' | 'short'): Sh
   const held = resourcesOf(ctx);
   return moment === 'short' ? restoredKeys(held, moment) : restoredKeys(held, moment);
 }
+
+/** §182: the levels of exhaustion a short rest takes off this character. Only
+    the 2024 Ranger's Tireless does, and it is one. */
+export const easedByShortRest = (ctx: BuildContext): number =>
+  ctx.features.some((f) => f.name === 'Tireless') ? 1 : 0;

@@ -10273,3 +10273,29 @@ Odo's chair, or poses as the DM, hears what is whispered to them.
 
 Gates: `scratchpad/run181.mjs`, two players, a DM who reloads, and a bare socket in
 the room reading every frame.
+
+## 182. Three 2024 features that were only text
+
+§169 counted the uses and left what they did to the table.
+
+**Innate Sorcery is switched on.** It takes the bonus action from the DM's menu or a
+player's own turn, or a button beside its uses on either sheet. For ten rounds of the
+fight's clock a Sorcerer's spells are one harder to save against and have advantage to
+hit, and the log names it. Another class's spells do not get it. From 7th level
+Sorcery Incarnate buys another with 2 sorcery points, once the uses are gone (SRD
+5.2). A rest ends it.
+
+**Primal Knowledge is a second roll.** Acrobatics, Intimidation, Perception, Stealth
+and Survival each gain a "(Strength, raging)" beside the ordinary one, where Strength
+is the better number. It rolls with Rage's advantage. It is offered whether or not
+they are raging, because the app does not know.
+
+**Tireless is part of the short rest.** One level of exhaustion, from the sheet's
+button and from the party's.
+
+**What that turned up.** Rage is counted, and in a fight it does nothing: no bonus
+damage, no resistance, no advantage. The README claimed only the smaller gap. It says
+this one now, and it is on the roadmap.
+
+Gates: `scratchpad/run182.mjs`, a sorcerer on a phone, a barbarian's seat and a
+ranger's short rest.

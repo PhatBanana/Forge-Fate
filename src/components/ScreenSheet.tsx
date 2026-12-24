@@ -7,6 +7,8 @@ import { optionGroups } from '../engine/classOptions';
 import { featById } from '../data/feats';
 import { abilityMod } from '../engine/character';
 import type { BuildContext } from '../engine/character';
+import { innateNote } from '../innateSorcery';
+import { InnateSwitch } from './InnateSwitch';
 import { resourcesOf, sheetOf } from '../sheet';
 import { verdict } from '../checkCall';
 import type { Called } from '../checkCall';
@@ -422,8 +424,12 @@ export function ScreenSheet({
                     onSpend={() => onPlayChange(spendResource(play, held.key, held.max))}
                     onRestore={() => onPlayChange(restoreResource(play, held.key))}
                   />
+                  {held.resource.id === 'innate-sorcery' && (
+                    <InnateSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
+                  )}
                 </div>
               ))}
+              {innateNote(ctx, play) && <p className="hint">{innateNote(ctx, play)}</p>}
             </section>
           )}
         </div>

@@ -550,3 +550,68 @@ describe('whose act it is', () => {
     expect(isActAsk({ ...good, id: undefined })).toBe(false);
   });
 });
+
+/** §182: a 2024 Sorcerer in the wizard's place. */
+describe('Innate Sorcery', () => {
+  const sorcerer = (level: number, play = {}) => {
+    const roster = fight('c1');
+    const build: Build = {
+      ...mage(),
+      ruleset: '2024',
+      classes: [{ classId: 'sorcerer', level }],
+      baseScores: { str: 8, dex: 14, con: 14, int: 8, wis: 10, cha: 15 },
+      spellIds: ['fire-bolt', 'scorching-ray', 'hold-person', 'fireball'],
+      preparedIds: ['scorching-ray', 'hold-person', 'fireball'],
+    };
+    return {
+      ...roster,
+      entries: roster.entries.map((e) => (e.id === 'c1' ? { ...e, build, play: { ...e.play, ...play } } : e)),
+    };
+  };
+  const playOf = (roster: Roster) => roster.entries.find((e) => e.id === 'c1')!.play;
+  const offered = (t: ReturnType<typeof table>) => t.turn!.deeds.find((d) => d.id === 'innate');
+  const on = { type: 'deed', deed: 'innate', bonus: true } as const;
+  const logOf = (roster: Roster) => activeEncounter(roster).log!.map((l) => l.text).join('\n');
+
+  it('takes the bonus action and a use, and is not offered twice', () => {
+    const t = table(sorcerer(5));
+    expect(offered(t)).toMatchObject({ label: 'Innate Sorcery', bonus: true });
+    const after = done(t.act('c1', on)).roster;
+    expect(playOf(after)).toMatchObject({ innateSorcery: 10, resourcesSpent: { 'sorcerer:innate-sorcery': 1 } });
+    expect(playOf(after).turn.bonusAction).toBe(true);
+    expect(offered(table(updatePlay(after, 'c1', { ...playOf(after), turn: { ...playOf(after).turn, bonusAction: false } })))).toBeUndefined();
+    expect(isActAsk({ rosterId: 'c1', id: 'x', turn: 'y', act: on })).toBe(true);
+  });
+
+  it('gives a Sorcerer spell advantage to hit, and one more to beat', () => {
+    const bolt = (play: object) => {
+      const t = table(sorcerer(5, play));
+      return logOf(done(t.act('c1', { type: 'cast', spellId: 'fire-bolt', slot: 0, targets: [t.id('Orc')] })).roster);
+    };
+    expect(bolt({})).not.toContain('Innate Sorcery');
+    expect(bolt({ innateSorcery: 3 })).toContain('advantage: Innate Sorcery');
+    const dc = (play: object) => {
+      const t = table(sorcerer(5, play));
+      const out = done(t.act('c1', { type: 'place', spellId: 'fireball', slot: 3, at: { x: 13, y: 5 } })).roster;
+      return Number(/DC (\d+)/.exec(logOf(out))![1]);
+    };
+    expect(dc({ innateSorcery: 3 })).toBe(dc({}) + 1);
+  });
+
+  it('costs 2 sorcery points from 7th level, once the uses are gone', () => {
+    const spent = { resourcesSpent: { 'sorcerer:innate-sorcery': 2 } };
+    expect(offered(table(sorcerer(6, spent)))).toBeUndefined();
+    const t = table(sorcerer(7, spent));
+    expect(offered(t)!.label).toBe('Innate Sorcery (2 sorcery points)');
+    expect(playOf(done(t.act('c1', on)).roster).resourcesSpent).toEqual({
+      'sorcerer:innate-sorcery': 2,
+      'sorcerer:sorcery-points': 2,
+    });
+    const broke = { resourcesSpent: { 'sorcerer:innate-sorcery': 2, 'sorcerer:sorcery-points': 6 } };
+    expect(offered(table(sorcerer(7, broke)))).toBeUndefined();
+  });
+
+  it('is nobody else’s', () => {
+    expect(offered(table(fight('c1')))).toBeUndefined();
+  });
+});

@@ -1,6 +1,7 @@
 import { ABILITIES, ABILITY_NAMES } from './types';
 import { saveBonusOf } from './engine/character';
 import type { BuildContext } from './engine/character';
+import { primalModifier } from './engine/proficiency';
 import { parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { D20Mode, Rng } from './engine/dice';
 import { appendLog, isRunning, setInitiative } from './encounter';
@@ -27,7 +28,7 @@ import { signed } from './format';
 
 /** One thing this character can roll, ready to be rolled. */
 export type RollOption =
-  | { id: string; label: string; group: string; kind: 'd20'; modifier: number; initiative?: true }
+  | { id: string; label: string; group: string; kind: 'd20'; modifier: number; initiative?: true; up?: true }
   | { id: string; label: string; group: string; kind: 'damage'; notation: string; crit: boolean };
 
 /** What the phone rolled, as it travels up the wire. */
@@ -60,12 +61,20 @@ export function rollOptionsFor(ctx: BuildContext): RollOption[] {
   }
   for (const line of ctx.proficiencies.skills) {
     out.push({ id: `skill:${line.skill}`, label: line.name, group: 'Skills', kind: 'd20', modifier: line.modifier });
+    // §182: Rage gives advantage on Strength checks, and this is one.
+    const primal = primalModifier(line, ctx);
+    if (primal !== null) {
+      out.push({ id: `primal:${line.skill}`, label: `${line.name} (Strength, raging)`, group: 'Skills', kind: 'd20', modifier: primal, up: true });
+    }
   }
   for (const ability of ABILITIES) {
     out.push({ id: `check:${ability}`, label: `${ABILITY_NAMES[ability]} check`, group: 'Ability checks', kind: 'd20', modifier: ctx.mods[ability] });
   }
   return out;
 }
+
+/** One more reason for advantage: it cancels disadvantage and does not stack. */
+export const raised = (mode: D20Mode): D20Mode => (mode === 'disadvantage' ? 'normal' : 'advantage');
 
 /** Roll one option. Advantage applies to a d20; damage ignores it. */
 export function performRoll(
@@ -74,7 +83,7 @@ export function performRoll(
   rng: Rng,
 ): { total: number; detail: string; natural: 20 | 1 | null } {
   if (option.kind === 'd20') {
-    const roll = rollD20(option.modifier, mode, rng);
+    const roll = rollD20(option.modifier, option.up ? raised(mode) : mode, rng);
     return { total: roll.total, detail: roll.working, natural: roll.natural };
   }
   const roll = rollDamage(parseNotation(option.notation)!, option.crit, rng);

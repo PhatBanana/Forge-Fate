@@ -35,6 +35,22 @@ export interface SkillLine {
   notes: string[];
 }
 
+/** §182: what Primal Knowledge lets a raging Barbarian do with Strength. */
+const PRIMAL: readonly SkillId[] = ['acrobatics', 'intimidation', 'perception', 'stealth', 'survival'];
+
+/**
+ * §182: a skill's modifier as a Strength check, where a 2024 Barbarian may make
+ * it one while raging and would want to. Only the ability changes hands: the
+ * proficiency and everything else on the line stays.
+ */
+export function primalModifier(
+  line: SkillLine,
+  { features, mods }: { features: { name: string }[]; mods: Record<Ability, number> },
+): number | null {
+  if (!PRIMAL.includes(line.skill) || !features.some((f) => f.name === 'Primal Knowledge')) return null;
+  return mods.str > mods[line.ability] ? line.modifier - mods[line.ability] + mods.str : null;
+}
+
 export interface ProficiencyResult {
   skills: SkillLine[];
   passivePerception: number;

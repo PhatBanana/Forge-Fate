@@ -454,9 +454,9 @@ is written from the books, and the app says which is which.
   they keep their 2014 wording.
 - **Artificer infusions are not modelled**, and two class resources are
   2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
-- **A few 2024 class features are counted and not applied.** Innate Sorcery's
-  better DC and advantage, Primal Knowledge's Strength checks while raging, and
-  the exhaustion Tireless removes on a short rest are yours to add.
+- **Rage is counted and not applied in a fight.** The damage estimates
+  include its bonus damage. At the table that, the resistance and the advantage on
+  Strength are yours to add.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 

@@ -26,6 +26,7 @@ import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from '../casting';
 import type { Payment } from '../casting';
+import { innateLabel, innateNote, innateSorcery, startInnate } from '../innateSorcery';
 
 /**
  * The command menu: what an action can be spent on, the way the old RPGs
@@ -259,7 +260,7 @@ export function CommandMenu({
 
     setLastRoll(`Cast ${spell.name}`);
     // Arms a tool and writes nothing, so it cannot collide with the write below.
-    const casts = onCast ? castingOf(ctx, spell, pay?.level ?? spell.level) : null;
+    const casts = onCast ? castingOf(ctx, play, spell, pay?.level ?? spell.level) : null;
     if (casts) onCast?.(casts);
     onAct(paid);
     done();
@@ -386,6 +387,7 @@ export function CommandMenu({
     done();
   };
 
+  const innate = innateSorcery(ctx, play);
   const slotSummary = casting.casts
     ? casting.bySpellLevel
         .map((total, i) => ({ level: i + 1, left: slotsLeft(play, i + 1, total), total }))
@@ -467,6 +469,18 @@ export function CommandMenu({
               item('Attack', () => setSub('attack'), 'The weapons in hand', attackLines.length)}
             {spells.length > 0 &&
               item('Cast a spell', () => setSub('cast'), 'Against real slots', spells.length)}
+            {slot === 'bonus' && innate?.cost && !innate.rounds &&
+              item(
+                innateLabel(innate),
+                () => {
+                  onAct({
+                    play: setTurnSlot(startInnate(ctx, play), 'bonusAction', true),
+                    log: 'calls on Innate Sorcery: ten rounds of +1 to their Sorcerer spell DC and advantage on those attacks.',
+                  });
+                  done();
+                },
+                '+1 to your Sorcerer spell DC and advantage on Sorcerer spell attacks, for ten rounds',
+              )}
             {slot === 'action' &&
               item(
                 'Dash',
@@ -668,6 +682,7 @@ export function CommandMenu({
               </button>
             )}
           </p>
+          {innateNote(ctx, play) && <p className="cmd-note">{innateNote(ctx, play)}</p>}
           <div className="hud-spell-list">
             {spells.map((spell) => {
               const payable = spell.level === 0 || slotFor(spell) !== null;
