@@ -9827,3 +9827,44 @@ sounds like a use and fails if nothing counts it.
 is public domain under the Unlicense; the SRD text keeps CC-BY-4.0.
 
 Gates: `scratchpad/run169.mjs`, both themes.
+
+## 170. The shared board
+
+The goal has a name now: a whole virtual tabletop, one a group in five houses
+can play on. The first thing in the way was that a player had no map. §93 kept
+it off the seat because the board was on the table in front of everybody, and
+that stops being true the moment somebody is not in the room.
+
+**What players may know is worked out before it is sent.** The host used to
+broadcast its whole roster over the relay: the map's seed, the hidden rooms, the
+trap notes, every monster's hit points. The seat did not draw them, and they
+were in its memory all the same. `playersView.ts` builds a second fight out of
+named fields, so a field added later is private until somebody says otherwise.
+A half-seen room is cut to the part that was seen. Monsters are healthy, hurt or
+down. A turn taken by something unseen says only that. Until the battle screen
+has worked this out, a relay is sent nothing at all.
+
+**Two pairs of eyes.** One message goes to every phone, so the secrecy line is
+what the *party* knows. What each character sees is computed on the true map and
+sent with it, and a seat opens on its own character's view.
+
+**A step is asked for, and the DM's screen takes it.** §92's rule stands: one
+device writes. A player's walk goes through the same `walkInto` as the DM's
+click, so it provokes, springs and burns the same way, and it is priced from the
+player's feet whoever the DM has selected. The lit squares and the squares
+accepted come from one function. A creature the player cannot see leaves no gap
+in them; walking into it is refused with "Something is in the way." Outside a
+fight players roam wherever they have been. The DM can switch all of it off.
+
+**Two taps, not one**, because leaving an ogre's reach costs a swing.
+
+**Found on the way.** A phone that joined from another screen had its hello
+answered while it was not listening, then waited on "the DM's table to answer"
+until something changed. It asks again on sitting down.
+
+**The relay can live on a server.** It pings, so a phone that vanished stops
+holding a chair, and it can listen on localhost behind a proxy. `relay/README.md`
+has the service file and the proxy lines.
+
+Gates: `scratchpad/run170.mjs`, two devices over a real relay, phone and desktop.
+It searches every frame the player receives for what should not be there.

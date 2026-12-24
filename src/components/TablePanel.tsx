@@ -22,6 +22,8 @@ export function TablePanel({
   onRelayChange,
   seats,
   entries,
+  playersMove,
+  onPlayersMove,
 }: {
   /** The room this table is meeting in, or null before one is opened. */
   relay: RelayConfig | null;
@@ -31,6 +33,9 @@ export function TablePanel({
   seats: Seat[];
   /** Everyone who could be handed an invitation, named. */
   entries: { id: string; name: string }[];
+  /** §170: whether players walk their own tokens, and the switch for it. */
+  playersMove: boolean;
+  onPlayersMove: (on: boolean) => void;
 }) {
   const [relayUrl, setRelayUrl] = useState('');
   /** Which seat's invitation is showing as a QR, one at a time. */
@@ -41,6 +46,14 @@ export function TablePanel({
         title="The table"
         subtitle="Phones join over a relay — a room that forwards and forgets. relay/README.md ships two you can run."
       >
+        <label className="hint" style={{ display: 'block', marginTop: 0 }}>
+          <input
+            type="checkbox"
+            checked={playersMove}
+            onChange={(e) => onPlayersMove(e.target.checked)}
+          />{' '}
+          Players move their own tokens — on their turn in a fight, freely outside one
+        </label>
         {!relay ? (
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <input

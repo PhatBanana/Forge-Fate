@@ -105,6 +105,8 @@ import type { MapCoreProps } from './mapContract';
 import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import { TablePanel } from './TablePanel';
+import { playersView, stepsFor, whoSteps } from '../playersView';
+import type { PlayersView, StepAsk } from '../playersView';
 import { GroupSaves } from './GroupSaves';
 import { AskTheTable } from './AskTheTable';
 import { FallenPanel } from './FallenPanel';
@@ -138,6 +140,7 @@ import {
   walkPlanFor as moveWalkPlanFor,
   walkerOf as moveWalkerOf,
 } from '../fightMovement';
+import type { WalkPlan } from '../fightMovement';
 import {
   biteZone as zoneBite,
   dropZone as zoneDrop,
@@ -332,6 +335,8 @@ type Tool =
       from: Square | null;
     };
 
+/** §170: whether players may walk their own tokens. On unless switched off. */
+const PLAYERS_MOVE_KEY = 'dnd-forge:players-move:v1';
 
 export function TableTab({
   roster,
@@ -351,6 +356,9 @@ export function TableTab({
   call = null,
   onCall,
   answers,
+  onPlayersView,
+  steps,
+  onStepDone,
   say,
   aside,
 }: {
@@ -413,6 +421,13 @@ export function TableTab({
   onCall?: (call: CheckCall) => void;
   /** §143: what each seat rolled for the save being asked, by roster id. */
   answers?: Record<string, number>;
+  /** §170: handed the fight as players may know it, every time that changes,
+      and null on the way out. Absent while nobody is watching. */
+  onPlayersView?: (view: PlayersView | null) => void;
+  /** §170: steps players have asked for, oldest first. */
+  steps?: StepAsk[];
+  /** §170: the oldest one has been dealt with - refused, when there is a why. */
+  onStepDone?: (ask: StepAsk, why?: string) => void;
   /**
    * §83: the battle is the screen where this matters most - almost every
    * control is in a drawer covering the board it acts on, so the result of a
@@ -1038,7 +1053,14 @@ export function TableTab({
    * this is now reachable from the turn planner as well as from a click, and
    * a plan is only a proposal until this agrees to it.
    */
-  const walkInto = (updated: Roster, mover: Combatant, to: Square): Roster | null => {
+  const walkInto = (
+    updated: Roster,
+    mover: Combatant,
+    to: Square,
+    /* §170: a player's walk is priced from their own feet, whoever the DM
+       happens to have selected. */
+    { routeTo: routeChoice, budget: walkBudget }: WalkPlan = walkPlan,
+  ): Roster | null => {
     const encNow = activeEncounter(updated);
     const self = encNow.combatants.find((c) => c.id === mover.id);
     if (!self?.at) return null;
@@ -3354,6 +3376,81 @@ export function TableTab({
     if (id !== selected?.id) return;
     moveSelected(to);
   };
+
+  /*
+    §170: what the players see, handed up for the wire. Every write to the
+    fight changes it, so it is worked out once per change and only while
+    somebody is watching - `onPlayersView` is absent until then.
+  */
+  const [playersMove, setPlayersMove] = useState(() => read(PLAYERS_MOVE_KEY) !== '0');
+  const shared = useMemo(
+    () =>
+      onPlayersView
+        ? playersView({
+            view: fight,
+            sight: sightContext,
+            visible: partyVisible,
+            litAt,
+            gloom,
+            tokens,
+            moves: playersMove,
+          })
+        : null,
+    // `fight` and `tokens` are rebuilt every render from exactly these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, flashes, floats, lunges, walks],
+  );
+  useEffect(() => {
+    onPlayersView?.(shared);
+  }, [onPlayersView, shared]);
+  useEffect(() => () => onPlayersView?.(null), [onPlayersView]);
+
+  /**
+   * §170: walk a player's own character where they asked.
+   *
+   * In a fight this is the DM's own `walkInto`, so a player's step provokes,
+   * springs and burns exactly as the DM's click would. Out of one there is no
+   * budget: any ground they have seen and can walk to, traps included.
+   */
+  const takeStep = (ask: StepAsk): string | undefined => {
+    const who = whoSteps(encounter, ask, playersMove);
+    if ('why' in who) return who.why;
+    const { mover } = who;
+    const key = keyOf(ask.to);
+    const known = partyVisible ? new Set([...(encounter.explored ?? []), ...partyVisible]) : null;
+    if (encounter.combatants.some((c) => c.id !== mover.id && c.at && keyOf(c.at) === key)) {
+      return 'Something is in the way.';
+    }
+    const plan = moveWalkPlanFor(fight, sightContext, mover, encounter.zones);
+    if (isRunning(encounter)) {
+      const allowed = stepsFor(fight, mover, plan, known, partyVisible);
+      const next = allowed.some((s) => keyOf(s.at) === key)
+        ? walkInto(roster, mover, ask.to, plan)
+        : null;
+      if (!next) return 'You cannot get there this turn.';
+      onChange(next);
+      return undefined;
+    }
+    const route = plan.walk && mover.at && routeTo(plan.walk, mover.at, ask.to);
+    if (!route || (known && !known.has(key))) return 'There is no way there that you know of.';
+    let enc = placeCombatant(encounter, mover.id, ask.to);
+    for (const trap of trapsOn(dungeon, route, encounter.sprung)) {
+      enc = appendLog(springTraps(enc, [trap]), trapSaid(trap, nameOf(mover)));
+    }
+    noteWalk(mover.id, route);
+    setEncounter(enc);
+    return undefined;
+  };
+  /* One a render, because each has to start from what the last one left. The
+     ref is for StrictMode, which runs an effect twice on mount. */
+  const lastStep = useRef<StepAsk | null>(null);
+  useEffect(() => {
+    const ask = steps?.[0];
+    if (!ask || loading || lastStep.current === ask) return;
+    lastStep.current = ask;
+    onStepDone?.(ask, takeStep(ask));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [steps, loading]);
 
   /*
     Put everyone who is not on the map onto it - the party into room 1, the
@@ -5904,6 +6001,11 @@ export function TableTab({
       onRelayChange={onRelayChange}
       seats={seats}
       entries={roster.entries.map((e) => ({ id: e.id, name: e.build.name || 'Unnamed' }))}
+      playersMove={playersMove}
+      onPlayersMove={(on) => {
+        setPlayersMove(on);
+        write(PLAYERS_MOVE_KEY, on ? '1' : '0');
+      }}
     />
   ) : null;
 

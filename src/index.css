@@ -10353,3 +10353,63 @@ body:has(.hud-aim-row) .btl-tail {
     display: none !important;
   }
 }
+
+/* §170: the shared board on a seat. On a phone it sits in the column at its
+   own shape, leaving the page something to scroll by; with room to spare it
+   takes the left of the screen and stays there while the sheet scrolls. */
+.seat-board .dmap {
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  aspect-ratio: var(--map-ratio);
+}
+
+.seat-board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.seat-board-bar .seg {
+  margin-bottom: 0;
+}
+
+.seat-board-bar .seg button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 6px 12px;
+}
+
+.seat-board-say {
+  margin: 8px 0;
+}
+
+@media (min-width: 1100px) {
+  .seat.has-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 440px;
+    align-items: start;
+    /* The map spans rows that may not exist, and each would cost a gap. */
+    gap: 0 18px;
+    max-width: none;
+  }
+
+  .seat.has-board > * {
+    grid-column: 2;
+    margin-bottom: 18px;
+  }
+
+  .seat.has-board > .panel:has(.seat-board) {
+    grid-column: 1;
+    grid-row: 1 / span 40;
+    position: sticky;
+    top: 60px;
+  }
+
+  .seat.has-board .seat-board .dmap {
+    height: calc(100vh - 340px);
+    max-height: none;
+    aspect-ratio: auto;
+  }
+}

@@ -16,7 +16,7 @@ describe('the table panel', () => {
     const user = userEvent.setup();
     const onRelayChange = vi.fn();
     render(
-      <TablePanel relay={null} onRelayChange={onRelayChange} seats={[]} entries={entries} />,
+      <TablePanel playersMove onPlayersMove={vi.fn()} relay={null} onRelayChange={onRelayChange} seats={[]} entries={entries} />,
     );
     await user.type(screen.getByLabelText('Relay URL'), 'wss://relay.example');
     await user.click(screen.getByRole('button', { name: 'Open the table' }));
@@ -27,7 +27,7 @@ describe('the table panel', () => {
 
   it('§151: shows the room code with its QR at its side - one door, read two ways', () => {
     render(
-      <TablePanel relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
+      <TablePanel playersMove onPlayersMove={vi.fn()} relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
     );
     expect(screen.getByLabelText('Room code')).toHaveTextContent('KWXR7N');
     const qr = screen.getByRole('img', { name: 'QR code to join the table' });
@@ -39,7 +39,7 @@ describe('the table panel', () => {
     // qr.test.ts; here we scan it the way a phone would - go where it
     // points and see what the boot parsers make of it.
     render(
-      <TablePanel relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
+      <TablePanel playersMove onPlayersMove={vi.fn()} relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
     );
     const link = screen
       .getByRole('img', { name: 'QR code to join the table' })
@@ -51,7 +51,7 @@ describe('the table panel', () => {
 
   it('hands out a named seat link per character', () => {
     render(
-      <TablePanel relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
+      <TablePanel playersMove onPlayersMove={vi.fn()} relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
     );
     const field = screen.getByLabelText('Seat link for Borin') as HTMLInputElement;
     expect(seatFromLocation(field.value.slice(field.value.indexOf('#')))).toBe('c1');

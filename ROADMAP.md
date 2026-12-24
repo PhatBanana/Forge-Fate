@@ -230,6 +230,25 @@ written and is not now.
   level requirements are unchecked for 2024, and each subclass has one spell
   list for both editions; the SRD's Fiend list differs from it.
 
+### 12. The virtual tabletop — `[~]` **the goal; step one done**
+
+A complete tabletop a remote group can play on, in the spirit of TaleSpire.
+
+- `[x]` **The shared board** — §170.
+- `[ ]` **A real 3D board.** **L**. Free camera, lighting and shadows, walls and
+  floors with depth, and miniatures for characters and monsters. Decided: the
+  TaleSpire look rather than the retro one, with a 3D library and public-domain
+  models, loaded only by the screens that draw it. The current views stay as the
+  fallback.
+- `[ ]` **A building kit.** **L**. Props, stairs, more than one storey, and a map
+  image as the ground.
+- `[ ]` **More from the seat.** **M**. Attacks, spells and ending the turn, asked
+  for the way a step is.
+- `[ ]` **Table feel.** **M**. Pings on the map, 3D dice, ambient sound, chat.
+- `[ ]` **A table that keeps itself.** **M**. The relay forgets everything, so the
+  DM's browser has to be open. A server could hold the table between sessions,
+  and models and map images too large to send through a relay.
+
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 
 All three tables now have a source and a check. The tick is real; what it

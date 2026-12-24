@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Panel } from './shared';
+import { DungeonMap } from './DungeonMap';
+import { GlIsoMap } from './GlIsoMap';
+import type { MapCoreProps } from './mapContract';
+import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera } from '../engine/camera';
+import { isoProjection } from '../engine/iso';
+import type { Camera } from '../engine/camera';
+import { MAP_SIZES } from '../engine/dungeon';
+import type { Square } from '../encounter';
+import { boardDungeon, unpackSquares } from '../playersView';
+import type { PlayersBoard, StepAsk } from '../playersView';
+import { keyOf } from '../terrain';
+
+/** How long a step may go unanswered before the screen says so. */
+const PATIENCE_MS = 5000;
+
+/** Looking at what has been found so far, with a square of margin. A dungeon
+    fitted whole to a phone is a postage stamp in a field of dark. */
+function framing(known: Set<string> | undefined, width: number, height: number): Camera {
+  if (!known?.size) return WHOLE_MAP;
+  const at = [...known].map((key) => key.split(',').map(Number));
+  const [x0, x1] = [Math.min(...at.map((s) => s[0])) - 1, Math.max(...at.map((s) => s[0])) + 2];
+  const [y0, y1] = [Math.min(...at.map((s) => s[1])) - 1, Math.max(...at.map((s) => s[1])) + 2];
+  return clampCamera({
+    cx: (x0 + x1) / 2 / width,
+    cy: (y0 + y1) / 2 / height,
+    scale: Math.min(MAX_SCALE, width / (x1 - x0), height / (y1 - y0)),
+  });
+}
+
+/**
+ * §170: the map in a player's hands.
+ *
+ * It draws what the DM's screen sent and decides nothing. Which squares are
+ * known, which are in sight and which can be reached were all settled over
+ * there, so there is no rule in here that could disagree with the table.
+ *
+ * Moving takes two taps: one to choose the square, one to go. Walking away
+ * from an ogre costs a swing at your back, and that should not hang on a
+ * thumb landing one square off.
+ */
+export function SeatBoard({
+  board,
+  rosterId,
+  combatantId,
+  running,
+  linkUp,
+  onStep,
+  refusal,
+}: {
+  board: PlayersBoard;
+  rosterId: string;
+  /** This seat's token. Absent when the character is not in the fight. */
+  combatantId?: string;
+  running: boolean;
+  linkUp: boolean;
+  onStep?: (ask: StepAsk) => void;
+  refusal: { why: string } | null;
+}) {
+  const [view, setView] = useState<'map' | 'tactical'>('map');
+  const [facing, setFacing] = useState(0);
+  const [mine, setMine] = useState(true);
+  const [chosen, setChosen] = useState<Square | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const { width, height } = MAP_SIZES[board.size];
+  const dungeon = useMemo(() => boardDungeon(board), [board]);
+  const party = useMemo(
+    () =>
+      board.fog && {
+        visible: unpackSquares(board.fog.visible, width, height),
+        explored: unpackSquares(board.fog.explored, width, height),
+      },
+    [board.fog, width, height],
+  );
+  const [camera, setCamera] = useState(() => framing(party?.explored, width, height));
+  const own = board.eyes[rosterId];
+  const eyes = useMemo(() => (own ? unpackSquares(own, width, height) : null), [own, width, height]);
+  const narrowed = mine && party && eyes ? eyes : null;
+
+  const token = board.tokens.find((t) => t.id === combatantId);
+  const here = token && keyOf(token.at);
+  const myTurn = running && !!combatantId && board.steps?.combatantId === combatantId;
+  const canWalk = !!onStep && board.moves && !!token && !token.down && (!running || myTurn);
+  const tiles = myTurn ? board.steps!.tiles : [];
+
+  // Arrived, or moved by the DM: either way the question is over.
+  useEffect(() => {
+    setAsking(false);
+    setChosen(null);
+    setNote(null);
+  }, [here, running, myTurn]);
+  useEffect(() => {
+    if (!refusal) return;
+    setAsking(false);
+    setNote(refusal.why);
+  }, [refusal]);
+  const patience = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (asking) {
+      patience.current = setTimeout(() => {
+        setAsking(false);
+        setNote('No answer from the DM. Their battle screen has to be open.');
+      }, PATIENCE_MS);
+    }
+    return () => clearTimeout(patience.current);
+  }, [asking]);
+
+  /* The two views do not share a drawing, so a camera aimed in one points at
+     nothing in particular in the other. Turning the board is the same. */
+  const look = (next: 'map' | 'tactical', turn = facing) => {
+    setView(next);
+    setFacing(turn);
+    if (next === 'map') return setCamera(framing(party?.explored, width, height));
+    const proj = isoProjection(dungeon, board.elevation, board.terrain, turn);
+    setCamera(token ? centreOn({ ...WHOLE_MAP, scale: 2 }, proj.frame, proj.centreOf(token.at)) : WHOLE_MAP);
+  };
+
+  const step = (to: Square) => {
+    if (!canWalk || asking || !linkUp) return;
+    setNote(null);
+    setAsking(true);
+    onStep!({ rosterId, to });
+  };
+  const choose = (at: Square) => {
+    if (!canWalk || asking) return;
+    if (chosen && keyOf(chosen) === keyOf(at)) return step(at);
+    setNote(null);
+    if (keyOf(at) === here) return setChosen(null);
+    if (myTurn && !tiles.some((t) => keyOf(t.at) === keyOf(at))) {
+      setChosen(null);
+      setNote('Too far to reach this turn.');
+      return;
+    }
+    setChosen(at);
+  };
+  const dashing = !!chosen && tiles.some((t) => t.dash && keyOf(t.at) === keyOf(chosen));
+
+  const props: MapCoreProps = {
+    dungeon,
+    terrain: board.terrain,
+    elevation: board.elevation,
+    sprung: board.sprung,
+    gloom: board.gloom,
+    zones: board.zones,
+    tokens: narrowed
+      ? board.tokens.filter((t) => t.kind === 'character' || narrowed.has(keyOf(t.at)))
+      : board.tokens,
+    fog: party ? { ...party, visible: narrowed ?? party.visible } : null,
+    reach: tiles,
+    cursor: chosen,
+    camera,
+    onCamera: setCamera,
+    focus: token?.at ?? null,
+    onPaint: canWalk ? choose : undefined,
+  };
+
+  const hint = !token
+    ? 'You are not on the map yet. The DM places you.'
+    : token.down
+      ? 'You are down.'
+      : !board.moves
+        ? 'The DM is moving the tokens.'
+        : running && !myTurn
+          ? 'You can move on your turn.'
+          : asking
+            ? 'Asking the DM’s screen…'
+            : chosen
+              ? 'Tap the square again, or press the button.'
+              : running
+                ? 'Tap a lit square to move there.'
+                : 'Tap anywhere you have been to walk there.';
+
+  return (
+    <Panel title="The map">
+      <div className="seat-board">
+        {view === 'tactical' ? (
+          <GlIsoMap {...props} orientation={facing} />
+        ) : (
+          <DungeonMap {...props} />
+        )}
+      </div>
+      <div className="seat-board-bar">
+        <span className="seg" role="group" aria-label="Map view">
+          {(['map', 'tactical'] as const).map((one) => (
+            <button
+              key={one}
+              type="button"
+              className={view === one ? 'is-on' : ''}
+              aria-pressed={view === one}
+              onClick={() => look(one)}
+            >
+              {one === 'map' ? 'Plan' : 'Tactical'}
+            </button>
+          ))}
+        </span>
+        <span className="seg" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={camera.scale <= 1}
+            onClick={() => setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.5 }))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={camera.scale >= MAX_SCALE}
+            onClick={() =>
+              setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.5) }))
+            }
+          >
+            +
+          </button>
+          {view === 'tactical' && (
+            <button type="button" aria-label="Rotate the camera" onClick={() => look('tactical', (facing + 1) % 4)}>
+              ⟳
+            </button>
+          )}
+        </span>
+        {party && eyes && (
+          <span className="seg" role="group" aria-label="Whose eyes">
+            <button type="button" className={mine ? 'is-on' : ''} aria-pressed={mine} onClick={() => setMine(true)}>
+              My eyes
+            </button>
+            <button type="button" className={mine ? '' : 'is-on'} aria-pressed={!mine} onClick={() => setMine(false)}>
+              The party
+            </button>
+          </span>
+        )}
+      </div>
+      <p className="seat-board-say" role="status">
+        {note ?? hint}
+      </p>
+      {chosen && canWalk && (
+        <button
+          className="btn btn-primary seat-roll-init"
+          disabled={asking || !linkUp}
+          onClick={() => step(chosen)}
+        >
+          {dashing ? 'Dash there' : 'Move there'}
+        </button>
+      )}
+    </Panel>
+  );
+}

@@ -328,9 +328,15 @@ rule and the reason nobody can move a token from the sofa. Hit points a player
 marks are theirs and survive a dead spot; a phone that locks its screen rejoins
 without anyone noticing.
 
+**And the map with it.** A player sees the board as the party knows it, through
+their own character's eyes or everyone's, and walks their own token: on their
+turn in a fight, freely outside one. Hidden rooms, traps, unseen monsters and hit
+points are never sent to a player's device. The DM's screen checks every step and
+can switch player movement off.
+
 The room forwards messages and stores nothing. There is one deployed for this
 project — the DM's screen shows the address — or you can run your own from
-`relay/`, a Node server for the laptop at the table or a free Cloudflare Worker.
+`relay/`, a Node server for the laptop at the table or your own server, or a free Cloudflare Worker.
 The characters on a player's phone stay theirs: a table's fight lands in its own
 store and never touches them.
 

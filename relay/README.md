@@ -18,6 +18,29 @@ that a page served over **https** (GitHub Pages) can only open **wss:**
 sockets - so the laptop relay pairs with a locally served app, or put a
 TLS proxy in front of it. The cloud worker below avoids all of that.
 
+## On your own server
+
+A VPS runs the same Node relay for as many tables as you like, with no daily
+quota. It needs Node 20 or later, a domain name pointing at the machine, and
+something to terminate TLS, because the published app may only open `wss:`.
+
+    sudo useradd --system --home /opt/forge-fate-relay relay
+    sudo mkdir -p /opt/forge-fate-relay
+    sudo cp relay/server.mjs relay/limits.mjs /opt/forge-fate-relay/
+    cd /opt/forge-fate-relay && sudo npm install ws@8
+    sudo cp <this repo>/relay/forge-fate-relay.service /etc/systemd/system/
+    sudo systemctl enable --now forge-fate-relay
+
+With [Caddy](https://caddyserver.com) in front, this is the whole of its
+configuration, certificate included:
+
+    relay.example.com {
+        reverse_proxy 127.0.0.1:4390
+    }
+
+The relay listens on 127.0.0.1 only, so open ports 80 and 443 and nothing else.
+Point the app at `wss://relay.example.com`.
+
 ## In the cloud (Cloudflare Workers, free tier)
 
     cd relay

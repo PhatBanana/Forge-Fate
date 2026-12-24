@@ -6,6 +6,8 @@ import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
 import { applySeatRoll, isSeatRoll } from './seatRolls';
 import type { SeatRoll } from './seatRolls';
+import { isStepAsk, readBoard } from './playersView';
+import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 
 /**
  * §94: the wire between the table and its seats.
@@ -41,8 +43,10 @@ import type { SeatRoll } from './seatRolls';
  */
 
 export type TableMessage =
-  /** Host → seats: the whole truth. */
-  | { kind: 'state'; roster: Roster }
+  /** Host → seats: the fight. Over a relay it is §170's players' view, with
+      the DM's secrets already out; between two tabs of one browser it is the
+      whole roster, because there it is also the DM's own copy. */
+  | { kind: 'state'; roster: Roster; board?: PlayersBoard }
   /** Host → seats: the plan queue as it stands. */
   | { kind: 'plans'; plans: Intent[] }
   /** Seat → host: an operation on the queue, never the queue itself. */
@@ -50,6 +54,11 @@ export type TableMessage =
   | { kind: 'intent'; op: 'withdraw'; combatantId: string }
   /** Seat → host: their own bookkeeping - a player owns their play state. */
   | { kind: 'play'; rosterId: string; play: PlayState }
+  /** §170: seat → host - walk my character here. Asked, not done: the DM's
+      screen runs its own rules on it and the answer is the next state. */
+  | ({ kind: 'step' } & StepAsk)
+  /** §170: host → seats - and why not, when it was not. */
+  | { kind: 'refused'; rosterId: string; why: string }
   /**
    * §96: seat → host - a player took a chair, name and all. An honor
    * system, deliberately: the claim informs, it never locks. Friends at a
@@ -190,6 +199,10 @@ export function hostApply(
     /* §143: an answer is not one of the three stores either - the DM reads
        it and decides. It goes straight to the screen. */
     case 'answer':
+    /* §170: a step needs the ground, the dice and the reactions, so it goes
+       to the battle screen, which has them. */
+    case 'step':
+    case 'refused':
     case 'hello':
       return {};
   }
@@ -220,6 +233,9 @@ export function seatApply(
     /* §162: nor its roll - the host writes it into the log, and the log
        arrives with the state. */
     case 'roll':
+    /* §170: another seat's step, or the answer to one - the screen's. */
+    case 'step':
+    case 'refused':
     case 'hello':
       return {};
   }
@@ -447,6 +463,10 @@ export function isTableMessage(value: unknown): value is TableMessage {
     }
     case 'leave':
       return typeof m.rosterId === 'string';
+    case 'step':
+      return isStepAsk(m);
+    case 'refused':
+      return typeof m.rosterId === 'string' && typeof m.why === 'string';
     case 'hello':
       return true;
     default:
@@ -566,6 +586,9 @@ export interface SessionWorld {
   tableRoster(): Roster | null;
   /** §141: what the DM is asking the table for, if anything. */
   call(): CheckCall;
+  /** §170: the fight as players may know it, once the battle screen has
+      worked it out. */
+  view(): PlayersView | null;
 }
 
 /** What the session tells the caller. `home` carries §96's quarantine
@@ -580,6 +603,14 @@ export interface SessionEvents {
   onCall(call: CheckCall): void;
   /** §143: a seat answered the save that was called. Host-side only. */
   onAnswer(rosterId: string, total: number): void;
+  /** §170: the board that came with the state, or null when none did. */
+  onBoard?(board: PlayersBoard | null): void;
+  /** §170: a player wants to walk somewhere. Host-side only. */
+  onStep?(ask: StepAsk): void;
+  /** §170: the DM's screen said no to somebody. Seat-side only. */
+  onRefused?(rosterId: string, why: string): void;
+  /** §170: somebody out there is listening. Host-side only. */
+  onHello?(): void;
   onStatus?(up: boolean): void;
 }
 
@@ -640,15 +671,37 @@ export function tableSession(
         : broadcastWire();
   if (!line) return null;
 
+  /*
+    §170: over a relay the players' view or nothing. The battle screen may
+    not have worked one out yet, and the whole roster is not a stand-in.
+  */
+  const sayState = () => {
+    const view = world.view();
+    if (view) {
+      line.send({
+        kind: 'state',
+        roster: slimRoster(relay ? view.roster : world.roster()),
+        board: view.board,
+      });
+    } else if (!relay) {
+      line.send({ kind: 'state', roster: slimRoster(world.roster()) });
+    }
+  };
+
   const announce = (kind: 'state' | 'plans' | 'seats' | 'call') => {
     if (role !== 'host') return;
-    if (kind === 'state') line.send({ kind: 'state', roster: slimRoster(world.roster()) });
+    if (kind === 'state') sayState();
     if (kind === 'plans') line.send({ kind: 'plans', plans: world.plans() });
     if (kind === 'seats') line.send({ kind: 'seats', seats: world.seats() });
     if (kind === 'call') line.send({ kind: 'call', call: world.call() });
   };
 
+  /* §170: a state that came while this device was on another screen. It is
+     not listened to there, so sitting down has to ask for it again. */
+  let missed = false;
+
   const off = line.onMessage((message) => {
+    if (role === 'off' && message.kind === 'state') missed = true;
     if (role === 'host') {
       const applied = hostApply(message, world.roster(), world.plans(), world.seats());
       if (applied.roster) events.onRoster(applied.roster, 'own');
@@ -656,10 +709,12 @@ export function tableSession(
       if (applied.seats) events.onSeats(applied.seats);
       /* §143: a save's answers are the DM's to read. */
       if (message.kind === 'answer') events.onAnswer(message.rosterId, message.total);
+      if (message.kind === 'step') events.onStep?.({ rosterId: message.rosterId, to: message.to });
       if (message.kind === 'hello') {
+        events.onHello?.();
         // The newcomer's answer: the whole truth, in four messages. §141's
         // call is among them - a phone that joins mid-question is asked it.
-        line.send({ kind: 'state', roster: slimRoster(world.roster()) });
+        sayState();
         line.send({ kind: 'plans', plans: world.plans() });
         line.send({ kind: 'seats', seats: world.seats() });
         line.send({ kind: 'call', call: world.call() });
@@ -681,6 +736,8 @@ export function tableSession(
       /* §141: straight through. A call changes no store, so it never
          reaches `seatApply` - the screen is the thing that answers it. */
       if (message.kind === 'call') events.onCall(message.call);
+      if (message.kind === 'state') events.onBoard?.(readBoard(message.board));
+      if (message.kind === 'refused') events.onRefused?.(message.rosterId, message.why);
     }
   });
 
@@ -691,6 +748,10 @@ export function tableSession(
   return {
     setRole: (next) => {
       role = next;
+      if (next === 'seat' && missed) {
+        missed = false;
+        line.send({ kind: 'hello' });
+      }
     },
     say: (message) => line.send(message),
     announce,

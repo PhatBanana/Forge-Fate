@@ -32,9 +32,24 @@ import { MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
  * and prove what matters: that two rooms on one server never hear each
  * other, and that a room is forgotten when its last member leaves.
  */
-export function startRelay({ port = 4390 } = {}) {
+export function startRelay({ port = 4390, host, heartbeat = 30_000 } = {}) {
   const rooms = new Map(); // room code -> Set<socket>
-  const server = new WebSocketServer({ port });
+  const server = new WebSocketServer({ port, host, maxPayload: 4 * MAX_FRAME });
+
+  /*
+    §170: a phone that loses signal does not say goodbye, and on a server that
+    runs for months those sockets would sit in a room until it was full. The
+    ping also keeps a proxy from closing a table that has gone quiet.
+  */
+  const beat = setInterval(() => {
+    for (const socket of server.clients) {
+      if (socket.heard === false) socket.terminate();
+      else {
+        socket.heard = false;
+        socket.ping();
+      }
+    }
+  }, heartbeat);
 
   server.on('connection', (socket, request) => {
     const raw = new URL(request.url ?? '/', 'ws://relay').searchParams.get('room');
@@ -53,6 +68,7 @@ export function startRelay({ port = 4390 } = {}) {
       return;
     }
     members.add(socket);
+    socket.on('pong', () => (socket.heard = true));
 
     socket.on('message', (data, isBinary) => {
       if (isBinary) return; // the protocol is JSON text; anything else is noise
@@ -80,13 +96,22 @@ export function startRelay({ port = 4390 } = {}) {
     port: () => server.address().port,
     /** How many rooms are standing - the test's window on the partition. */
     rooms: () => rooms.size,
-    close: () => new Promise((done) => server.close(done)),
+    close: () => {
+      clearInterval(beat);
+      return new Promise((done) => server.close(done));
+    },
   };
 }
 
 // Run directly rather than imported: `node relay/server.mjs --port 4390`.
 if (process.argv[1]?.endsWith('server.mjs')) {
-  const port = Number(process.argv[process.argv.indexOf('--port') + 1] || 4390);
-  startRelay({ port });
-  console.log(`relay listening on ws://localhost:${port} - rooms forward and forget`);
+  const flag = (name) => {
+    const i = process.argv.indexOf(name);
+    return i < 0 ? undefined : process.argv[i + 1];
+  };
+  const port = Number(flag('--port') ?? 4390);
+  // Behind a proxy, `--host 127.0.0.1` keeps the plain port off the internet.
+  const host = flag('--host');
+  startRelay({ port, host });
+  console.log(`relay listening on ws://${host ?? 'localhost'}:${port} - rooms forward and forget`);
 }

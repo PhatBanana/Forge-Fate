@@ -34,6 +34,7 @@ import { push } from './toast';
 import type { Intent, Seat } from './seats';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
+import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import type { SessionRole, TableSession } from './sync';
 import { called } from './checkCall';
 import type { CheckCall } from './checkCall';
@@ -429,6 +430,21 @@ export default function App() {
     leaving it up would have the DM reading last round's saves.
   */
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  /*
+    §170: the shared board. On the DM's side the battle screen works out what
+    players may know and leaves it here for the session to send, and only once
+    somebody is listening. On a player's side it is the last one that came.
+  */
+  const viewRef = useRef<PlayersView | null>(null);
+  const [heard, setHeard] = useState(false);
+  const [board, setBoard] = useState<PlayersBoard | null>(null);
+  const [steps, setSteps] = useState<StepAsk[]>([]);
+  const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
+  const publish = useCallback((view: PlayersView | null) => {
+    viewRef.current = view;
+    if (view) sessionRef.current?.announce('state');
+    else setSteps([]); // nobody left to take them
+  }, []);
   const seatIdRef = useRef(seatId);
   seatIdRef.current = seatId;
   /* §97: whether the line to the table is up. Always true on the
@@ -443,6 +459,7 @@ export default function App() {
      §118: shape-checked, because a malformed relay would be handed straight
      to `new WebSocket` at boot. */
   const [relay, setRelay] = useStored('dnd-forge:relay:v1', aRelay, tableFromLocation);
+  const watched = !!relay || heard;
   useEffect(() => {
     if (relay) rememberRelayUrl(relay.url);
   }, [relay]);
@@ -462,6 +479,7 @@ export default function App() {
         seatId: () => seatIdRef.current,
         tableRoster: () => tableRosterRef.current,
         call: () => callRef.current,
+        view: () => viewRef.current,
       },
       {
         onRoster: (incoming, home) =>
@@ -470,11 +488,19 @@ export default function App() {
         onSeats: setSeats,
         onCall: setCall,
         onAnswer: (rosterId, total) => setAnswers((was) => ({ ...was, [rosterId]: total })),
+        onBoard: (next) => {
+          setBoard(next);
+          setRefusal(null); // the map has moved on from whatever that was
+        },
+        onStep: (ask) => setSteps((waiting) => [...waiting, ask]),
+        onRefused: (rosterId, why) => setRefusal({ rosterId, why }),
+        onHello: () => setHeard(true),
         onStatus: setLinkUp,
       },
     );
     sessionRef.current = session;
     setLinkUp(!relay); // a relay starts down and says when it is not
+    setBoard(null); // §170: another table's map is not this one's
     session?.setRole(roleOf(tabRef.current));
     return () => {
       session?.close();
@@ -485,12 +511,15 @@ export default function App() {
   /* The §92 rule as a switch: the screen showing decides the role. */
   useEffect(() => {
     sessionRef.current?.setRole(roleOf(tab));
+    // §170: the battle screen's effects ran before this one made it the host.
+    if (viewRef.current) sessionRef.current?.announce('state');
   }, [tab]);
   /* The host says so whenever the truth changes - or the moment it becomes
      the host, which is the same announce. A non-host announcing is a no-op,
      which is the protocol rule kept where the protocol lives. */
   useEffect(() => {
-    sessionRef.current?.announce('state');
+    // §170: while somebody watches, the battle screen's `publish` says it.
+    if (!viewRef.current) sessionRef.current?.announce('state');
   }, [tab, roster]);
   useEffect(() => {
     sessionRef.current?.announce('plans');
@@ -1246,6 +1275,12 @@ export default function App() {
             call={call}
             onCall={setCall}
             answers={answers}
+            onPlayersView={watched ? publish : undefined}
+            steps={steps}
+            onStepDone={(ask, why) => {
+              setSteps((waiting) => waiting.filter((one) => one !== ask));
+              if (why) sessionRef.current?.say({ kind: 'refused', rosterId: ask.rosterId, why });
+            }}
             aside={<ThemeToggle choice={themeChoice} onChange={chooseTheme} />}
           />
         )}
@@ -1346,6 +1381,9 @@ export default function App() {
                it into the log, and on one browser the tabs share a roster,
                so applying it locally as well would log every roll twice. */
             onRoll={(roll) => sessionRef.current?.say({ kind: 'roll', roll })}
+            board={board}
+            onStep={(ask) => sessionRef.current?.say({ kind: 'step', ...ask })}
+            refusal={refusal?.rosterId === seatId ? refusal : null}
             say={say}
           />
         )}

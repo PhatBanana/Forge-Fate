@@ -1,0 +1,455 @@
+import { corridorSquares, dungeonFrom, hydrateLayout, MAP_SIZES } from './engine/dungeon';
+import type { Corridor, Dungeon, DungeonLayout, MapSize } from './engine/dungeon';
+import { cannotAct, mayApproach } from './engine/advantage';
+import { visibleFrom } from './engine/fog';
+import type { LightLevel } from './engine/light';
+import type { SightContext } from './engine/sight';
+import { conditionsOf, sourcesOf, hpNowOf } from './fightFacts';
+import type { FightView } from './fightFacts';
+import { walkPlanFor } from './fightMovement';
+import type { WalkPlan } from './fightMovement';
+import { eyesOf } from './fightSight';
+import { currentCombatant, isRunning, sortCombatants } from './encounter';
+import type { Combatant, EncounterState, Square } from './encounter';
+import { updateEncounter } from './storage';
+import type { Roster } from './storage';
+import { hydrateElevation, hydrateTerrain, keyOf } from './terrain';
+import type { ElevationMap, TerrainMap } from './terrain';
+import { zoneSquares } from './zones';
+import type { MapZone } from './components/mapContract';
+import type { Token } from './components/DungeonMap';
+
+/**
+ * §170: the fight as the players may know it.
+ *
+ * Until now a table broadcast the DM's whole roster and trusted the seat not
+ * to draw the secret parts. That was tolerable while the seat had no map.
+ * With one, a hidden room is a line in a phone's memory away from being
+ * found, so the secrets are taken out here, before anything is sent.
+ *
+ * **It is built up, never cut down.** `encounterFor` names the fields that
+ * travel and nothing else does, so a field added to `EncounterState` next
+ * month is private until somebody decides otherwise. Deleting the known
+ * secrets from a copy would get that backwards.
+ *
+ * The line is drawn at what the *party* knows, because one message goes to
+ * every phone at the table. What one character sees of that is worked out
+ * here too, on the true map, and sent as `eyes`.
+ */
+
+/** The board one seat draws. Everything in it is already public. */
+export interface PlayersBoard {
+  size: MapSize;
+  /** The rooms and halls they have found - never the seed, which would let
+      a phone generate the rest. */
+  layout: DungeonLayout;
+  terrain: TerrainMap;
+  elevation: ElevationMap;
+  sprung: string[];
+  gloom: Record<string, Exclude<LightLevel, 'bright'>>;
+  zones: MapZone[];
+  tokens: Token[];
+  /** Packed square sets; null with the fog off. See `packSquares`. */
+  fog: { visible: string; explored: string } | null;
+  /** What each character sees with their own eyes, by roster id. Fog only. */
+  eyes: Record<string, string>;
+  /** Where the character who is up may still walk, priced on the true map. */
+  steps: { combatantId: string; tiles: Step[] } | null;
+  /** Whether the DM lets players move their own tokens. */
+  moves: boolean;
+}
+
+export interface Step {
+  at: Square;
+  dash?: boolean;
+}
+
+export interface PlayersView {
+  roster: Roster;
+  board: PlayersBoard;
+}
+
+// ------------------------------------------------------------ square sets
+
+/** A set of squares as one bit each. A party of five on the large map is
+    five sets of three thousand, sent on every step. */
+export function packSquares(keys: Iterable<string>, width: number, height: number): string {
+  const bytes = new Uint8Array(Math.ceil((width * height) / 8));
+  for (const key of keys) {
+    const [x, y] = key.split(',').map(Number);
+    if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
+    const i = y * width + x;
+    bytes[i >> 3] |= 1 << (i & 7);
+  }
+  return btoa(String.fromCharCode(...bytes));
+}
+
+export function unpackSquares(packed: string, width: number, height: number): Set<string> {
+  const out = new Set<string>();
+  let raw = '';
+  try {
+    raw = atob(packed);
+  } catch {
+    return out; // Not a set of squares; nobody sees anything by it.
+  }
+  for (let i = 0; i < width * height; i++) {
+    if ((raw.charCodeAt(i >> 3) >> (i & 7)) & 1) out.add(`${i % width},${Math.floor(i / width)}`);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- the place
+
+/** A hall's explored stretches, as halls of their own. */
+function knownRuns(corridor: Corridor, known: ReadonlySet<string>): Corridor[] {
+  const runs: Corridor[] = [];
+  let run: Square[] = [];
+  const close = () => {
+    if (run.length) runs.push({ points: [run[0], run[run.length - 1], run[run.length - 1]] });
+    run = [];
+  };
+  for (const at of corridorSquares(corridor)) {
+    if (!known.has(keyOf(at))) {
+      close();
+      continue;
+    }
+    // Straight pieces only, so the middle of a run never needs an elbow.
+    const first = run[0];
+    if (first && at.x !== first.x && at.y !== first.y) {
+      const corner = run[run.length - 1];
+      close();
+      run = [corner];
+    }
+    run.push(at);
+  }
+  close();
+  return runs;
+}
+
+/**
+ * The architecture as far as it has been explored, or all of it with the fog
+ * off. `dungeon` is the one with secret rooms already taken out.
+ *
+ * A half-seen room is cut to the part that was seen: its true size is
+ * exactly what the party has not found out.
+ */
+export function knownLayout(
+  dungeon: Dungeon,
+  known: ReadonlySet<string> | null,
+  sprung: readonly string[],
+): DungeonLayout {
+  const isKnown = (at: Square) => !known || known.has(keyOf(at));
+  const rooms = dungeon.rooms.flatMap(({ id, x, y, w, h }) => {
+    if (!known) return [{ id, x, y, w, h }];
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        if (!known.has(keyOf({ x: i, y: j }))) continue;
+        x0 = Math.min(x0, i);
+        y0 = Math.min(y0, j);
+        x1 = Math.max(x1, i);
+        y1 = Math.max(y1, j);
+      }
+    }
+    return x1 < x0 ? [] : [{ id, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }];
+  });
+  return {
+    rooms,
+    corridors: known
+      ? dungeon.corridors.flatMap((c) => knownRuns(c, known))
+      : dungeon.corridors.map((c) => ({ points: c.points })),
+    doors: dungeon.doors.filter(isKnown).map(({ x, y, locked }) => ({ x, y, locked })),
+    // Sprung ones only, and without the note: that is the DM's to read out.
+    traps: dungeon.traps
+      .filter((t) => sprung.includes(keyOf(t)) && isKnown(t))
+      .map(({ x, y }) => ({ x, y })),
+  };
+}
+
+const only = <T>(map: Record<string, T> | undefined, known: ReadonlySet<string> | null) =>
+  Object.fromEntries(Object.entries(map ?? {}).filter(([key]) => !known || known.has(key)));
+
+// --------------------------------------------------------------- the people
+
+/** Whether the players know this one is there. */
+export function isKnownTo(c: Combatant, visible: ReadonlySet<string> | null): boolean {
+  if (c.kind === 'character') return true;
+  if (c.hidden !== undefined) return false;
+  if (visible) return !!c.at && visible.has(keyOf(c.at));
+  // No fog: what is on the board is on the board. Waiting off it asleep is not.
+  return !c.dormant || !!c.at;
+}
+
+/** The fight with nothing in it the party has not earned. */
+export function encounterFor(
+  encounter: EncounterState,
+  visible: ReadonlySet<string> | null,
+): EncounterState {
+  const active = currentCombatant(encounter);
+  const combatants = encounter.combatants
+    .filter((c) => isKnownTo(c, visible))
+    .map((c): Combatant => {
+      if (c.kind === 'character') return c;
+      const { kind, id, monsterId, label, initiative, tieBreak, conditions, at } = c;
+      return {
+        kind,
+        id,
+        monsterId,
+        label,
+        initiative,
+        tieBreak,
+        conditions,
+        at,
+        // Hurt, badly hurt or down is what a player can see. The number is not.
+        hp: c.hp <= 0 ? 0 : c.hp <= c.maxHp / 2 ? 1 : 2,
+        maxHp: 2,
+      };
+    });
+  return {
+    combatants,
+    // -1 while somebody unseen is up: "nobody you know of".
+    turnIndex: active ? sortCombatants(combatants).findIndex((c) => c.id === active.id) : -1,
+    round: encounter.round,
+    nextSeq: 1,
+  };
+}
+
+function tokenFor(token: Token, visible: ReadonlySet<string> | null, label?: string): Token {
+  const seen = (at: Square) => !visible || visible.has(keyOf(at));
+  const { odds: _odds, targetable: _targetable, portrait: _portrait, ...rest } = token;
+  return {
+    ...rest,
+    // The DM's title carries hit points.
+    title: label ?? token.title,
+    // A route starts and passes where nobody was looking.
+    walk: token.walk?.route.every(seen) ? token.walk : undefined,
+    lunge: token.lunge && seen(token.lunge.toward) ? token.lunge : undefined,
+  };
+}
+
+// --------------------------------------------------------------- the walk
+
+/**
+ * Where this character may walk this turn, as tiles.
+ *
+ * The one answer for both ends: the board lights these, and the DM's screen
+ * accepts exactly these. Unseen creatures do not take part, or a gap in the
+ * lit tiles would give one away - the DM's screen refuses that step instead.
+ */
+export function stepsFor(
+  view: FightView,
+  c: Combatant,
+  plan: WalkPlan,
+  known: ReadonlySet<string> | null,
+  visible: ReadonlySet<string> | null,
+): Step[] {
+  if (!plan.walk || !c.at) return [];
+  const conditions = conditionsOf(view, c);
+  const play =
+    c.kind === 'character'
+      ? view.roster.entries.find((e) => e.id === c.rosterId)?.play
+      : undefined;
+  // A Dash is an action, so it takes one that has not been spent.
+  const most = play?.turn.action || cannotAct(conditions) ? plan.budget.base : plan.budget.dash;
+  const others = view.encounter.combatants.filter((o) => o.id !== c.id && isKnownTo(o, visible));
+  const taken = new Set(others.filter((o) => o.at).map((o) => keyOf(o.at!)));
+  const mover = { conditions, conditionSources: sourcesOf(view, c) };
+  const sourceAt = (id: string) => view.encounter.combatants.find((o) => o.id === id)?.at;
+  const out: Step[] = [];
+  for (const key of plan.walk.cost.keys()) {
+    if (taken.has(key) || key === keyOf(c.at) || (known && !known.has(key))) continue;
+    const choice = plan.routeTo(key);
+    if (!choice || choice.cost > most) continue;
+    const [x, y] = key.split(',').map(Number);
+    if (!mayApproach(mover, c.at, { x, y }, sourceAt)) continue;
+    out.push(choice.cost <= plan.budget.base ? { at: { x, y } } : { at: { x, y }, dash: true });
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- the whole
+
+export function playersView({
+  view,
+  sight,
+  visible,
+  litAt,
+  gloom,
+  tokens,
+  moves,
+}: {
+  view: FightView;
+  /** The true ground, secret rooms already out. */
+  sight: SightContext;
+  /** What the party sees now, or null with the fog off. */
+  visible: Set<string> | null;
+  litAt: (at: Square) => LightLevel;
+  gloom: PlayersBoard['gloom'];
+  /** The DM's own tokens. Filtered again here rather than trusted. */
+  tokens: Token[];
+  moves: boolean;
+}): PlayersView {
+  const { encounter, roster } = view;
+  const { width, height } = sight.dungeon;
+  const known = visible ? new Set([...(encounter.explored ?? []), ...visible]) : null;
+  const byId = new Map(encounter.combatants.map((c) => [c.id, c]));
+
+  const eyes: Record<string, string> = {};
+  if (visible) {
+    for (const c of encounter.combatants) {
+      if (c.kind !== 'character' || hpNowOf(view, c) <= 0) continue;
+      const own = eyesOf(view, c);
+      if (own) {
+        eyes[c.rosterId] = packSquares(visibleFrom(sight, [own], width, height, litAt), width, height);
+      }
+    }
+  }
+
+  const active = currentCombatant(encounter);
+  const walker = moves && active?.kind === 'character' && active.at ? active : null;
+
+  return {
+    roster: updateEncounter(roster, encounterFor(encounter, visible)),
+    board: {
+      size: encounter.mapSize ?? 'medium',
+      layout: knownLayout(sight.dungeon, known, encounter.sprung ?? []),
+      terrain: only(encounter.terrain, known),
+      elevation: only(encounter.elevation, known),
+      sprung: (encounter.sprung ?? []).filter((key) => !known || known.has(key)),
+      gloom: only(gloom, known),
+      zones: (encounter.zones ?? []).flatMap((zone) => {
+        const squares = zoneSquares(zone).filter((at) => !visible || visible.has(keyOf(at)));
+        if (!squares.length) return [];
+        const seen = squares.some((at) => keyOf(at) === keyOf(zone.at));
+        return [
+          { id: zone.id, label: zone.label, tint: zone.tint, origin: seen ? zone.at : squares[0], squares },
+        ];
+      }),
+      tokens: tokens.flatMap((token) => {
+        const c = byId.get(token.id);
+        if (!c || !isKnownTo(c, visible)) return [];
+        return [tokenFor(token, visible, c.kind === 'monster' ? c.label : undefined)];
+      }),
+      fog:
+        visible && known
+          ? { visible: packSquares(visible, width, height), explored: packSquares(known, width, height) }
+          : null,
+      eyes,
+      steps: walker
+        ? {
+            combatantId: walker.id,
+            tiles: stepsFor(
+              view,
+              walker,
+              walkPlanFor(view, sight, walker, encounter.zones),
+              known,
+              visible,
+            ),
+          }
+        : null,
+      moves,
+    },
+  };
+}
+
+// ------------------------------------------------------------- a step asked
+
+/** A player asking to walk their own character somewhere. */
+export interface StepAsk {
+  rosterId: string;
+  to: Square;
+}
+
+/** Who a step is for, or why it cannot be taken. The ground is the caller's. */
+export function whoSteps(
+  encounter: EncounterState,
+  ask: StepAsk,
+  moves: boolean,
+): { mover: Combatant } | { why: string } {
+  if (!moves) return { why: 'The DM is moving the tokens just now.' };
+  const mover = encounter.combatants.find(
+    (c) => c.kind === 'character' && c.rosterId === ask.rosterId,
+  );
+  if (!mover?.at) return { why: 'You are not on the map yet.' };
+  if (isRunning(encounter) && currentCombatant(encounter)?.id !== mover.id) {
+    return { why: 'It is not your turn.' };
+  }
+  return { mover };
+}
+
+// ----------------------------------------------------------- off the wire
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isSquare = (v: unknown): v is Square =>
+  isObject(v) && Number.isInteger(v.x) && Number.isInteger(v.y);
+const listOf = <T>(v: unknown, is: (one: unknown) => one is T): T[] =>
+  Array.isArray(v) ? v.filter(is) : [];
+const isText = (v: unknown): v is string => typeof v === 'string';
+
+export const isStepAsk = (v: unknown): v is StepAsk =>
+  isObject(v) && isText(v.rosterId) && isSquare(v.to);
+
+const isToken = (v: unknown): v is Token =>
+  isObject(v) &&
+  isText(v.id) &&
+  isText(v.label) &&
+  isText(v.title) &&
+  isSquare(v.at) &&
+  (v.kind === 'character' || v.kind === 'monster') &&
+  (v.conditions === undefined || (Array.isArray(v.conditions) && v.conditions.every(isObject))) &&
+  (v.beast === undefined || (isObject(v.beast) && Array.isArray(v.beast.primary))) &&
+  (v.walk === undefined ||
+    (isObject(v.walk) && Array.isArray(v.walk.route) && v.walk.route.every(isSquare))) &&
+  (v.lunge === undefined || (isObject(v.lunge) && isSquare(v.lunge.toward)));
+
+const isZone = (v: unknown): v is MapZone =>
+  isObject(v) &&
+  isText(v.id) &&
+  isText(v.label) &&
+  Number.isInteger(v.tint) &&
+  isSquare(v.origin) &&
+  Array.isArray(v.squares) &&
+  v.squares.every(isSquare);
+
+/** §118's rule: what a stranger could have sent is read, not believed. */
+export function readBoard(raw: unknown): PlayersBoard | null {
+  if (!isObject(raw)) return null;
+  const size = raw.size as MapSize;
+  const layout = hydrateLayout(raw.layout);
+  if (!isText(size) || !Object.hasOwn(MAP_SIZES, size) || !layout) return null;
+  const steps = isObject(raw.steps) ? raw.steps : null;
+  const fog = isObject(raw.fog) ? raw.fog : null;
+  return {
+    size,
+    layout,
+    terrain: hydrateTerrain(raw.terrain) ?? {},
+    elevation: hydrateElevation(raw.elevation) ?? {},
+    sprung: listOf(raw.sprung, isText),
+    gloom: Object.fromEntries(
+      Object.entries(isObject(raw.gloom) ? raw.gloom : {}).filter(([, level]) =>
+        ['dim', 'dark', 'magical-dark'].includes(level as string),
+      ),
+    ) as PlayersBoard['gloom'],
+    zones: listOf(raw.zones, isZone),
+    tokens: listOf(raw.tokens, isToken),
+    fog:
+      fog && isText(fog.visible) && isText(fog.explored)
+        ? { visible: fog.visible, explored: fog.explored }
+        : null,
+    eyes: Object.fromEntries(
+      Object.entries(isObject(raw.eyes) ? raw.eyes : {}).filter(([, seen]) => isText(seen)),
+    ) as PlayersBoard['eyes'],
+    steps:
+      steps && isText(steps.combatantId)
+        ? {
+            combatantId: steps.combatantId,
+            tiles: listOf(steps.tiles, (t): t is Step => isObject(t) && isSquare(t.at)),
+          }
+        : null,
+    moves: raw.moves === true,
+  };
+}
+
+/** The place as a dungeon the renderers can draw. */
+export const boardDungeon = (board: PlayersBoard): Dungeon =>
+  dungeonFrom('the table', board.size, 0, board.layout);

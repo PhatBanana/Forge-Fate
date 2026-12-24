@@ -20,6 +20,7 @@ import { hpNow } from './play';
 import { deriveBuild } from './engine/character';
 import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
+import type { PlayersView, StepAsk } from './playersView';
 
 /**
  * §94. The protocol, without a browser in sight: the host applies
@@ -35,6 +36,25 @@ const plan = (over: Partial<Intent> = {}): Intent => ({
   at: 1,
   ...over,
 });
+
+/** §170: a players' view, for the tests that only care whether one was sent. */
+const sharedView: PlayersView = {
+  roster: rosterOf(wizard()),
+  board: {
+    size: 'small',
+    layout: { rooms: [], corridors: [], doors: [], traps: [] },
+    terrain: {},
+    elevation: {},
+    sprung: [],
+    gloom: {},
+    zones: [],
+    tokens: [],
+    fog: null,
+    eyes: {},
+    steps: null,
+    moves: true,
+  },
+};
 
 describe('the host', () => {
   it('applies queue and withdraw as operations on its own queue', () => {
@@ -351,6 +371,7 @@ describe('the relay wire through a dead spot (§97)', () => {
         seatId: () => 'c0',
         tableRoster: () => null,
         call: () => null,
+        view: () => sharedView,
       },
       { onRoster: () => {}, onPlans: () => {}, onSeats: () => {}, onCall: () => {}, onAnswer: () => {} },
     )!;
@@ -403,6 +424,7 @@ describe('the table session (§103)', () => {
     seatId: () => null,
     tableRoster: () => null,
     call: () => null,
+    view: () => null,
     ...over,
   });
 
@@ -714,5 +736,95 @@ describe('§162: a roll from the phone', () => {
     const applied = hostApply(message, roster, []);
     expect(JSON.stringify(applied.roster)).toContain('rolls Perception: 18');
     expect(seatApply(message)).toEqual({});
+  });
+});
+
+describe('§170: the shared board', () => {
+  const room = { url: 'wss://relay.example', room: 'ABCDEF' };
+  const world = (over: Partial<SessionWorld> = {}): SessionWorld => ({
+    roster: () => rosterOf(fighter()),
+    plans: () => [],
+    seats: () => [],
+    seatId: () => null,
+    tableRoster: () => null,
+    call: () => null,
+    view: () => null,
+    ...over,
+  });
+  const quiet: SessionEvents = {
+    onRoster: () => {},
+    onPlans: () => {},
+    onSeats: () => {},
+    onCall: () => {},
+    onAnswer: () => {},
+  };
+  /** Everything a host puts on the wire, as another member of the room hears it. */
+  const hosting = (relay: typeof room | null, over: Partial<SessionWorld>, events = quiet) => {
+    const [hostWire, other] = pairedWires();
+    const heard: TableMessage[] = [];
+    other.onMessage((m) => heard.push(m));
+    const host = tableSession(relay, world(over), events, hostWire)!;
+    host.setRole('host');
+    return { host, other, heard };
+  };
+
+  it('never puts the DM’s own roster on a relay, not even before the view is ready', () => {
+    const { host, other, heard } = hosting(room, {});
+    host.announce('state');
+    other.send({ kind: 'hello' });
+    expect(heard.filter((m) => m.kind === 'state')).toEqual([]);
+  });
+
+  it('sends a relay the players’ view in its place', () => {
+    const { host, heard } = hosting(room, { view: () => sharedView });
+    host.announce('state');
+    const said = heard.find((m) => m.kind === 'state');
+    expect(said?.roster.entries[0].build.name).toBe(sharedView.roster.entries[0].build.name);
+    expect(said?.board).toEqual(sharedView.board);
+  });
+
+  it('keeps the whole roster between two tabs of one browser, which share it', () => {
+    const { host, heard } = hosting(null, { view: () => sharedView });
+    host.announce('state');
+    const said = heard.find((m) => m.kind === 'state');
+    expect(said?.roster.entries[0].build.name).toBe(rosterOf(fighter()).entries[0].build.name);
+    expect(said?.board).toEqual(sharedView.board);
+  });
+
+  it('hands a step to the DM’s screen, and the refusal back to the seat', () => {
+    const asked: StepAsk[] = [];
+    const refused: string[] = [];
+    const [hostWire, seatWire] = pairedWires();
+    const host = tableSession(room, world(), { ...quiet, onStep: (ask) => asked.push(ask) }, hostWire)!;
+    host.setRole('host');
+    const seat = tableSession(
+      room,
+      world(),
+      { ...quiet, onRefused: (_id, why) => refused.push(why) },
+      seatWire,
+    )!;
+    seat.setRole('seat');
+    seat.say({ kind: 'step', rosterId: 'c0', to: { x: 3, y: 4 } });
+    host.say({ kind: 'refused', rosterId: 'c0', why: 'It is not your turn.' });
+    expect(asked).toEqual([{ rosterId: 'c0', to: { x: 3, y: 4 } }]);
+    expect(refused).toEqual(['It is not your turn.']);
+  });
+
+  it('asks again on sitting down, for a phone that joined from another screen', () => {
+    const [hostWire, seatWire] = pairedWires();
+    const host = tableSession(room, world({ view: () => sharedView }), quiet, hostWire)!;
+    host.setRole('host');
+    let boards = 0;
+    const seat = tableSession(room, world(), { ...quiet, onBoard: () => boards++ }, seatWire)!;
+    seat.say({ kind: 'hello' }); // answered while the role is still 'off'
+    expect(boards).toBe(0);
+    seat.setRole('seat');
+    expect(boards).toBe(1);
+  });
+
+  it('reads a step off the network only when it is one', () => {
+    expect(isTableMessage({ kind: 'step', rosterId: 'c0', to: { x: 1, y: 2 } })).toBe(true);
+    expect(isTableMessage({ kind: 'step', rosterId: 'c0', to: { x: 'a', y: 2 } })).toBe(false);
+    expect(isTableMessage({ kind: 'step', rosterId: 'c0' })).toBe(false);
   });
 });

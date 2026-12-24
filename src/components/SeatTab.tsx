@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Panel } from './shared';
 import { PlayCard } from './PlayCard';
+import { SeatBoard } from './SeatBoard';
 import { PlanComposer } from './PlanComposer';
 import { ScreenSheet } from './ScreenSheet';
 import { defaultRng, rollD20 } from '../engine/dice';
@@ -21,6 +22,7 @@ import { performRoll, rollOptionsFor } from '../seatRolls';
 import type { RollOption, SeatRoll } from '../seatRolls';
 import type { D20Mode } from '../engine/dice';
 import type { RelayConfig } from '../sync';
+import type { PlayersBoard, StepAsk } from '../playersView';
 import type { Say } from '../toast';
 import { read, write } from '../persist';
 import { useWakeLock, wakeLockSupported } from './useWakeLock';
@@ -40,11 +42,12 @@ const WAKE_KEY = 'dnd-forge:wake:v1';
  * the roster (their own play state; a player owns their hit points) and
  * the lifted plan queue (a proposal; only the DM's screen runs it).
  *
- * What this screen deliberately is not: a second battle map. The board is
- * the table's; the seat is the hand. It shows facts, takes the player's
- * own bookkeeping, and queues intentions - it can not move a token, roll
- * an attack, or end a turn, which is exactly the §92 authority rule
- * enforced by having no button for any of it.
+ * §93 kept the map off this screen: the board was the table's, and the seat
+ * was the hand. §170 changed that, because a table that is not in one room has
+ * no board to lean over. The map here is the party's (`playersView.ts`), and a
+ * player may ask to walk their own token on it. §92's authority rule stands:
+ * the DM's screen takes the step or refuses it. Attacks and ending the turn
+ * still have no button here.
  */
 export function SeatTab({
   roster,
@@ -62,6 +65,9 @@ export function SeatTab({
   call = null,
   onAnswer,
   onRoll,
+  board = null,
+  onStep,
+  refusal = null,
   say,
 }: {
   roster: Roster;
@@ -92,6 +98,12 @@ export function SeatTab({
   /** §162: something this player rolled, said up the wire to the host,
       which writes it into the fight's log. */
   onRoll?: (roll: SeatRoll) => void;
+  /** §170: the map as the party knows it, when a battle screen is sending one. */
+  board?: PlayersBoard | null;
+  /** §170: ask to walk this seat's character somewhere. */
+  onStep?: (ask: StepAsk) => void;
+  /** §170: why the last step was turned down. A new object each time. */
+  refusal?: { why: string } | null;
   /** The roster entry this seat plays; null shows the picker. */
   seatId: string | null;
   onSeatChange: (id: string | null) => void;
@@ -283,7 +295,9 @@ export function SeatTab({
       ? 'The fight has not started.'
       : away === 0
         ? 'You’re up!'
-        : `${combatantName(active!)} is up — ${away} ${away === 1 ? 'turn' : 'turns'} to yours.`;
+        : !active
+          ? 'Somebody you cannot see is up.' // §170: the state does not say who
+          : `${combatantName(active)} is up — ${away} ${away === 1 ? 'turn' : 'turns'} to yours.`;
 
   const plan = me ? intentFor(plans, me.id) : undefined;
   /*
@@ -309,9 +323,9 @@ export function SeatTab({
   );
 
   return (
-    <div className="stack seat">
+    <div className={`stack seat${board ? ' has-board' : ''}`}>
       {offline}
-      <Panel title={name} subtitle="Your seat at the table. The board stays with the DM; this screen is your hand.">
+      <Panel title={name} subtitle="Your seat at the table.">
         <p className={`seat-status${away === 0 ? ' is-up' : ''}`}>{status}</p>
         {running && encounter.round > 0 && (
           <p className="hint" style={{ marginTop: 0 }}>
@@ -355,6 +369,18 @@ export function SeatTab({
           </div>
         )}
       </Panel>
+
+      {board && (
+        <SeatBoard
+          board={board}
+          rosterId={entry.id}
+          combatantId={me?.id}
+          running={running}
+          linkUp={linkUp}
+          onStep={onStep}
+          refusal={refusal}
+        />
+      )}
 
       {/*
         §162: the dice in the player's hand - initiative, attacks, saves,

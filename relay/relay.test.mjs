@@ -200,3 +200,20 @@ describe('what it turns away', () => {
     expect(other.heard).toEqual(['and the table plays on']);
   });
 });
+
+describe('a server left running (§170)', () => {
+  it('lets go of a member that has gone silent, and keeps the ones that answer', async () => {
+    const brisk = startRelay({ port: 0, heartbeat: 40 });
+    const at = `ws://localhost:${brisk.port()}/?room=`;
+    const gone = new WebSocket(`${at}GNEGNE`, { autoPong: false });
+    const here = new WebSocket(`${at}HEREHE`);
+    let dropped = false;
+    gone.on('close', () => (dropped = true));
+    await new Promise((done) => setTimeout(done, 400));
+    expect(dropped).toBe(true);
+    expect(here.readyState).toBe(WebSocket.OPEN);
+    expect(brisk.rooms()).toBe(1);
+    here.terminate();
+    await brisk.close();
+  });
+});

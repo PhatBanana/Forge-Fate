@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
+import type { EncounterState, MonsterCombatant } from './encounter';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import { dungeonFrom, corridorSquares } from './engine/dungeon';
+import type { DungeonLayout } from './engine/dungeon';
+import { seen } from './engine/furniture';
+import { lightingOf, partyVisible } from './fightSight';
+import { fixtureMonster, viewOf } from './test/fight';
+import { fighter, rosterOf, wizard } from './test/factories';
+import {
+  boardDungeon,
+  encounterFor,
+  packSquares,
+  playersView,
+  readBoard,
+  unpackSquares,
+  whoSteps,
+} from './playersView';
+import type { Token } from './components/DungeonMap';
+
+/**
+ * §170. What leaves the DM's screen.
+ *
+ * Two rooms and a hall: the party in the west one, an ogre in the east one
+ * round a corner, a secret vault, and a trap in each room.
+ */
+const LAYOUT: DungeonLayout = {
+  rooms: [
+    { id: 1, x: 1, y: 1, w: 6, h: 6 },
+    { id: 2, x: 20, y: 15, w: 6, h: 6 },
+    { id: 3, x: 1, y: 20, w: 3, h: 3, hidden: true },
+  ],
+  corridors: [{ points: [{ x: 6, y: 3 }, { x: 22, y: 3 }, { x: 22, y: 15 }] }],
+  doors: [
+    { x: 6, y: 3 },
+    { x: 22, y: 15, locked: true },
+  ],
+  traps: [
+    { x: 5, y: 5, note: 'SECRET-NOTE poison dart' },
+    { x: 21, y: 16, note: 'SECRET-NOTE pit' },
+  ],
+};
+
+const tokenOf = (enc: EncounterState): Token[] =>
+  enc.combatants
+    .filter((c) => c.at)
+    .map((c) => ({
+      id: c.id,
+      label: 'T',
+      at: c.at!,
+      kind: c.kind,
+      title: c.kind === 'monster' ? `${c.label} — ${c.hp}/${c.maxHp}` : 'Somebody — 9/9',
+      odds: '65%',
+      targetable: true,
+    }));
+
+function fight(change: (enc: EncounterState) => EncounterState = (e) => e, fog = true): Roster {
+  let enc = addCharacter(emptyEncounter(), 'c0', { initiative: 20 });
+  enc = addCharacter(enc, 'c1', { initiative: 5 });
+  enc = addMonster(enc, fixtureMonster('ogre'), { rng: () => 0.5 });
+  enc = addMonster(enc, fixtureMonster('goblin'), { rng: () => 0.5 });
+  const [a, b, ogre, goblin] = enc.combatants;
+  enc = placeCombatant(enc, a.id, { x: 2, y: 2 });
+  enc = placeCombatant(enc, b.id, { x: 3, y: 5 });
+  enc = placeCombatant(enc, ogre.id, { x: 23, y: 18 });
+  enc = placeCombatant(enc, goblin.id, { x: 4, y: 2 });
+  enc = { ...enc, mapSize: 'small', mapSeed: 'SECRET-SEED', mapLayout: LAYOUT, ...(fog ? { fog } : {}) };
+  return updateEncounter(rosterOf(fighter(), wizard()), change(enc));
+}
+
+function share(roster: Roster, moves = true) {
+  const view = viewOf(roster);
+  const enc = view.encounter;
+  const dungeon = seen(dungeonFrom('x', 'small', 0, enc.mapLayout), enc.revealed);
+  const sight = { dungeon, terrain: enc.terrain ?? {}, elevation: enc.elevation ?? {} };
+  const { litAt, gloom } = lightingOf(enc, dungeon);
+  return playersView({
+    view,
+    sight,
+    visible: partyVisible(view, sight, dungeon, litAt),
+    litAt,
+    gloom,
+    tokens: tokenOf(enc),
+    moves,
+  });
+}
+
+const running = (enc: EncounterState) => nextTurn(enc).encounter;
+const named = (enc: EncounterState, label: string) =>
+  enc.combatants.find((c): c is MonsterCombatant => c.kind === 'monster' && c.label === label)!;
+const change = (enc: EncounterState, label: string, to: Partial<MonsterCombatant>) => ({
+  ...enc,
+  combatants: enc.combatants.map((c) => (c === named(enc, label) ? { ...c, ...to } : c)),
+});
+
+describe('what never leaves the DM’s screen', () => {
+  it('the seed, notes, log, afflictions, unsprung traps and unseen monsters', () => {
+    const { roster, board } = share(
+      fight((enc) => ({
+        ...change(enc, 'Goblin', { note: 'SECRET-NOTE the spy', usesSpent: { x: 1 } }),
+        log: [{ id: 1, text: 'SECRET-LOG' }],
+        delve: { name: 'SECRET-DELVE' } as never,
+        objective: { kind: 'SECRET-OBJECTIVE' } as never,
+        tally: { 'SECRET-TALLY': {} as never },
+      })),
+    );
+    const sent = JSON.stringify({ encounter: roster.encounter, board });
+    expect(sent).not.toContain('SECRET');
+    expect(sent).not.toContain('Ogre');
+    expect(sent).not.toContain('ogre');
+    expect(sent).toContain('Goblin');
+  });
+
+  it('a field nobody has thought about yet', () => {
+    const { roster } = share(fight((enc) => ({ ...enc, somethingNew: 'SECRET' }) as EncounterState));
+    expect(Object.keys(roster.encounter!).sort()).toEqual([
+      'combatants',
+      'nextSeq',
+      'round',
+      'turnIndex',
+    ]);
+  });
+
+  it('how many hit points a monster has', () => {
+    const wounded = (hp: number) =>
+      named(encounterFor(activeEncounter(fight((e) => change(e, 'Goblin', { hp }))), null), 'Goblin').hp;
+    const { maxHp } = named(activeEncounter(fight()), 'Goblin');
+    expect([maxHp, Math.floor(maxHp / 2), 1, 0].map(wounded)).toEqual([2, 1, 1, 0]);
+    const { board } = share(fight());
+    expect(board.tokens.find((t) => t.kind === 'monster')!.title).toBe('Goblin');
+  });
+
+  it('somebody hiding in plain sight, with the fog on or off', () => {
+    for (const fog of [true, false]) {
+      const { roster, board } = share(fight((e) => change(e, 'Goblin', { hidden: 17 }), fog));
+      expect(JSON.stringify([roster.encounter, board])).not.toContain('Goblin');
+    }
+  });
+
+  it('whose turn it is, when it is somebody unseen', () => {
+    const { roster } = share(fight((e) => running(change(e, 'Ogre', { initiative: 30 }))));
+    expect(roster.encounter!.round).toBe(1);
+    expect(roster.encounter!.turnIndex).toBe(-1);
+  });
+});
+
+describe('the place, as far as it is known', () => {
+  it('leaves out rooms, halls and doors nobody has found', () => {
+    const { board } = share(fight());
+    expect(board.layout.rooms.map((r) => r.id)).toEqual([1]);
+    expect(board.layout.doors).toEqual([{ x: 6, y: 3, locked: undefined }]);
+    // The hall turns south out of sight; its far leg is not sent.
+    const hall = board.layout.corridors.flatMap(corridorSquares);
+    expect(hall.length).toBeGreaterThan(0);
+    expect(hall.every((s) => s.y === 3)).toBe(true);
+  });
+
+  it('cuts a half-seen room to the part that was seen', () => {
+    const explored = ['20,15', '21,15', '20,16'];
+    const { board } = share(fight((e) => ({ ...e, explored })));
+    expect(board.layout.rooms.find((r) => r.id === 2)).toEqual({ id: 2, x: 20, y: 15, w: 2, h: 2 });
+  });
+
+  it('sends the whole place with the fog off, secrets still out', () => {
+    const { board } = share(fight(undefined, false));
+    expect(board.layout.rooms.map((r) => r.id)).toEqual([1, 2]);
+    expect(board.layout.traps).toEqual([]);
+    expect(board.fog).toBeNull();
+    expect(board.tokens).toHaveLength(4);
+  });
+
+  it('shows a sprung trap, without the DM’s words for it', () => {
+    const { board } = share(fight((e) => ({ ...e, sprung: ['5,5'] })));
+    expect(board.layout.traps).toEqual([{ x: 5, y: 5, note: undefined }].map(({ x, y }) => ({ x, y })));
+  });
+
+  it('gives each character their own eyes', () => {
+    // A wall between them: the fighter cannot see what the wizard sees.
+    const terrain = Object.fromEntries([1, 2, 3, 4, 5, 6].map((x) => [`${x},4`, 'wall' as const]));
+    const { board } = share(fight((e) => ({ ...e, terrain })));
+    const { width, height } = boardDungeon(board);
+    const [mine, theirs] = ['c0', 'c1'].map((id) => unpackSquares(board.eyes[id], width, height));
+    expect(mine.has('4,2')).toBe(true);
+    expect(theirs.has('4,2')).toBe(false);
+    expect(theirs.has('2,6')).toBe(true);
+    expect(mine.has('2,6')).toBe(false);
+  });
+});
+
+describe('where they may walk', () => {
+  const tilesOf = (roster: Roster, moves = true) => share(roster, moves).board.steps?.tiles;
+
+  it('lights the active character’s ground, and only what is explored', () => {
+    const steps = share(fight(running)).board.steps!;
+    expect(steps.combatantId).toBe(activeEncounter(fight(running)).combatants[0].id);
+    expect(steps.tiles.length).toBeGreaterThan(10);
+    expect(steps.tiles.some((t) => t.at.y > 7)).toBe(false);
+    expect(steps.tiles.some((t) => t.at.x === 4 && t.at.y === 2)).toBe(false); // the goblin's
+  });
+
+  it('does not leave a goblin-shaped hole where one is hiding', () => {
+    const tiles = tilesOf(fight((e) => running(change(e, 'Goblin', { hidden: 17 }))))!;
+    expect(tiles.some((t) => t.at.x === 4 && t.at.y === 2)).toBe(true);
+  });
+
+  it('offers no Dash once the action is spent', () => {
+    const roster = fight(running);
+    const play = roster.entries[0].play;
+    const spent = updatePlay(roster, 'c0', { ...play, turn: { ...play.turn, action: true, moved: 20 } });
+    expect(tilesOf(updatePlay(roster, 'c0', { ...play, turn: { ...play.turn, moved: 20 } }))!.some((t) => t.dash)).toBe(true);
+    expect(tilesOf(spent)!.some((t) => t.dash)).toBe(false);
+  });
+
+  it('nothing at all when the DM is moving the tokens, or on a monster’s turn', () => {
+    expect(tilesOf(fight(running), false)).toBeUndefined();
+    expect(tilesOf(fight((e) => running(change(e, 'Goblin', { initiative: 30 }))))).toBeUndefined();
+  });
+
+  it('says who may step and why not', () => {
+    const enc = activeEncounter(fight(running));
+    const ask = (rosterId: string, moves = true) => whoSteps(enc, { rosterId, to: { x: 1, y: 1 } }, moves);
+    expect(ask('c0')).toHaveProperty('mover');
+    expect(ask('c1')).toEqual({ why: 'It is not your turn.' });
+    expect(ask('nobody')).toEqual({ why: 'You are not on the map yet.' });
+    expect(ask('c0', false)).toHaveProperty('why');
+    // Outside a fight nobody waits for a turn.
+    expect(whoSteps(activeEncounter(fight()), { rosterId: 'c1', to: { x: 1, y: 1 } }, true)).toHaveProperty('mover');
+  });
+});
+
+describe('the board off the wire', () => {
+  it('survives the trip', () => {
+    const { board } = share(fight(running));
+    expect(readBoard(JSON.parse(JSON.stringify(board)))).toEqual(
+      readBoard(board),
+    );
+    expect(readBoard(JSON.parse(JSON.stringify(board)))!.tokens).toHaveLength(board.tokens.length);
+  });
+
+  it('packs squares and gives them back', () => {
+    const keys = new Set(['0,0', '7,0', '8,0', '35,26', '12,13']);
+    expect(unpackSquares(packSquares(keys, 36, 27), 36, 27)).toEqual(keys);
+    expect(unpackSquares('not base64!', 36, 27)).toEqual(new Set());
+  });
+
+  it('refuses what is not a board, and drops the parts that are not', () => {
+    const { board } = share(fight());
+    expect(readBoard(null)).toBeNull();
+    expect(readBoard({ ...board, size: 'toString' })).toBeNull();
+    expect(readBoard({ ...board, layout: 7 })).toBeNull();
+    const poisoned = readBoard({
+      ...board,
+      tokens: [{ id: 'x' }, null, ...board.tokens],
+      zones: [{ id: 'z', squares: 'all' }],
+      gloom: { '1,1': 'pitch' },
+      eyes: { c0: 4 },
+      steps: { combatantId: 'a', tiles: [{ at: null }] },
+    })!;
+    expect(poisoned.tokens).toHaveLength(board.tokens.length);
+    expect(poisoned.zones).toEqual([]);
+    expect(poisoned.gloom).toEqual({});
+    expect(poisoned.eyes).toEqual({});
+    expect(poisoned.steps!.tiles).toEqual([]);
+  });
+});

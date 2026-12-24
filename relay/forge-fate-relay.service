@@ -1,0 +1,16 @@
+[Unit]
+Description=Forge & Fate relay
+After=network.target
+
+[Service]
+User=relay
+WorkingDirectory=/opt/forge-fate-relay
+ExecStart=/usr/bin/env node server.mjs --host 127.0.0.1 --port 4390
+Restart=always
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
