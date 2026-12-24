@@ -28,6 +28,7 @@ import { startInnate } from './innateSorcery';
 import { sheetOf } from './sheet';
 import { deriveBuild } from './engine/character';
 import { addCharacter, emptyEncounter, nextTurn } from './encounter';
+import { hostApply, isTableMessage } from './sync';
 import { updateEncounter, updatePlay } from './storage';
 import { buildOf, fighter, rosterOf, warlockSorcerer, wizard } from './test/factories';
 
@@ -172,5 +173,58 @@ describe('§188: a mark', () => {
     expect(says(down, { do: 'deathSave', total: 20, natural: 20 })).toBe('Basher rolls a death save: 20.');
     const up = markRoster(down, 'c0', { do: 'deathSave', total: 20, natural: 20 });
     expect('roster' in up && hpNow(up.roster.entries[0].play, 40)).toBe(1);
+  });
+});
+
+describe('§194: an item used from the seat card', () => {
+  const potion = { itemId: 'potion-of-healing', attuned: false };
+  const drink = { do: 'useItem', itemId: potion.itemId, amount: 7 } as const;
+  const ready = (ruleset: '2014' | '2024') => {
+    const roster = rosterOf({ ...fighter(), ruleset, items: [{ ...potion, quantity: 2 }] });
+    const running = updateEncounter(roster, nextTurn(addCharacter(emptyEncounter(), 'c0', { initiative: 10 })).encounter);
+    return updatePlay(running, 'c0', { ...emptyPlay(), currentHp: 1 });
+  };
+
+  it.each(['2014', '2024'] as const)('uses the host’s pack and HP, with the %s pip', (ruleset) => {
+    const host = ready(ruleset);
+    const message: unknown = JSON.parse(JSON.stringify({ kind: 'mark', rosterId: 'c0', mark: drink }));
+    if (!isTableMessage(message)) throw new Error('refused at the wire');
+    const made = hostApply(message, host, []);
+    const next = made.roster!;
+    const slot = ruleset === '2024' ? 'bonusAction' : 'action';
+    expect(next.entries[0].build.items).toEqual([{ ...potion, quantity: 1 }]);
+    expect(next.entries[0].play).toMatchObject({ currentHp: 8, turn: { [slot]: true } });
+    expect(next.encounter?.log?.[0].text).toContain('Potion of Healing — 7 healed');
+    expect(hostApply(message, next, [])).toEqual({
+      why: `Your ${slot === 'bonusAction' ? 'bonus action' : 'action'} is already spent.`,
+    });
+
+    const fresh = updatePlay(next, 'c0', emptyPlay());
+    const last = hostApply(message, fresh, []).roster!;
+    expect(last.entries[0].build.items).toEqual([]);
+    expect(hostApply(message, last, [])).toEqual({ why: 'No matching Potion of Healing left.' });
+  });
+
+  it('rejects malformed and impossible rolls and drops the whole use when late', () => {
+    expect(isPlayMark({ ...drink, itemId: '' })).toBe(false);
+    expect(isPlayMark({ ...drink, amount: 4.5 })).toBe(false);
+    expect(isPlayMark({ ...drink, detail: 1 })).toBe(false);
+    for (const amount of [3, 11]) {
+      expect(markRoster(ready('2014'), 'c0', { ...drink, amount })).toHaveProperty('why', 'That is not a possible roll for Potion of Healing.');
+    }
+    expect(lateMark(drink)).toBeNull();
+  });
+
+  it('uses the scroll naming the chosen spell even when its pack position changed', () => {
+    const scroll = { itemId: 'spell-scroll-3rd', attuned: false };
+    const fireball = { ...scroll, detail: 'Fireball' };
+    const fly = { ...scroll, detail: 'Fly' };
+    const roster = rosterOf({ ...fighter(), items: [fly, fireball] });
+    const mark = { do: 'useItem', itemId: scroll.itemId, detail: 'Fireball', amount: 0 } as const;
+    const made = markRoster(roster, 'c0', mark);
+    if ('why' in made) throw new Error(made.why);
+    expect(made.roster.entries[0].build.items).toEqual([fly]);
+    expect(made.roster.entries[0].play.rolls[0]).toMatchObject({ working: 'Fireball', total: 0 });
+    expect(markRoster(roster, 'c0', { ...mark, amount: 7 })).toHaveProperty('why');
   });
 });

@@ -18,7 +18,8 @@ import {
 } from '../play';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '../engine/dice';
 import type { Spell } from '../data/spells';
-import { consumeItem, isConsumable, isDrink, quantityOf } from '../engine/items';
+import { consumableSlot, consumeItem, isConsumable, quantityOf } from '../engine/items';
+import type { ItemUseMark } from '../playMark';
 import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
@@ -90,7 +91,7 @@ export function CommandMenu({
     gesture would each start from the same state and the second would erase
     the first. The owner composes the fields into a single write.
   */
-  onAct: (act: { play?: PlayState; build?: Build; log?: string }) => void;
+  onAct: (act: { play?: PlayState; build?: Build; log?: string; mark?: ItemUseMark }) => void;
   /** Aim these strikes; the shot chips take over from there. */
   onAim?: (strikes: Strike[]) => void;
   /**
@@ -285,7 +286,7 @@ export function CommandMenu({
     .map((resolved, index) => ({ resolved, index }))
     .filter(({ resolved }) => isConsumable(resolved.item))
     // §180's rule, which this menu had missed: 2024 drinks with the bonus action.
-    .filter(({ resolved }) => (ctx.build.ruleset === '2024' && isDrink(resolved.item!.id) ? 'bonus' : 'action') === slot);
+    .filter(({ resolved }) => consumableSlot(ctx.build.ruleset, resolved.item!.id) === slotKey);
 
   /*
     The flasks in the ordinary pack that are weapons when thrown - acid,
@@ -329,8 +330,14 @@ export function CommandMenu({
   // fight's log - which is exactly why onAct exists: one composed write.
   const spendItem = (index: number) => {
     const resolved = ctx.items[index];
-    if (!resolved) return;
+    if (!resolved?.item) return;
     const build = { ...ctx.build, items: consumeItem(ctx.build.items, index) };
+    const mark: ItemUseMark = {
+      do: 'useItem',
+      itemId: resolved.item.id,
+      detail: resolved.carried.detail,
+      amount: 0,
+    };
 
     const heals = resolved.item?.use?.heals;
     const parsed = heals ? parseNotation(heals) : null;
@@ -339,6 +346,7 @@ export function CommandMenu({
       setLastRoll(`${resolved.name}: ${rolled.total}`);
       onAct({
         build,
+        mark: { ...mark, amount: rolled.total },
         play: recordRoll(setTurnSlot(heal(play, rolled.total, ctx.hp.total), slotKey, true), {
           kind: 'check',
           label: resolved.name,
@@ -358,6 +366,7 @@ export function CommandMenu({
       setLastRoll(`Read ${resolved.name}`);
       onAct({
         build,
+        mark,
         play: recordRoll(setTurnSlot(play, slotKey, true), {
           kind: 'check',
           label: `Read ${resolved.name}`,
@@ -370,6 +379,7 @@ export function CommandMenu({
       setLastRoll(`Used ${resolved.name}`);
       onAct({
         build,
+        mark,
         play: recordRoll(setTurnSlot(play, slotKey, true), {
           kind: 'check',
           label: `Used ${resolved.name}`,
