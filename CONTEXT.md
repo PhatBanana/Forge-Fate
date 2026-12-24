@@ -12,7 +12,8 @@ same in code, comments, HISTORY and reviews. Deeper reasoning lives in
   it plays on the wire: proposes, never writes. Carries their sheet as
   well as their play card since §142, which is where a check-call lands.
 - **Chair** — a seat claim: which character a player took, name attached
-  (§96). An honor system; rejoining is re-sitting.
+  (§96). Held by the first device to sit in it, where the relay says which
+  device that is (§193); rejoining is re-sitting.
 - **Plan / intent** — what a player will do when their turn comes (§92).
   An operation on the shared queue, run or declined by the DM. Never
   replayed after a dead spot (§95's rule).

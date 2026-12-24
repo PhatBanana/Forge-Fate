@@ -35,6 +35,10 @@ import { decodeBuild, seatFromLocation, tableFromLocation, tokenFromLocation } f
 import { canRedo, canUndo, forget, historyFor, record, redo, undo } from './undo';
 import { push } from './toast';
 import type { Intent, Seat } from './seats';
+import { chairsAt } from './chairs';
+import type { ChairAsk, Chairs } from './chairs';
+import { heardMarks } from './heardMarks';
+import { ChairAsks } from './components/ChairAsks';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import { markRoster } from './playMark';
@@ -486,6 +490,10 @@ export default function App() {
   const [heard, setHeard] = useState(false);
   const [board, setBoard] = useState<PlayersBoard | null>(null);
   const [steps, setSteps] = useState<(StepAsk | ActAsk)[]>([]);
+  /* §193: whose chair is whose, and who has asked for one that is taken. */
+  const chairsRef = useRef<Chairs | null>(null);
+  const [marks] = useState(heardMarks);
+  const [chairAsks, setChairAsks] = useState<ChairAsk[]>([]);
   const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
   /* §175: the picture under the map, cut to what the party has found. */
   const [heldArt, setHeldArt] = useState<HeldArt | null>(null);
@@ -557,6 +565,8 @@ export default function App() {
       session's seam in sync.ts, where the tests reach it. This effect is
       only the React binding: current-value readers in, state setters out.
     */
+    chairsRef.current = relay && chairsAt(relay);
+    setChairAsks([]);
     const session = tableSession(
       relay,
       {
@@ -567,6 +577,8 @@ export default function App() {
         tableRoster: () => tableRosterRef.current,
         call: () => callRef.current,
         view: () => relayRef.current === relay ? viewRef.current : null,
+        chairs: () => chairsRef.current,
+        marks,
       },
       {
         /* §188: read back before the next render, because two marks can arrive
@@ -594,6 +606,13 @@ export default function App() {
           art.again();
           talk.greet();
         },
+        // The name it first gave: a phone turned away sits again with the holder's.
+        onChairAsk: (ask) =>
+          setChairAsks((was) =>
+            was.some((one) => one.device === ask.device && one.seat.rosterId === ask.seat.rosterId)
+              ? was
+              : [...was, ask].slice(-4),
+          ),
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
         onTalk: talk.receive,
         onStatus: (up) => {
@@ -1566,6 +1585,21 @@ export default function App() {
         about a saved map is not.
       */}
       <ToastHost toasts={toasts} onChange={setToasts} />
+      {tab === 'table' && (
+        <ChairAsks
+          asks={chairAsks}
+          roster={roster}
+          onAnswer={(ask, yes) => {
+            const { rosterId } = ask.seat;
+            setChairAsks((was) => was.filter((one) => (yes ? one.seat.rosterId !== rosterId : one !== ask)));
+            if (!yes) return;
+            chairsRef.current?.give(rosterId, ask.device);
+            setSeats((was) => [...releaseSeat(was, rosterId), ask.seat]);
+            sessionRef.current?.announce('state'); // and the refusal is taken down
+            introduce(); // §181: its key was not listened to until now
+          }}
+        />
+      )}
       {(tab === 'table' || tab === 'seat') && <TalkOverlay talk={talk} />}
     </div>
   );

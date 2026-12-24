@@ -4,7 +4,8 @@
  * The whole server: a websocket endpoint where `?room=CODE` names a room,
  * and every message a member sends is forwarded verbatim to every other
  * member of the same room. No accounts and no parsing of the
- * payload - the protocol lives entirely in the app (src/sync.ts), and the
+ * payload (§193: a member that says who it is hears who sent it, outside the
+ * payload) - the protocol lives entirely in the app (src/sync.ts), and the
  * room code admits the socket. The forwarding path is a networked
  * BroadcastChannel, as in §94. §174 adds separate opt-in HTTP storage.
  *
@@ -24,10 +25,11 @@
  * two spellings of a code would otherwise be two tables, which is how a
  * table splits in half without anybody seeing why.
  */
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { keepHandler } from './keep.mjs';
 import { WebSocketServer } from 'ws';
-import { MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
+import { MAX_FRAME, MAX_MEMBERS, NAME_LENGTH, canonical, isRoomCode, nameSource, secretOf, wrapped } from './limits.mjs';
 
 /**
  * Start the relay. Exported so a test can run one on an ephemeral port
@@ -67,7 +69,8 @@ export function startRelay({ port = 4390, host, heartbeat = 30_000, data, ...kee
   }, heartbeat);
 
   server.on('connection', (socket, request) => {
-    const raw = new URL(request.url ?? '/', 'ws://relay').searchParams.get('room');
+    const url = new URL(request.url ?? '/', 'ws://relay');
+    const raw = url.searchParams.get('room');
     const room = raw ? canonical(raw) : null;
     /* §135: shaped like a room code, or it never names a room. A probe
        costs the prober a request and this relay a regex. */
@@ -83,6 +86,12 @@ export function startRelay({ port = 4390, host, heartbeat = 30_000, data, ...kee
       return;
     }
     members.add(socket);
+    // §193: the name others know it by, and its own is the first thing it hears.
+    socket.me = secretOf(url);
+    const name = socket.me
+      ? createHash('sha256').update(nameSource(room, socket.me)).digest('hex').slice(0, NAME_LENGTH)
+      : '';
+    if (socket.me) socket.send(wrapped(socket.me, name, ''));
     socket.on('pong', () => (socket.heard = true));
 
     socket.on('message', (data, isBinary) => {
@@ -95,7 +104,7 @@ export function startRelay({ port = 4390, host, heartbeat = 30_000, data, ...kee
       // partition itself rather than a check on the way out.
       for (const other of members) {
         if (other !== socket && other.readyState === other.OPEN) {
-          other.send(data.toString());
+          other.send(wrapped(other.me, name, data.toString()));
         }
       }
     });
