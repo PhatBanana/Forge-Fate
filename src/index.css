@@ -10715,8 +10715,9 @@ body:has(.hud-aim-row) .btl-tail {
     padding-bottom: var(--dock, 55dvh);
   }
 
-  /* A keyboard leaves no room for both, and what is being typed comes first. */
-  .seat:has(input:not([type='checkbox'], [type='range']):focus) .seat-dock.is-up {
+  /* A keyboard leaves no room for both, and what is being typed comes first.
+     `useTyping` says when, because `:focus` ends as a button is pressed. */
+  .seat[data-typing] .seat-dock.is-up {
     position: static;
   }
 

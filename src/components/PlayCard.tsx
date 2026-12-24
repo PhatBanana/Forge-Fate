@@ -4,6 +4,7 @@ import type { Ability } from '../types';
 import { saveBonusOf, saveProficiencies } from '../engine/character';
 import type { BuildContext } from '../engine/character';
 import type { PlayState } from '../play';
+import type { PlayMark } from '../playMark';
 import { sheetOf } from '../sheet';
 import {
   addTimedCondition,
@@ -77,7 +78,9 @@ export function PlayCard({
   speed?: number;
   /** §186: a player's own card in a fight. What is spent stays spent. */
   spendOnly?: boolean;
-  onPlayChange: (play: PlayState) => void;
+  /** §188: `mark` is what was done, where the result alone would not say: five
+      damage at three hit points. */
+  onPlayChange: (play: PlayState, mark?: PlayMark) => void;
   /** Absent when there is nowhere to pop out to. */
   onPopOut?: () => void;
   /** Battle wiring, present when this card is the fight's cockpit: the
@@ -194,8 +197,8 @@ export function PlayCard({
             cockpit and the Order drawer speak it too. */}
         <DamageField
           label={`Damage or healing for ${ctx.build.name || 'this character'}`}
-          onDamage={(n) => onPlayChange(damage(play, n, max))}
-          onHeal={(n) => onPlayChange(heal(play, n, max))}
+          onDamage={(n) => onPlayChange(damage(play, n, max), { do: 'hurt', amount: n })}
+          onHeal={(n) => onPlayChange(heal(play, n, max), { do: 'heal', amount: n })}
         />
       </div>
 
@@ -427,17 +430,9 @@ export function PlayCard({
               className="btn btn-sm"
               title="Roll a death save — a 20 brings them back with 1 hp, a 1 is two failures"
               onClick={() => {
-                const roll = rollD20(0, 'normal', defaultRng);
-                onPlayChange(
-                  applyDeathSaveRoll(
-                    play,
-                    {
-                      total: roll.total,
-                      natural: roll.rolls[0] === 20 ? 20 : roll.rolls[0] === 1 ? 1 : null,
-                    },
-                    max,
-                  ),
-                );
+                const { total, rolls } = rollD20(0, 'normal', defaultRng);
+                const roll = { total, natural: rolls[0] === 20 ? 20 : rolls[0] === 1 ? 1 : null } as const;
+                onPlayChange(applyDeathSaveRoll(play, roll, max), { do: 'deathSave', ...roll });
               }}
             >
               Roll

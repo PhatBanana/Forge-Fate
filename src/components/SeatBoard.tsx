@@ -1,3 +1,4 @@
+import { useTyping } from './useTyping';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from './shared';
 import { DungeonMap } from './DungeonMap';
@@ -176,6 +177,8 @@ export function SeatBoard({
       seat?.style.removeProperty('--dock');
     };
   }, [turnKey]);
+
+  useTyping(dock, !!turnKey);
 
   // Arrived, or moved by the DM: either way the question is over.
   useEffect(() => {

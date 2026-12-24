@@ -1,8 +1,6 @@
 import type { Roster } from './storage';
-import { updatePlay } from './storage';
-import type { PlayState, TurnState } from './play';
-import { activeEncounter } from './storage';
-import { isRunning } from './encounter';
+import { isPlayMark, lateMark, markRoster } from './playMark';
+import type { PlayMark } from './playMark';
 import { INTENT_KINDS, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
@@ -23,8 +21,8 @@ import type { Talk } from './tableTalk';
  * The §92 authority rule, made into a protocol: **one host, and everything
  * flows through it.** The DM's battle screen is the host; it broadcasts the
  * truth (the roster, whose encounter rides on it, and the plan queue), and
- * a seat sends *operations* - queue this, withdraw that, here is my own
- * play state - which the host applies and echoes back. A seat never sends
+ * a seat sends *operations* - queue this, withdraw that, I took five
+ * damage - which the host applies and echoes back. A seat never sends
  * state, so there is never a merge: last write cannot lose because only
  * one device writes.
  *
@@ -60,8 +58,12 @@ export type TableMessage =
   /** Seat → host: an operation on the queue, never the queue itself. */
   | { kind: 'intent'; op: 'queue'; intent: Omit<Intent, 'id' | 'at'> }
   | { kind: 'intent'; op: 'withdraw'; combatantId: string }
-  /** Seat → host: their own bookkeeping - a player owns their play state. */
-  | { kind: 'play'; rosterId: string; play: PlayState }
+  /** §188: seat → host - what a player did to their own character. The change
+      and not the result, so that a phone's old copy cannot undo a wound. */
+  | { kind: 'mark'; rosterId: string; mark: PlayMark }
+  /** What `mark` was until §188: the whole play state. Only a phone still
+      running an older app says it, and it is told to reload. */
+  | { kind: 'play'; rosterId: string }
   /** §170: seat → host - walk my character here. Asked, not done: the DM's
       screen runs its own rules on it and the answer is the next state. */
   | ({ kind: 'step' } & StepAsk)
@@ -169,40 +171,6 @@ export function pairedWires(): [TableWire, TableWire] {
   return [wire(a, b), wire(b, a)];
 }
 
-/**
- * §186: a turn as a seat may leave it. Spending is a player's own bookkeeping;
- * getting it back is the DM's. A Dash or a stance counts only when this same
- * write paid for it, and everything else about the turn stays as the host has it.
- */
-export function spentTurn(held: TurnState, asked: TurnState): TurnState {
-  const paid = (asked.action && !held.action) || (asked.bonusAction && !held.bonusAction);
-  return {
-    ...held,
-    action: held.action || asked.action,
-    bonusAction: held.bonusAction || asked.bonusAction,
-    reaction: held.reaction || asked.reaction,
-    moved: Math.max(held.moved, asked.moved),
-    ...((held.spellCast || asked.spellCast) && { spellCast: true }),
-    ...((held.bonusSpellCast || asked.bonusSpellCast) && { bonusSpellCast: true }),
-    ...(paid && {
-      dashes: Math.max(held.dashes, Math.min(asked.dashes, held.dashes + 1)),
-      ...(asked.stance && { stance: asked.stance }),
-      ...(asked.disengaged && { disengaged: true as const }),
-      ...(asked.helping && { helping: asked.helping }),
-      ...(asked.pressed && { pressed: true as const }),
-    }),
-  };
-}
-
-function seatPlay(roster: Roster, rosterId: string, play: PlayState): PlayState {
-  const encounter = activeEncounter(roster);
-  const held = roster.entries.find((e) => e.id === rosterId)?.play;
-  const fighting =
-    isRunning(encounter) &&
-    encounter.combatants.some((c) => c.kind === 'character' && c.rosterId === rosterId);
-  return fighting && held ? { ...play, turn: spentTurn(held.turn, play.turn) } : play;
-}
-
 /** §186: the question without the number to beat, which is the DM's to know. */
 export function publicCall(call: CheckCall): CheckCall {
   return call?.ask === 'save' ? { ask: 'save', ability: call.ability } : call;
@@ -218,7 +186,7 @@ export function hostApply(
   roster: Roster,
   plans: Intent[],
   seats: Seat[] = [],
-): { roster?: Roster; plans?: Intent[]; seats?: Seat[] } {
+): { roster?: Roster; plans?: Intent[]; seats?: Seat[]; why?: string } {
   switch (message.kind) {
     case 'intent':
       return {
@@ -227,10 +195,11 @@ export function hostApply(
             ? queueIntent(plans, message.intent)
             : withdrawIntent(plans, message.combatantId),
       };
+    case 'mark':
+      // Made to the character as they stand here, or turned down (§188).
+      return markRoster(roster, message.rosterId, message.mark);
     case 'play':
-      // The one slice a seat owns. Everything else about the roster stays
-      // the host's; a seat cannot rename a character over this wire.
-      return { roster: updatePlay(roster, message.rosterId, seatPlay(roster, message.rosterId, message.play)) };
+      return { why: 'This page is an older version of the app. Reload it.' };
     /* §162: a roll is a line in the fight's log - and, before the fight
        starts, an initiative in the order. */
     case 'roll':
@@ -281,6 +250,7 @@ export function seatApply(
     case 'seats':
       return { seats: message.seats };
     case 'intent':
+    case 'mark':
     case 'play':
     case 'sit':
     /* §144: another seat leaving is the host's to apply and broadcast. */
@@ -435,10 +405,11 @@ export interface Unsaid {
       `sit` - the last thing this device did to its chair is the only one
       worth re-saying, and re-saying both would seat and unseat in a row. */
   left?: string;
-  play: Record<string, PlayState>;
+  /** §188: in the order they were made, because each is a change. */
+  marks: { rosterId: string; mark: PlayMark }[];
 }
 
-export const nothingUnsaid = (): Unsaid => ({ play: {} });
+export const nothingUnsaid = (): Unsaid => ({ marks: [] });
 
 /** Fold a message the wire failed to carry into the pocket - or refuse
     it, which is how the drop-not-queue rule stays a rule. */
@@ -451,8 +422,10 @@ export function noteUnsaid(unsaid: Unsaid, message: TableMessage): Unsaid {
        on the reconnect - the chair they had just given up. */
     case 'leave':
       return { ...unsaid, sit: undefined, left: message.rosterId };
-    case 'play':
-      return { ...unsaid, play: { ...unsaid.play, [message.rosterId]: message.play } };
+    case 'mark': {
+      const mark = lateMark(message.mark);
+      return mark ? { ...unsaid, marks: [...unsaid.marks, { rosterId: message.rosterId, mark }] } : unsaid;
+    }
     default:
       return unsaid;
   }
@@ -464,9 +437,7 @@ export function resay(unsaid: Unsaid): TableMessage[] {
   return [
     ...(unsaid.sit ? [{ kind: 'sit', seat: unsaid.sit } satisfies TableMessage] : []),
     ...(unsaid.left ? [{ kind: 'leave', rosterId: unsaid.left } satisfies TableMessage] : []),
-    ...Object.entries(unsaid.play).map(
-      ([rosterId, play]) => ({ kind: 'play', rosterId, play }) satisfies TableMessage,
-    ),
+    ...unsaid.marks.map((one) => ({ kind: 'mark', ...one }) satisfies TableMessage),
   ];
 }
 
@@ -518,8 +489,10 @@ export function isTableMessage(value: unknown): value is TableMessage {
         INTENT_KIND_SET.has(intent.kind as string)
       );
     }
+    case 'mark':
+      return typeof m.rosterId === 'string' && isPlayMark(m.mark);
     case 'play':
-      return typeof m.rosterId === 'string' && typeof m.play === 'object' && m.play !== null;
+      return typeof m.rosterId === 'string';
     case 'answer':
       return typeof m.rosterId === 'string' && typeof m.total === 'number';
     case 'roll':
@@ -529,7 +502,9 @@ export function isTableMessage(value: unknown): value is TableMessage {
       // valid call rather than a missing one.
       if (m.call === null) return true;
       const call = m.call as Record<string, unknown> | null;
-      return typeof call === 'object' && call !== null && typeof call.skillId === 'string';
+      // §188: a save names an ability. Asking for a skill's id here too meant
+      // no phone on a relay was ever asked for one.
+      return typeof call === 'object' && call !== null && typeof (call.ask === 'save' ? call.ability : call.skillId) === 'string';
     }
     case 'sit': {
       const seat = m.seat as Record<string, unknown> | null;
@@ -802,6 +777,12 @@ export function tableSession(
       if (applied.roster) events.onRoster(applied.roster, 'own');
       if (applied.plans) events.onPlans(applied.plans);
       if (applied.seats) events.onSeats(applied.seats);
+      /* §188: the truth first, because the phone has already drawn what it
+         asked for, and then why not. */
+      if (applied.why && 'rosterId' in message) {
+        sayState();
+        line.send({ kind: 'refused', rosterId: message.rosterId, why: applied.why });
+      }
       /* §143: a save's answers are the DM's to read. */
       if (message.kind === 'answer') events.onAnswer(message.rosterId, message.total);
       if (message.kind === 'step') events.onStep?.({ rosterId: message.rosterId, to: message.to });

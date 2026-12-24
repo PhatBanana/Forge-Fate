@@ -66,6 +66,7 @@ export function ScreenSheet({
   called,
   onPlayChange,
   onBuildChange,
+  spendOnly = false,
 }: {
   ctx: BuildContext;
   play: PlayState;
@@ -78,6 +79,8 @@ export function ScreenSheet({
   /** §141: the skill the DM asked for, answered against the party. */
   called?: Called | null;
   onPlayChange: (play: PlayState) => void;
+  /** §188: a player's own sheet in a fight. What is spent stays spent. */
+  spendOnly?: boolean;
   /**
    * §142: absent on a seat. At a relayed table the character is the host's
    * copy of truth in §96's quarantined table roster, so a rename here would
@@ -355,7 +358,7 @@ export function ScreenSheet({
                     left={sheet.pact.left}
                     label="Pact slot"
                     onSpend={() => onPlayChange(spendPact(play, sheet.pact!.total))}
-                    onRestore={() => onPlayChange(restorePact(play))}
+                    onRestore={spendOnly ? undefined : () => onPlayChange(restorePact(play))}
                   />
                 </div>
               )}
@@ -369,7 +372,7 @@ export function ScreenSheet({
                       left={slot.left}
                       label={`Level ${slot.level} slot`}
                       onSpend={() => onPlayChange(spendSlot(play, slot.level, slot.fromTable))}
-                      onRestore={() => onPlayChange(restoreSlot(play, slot.level))}
+                      onRestore={spendOnly ? undefined : () => onPlayChange(restoreSlot(play, slot.level))}
                     />
                   </div>
                 ))}
@@ -424,7 +427,7 @@ export function ScreenSheet({
                     left={left}
                     label={held.resource.name}
                     onSpend={() => onPlayChange(spendResource(play, held.key, held.max))}
-                    onRestore={() => onPlayChange(restoreResource(play, held.key))}
+                    onRestore={spendOnly ? undefined : () => onPlayChange(restoreResource(play, held.key))}
                   />
                   {held.resource.id === 'innate-sorcery' && (
                     <InnateSwitch ctx={ctx} play={play} onPlayChange={onPlayChange} />
@@ -463,7 +466,8 @@ function Pips({
   left: number;
   label: string;
   onSpend: () => void;
-  onRestore: () => void;
+  /** Absent where what is spent is the DM's to give back. */
+  onRestore?: () => void;
 }) {
   return (
     <span className="ss-pips">
@@ -473,8 +477,9 @@ function Pips({
           type="button"
           className={i < left ? 'is-full' : ''}
           aria-label={`${label} ${i + 1}`}
-          title={i < left ? 'Spend' : 'Restore'}
-          onClick={() => (i < left ? onSpend() : onRestore())}
+          disabled={i >= left && !onRestore}
+          title={i < left ? 'Spend' : onRestore ? 'Restore' : 'Spent. The DM can give it back'}
+          onClick={() => (i < left ? onSpend() : onRestore?.())}
         />
       ))}
       <em>

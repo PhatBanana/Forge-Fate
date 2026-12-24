@@ -21,6 +21,8 @@ import type { Intent, Seat } from '../seats';
 import type { ArtPiece } from '../mapArt';
 import { keyOf } from '../terrain';
 import type { PlayState } from '../play';
+import { markOf } from '../playMark';
+import type { PlayMark } from '../playMark';
 import { lastRelayUrl } from '../sync';
 import { performRoll, rollOptionsFor } from '../seatRolls';
 import type { RollOption, SeatRoll } from '../seatRolls';
@@ -82,13 +84,13 @@ export function SeatTab({
   plans: Intent[];
   /**
    * §94: the seat speaks in operations, never in state - queue this,
-   * withdraw that, here is my own play. On one device App applies them
+   * withdraw that, I took five damage (§188). On one device App applies them
    * directly; with the wire up they also travel to the host, and this
    * component cannot tell the difference, which is the point.
    */
   onQueue: (intent: Omit<Intent, 'id' | 'at'>) => void;
   onWithdraw: (combatantId: string) => void;
-  onPlay: (rosterId: string, play: PlayState) => void;
+  onPlay: (rosterId: string, mark: PlayMark) => void;
   seats: Seat[];
   /** §96: take a chair, name attached - claimed here, announced up the
       wire by App, shown in every lobby. An honor system: it informs. */
@@ -284,6 +286,8 @@ export function SeatTab({
   const name = entry.build.name || 'Unnamed';
   const encounter = activeEncounter(roster);
   const running = isRunning(encounter);
+  /** §188: what was done, whether the control said so or it has to be read off. */
+  const mark = (next: PlayState, said = markOf(ctx, entry.play, next)) => said && onPlay(entry.id, said);
   const me = encounter.combatants.find(
     (c) => c.kind === 'character' && c.rosterId === entry.id,
   );
@@ -487,12 +491,15 @@ export function SeatTab({
         );
       })()}
 
+      {/* §188: the board says it beside the turn. Without one it is said here. */}
+      {refusal && !board && <p className="hint seat-why" role="alert">{refusal.why}</p>}
+
       {/* The sheet's play surface: their own hit points, slots and
           conditions, written to the same roster the battle reads. */}
       <PlayCard
         ctx={ctx}
         play={entry.play}
-        onPlayChange={(next) => onPlay(entry.id, next)}
+        onPlayChange={mark}
         // §186: in a fight the turn is the DM's to give back.
         spendOnly={running && !!me}
       />
@@ -554,7 +561,8 @@ export function SeatTab({
         ctx={ctx}
         play={entry.play}
         called={answer}
-        onPlayChange={(next) => onPlay(entry.id, next)}
+        onPlayChange={mark}
+        spendOnly={running && !!me}
       />
 
       {relay && wakeLockSupported() && (

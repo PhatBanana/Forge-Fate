@@ -16,12 +16,9 @@ import {
   withoutNotes,
 } from './sync';
 import type { SessionEvents, SessionWorld, TableMessage } from './sync';
-import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { addCharacter, emptyEncounter, nextTurn } from './encounter';
 import { fighter, rosterOf, wizard } from './test/factories';
-import { emptyTurn, hpNow } from './play';
-import type { TurnState } from './play';
+import { hpNow } from './play';
 import { deriveBuild } from './engine/character';
 import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
@@ -80,30 +77,17 @@ describe('the host', () => {
     expect(gone.plans).toEqual([]);
   });
 
-  it('takes a seat\'s play state - the one slice a player owns', () => {
+  it('§188: makes a seat\'s mark to the character as the DM has them', () => {
     const roster = rosterOf(fighter(), wizard());
     const max = deriveBuild(roster.entries[0].build).hp.total;
-    const wounded = { ...roster.entries[0].play, currentHp: 3 };
-    const applied = hostApply({ kind: 'play', rosterId: 'c0', play: wounded }, roster, []);
-    expect(hpNow(applied.roster!.entries[0].play, max)).toBe(3);
+    const applied = hostApply({ kind: 'mark', rosterId: 'c0', mark: { do: 'hurt', amount: 3 } }, roster, []);
+    expect(hpNow(applied.roster!.entries[0].play, max)).toBe(max - 3);
     // Everyone else is untouched.
     expect(applied.roster!.entries[1].play).toBe(roster.entries[1].play);
   });
 
-  it('§186: lets a seat spend its turn in a fight, and never win it back', () => {
-    const roster = rosterOf(fighter());
-    const fight = nextTurn(addCharacter(emptyEncounter(), 'c0', { initiative: 10 })).encounter;
-    const spent = { ...roster.entries[0].play, turn: { ...emptyTurn(), action: true, moved: 20, stance: 'dodge' as const } };
-    const running = updateEncounter(updatePlay(roster, 'c0', spent), fight);
-    const after = (turn: TurnState, on = running) =>
-      hostApply({ kind: 'play', rosterId: 'c0', play: { ...spent, currentHp: 3, turn } }, on, []).roster!.entries[0].play;
-
-    // A refund, new feet and a free Dash all come to nothing. The wound lands.
-    expect(after({ ...emptyTurn(), dashes: 2 })).toMatchObject({ currentHp: 3, turn: spent.turn });
-    // What is paid for counts, once.
-    expect(after({ ...spent.turn, bonusAction: true, dashes: 5 }).turn).toMatchObject({ bonusAction: true, dashes: 1 });
-    // Out of a fight there is no turn to guard.
-    expect(after(emptyTurn(), updatePlay(roster, 'c0', spent)).turn).toEqual(emptyTurn());
+  it('§188: does not take a whole play state, and says why', () => {
+    expect(hostApply({ kind: 'play', rosterId: 'c0' }, rosterOf(fighter()), [])).toEqual({ why: expect.stringMatching(/older version/) });
   });
 
   it('§186: asks for a save without the number, and keeps the notes at home', () => {
@@ -202,22 +186,22 @@ describe('the relay trimmings (§95)', () => {
  */
 describe('the unsaid pocket (§97)', () => {
   const chair = { id: 's1', rosterId: 'c0', playerName: 'Alex', claimedAt: 1 };
-  const rested = rosterOf(fighter()).entries[0].play;
-  const marks = { ...rested, currentHp: 3 };
+  const hurt = { kind: 'mark', rosterId: 'c0', mark: { do: 'hurt', amount: 3 } } as const;
+  const cast = { kind: 'mark', rosterId: 'c0', mark: { do: 'change', slots: { 1: 1 }, turn: { spend: ['action'] } } } satisfies TableMessage;
+  const dash = { kind: 'mark', rosterId: 'c0', mark: { do: 'change', turn: { spend: ['action'], dashes: 1 } } } satisfies TableMessage;
 
-  it('keeps the latest sit and the latest marks per character', () => {
+  it('keeps the latest sit, and every mark but for the turn it was made on', () => {
     let unsaid = nothingUnsaid();
     unsaid = noteUnsaid(unsaid, { kind: 'sit', seat: { ...chair, playerName: 'Al' } });
     unsaid = noteUnsaid(unsaid, { kind: 'sit', seat: chair });
-    unsaid = noteUnsaid(unsaid, { kind: 'play', rosterId: 'c0', play: rested });
-    unsaid = noteUnsaid(unsaid, { kind: 'play', rosterId: 'c0', play: marks });
-    unsaid = noteUnsaid(unsaid, { kind: 'play', rosterId: 'c1', play: marks });
+    for (const said of [hurt, cast, dash, hurt]) unsaid = noteUnsaid(unsaid, said);
 
     const said = resay(unsaid);
     expect(said).toEqual([
       { kind: 'sit', seat: chair },
-      { kind: 'play', rosterId: 'c0', play: marks },
-      { kind: 'play', rosterId: 'c1', play: marks },
+      hurt,
+      { kind: 'mark', rosterId: 'c0', mark: { do: 'change', slots: { 1: 1 } } },
+      hurt,
     ]);
   });
 
@@ -229,7 +213,11 @@ describe('the unsaid pocket (§97)', () => {
     expect(isTableMessage({ kind: 'plans', plans: [] })).toBe(true);
     expect(isTableMessage({ kind: 'seats', seats: [] })).toBe(true);
     expect(isTableMessage({ kind: 'sit', seat: chair })).toBe(true);
-    expect(isTableMessage({ kind: 'play', rosterId: 'c0', play: marks })).toBe(true);
+    expect(isTableMessage(hurt)).toBe(true);
+    // §188: a called save has no skill in it, and was dropped for that.
+    expect(isTableMessage({ kind: 'call', call: { ask: 'save', ability: 'dex' } })).toBe(true);
+    expect(isTableMessage({ kind: 'call', call: { ask: 'skill', skillId: 'stealth' } })).toBe(true);
+    expect(isTableMessage({ kind: 'call', call: { ask: 'save' } })).toBe(false);
     expect(
       isTableMessage({ kind: 'intent', op: 'queue', intent: { combatantId: 'x', kind: 'cast' } }),
     ).toBe(true);
@@ -256,7 +244,8 @@ describe('the unsaid pocket (§97)', () => {
     expect(isTableMessage('hello')).toBe(false);
     expect(isTableMessage({ kind: 'pwn' })).toBe(false);
     expect(isTableMessage({ kind: 'state', roster: [] })).toBe(false);
-    expect(isTableMessage({ kind: 'play', play: marks })).toBe(false);
+    expect(isTableMessage({ ...hurt, rosterId: undefined })).toBe(false);
+    expect(isTableMessage({ ...hurt, mark: { do: 'hurt', amount: -3 } })).toBe(false);
     expect(
       isTableMessage({ kind: 'intent', op: 'queue', intent: { combatantId: 'x', kind: 'pwn' } }),
     ).toBe(false);
@@ -342,9 +331,9 @@ describe('the relay wire through a dead spot (§97)', () => {
     expect(status).toEqual([true, false]);
 
     // In the dead spot: marks and the chair go in the pocket, an op does not.
-    const marks = { ...rosterOf(fighter()).entries[0].play, currentHp: 3 };
+    const hurt = { kind: 'mark', rosterId: 'c0', mark: { do: 'hurt', amount: 3 } } as const;
     const chair = { id: 's1', rosterId: 'c0', claimedAt: 1 };
-    wire.send({ kind: 'play', rosterId: 'c0', play: marks });
+    wire.send(hurt);
     wire.send({ kind: 'sit', seat: chair });
     wire.send({ kind: 'intent', op: 'withdraw', combatantId: 'cbt1' });
 
@@ -357,7 +346,7 @@ describe('the relay wire through a dead spot (§97)', () => {
     expect(saidBy(second)).toEqual([
       { kind: 'hello' },
       { kind: 'sit', seat: chair },
-      { kind: 'play', rosterId: 'c0', play: marks },
+      hurt,
     ]);
     expect(status).toEqual([true, false, true]);
 
@@ -476,6 +465,20 @@ describe('the table session (§103)', () => {
   };
 
   const room = { url: 'wss://relay.example', room: 'ABCDEF' };
+
+  it('§188: tells a seat no after telling it what is true', () => {
+    const [host, phone] = pairedWires();
+    const roster = rosterOf(fighter());
+    const heard: TableMessage[] = [];
+    phone.onMessage((m) => heard.push(m));
+    const session = tableSession(null, worldOf({ roster: () => roster }), recorder().events, host)!;
+    session.setRole('host');
+    heard.length = 0;
+    phone.send({ kind: 'mark', rosterId: 'c0', mark: { do: 'change', slots: { 1: 1 } } });
+    expect(heard.map((m) => m.kind)).toEqual(['state', 'refused']);
+    expect(heard[1]).toMatchObject({ rosterId: 'c0', why: 'No level 1 slot left.' });
+    session.close();
+  });
 
   /*
     §144. Leaving a chair, which had no way to travel.

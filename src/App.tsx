@@ -37,6 +37,7 @@ import { push } from './toast';
 import type { Intent, Seat } from './seats';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
+import { markRoster } from './playMark';
 import { useTableTalk } from './components/useTableTalk';
 import { TalkOverlay } from './components/TableTalk';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
@@ -568,8 +569,12 @@ export default function App() {
         view: () => relayRef.current === relay ? viewRef.current : null,
       },
       {
-        onRoster: (incoming, home) =>
-          home === 'table' ? setTableRoster(incoming) : setRoster(incoming),
+        /* §188: read back before the next render, because two marks can arrive
+           inside one and the second is made to what the first left. */
+        onRoster: (incoming, home) => {
+          if (home === 'table') setTableRoster((tableRosterRef.current = incoming));
+          else setRoster((rosterRef.current = incoming));
+        },
         onPlans: setPlans,
         onSeats: setSeats,
         onCall: setCall,
@@ -1466,13 +1471,14 @@ export default function App() {
               sessionRef.current?.say({ kind: 'intent', op: 'withdraw', combatantId });
               setPlans(withdrawIntent(plans, combatantId));
             }}
-            onPlay={(rosterId, play) => {
-              sessionRef.current?.say({ kind: 'play', rosterId, play });
-              if (relay && tableRoster) {
-                setTableRoster(updatePlay(tableRoster, rosterId, play));
-              } else {
-                setRoster(updatePlay(roster, rosterId, play));
-              }
+            /* §188: the same rules here first, so a phone does not wait to see
+               its own mark, and what they refuse is not worth asking. */
+            onPlay={(rosterId, mark) => {
+              const made = markRoster(relay && tableRoster ? tableRoster : roster, rosterId, mark);
+              if ('why' in made) return say(made.why);
+              if (relay && tableRoster) setTableRoster(made.roster);
+              else setRoster(made.roster);
+              sessionRef.current?.say({ kind: 'mark', rosterId, mark });
             }}
             seats={seats}
             /* §96: sitting claims the chair here and announces it up the

@@ -253,10 +253,12 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **Keeping the rest of it** — §177: campaigns, saved dungeons and fights,
   house rules and map pictures.
 - `[ ]` **Keeping on the Worker.** **S**. It still only forwards.
-- `[ ]` **The rest of who may write what.** **L**. In a fight a seat cannot win its turn back
-  (§186), but it still sends its whole play state: hit points, slots and conditions, and for
-  whichever character it names. Asks the DM's screen checks, as steps and attacks are, would
-  also stop an old copy undoing a wound that landed in between.
+- `[x]` **The rest of who may write what** — §188: a seat sends what its player did, and the
+  DM's screen makes it to the character as they stand or says why not.
+- `[ ]` **Who is asking.** **M**. The relay forwards a message without saying which device sent
+  it, so anybody with the room code can still name any character. Wants a word from the relay.
+- `[ ]` **A potion drunk from the seat's own card.** **S**. It heals and stays in the pack. The
+  one in the turn at the bottom of the screen is used up as it should be.
 - `[ ]` **Scenes that keep.** **L**. Several maps to a campaign, each with its placements and
   what has been explored, and a way from one to the next.
 - `[ ]` **Shared journals and handouts.** **L**. What the party has found, quests, and people.

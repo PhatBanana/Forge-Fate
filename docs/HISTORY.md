@@ -10478,3 +10478,40 @@ About seven thousand lines, a quarter of them tests of the thing itself. Earlier
 it as it was and are left alone.
 
 Gates: `scratchpad/run178.mjs` and `run186.mjs`, which no longer look for it.
+
+## 188. What a player did, not what it came to
+
+A seat used to send its whole play state, and the DM's screen kept it. That was a copy, as old as
+the last thing the phone had heard. Tick off a spell slot while the DM was writing down a wound
+and the wound was gone. A phone that had lost its line was worse: it kept its copy in a pocket and
+put it down on top of everything when the line came back.
+
+**A seat sends the change now** (`playMark.ts`): five damage, one 1st-level slot, Prone. The DM's
+screen makes it to the character as it has them. Damage and healing are sent as they were typed,
+because ten damage at three hit points is not three. What was marked while the line was down is
+said again in order, each on top of whatever happened meanwhile, but for what it did to the turn,
+because that turn is over.
+
+**And it can be turned down.** No slot left, an action already spent, a rage nobody has: the phone
+is told the truth and then the reason. In a fight spending goes one way, slots and class resources
+as well as the turn, so the pips on a player's own sheet do not press back while one is running.
+Out of a fight they do. Hit points and conditions are still the player's to mark both ways, since
+half of them are the DM saying so out loud, and in a fight each is a line in the log.
+
+A rage and Innate Sorcery are asked for and not described. The DM's screen starts them, so what
+they cost and how long they last are not the phone's to say.
+
+**What this does not stop.** The relay passes messages on without saying who sent them, so someone
+with the room code and a console can still mark damage on a character that is not theirs. They can
+no longer hand back a whole character of their own making. It is in the roadmap.
+
+A phone still running the older app is told to reload rather than ignored.
+
+**Two faults found on the way.** No phone on a relay had been asked for a called save: the check on
+what may cross wanted the id of a skill, and a save has not got one. And with the turn pinned to
+the bottom of a phone (§186), typing a number and pressing Damage could do nothing. The turn stood
+aside for the keyboard and came back as the finger went down, so the press landed on it. It waits
+for the finger to come up.
+
+Gates: `scratchpad/run188.mjs`, which stops its relay in the middle of a fight and joins the table
+as a stranger.
