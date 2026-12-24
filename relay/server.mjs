@@ -3,10 +3,10 @@
  *
  * The whole server: a websocket endpoint where `?room=CODE` names a room,
  * and every message a member sends is forwarded verbatim to every other
- * member of the same room. No storage, no accounts, no parsing of the
+ * member of the same room. No accounts and no parsing of the
  * payload - the protocol lives entirely in the app (src/sync.ts), and the
- * room code is the whole secret. This is a networked BroadcastChannel and
- * nothing more, which is exactly what §94's design asks of a network.
+ * room code admits the socket. The forwarding path is a networked
+ * BroadcastChannel, as in §94. §174 adds separate opt-in HTTP storage.
  *
  * Run it on the laptop at the table:
  *
@@ -24,6 +24,8 @@
  * two spellings of a code would otherwise be two tables, which is how a
  * table splits in half without anybody seeing why.
  */
+import { createServer } from 'node:http';
+import { keepHandler } from './keep.mjs';
 import { WebSocketServer } from 'ws';
 import { MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
 
@@ -32,9 +34,17 @@ import { MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
  * and prove what matters: that two rooms on one server never hear each
  * other, and that a room is forgotten when its last member leaves.
  */
-export function startRelay({ port = 4390, host, heartbeat = 30_000 } = {}) {
+export function startRelay({ port = 4390, host, heartbeat = 30_000, data, ...keepOptions } = {}) {
   const rooms = new Map(); // room code -> Set<socket>
-  const server = new WebSocketServer({ port, host, maxPayload: 4 * MAX_FRAME });
+  const keep = data ? keepHandler({ data, ...keepOptions }) : null;
+  const http = createServer(keep?.request ?? ((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.writeHead(req.url?.startsWith('/keep/') ? 404 : 426);
+    res.end();
+  }));
+  const server = new WebSocketServer({ server: http, maxPayload: 4 * MAX_FRAME });
+  http.listen(port, host);
 
   /*
     §170: a phone that loses signal does not say goodbye, and on a server that
@@ -98,7 +108,10 @@ export function startRelay({ port = 4390, host, heartbeat = 30_000 } = {}) {
     rooms: () => rooms.size,
     close: () => {
       clearInterval(beat);
-      return new Promise((done) => server.close(done));
+      keep?.close();
+      return new Promise((done) => server.close(() => {
+        http.close(done);
+      }));
     },
   };
 }
@@ -112,6 +125,23 @@ if (process.argv[1]?.endsWith('server.mjs')) {
   const port = Number(flag('--port') ?? 4390);
   // Behind a proxy, `--host 127.0.0.1` keeps the plain port off the internet.
   const host = flag('--host');
-  startRelay({ port, host });
-  console.log(`relay listening on ws://${host ?? 'localhost'}:${port} - rooms forward and forget`);
+  const data = flag('--data');
+  if (process.argv.includes('--data') && (!data || data.startsWith('--'))) {
+    throw new Error('--data requires a directory');
+  }
+  const numberFlag = (name) => {
+    if (!process.argv.includes(name)) return undefined;
+    const value = Number(flag(name));
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error(name + ' requires a positive integer');
+    return value;
+  };
+  const options = {
+    viewLimit: numberFlag('--view-limit'),
+    tableLimit: numberFlag('--table-limit'),
+    maxRooms: numberFlag('--max-rooms'),
+    expiryDays: numberFlag('--expiry-days'),
+    requestsPerMinute: numberFlag('--requests-per-minute'),
+  };
+  startRelay({ port, host, data, ...options });
+  console.log(`relay listening on ws://${host ?? 'localhost'}:${port} - ${data ? "keeping enabled" : "rooms forward and forget"}`);
 }

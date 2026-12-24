@@ -1,8 +1,8 @@
 # The relay
 
 A room that forwards and forgets: every message a member sends is delivered
-to every other member of the same `?room=CODE`, verbatim. No storage, no
-accounts, no knowledge of the app's protocol - that lives in `src/sync.ts`.
+to every other member of the same `?room=CODE`, verbatim. Forwarding needs no accounts or storage.
+The app wire lives in `src/sync.ts`. A Node relay can also keep room copies.
 The room code is the whole secret, minted unguessable by the app.
 
 Two interchangeable rooms:
@@ -26,7 +26,7 @@ something to terminate TLS, because the published app may only open `wss:`.
 
     sudo useradd --system --home /opt/forge-fate-relay relay
     sudo mkdir -p /opt/forge-fate-relay
-    sudo cp relay/server.mjs relay/limits.mjs /opt/forge-fate-relay/
+    sudo cp relay/server.mjs relay/limits.mjs relay/keep.mjs /opt/forge-fate-relay/
     cd /opt/forge-fate-relay && sudo npm install ws@8
     sudo cp <this repo>/relay/forge-fate-relay.service /etc/systemd/system/
     sudo systemctl enable --now forge-fate-relay
@@ -40,6 +40,48 @@ configuration, certificate included:
 
 The relay listens on 127.0.0.1 only, so open ports 80 and 443 and nothing else.
 Point the app at `wss://relay.example.com`.
+
+## Keeping a table (§174)
+
+The Node relay starts in forward-only mode. To turn on keeping, add
+`--data DIR` to its command. Use a directory owned by the relay user and
+dedicated to a single relay process. With the supplied systemd unit, add
+this drop-in with `sudo systemctl edit forge-fate-relay`, then restart it:
+
+    [Service]
+    ExecStart=
+    ExecStart=/usr/bin/env node server.mjs --host 127.0.0.1 --port 4390 --data /var/lib/forge-fate-relay
+
+Caddy's reverse proxy above already carries both WebSocket upgrades and
+the HTTP requests under `/keep/`. Use HTTPS/WSS for devices outside a
+trusted local network.
+
+Once a DM opens a room on a relay with keeping enabled, the app updates
+its last public view as the table changes. Anyone with the room code can
+read it, just as they can join as a seat. The DM can explicitly save the
+private table (the roster, active encounter and custom bestiary), then
+pick it up with the relay address, room code and DM key. The relay keeps
+a hash of the key. The key itself stays on the DM's device and can be
+copied from The table. Keep it with your own backup. A lost key cannot
+be recovered from the relay files.
+
+The defaults are 1 MB per view, 12 MB per private table, 100 rooms, 120
+keep requests per minute per peer IP, and expiry after 90 days without a
+write to the room. Change these with `--view-limit` and `--table-limit`
+(bytes), `--max-rooms`, `--requests-per-minute`, and `--expiry-days`. With
+a reverse proxy, requests share its peer IP budget. Expired rooms are
+swept daily, on startup, and when admitting a new room.
+
+Back up the data directory and preserve file modification times, which
+determine expiry. It contains private table data in plain JSON. Restrict
+access to the directory and its backups. Restore it with the relay
+stopped and with the relay user's ownership. To delete either copy, close
+the DM's table first to stop automatic view uploads, then send an
+authenticated `DELETE /keep/ROOM/view` or `DELETE /keep/ROOM/table` using
+`Authorization: Bearer <DM key>`. Deleting both releases the room claim.
+A server operator can also stop the relay and remove `ROOM.json` and any
+backup copies. Knowing a room code permits joining, and the first writer
+can claim an unclaimed code. Keep unused codes and DM keys private.
 
 ## In the cloud (Cloudflare Workers, free tier)
 
@@ -63,11 +105,8 @@ human through deploying their own.
 
 ## What it refuses (§135)
 
-The room code is the whole secret - no accounts, nothing stored - so there
-is no auth to add without giving the app a second secret to carry. What the
-relay does instead is turn away traffic no table ever produces. All of it is
-invisible to a game in progress, and all of it lives in `limits.mjs` so the
-Node relay and the Worker cannot drift apart:
+The room code admits a socket. The socket limits live in `limits.mjs` so
+the Node relay and the Worker agree:
 
 | Limit | Why |
 |---|---|
@@ -79,10 +118,7 @@ Note the alphabet omits `0`, `O`, `1`, `I` and `L`, so a code with any of
 them in it is not a code. Two of this repo's own test fixtures had to be
 renamed when the check went in, which is a fair illustration of the point.
 
-Rate limiting per IP is left to Cloudflare's own dashboard rules rather than
-to code: it is a control the platform already has, and putting a counter in
-the Durable Object would cost storage that this relay deliberately does not
-use.
+Cloudflare's dashboard can rate-limit the Worker's forwarding endpoint.
 
 ## In the app
 

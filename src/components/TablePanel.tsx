@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { KeepTable } from './KeepTable';
+import type { KeepTableActions } from './KeepTable';
 import { Panel } from './shared';
 import { QrSvg } from './QrSvg';
 import { newRoomCode } from '../sync';
@@ -24,6 +26,7 @@ export function TablePanel({
   entries,
   playersMove,
   onPlayersMove,
+  keep,
 }: {
   /** The room this table is meeting in, or null before one is opened. */
   relay: RelayConfig | null;
@@ -36,6 +39,7 @@ export function TablePanel({
   /** §170: whether players walk their own tokens, and the switch for it. */
   playersMove: boolean;
   onPlayersMove: (on: boolean) => void;
+  keep?: KeepTableActions;
 }) {
   const [relayUrl, setRelayUrl] = useState('');
   /** Which seat's invitation is showing as a QR, one at a time. */
@@ -44,7 +48,7 @@ export function TablePanel({
   return (
       <Panel
         title="The table"
-        subtitle="Phones join over a relay — a room that forwards and forgets. relay/README.md ships two you can run."
+        subtitle="Phones join over a relay. See relay/README.md to run your own."
       >
         <label className="hint" style={{ display: 'block', marginTop: 0 }}>
           <input
@@ -165,6 +169,7 @@ export function TablePanel({
             </button>
           </>
         )}
+        {keep && <KeepTable key={relay ? JSON.stringify(relay) : 'closed'} relay={relay} url={relayUrl} actions={keep} />}
       </Panel>
     );
 }

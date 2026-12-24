@@ -1,3 +1,5 @@
+import { adoptKeptRoom, publishKeptView, useKeptView } from './keep';
+import type { RelayConfig } from './sync';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flush, onSaveTrouble, saveTrouble } from './persist';
 import type { SaveTrouble } from './persist';
@@ -96,6 +98,7 @@ const CharactersTab = lazy(async () => ({
   The Table drags in the bestiary loader, and through it a 590 kB chunk of stat
   blocks fetched on first use. A player who never runs a game pays for neither.
 */
+const AwayTable = lazy(async () => ({ default: (await import('./components/AwayTable')).AwayTable }));
 const TableTab = lazy(async () => ({ default: (await import('./components/TableTab')).TableTab }));
 const CampaignTab = lazy(async () => ({
   default: (await import('./components/CampaignTab')).CampaignTab,
@@ -459,7 +462,21 @@ export default function App() {
      §118: shape-checked, because a malformed relay would be handed straight
      to `new WebSocket` at boot. */
   const [relay, setRelay] = useStored('dnd-forge:relay:v1', aRelay, tableFromLocation);
+  const relayRef = useRef(relay);
+  relayRef.current = relay;
   const watched = !!relay || heard;
+  const [liveRoom, setLiveRoom] = useState<RelayConfig | null>(null);
+  const awayView = useKeptView(tab === 'seat' ? relay : null, !!relay && liveRoom === relay);
+  const keptPublisher = useRef<ReturnType<typeof publishKeptView> | null>(null);
+  useEffect(() => {
+    if (!relay || tab !== 'table') return;
+    const publisher = publishKeptView(relay);
+    keptPublisher.current = publisher;
+    return () => {
+      publisher.close();
+      keptPublisher.current = null;
+    };
+  }, [relay, tab]);
   useEffect(() => {
     if (relay) rememberRelayUrl(relay.url);
   }, [relay]);
@@ -479,7 +496,7 @@ export default function App() {
         seatId: () => seatIdRef.current,
         tableRoster: () => tableRosterRef.current,
         call: () => callRef.current,
-        view: () => viewRef.current,
+        view: () => relayRef.current === relay ? viewRef.current : null,
       },
       {
         onRoster: (incoming, home) =>
@@ -488,7 +505,9 @@ export default function App() {
         onSeats: setSeats,
         onCall: setCall,
         onAnswer: (rosterId, total) => setAnswers((was) => ({ ...was, [rosterId]: total })),
+        onRelayState: (state) => keptPublisher.current?.publish(state),
         onBoard: (next) => {
+          if (relay) setLiveRoom(relay);
           setBoard(next);
           setRefusal(null); // the map has moved on from whatever that was
         },
@@ -499,9 +518,11 @@ export default function App() {
       },
     );
     sessionRef.current = session;
+    setLiveRoom(null);
     setLinkUp(!relay); // a relay starts down and says when it is not
     setBoard(null); // §170: another table's map is not this one's
     session?.setRole(roleOf(tabRef.current));
+    if (relay) session?.announce('state');
     return () => {
       session?.close();
       sessionRef.current = null;
@@ -510,6 +531,7 @@ export default function App() {
   }, [relay]);
   /* The §92 rule as a switch: the screen showing decides the role. */
   useEffect(() => {
+    if (tab !== 'seat') setLiveRoom(null);
     sessionRef.current?.setRole(roleOf(tab));
     // §170: the battle screen's effects ran before this one made it the host.
     if (viewRef.current) sessionRef.current?.announce('state');
@@ -1271,6 +1293,20 @@ export default function App() {
             onPlansChange={setPlans}
             relay={relay}
             onRelayChange={setRelay}
+            keep={{
+              snapshot: () => ({ version: 1, roster, bestiary }),
+              restore: (target, key, table, savedAt) => {
+                adoptKeptRoom(target, key, savedAt);
+                setRoster(table.roster);
+                setBestiary(table.bestiary);
+                setPlans([]);
+                setSeats([]);
+                setSteps([]);
+                setCall(null);
+                setSeatId(null);
+                setRelay(target);
+              },
+            }}
             seats={seats}
             call={call}
             onCall={setCall}
@@ -1314,7 +1350,12 @@ export default function App() {
           />
         )}
         {tab === 'campaign' && <CampaignTab roster={roster} say={say} />}
-        {tab === 'seat' && (
+        {tab === 'seat' && (awayView ? (
+          <AwayTable view={awayView} seatId={seatId} onLeave={() => {
+            setSeatId(null);
+            setRelay(null);
+          }} />
+        ) : (
           <SeatTab
             /* §96: at a relayed table the seat reads and writes the synced
                copy; on one device it is still this device's own roster. */
@@ -1386,7 +1427,7 @@ export default function App() {
             refusal={refusal?.rosterId === seatId ? refusal : null}
             say={say}
           />
-        )}
+        ))}
       </Suspense>
       </main>
       {/*

@@ -605,6 +605,8 @@ export interface SessionEvents {
   onAnswer(rosterId: string, total: number): void;
   /** §170: the board that came with the state, or null when none did. */
   onBoard?(board: PlayersBoard | null): void;
+  /** §174: the exact public state sent over the relay. */
+  onRelayState?(state: Extract<TableMessage, { kind: 'state' }>): void;
   /** §170: a player wants to walk somewhere. Host-side only. */
   onStep?(ask: StepAsk): void;
   /** §170: the DM's screen said no to somebody. Seat-side only. */
@@ -641,6 +643,7 @@ export function tableSession(
   wire?: TableWire | null,
 ): TableSession | null {
   let role: SessionRole = 'off';
+  let relayUp = false;
 
   /* The rejoin, §95/§97: a reopened socket converges the room. The host
      re-says the truth whole; a seat re-says hello and its own chair -
@@ -667,7 +670,10 @@ export function tableSession(
     wire !== undefined
       ? wire
       : relay
-        ? relayWire(relay, sayAgain, (up) => events.onStatus?.(up))
+        ? relayWire(relay, sayAgain, (up) => {
+            relayUp = up;
+            events.onStatus?.(up);
+          })
         : broadcastWire();
   if (!line) return null;
 
@@ -678,11 +684,13 @@ export function tableSession(
   const sayState = () => {
     const view = world.view();
     if (view) {
-      line.send({
-        kind: 'state',
+      const state = {
+        kind: 'state' as const,
         roster: slimRoster(relay ? view.roster : world.roster()),
         board: view.board,
-      });
+      };
+      line.send(state);
+      if (relay) events.onRelayState?.(state);
     } else if (!relay) {
       line.send({ kind: 'state', roster: slimRoster(world.roster()) });
     }
@@ -747,8 +755,9 @@ export function tableSession(
 
   return {
     setRole: (next) => {
+      const enteringSeat = next === 'seat' && role !== 'seat';
       role = next;
-      if (next === 'seat' && missed) {
+      if (enteringSeat && (missed || relayUp)) {
         missed = false;
         line.send({ kind: 'hello' });
       }
