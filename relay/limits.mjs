@@ -47,6 +47,28 @@ export const MAX_FRAME = 1_000_000;
  */
 export const MAX_MEMBERS = 12;
 
+/**
+ * §193: who is asking. A device that joins with `me=<its secret>` is known to
+ * the others by a name made from it, one way, and hears every frame wrapped:
+ * its own secret, the sender's name (empty when the sender gave no secret) and
+ * the payload as it was sent. Nobody else knows the secret, so nobody else can
+ * make a frame that looks wrapped. A device that gives none hears payloads only.
+ */
+export const DEVICE_PATTERN = /^[\w-]{22}$/;
+
+/** The secret a request came with, or nothing when it is not one. */
+export const secretOf = (url) => {
+  const me = url.searchParams.get('me');
+  return me && DEVICE_PATTERN.test(me) ? me : '';
+};
+
+/** What is hashed to name a device. The room is in it, so that nobody can be
+    followed from one table to another. */
+export const nameSource = (room, me) => `${room} ${me}`;
+export const NAME_LENGTH = 24;
+
+export const wrapped = (me, from, payload) => (me ? `${me} ${from} ${payload}` : payload);
+
 /** Whether this is a room code at all, canonical spelling assumed. */
 export const isRoomCode = (room) => typeof room === 'string' && ROOM_PATTERN.test(room);
 

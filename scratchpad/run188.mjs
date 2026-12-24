@@ -136,10 +136,12 @@ await phone.screenshot({ path: 'scratchpad/run188-phone-spent.png' });
 // ---- somebody who is not running this app
 const stranger = await (await browser.newContext()).newPage();
 await stranger.goto(BASE);
-const heard = await stranger.evaluate(async ([url, play]) => {
+// §193: a stranger is turned away at the chair, and the phone's own secret is not.
+const secret = await phone.evaluate(() => localStorage.getItem('dnd-forge:device:v1'));
+const tries = ([url, play]) => stranger.evaluate(async ([url, play]) => {
   const ws = new WebSocket(url);
   const got = [];
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.kind === 'refused') got.push(m.why); };
+  ws.onmessage = (e) => { const text = e.data.slice(e.data.indexOf('{')); if (text[0] !== '{') return; const m = JSON.parse(text); if (m.kind === 'refused') got.push(m.why); };
   await new Promise((done) => (ws.onopen = done));
   const send = (m) => ws.send(JSON.stringify({ rosterId: 'a', ...m }));
   send({ kind: 'play', play: { ...play, currentHp: null, slotsSpent: [] } });
@@ -150,10 +152,13 @@ const heard = await stranger.evaluate(async ([url, play]) => {
   await new Promise((done) => setTimeout(done, 1200));
   ws.close();
   return got;
-}, [`ws://localhost:${PORT}?room=${room}`, now.play]);
+}, [url, play]);
+const away = await tries([`ws://localhost:${PORT}?room=${room}`, now.play]);
+say(away.length === 4 && away.every((why) => /Another device/.test(why)), `a stranger: is told whose chair it is (${away[0]})`);
+const heard = await tries([`ws://localhost:${PORT}?room=${room}&me=${secret}`, now.play]);
 const after = await wrenNow();
-say(JSON.stringify(after.play) === JSON.stringify(now.play), 'a stranger: five tries, and Wren is as they were');
-say(heard.length === 4 && /older version/.test(heard[0]), `a stranger: is told why (${heard.join(' / ')})`);
+say(JSON.stringify(after.play) === JSON.stringify(now.play), 'an altered app: five tries, and Wren is as they were');
+say(heard.length === 4 && /older version/.test(heard[0]), `an altered app: is told why (${heard.join(' / ')})`);
 
 // ---- two marks inside one frame
 await stranger.evaluate(async (url) => {
@@ -162,7 +167,7 @@ await stranger.evaluate(async (url) => {
   for (let i = 0; i < 6; i++) ws.send(JSON.stringify({ kind: 'mark', rosterId: 'a', mark: { do: 'hurt', amount: 1 } }));
   await new Promise((done) => setTimeout(done, 800));
   ws.close();
-}, `ws://localhost:${PORT}?room=${room}`);
+}, `ws://localhost:${PORT}?room=${room}&me=${secret}`);
 say((await wrenNow()).play.currentHp === full - 20, 'six marks at once are six marks');
 
 // ---- a called save reaches a phone over the relay

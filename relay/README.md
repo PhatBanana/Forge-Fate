@@ -1,7 +1,8 @@
 # The relay
 
 A room that forwards and forgets: every message a member sends is delivered
-to every other member of the same `?room=CODE`, verbatim. Forwarding needs no accounts or storage.
+to every other member of the same `?room=CODE`, as it was sent. An app that joins with a secret
+(`&me=`, §193) also hears which device sent it, by a name made from that device's own. Forwarding needs no accounts or storage.
 The app wire lives in `src/sync.ts`. Both relays can also keep room copies.
 The room code is the whole secret, minted unguessable by the app.
 

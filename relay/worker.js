@@ -6,7 +6,7 @@
  * Deploy with wrangler (see relay/README.md) and point the app's relay
  * URL at wss://<your-worker>.<your-subdomain>.workers.dev.
  */
-import { KEEP_HEADERS, MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
+import { KEEP_HEADERS, MAX_FRAME, MAX_MEMBERS, NAME_LENGTH, canonical, isRoomCode, nameSource, secretOf, wrapped } from './limits.mjs';
 
 export { KeepShelf } from './worker-keep.mjs';
 
@@ -53,12 +53,22 @@ export default {
   },
 };
 
+async function nameOf(room, me) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nameSource(room, me)));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, NAME_LENGTH);
+}
+
 export class Room {
   constructor(state) {
     this.state = state;
   }
 
-  async fetch() {
+  async fetch(request) {
+    // §193: as server.mjs does. Worked out before the count, so that nothing
+    // waits between counting the members and adding one.
+    const url = new URL(request.url);
+    const me = secretOf(url);
+    const name = me ? await nameOf(canonical(url.searchParams.get('room')), me) : '';
     // §135: a table is a DM and their players. Refused with a status
     // rather than a socket, so the joiner is told rather than left waiting.
     if (this.state.getWebSockets().length >= MAX_MEMBERS) {
@@ -67,6 +77,9 @@ export class Room {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
+    // On the socket itself, because the object may sleep between two messages.
+    server.serializeAttachment({ me, name });
+    if (me) server.send(wrapped(me, name, ''));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -77,10 +90,11 @@ export class Room {
        big but the relay would push one at every phone in the room first.
        Dropped, not closed on. */
     if (message.length > MAX_FRAME) return;
+    const { name = '' } = sender.deserializeAttachment() ?? {};
     for (const socket of this.state.getWebSockets()) {
       if (socket !== sender) {
         try {
-          socket.send(message);
+          socket.send(wrapped(socket.deserializeAttachment()?.me, name, message));
         } catch {
           // A member mid-disconnect; the room goes on.
         }

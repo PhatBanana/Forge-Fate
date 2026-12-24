@@ -4196,6 +4196,14 @@ dl.detail-list {
   color: var(--text);
 }
 
+/* §193: a question for the DM, so it stays up, and away from the board's bars. */
+.chair-asks {
+  left: 50%;
+  top: 64px;
+  bottom: auto;
+  transform: translateX(-50%);
+}
+
 .toast-text {
   flex: 1;
   min-width: 0;

@@ -16,6 +16,10 @@ import { isTalk } from './tableTalk';
 import type { Talk } from './tableTalk';
 import { isJournalNews } from './journal';
 import type { JournalNews } from './journal';
+import { deviceSecret, speaksFor } from './chairs';
+import type { ChairAsk, Chairs } from './chairs';
+import type { HeardMarks } from './heardMarks';
+import { newId } from './storage';
 
 /**
  * §94: the wire between the table and its seats.
@@ -62,7 +66,11 @@ export type TableMessage =
   | { kind: 'intent'; op: 'withdraw'; combatantId: string }
   /** §188: seat → host - what a player did to their own character. The change
       and not the result, so that a phone's old copy cannot undo a wound. */
-  | { kind: 'mark'; rosterId: string; mark: PlayMark }
+  | { kind: 'mark'; rosterId: string; mark: PlayMark; id?: string }
+  /** §193: host → seats - the mark with this id has been dealt with. With no
+      id: this screen has just come to the table, or answers a hello, so say
+      again whatever it has not said that about. */
+  | { kind: 'heard'; id?: string }
   /** What `mark` was until §188: the whole play state. Only a phone still
       running an older app says it, and it is told to reload. */
   | { kind: 'play'; rosterId: string }
@@ -71,13 +79,12 @@ export type TableMessage =
   | ({ kind: 'step' } & StepAsk)
   /** §173: seat → host - attack, cast or end my turn. Asked like a step. */
   | ({ kind: 'act' } & ActAsk)
-  /** §170: host → seats - and why not, when it was not. */
-  | { kind: 'refused'; rosterId: string; why: string }
+  /** §170: host → seats - and why not, when it was not. §193: `to` is the one
+      device it is for, when another holds that chair and need not hear it. */
+  | { kind: 'refused'; rosterId: string; why: string; to?: string }
   /**
-   * §96: seat → host - a player took a chair, name and all. An honor
-   * system, deliberately: the claim informs, it never locks. Friends at a
-   * table pick their own character correctly, and the one enforcement
-   * worth having is everyone *seeing* who sat where.
+   * §96: seat → host - a player took a chair, name and all. §193: the first
+   * device to do it holds the chair, where the relay says which device that is.
    */
   | { kind: 'sit'; seat: Seat }
   /**
@@ -127,8 +134,9 @@ export type TableMessage =
 
 export interface TableWire {
   send(message: TableMessage): void;
-  /** Returns the unsubscribe. A message never echoes to its sender. */
-  onMessage(handler: (message: TableMessage) => void): () => void;
+  /** Returns the unsubscribe. A message never echoes to its sender. `from` is
+      the relay's word for the device it came from (§193), where there is one. */
+  onMessage(handler: (message: TableMessage, from?: string) => void): () => void;
   close(): void;
 }
 
@@ -234,6 +242,7 @@ export function hostApply(
     case 'step':
     case 'act':
     case 'refused':
+    case 'heard':
     case 'art':
     /* §172: talk changes no store; the session hands it on. §191: nor does
        the journal, which is the campaign's. */
@@ -274,6 +283,8 @@ export function seatApply(
     case 'step':
     case 'act':
     case 'refused':
+    /* §193: the wire's own business. */
+    case 'heard':
     /* §175: pictures are the screen's too. */
     case 'art':
     /* §172: nor this. */
@@ -414,7 +425,7 @@ export interface Unsaid {
       worth re-saying, and re-saying both would seat and unseat in a row. */
   left?: string;
   /** §188: in the order they were made, because each is a change. */
-  marks: { rosterId: string; mark: PlayMark }[];
+  marks: { rosterId: string; mark: PlayMark; id?: string }[];
 }
 
 export const nothingUnsaid = (): Unsaid => ({ marks: [] });
@@ -435,7 +446,7 @@ export function noteUnsaid(unsaid: Unsaid, message: TableMessage): Unsaid {
       return { ...unsaid, sit: undefined, left: message.rosterId };
     case 'mark': {
       const mark = lateMark(message.mark);
-      return mark ? { ...unsaid, marks: [...unsaid.marks, { rosterId: message.rosterId, mark }] } : unsaid;
+      return mark ? { ...unsaid, marks: [...unsaid.marks, { ...message, mark }] } : unsaid;
     }
     default:
       return unsaid;
@@ -448,7 +459,7 @@ export function resay(unsaid: Unsaid): TableMessage[] {
   return [
     ...(unsaid.sit ? [{ kind: 'sit', seat: unsaid.sit } satisfies TableMessage] : []),
     ...(unsaid.left ? [{ kind: 'leave', rosterId: unsaid.left } satisfies TableMessage] : []),
-    ...unsaid.marks.map((one) => ({ kind: 'mark', ...one }) satisfies TableMessage),
+    ...unsaid.marks.map((one) => ({ ...one, kind: 'mark' }) satisfies TableMessage),
   ];
 }
 
@@ -477,6 +488,8 @@ const MAX_FRAME = 1_000_000;
    in transit, invisible to the DM. */
 const INTENT_KIND_SET = new Set<string>(INTENT_KINDS);
 
+const isMarkId = (v: unknown) => v === undefined || (typeof v === 'string' && v.length > 0 && v.length <= 64);
+
 export function isTableMessage(value: unknown): value is TableMessage {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
@@ -501,7 +514,9 @@ export function isTableMessage(value: unknown): value is TableMessage {
       );
     }
     case 'mark':
-      return typeof m.rosterId === 'string' && isPlayMark(m.mark);
+      return typeof m.rosterId === 'string' && isPlayMark(m.mark) && isMarkId(m.id);
+    case 'heard':
+      return isMarkId(m.id);
     case 'play':
       return typeof m.rosterId === 'string';
     case 'answer':
@@ -543,6 +558,17 @@ export function isTableMessage(value: unknown): value is TableMessage {
 }
 
 /**
+ * §193: what a relay hands this device: its own secret, the sender's name and
+ * the payload. Only the relay was told the secret, so a frame that opens with
+ * it was wrapped by the relay, whatever is inside and however old the relay is.
+ */
+function unwrap(me: string, frame: string): { from?: string; text: string } {
+  if (!frame.startsWith(`${me} `)) return { text: frame };
+  const end = frame.indexOf(' ', me.length + 1);
+  return end < 0 ? { text: '' } : { from: frame.slice(me.length + 1, end), text: frame.slice(end + 1) };
+}
+
+/**
  * The networked wire. JSON on a websocket, reconnecting forever with a
  * capped backoff, because the phone at the table locks its screen and the
  * whole §95 design rides on rejoining being invisible: the socket reopens,
@@ -560,7 +586,7 @@ export function relayWire(
   onOpen?: () => void,
   onStatus?: (up: boolean) => void,
 ): TableWire {
-  const handlers = new Set<(message: TableMessage) => void>();
+  const handlers = new Set<(message: TableMessage, from?: string) => void>();
   let socket: WebSocket | null = null;
   let closed = false;
   let attempt = 0;
@@ -569,11 +595,30 @@ export function relayWire(
      forwards to whoever is there and keeps nothing, so after it restarts a
      phone that is back first would say its marks to an empty room. */
   let answered = false;
+  /* §193: marks said and not yet acknowledged, kept only for a DM's screen
+     known to acknowledge. An older one would be told its marks twice over. */
+  let unheard: Unsaid['marks'] = [];
+  let acks = false;
+  const me = deviceSecret();
+  /** This device's own name in the room, once the relay has said it. */
+  let named: string | undefined;
+
+  const send = (message: TableMessage) => {
+    socket?.send(JSON.stringify(message));
+    if (acks && message.kind === 'mark' && message.id) unheard = [...unheard, message];
+  };
+  const sayHeld = () => {
+    answered = true;
+    const held = resay(unsaid);
+    unsaid = nothingUnsaid();
+    for (const one of held) send(one);
+  };
 
   const connect = () => {
     if (closed) return;
     const joined = new URL(config.url);
     joined.searchParams.set('room', config.room);
+    joined.searchParams.set('me', me);
     socket = new WebSocket(joined.toString());
     socket.onopen = () => {
       attempt = 0;
@@ -582,17 +627,32 @@ export function relayWire(
       onOpen?.();
     };
     socket.onmessage = (event: MessageEvent) => {
-      if (typeof event.data !== 'string' || event.data.length > MAX_FRAME) return;
+      if (typeof event.data !== 'string') return;
+      const { from, text } = unwrap(me, event.data);
+      if (from !== undefined && !text) named = from; // the relay's own greeting
+      if (!text || text.length > MAX_FRAME) return;
       try {
-        const message: unknown = JSON.parse(event.data);
+        const message: unknown = JSON.parse(text);
         if (!isTableMessage(message)) return;
-        if (!answered && HOST_WORDS.has(message.kind)) {
-          answered = true;
-          const held = resay(unsaid);
-          unsaid = nothingUnsaid();
-          for (const one of held) socket?.send(JSON.stringify(one));
+        if (message.kind === 'refused' && message.to !== undefined && message.to !== named) return;
+        if (message.kind === 'heard') {
+          if (message.id !== undefined) unheard = unheard.filter((one) => one.id !== message.id);
+          else {
+            /* §193: a DM's screen that may have missed some. What was made
+               first goes first, and late, as anything said again is. */
+            acks = true;
+            const again = unheard.reduce((pocket, one) => noteUnsaid(pocket, { ...one, kind: 'mark' }), nothingUnsaid());
+            unsaid = { ...unsaid, marks: [...again.marks, ...unsaid.marks] };
+            unheard = [];
+            sayHeld();
+          }
+        } else if (!answered && HOST_WORDS.has(message.kind) && (!acks || message.kind === 'call')) {
+          /* A screen that acknowledges says so before anything else in its
+             answer, and `call` is the last of it: this is an older one. */
+          acks = false;
+          sayHeld();
         }
-        for (const handler of handlers) handler(message);
+        for (const handler of handlers) handler(message, from);
       } catch {
         // A frame that does not parse is not a message; the room goes on.
       }
@@ -616,7 +676,7 @@ export function relayWire(
       // they do while nobody has answered. A chair is said now as well,
       // since hearing it twice is no harm. A mark twice is two wounds.
       const open = socket?.readyState === WebSocket.OPEN;
-      if (open && (answered || message.kind !== 'mark')) socket!.send(JSON.stringify(message));
+      if (open && (answered || message.kind !== 'mark')) send(message);
       if (!open || !answered) unsaid = noteUnsaid(unsaid, message);
     },
     onMessage: (handler) => {
@@ -664,7 +724,13 @@ export interface SessionWorld {
   /** §170: the fight as players may know it, once the battle screen has
       worked it out. */
   view(): PlayersView | null;
+  /** §193: who holds which chair, and the marks already dealt with. A caller
+      that keeps neither turns nobody away and asks for no mark again. */
+  chairs?(): Chairs | null;
+  marks?: HeardMarks;
 }
+
+const TAKEN = 'Another device is in this chair. The DM can let you have it.';
 
 /** What the session tells the caller. `home` carries §96's quarantine
     verdict: over a relay, truth lands in the table roster and never on
@@ -692,6 +758,8 @@ export interface SessionEvents {
   onRefused?(rosterId: string, why: string): void;
   /** §170: somebody out there is listening. Host-side only. */
   onHello?(): void;
+  /** §193: a device sat in a chair that another one holds. Host-side only. */
+  onChairAsk?(ask: ChairAsk): void;
   /** §172: a ping, a line, a roll or a question about one. */
   onTalk?(talk: Talk): void;
   /** §191: something for the journal, or asked of it. */
@@ -735,6 +803,7 @@ export function tableSession(
      chairs speak up. The wire re-says dead-spot marks by itself. */
   const sayAgain = () => {
     if (role === 'host') {
+      askForMarks();
       announce('state');
       announce('plans');
       /* §141: an outstanding call is truth, not an operation. A phone that
@@ -779,6 +848,42 @@ export function tableSession(
     }
   };
 
+  /** §193: said before anything else, so what a phone held goes out in order. */
+  const askForMarks = () => {
+    if (world.marks) line.send({ kind: 'heard' });
+  };
+
+  /**
+   * §193: whether a message is for a character whose chair another device
+   * holds, and the answer to it if so. The refusal goes to the one that asked.
+   */
+  const turnedAway = (message: TableMessage, from: string | undefined): boolean => {
+    const chairs = from === undefined ? null : world.chairs?.();
+    if (from === undefined || !chairs) return false;
+    const roster = world.roster();
+    const who = speaksFor(message, roster);
+    if (!who) return false;
+    const holder = chairs.holder(who);
+    if (holder === undefined || holder === from) {
+      if (message.kind === 'sit' && roster.entries.some((e) => e.id === who)) chairs.give(who, from);
+      if (message.kind === 'leave') chairs.give(who, null);
+      return false;
+    }
+    // Nothing was asked for: a phone that was turned away has given up, or is
+    // saying which key opens its whispers.
+    if (message.kind === 'leave' || (message.kind === 'talk' && message.talk.t === 'key')) return true;
+    if (message.kind === 'sit') {
+      events.onChairAsk?.({ seat: message.seat, device: from });
+      line.send({ kind: 'seats', seats: world.seats() });
+    }
+    if (message.kind === 'mark') {
+      if (message.id) line.send({ kind: 'heard', id: message.id });
+      sayState();
+    }
+    line.send({ kind: 'refused', rosterId: who, why: TAKEN, to: from });
+    return true;
+  };
+
   const announce = (kind: 'state' | 'plans' | 'seats' | 'call') => {
     if (role !== 'host') return;
     if (kind === 'state') sayState();
@@ -791,7 +896,17 @@ export function tableSession(
      not listened to there, so sitting down has to ask for it again. */
   let missed = false;
 
-  const off = line.onMessage((message) => {
+  const off = line.onMessage((message, from) => {
+    if (role === 'host') {
+      if (turnedAway(message, from)) return;
+      /* §193: once each. The first answer may be what was lost. */
+      if (message.kind === 'mark' && message.id && world.marks) {
+        const again = world.marks.has(message.id);
+        if (!again) world.marks.add(message.id);
+        line.send({ kind: 'heard', id: message.id });
+        if (again) return;
+      }
+    }
     if (role === 'off' && (message.kind === 'state' || message.kind === 'talk' || message.kind === 'journal')) missed = true;
     if (role !== 'off' && message.kind === 'talk') events.onTalk?.(message.talk);
     /* §191: each side hears only what the other may say. */
@@ -821,6 +936,7 @@ export function tableSession(
         events.onHello?.();
         // The newcomer's answer: the whole truth, in four messages. §141's
         // call is among them - a phone that joins mid-question is asked it.
+        askForMarks();
         sayState();
         line.send({ kind: 'plans', plans: world.plans() });
         line.send({ kind: 'seats', seats: world.seats() });
@@ -856,13 +972,16 @@ export function tableSession(
   return {
     setRole: (next) => {
       const enteringSeat = next === 'seat' && role !== 'seat';
+      const hosting = next === 'host' && role !== 'host';
       role = next;
+      if (hosting) askForMarks();
       if (enteringSeat && (missed || relayUp)) {
         missed = false;
         line.send({ kind: 'hello' });
       }
     },
-    say: (message) => line.send(message),
+    // §193: named here, once, so that it is the same mark however often it is said.
+    say: (message) => line.send(message.kind === 'mark' ? { id: newId(), ...message } : message),
     announce,
     close: () => {
       off();
