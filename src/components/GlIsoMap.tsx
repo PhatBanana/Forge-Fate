@@ -67,6 +67,8 @@ export function GlIsoMap({ classic = false, ...props }: IsoMapProps & { classic?
   return <GlSurface {...props} onDead={onDead} />;
 }
 
+const PING_WASH: typeof LIGHT.cursor = [0.88, 0.3, 0.08, 0.8];
+
 function GlSurface({
   dungeon,
   tokens = [],
@@ -319,13 +321,14 @@ function GlSurface({
       zones: zoneWash(zones, proj, palette),
       gloom: gloomWash(gloom, ground, proj, palette),
       fog: fogWash(fog, ground, proj, palette),
-      // §172: a pinged square wears the cursor's wash, and the latest one its
-      // name, in the note's place when nothing else is being said.
+      // §172: a pinged square is washed in the cursor's pass, in the ring's
+      // vermilion so it is not mistaken for the cursor. The latest one also
+      // gets its name, in the note's place when nothing else is being said.
       cursor: diamondWash(
-        [...(cursor ? [cursor] : []), ...(pings ?? []).map((ping) => ping.at)].map((at) => ({
-          at,
-          color: palette.cursor,
-        })),
+        [
+          ...(cursor ? [{ at: cursor, color: palette.cursor }] : []),
+          ...(pings ?? []).map((ping) => ({ at: ping.at, color: PING_WASH })),
+        ],
         proj,
       ),
       sight: sightLines(sight, proj, palette),
