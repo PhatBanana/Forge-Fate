@@ -10342,6 +10342,120 @@ body:has(.hud-aim-row) .btl-tail {
   width: 100%;
 }
 
+/* §195: spells by level. A short list is the row it was, each level named
+   inside it; a long one is a box that scrolls, under its search. */
+.seat-spell-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seat-spell-group h4 {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.seat-spell-group h4 small {
+  font-size: inherit;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.seat-turn-list .seat-spell-group {
+  align-items: center;
+}
+
+.seat-turn-list .seat-spell-group h4 {
+  display: grid;
+}
+
+.seat-turn-list .seat-spell-group + .seat-spell-group {
+  margin-left: 6px;
+}
+
+.seat-spells {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.seat-spells p {
+  margin: 0;
+}
+
+.seat-spell-search {
+  display: flex;
+  gap: 6px;
+  /* Clear of the game bar when the page is brought to it. */
+  scroll-margin-top: 64px;
+}
+
+.seat-spell-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  /* Any smaller and an iPhone zooms the page to it. */
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* Its own cross is too small for a thumb; the button beside it is not. */
+.seat-spell-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.seat-turn .seat-spell-search .btn {
+  min-width: 44px;
+}
+
+.seat-spell-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  /* A chip reached by keyboard comes out from under the heading. */
+  scroll-padding: 24px 0 6px;
+}
+
+.seat-spell-scroll:empty {
+  display: none;
+}
+
+.seat-spell-scroll > .btn {
+  margin-top: 6px;
+}
+
+.seat-spell-scroll .seat-spell-group {
+  flex-basis: 100%;
+}
+
+.seat-spell-scroll h4 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  flex-basis: 100%;
+  gap: 8px;
+  padding: 6px 2px 0;
+  background: var(--panel);
+}
+
 .seat-told {
   margin: 8px 0;
   padding: 8px 12px;
@@ -10755,6 +10869,16 @@ body:has(.hud-aim-row) .btl-tail {
        end of the row to clear the fade that says there is more of it. */
     padding: 2px 30px 2px 2px;
     mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+  }
+
+  /* §195: enough rows to choose from, and the map still above them. */
+  .seat-dock.is-up .seat-spell-scroll {
+    max-height: clamp(112px, 22dvh, 200px);
+  }
+
+  /* What a search found is all shown, not found and then scrolled for. */
+  .seat-dock.is-up .is-searching .seat-spell-scroll {
+    max-height: none;
   }
 
   .seat-dock.is-up .seat-turn-hit {

@@ -101,6 +101,10 @@ export interface SeatTurn {
   spells: SpellOption[];
   deeds: DeedOption[];
   items: ItemOption[];
+  /** §195: slots left at each level they have any of, and in the pact, for the
+      heading over that level's spells. */
+  slots?: { level: number; left: number }[];
+  pact?: { level: number; left: number };
   /** What they could do but for something they can put right. */
   blocked?: { label: string; why: string }[];
 }
@@ -204,6 +208,9 @@ const isItem = (v: unknown): v is ItemOption =>
 const isBlocked = (v: unknown): v is { label: string; why: string } =>
   isObject(v) && isText(v.label) && isText(v.why);
 
+const isLeft = (v: unknown): v is { level: number; left: number } =>
+  isObject(v) && Number.isInteger(v.level) && Number.isInteger(v.left);
+
 export function readTurn(v: unknown): SeatTurn | null {
   if (!isObject(v) || !isId(v.combatantId) || !isId(v.key)) return null;
   const left = isObject(v.left) ? v.left : {};
@@ -218,6 +225,8 @@ export function readTurn(v: unknown): SeatTurn | null {
     spells: Array.isArray(v.spells) ? v.spells.filter(isSpell) : [],
     deeds: Array.isArray(v.deeds) ? v.deeds.filter(isDeedOption) : [],
     items: Array.isArray(v.items) ? v.items.filter(isItem) : [],
+    ...(Array.isArray(v.slots) ? { slots: v.slots.filter(isLeft) } : {}),
+    ...(isLeft(v.pact) ? { pact: v.pact } : {}),
     ...(Array.isArray(v.blocked) ? { blocked: v.blocked.filter(isBlocked) } : {}),
   };
 }

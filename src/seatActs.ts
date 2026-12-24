@@ -7,6 +7,7 @@ import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import { maySpend, maySwing, setTurnSlot } from './play';
 import { caughtIn, isRooted, mayPlace, placeOf } from './castGround';
+import { sheetOf } from './sheet';
 import { deedsFor, doDeed } from './seatDeeds';
 import { drink, drinksFor } from './seatItems';
 import type { FightEvent } from './fightEvents';
@@ -201,6 +202,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   }
   const does = deedsFor(view, field, me, ctx, left, maySwing(play.turn));
   blocked.push(...does.blocked);
+  const sheet = sheetOf(ctx, play);
   return {
     ...turn,
     deeds: does.deeds,
@@ -222,6 +224,13 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
       ];
     }),
     spells,
+    // §195: how many of each are left, for the list's headings.
+    ...(spells.length
+      ? {
+          slots: sheet.slots.flatMap(({ level, total, left }) => (total ? [{ level, left }] : [])),
+          ...(sheet.pact ? { pact: { level: sheet.pact.level, left: sheet.pact.left } } : {}),
+        }
+      : {}),
     ...(blocked.length ? { blocked } : {}),
   };
 }
