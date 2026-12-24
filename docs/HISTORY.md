@@ -9868,3 +9868,155 @@ has the service file and the proxy lines.
 
 Gates: `scratchpad/run170.mjs`, two devices over a real relay, phone and desktop.
 It searches every frame the player receives for what should not be there.
+
+## 171. The board in three dimensions
+
+The tactical view is a drawing of depth. This is the thing itself: walls with a
+far side, light, shadows, miniatures, and a camera that goes anywhere.
+
+**It is one more map.** `Board3D` takes the same props and handlers as the plan
+and the tactical view, so nothing behind it knows which is up. three.js (MIT)
+does the drawing. It is its own 553 kB chunk, loaded by whoever first presses 3D
+and by nobody else. With no WebGL, or a lost context, the tactical view takes
+over.
+
+**Everything is made here.** The plan was public-domain models. The ground,
+furniture and miniatures turned out to be small enough to build in code, and that
+leaves no licence to track, no downloads and an app that still works offline.
+Every class has a figure. Monsters share a set of body shapes, coloured from the
+palette of their pixel sprites and sized by their size.
+
+**The camera is not React's business.** A turn is sixty small changes a second,
+and rendering the battle screen for each would be a slide show. It lives in refs,
+and a board nobody touches draws nothing. Near walls drop to a curb as the camera
+comes round, the way a doll's house has no front.
+
+**A click acts and a drag looks.** Since any press on the ground may turn out to
+be a look, it lands when the button comes up. On a phone one finger turns, two
+slide, pinch and twist.
+
+**Fogged ground is never built.** Not dark, not behind a wall: absent, as in the
+tactical view. The probe still found a hole. The reach and zone washes were drawn
+from the fight, not from the ground, and lit the outline of a room nobody had
+opened.
+
+Gates: `scratchpad/run171.mjs` and `run171-figures.mjs`, both themes.
+
+## 173. A turn from the seat
+
+Since §170 a player could walk. Everything else they wanted to do was still a
+sentence in a queue that the DM read and carried out. Now, on their turn, a
+player can attack, cast and end it, from a phone or a desktop.
+
+**The DM's screen says what can be done.** The board that goes to the players
+carries a `turn`: the attacks and spells of whoever is up, and for each one the
+tokens it can reach. The phone has no rule in it. It shows the list, sends back
+one thing from it, and the DM's screen works the list out again before doing it.
+`seatActs.ts` is that side, `seatTurn.ts` is what crosses the wire.
+
+**The same rules, not a second set.** An attack goes through the `strikesInto`
+the DM's click uses, a spell through the same `arrive`, and ending the turn is
+the DM's own button. What a cast is offered and what it costs lived inside the
+command menu, so it moved to `casting.ts` and both ask there. Paying for a spell
+and landing it is one write, so it is one Undo.
+
+**Stricter than a click, in two ways.** A DM who clicks a goblin sixty feet away
+with a sword has decided to allow it. Nobody has decided anything when an ask
+arrives, so a seat's targets must be in reach and in a clear line. Reach means
+normal range: the fight does not roll the disadvantage of a long shot, so that
+stays with the DM.
+
+**What the players are told.** The log says "22 vs AC 15". The seat is told "22:
+hit, 7 bludgeoning to Goblin". The line is written beside the log's, not cut
+from it, so nothing has to be found and removed. A spell that something shrugs
+off says "unaffected" and not why. A target that is hidden and a target that was
+made up get the same refusal, because a different one would say somebody is there.
+
+**One tap, once.** Every ask has its own id and names the turn it was made in. A
+repeat is dropped without a word, and one left over from an earlier turn is
+refused. Walks and acts wait in one line, because each has to start from the
+fight the last one left.
+
+**Two taps, as for a step.** Choose the thing, then who: a lit token or a name in
+the list. A second tap or the button sends it. Rays and darts are all aimed
+first, and two may go the same way. Ending the turn asks once more.
+
+**Hands too full to cast** is said, not hidden. A default wizard holds something
+in both, and an empty spell list with no reason looked broken.
+
+**Found on the way.** A press on a token never reaches the ground under it, so
+the first build could not be aimed by tapping the goblin. The component test
+tapped the bare map and passed; the browser did not.
+
+Not here yet: spells that need ground put down, Extra Attack, and everything
+else on the action menu.
+
+Gates: `scratchpad/run173.mjs`, two devices over a real relay. A cleric on a
+phone attacks, heals and ends the turn, a wizard on a desktop sends three darts,
+and an ask out of turn, sent twice, is refused once.
+
+## 174. A table that keeps itself
+
+A player can come back after the DM has closed the lid and see where the party
+stopped. The relay keeps the same state §170 sends to every seat. If the live
+table has been quiet for about three seconds, the seat asks for that copy. It
+says the DM is away, and there are no moves to ask for. The next live state takes
+its place.
+
+The DM has a second copy to keep. **Keep this table on the server** saves the
+roster, the fight and the custom bestiary. On another device, enter the relay
+address, room code and DM key. The app asks before replacing the table there, and
+Cancel leaves it alone.
+
+**Two keys.** The room code opens the players' view. The DM key opens the private
+copy and lets the DM write or delete either one. The key lives on the DM's
+device, and the relay keeps only its hash. Whoever runs the relay can still read
+what is stored.
+
+Keeping starts off. Run the Node relay with `--data DIR` to turn it on. Writes go
+through a temporary file and a rename, and rooms expire after 90 days without
+one. The Worker still only forwards live play.
+
+**Found while merging.** Behind a proxy every caller has the proxy's address, so
+one busy table would have used up everybody's rate limit. The relay reads the
+forwarded address now, and only when the connection comes from its own machine.
+
+Not kept: campaigns, saved dungeons and map pictures. A lost DM key cannot be
+recovered.
+
+Gates: a real relay through restart and expiry, the same player state on both
+transports, a seat waiting for live state, and the DM's chance to cancel a
+restore.
+
+## 175. The building kit
+
+**Eighteen new things to put on a square**, and three drawers to keep them in:
+ground (planks, grass, earth, stairs), obstacles (a statue, a well, a cart, a
+fence) and furniture. Each says what it does to a fight. Low furniture and
+undergrowth are difficult ground, which are the SRD's own examples. Stairs waive
+the cost of climbing. In 3D a bed finds its wall, a bench finds its table and a
+fence joins its neighbour, because a square stores one word and has nowhere to
+keep a facing. For the same reason a table takes its floor from next door.
+
+**Build in 3D.** The editor's tools work on squares and never cared who drew
+them, so the board from §171 went in behind the same handlers.
+
+**A picture under the map.** Most tables already own battle maps. One goes under
+the grid on the plan and on the 3D board, where painted walls stand up out of it.
+The width is read off the file's name when the name has it. The fight only names
+the picture, because a fight is saved on every hit and the picture is megabytes.
+
+**Players are sent the parts they have found.** A battle map shows every room, so
+the DM's device cuts it into pieces and paints out what is unknown before
+encoding them. A piece goes again only when its found squares change. Rooms
+marked hidden are left out even with the fog off. The probe draws the undiscovered
+half in magenta and looks for that colour in everything the phone was sent.
+
+**Found on the way.** The editor's side column shrank its panels to fit, and with
+one more of them the buttons of two lay over each other. It scrolls now.
+
+Not here: more than one storey. A square is a column and row all the way down,
+through pathing, sight, fog and the wire, so a second floor is a change to what a
+square is. The tactical view keeps its own floor and does not show the picture.
+
+Gates: `scratchpad/run175.mjs`.

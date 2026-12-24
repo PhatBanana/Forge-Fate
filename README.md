@@ -234,6 +234,16 @@ right so "the third room" means something to everyone at the table. Three map
 sizes, and **zero rooms is a blank grid** — paint floor and walls to build your
 own.
 
+**In three dimensions.** Press **3D** and the map is a board: walls, light and
+shadows, a miniature for every class and monster, and a camera you can turn, tilt
+and bring down to the table. Players get it on their own devices too, phones
+included. It is drawn from the same map, so nothing has to be set up twice.
+
+**A building kit.** Floors, stairs, furniture, fences, wells and trees, painted
+square by square on the plan or straight onto the 3D board. Or lay a battle map
+you already own under the grid. With the fog on, players are only sent the parts
+of it they have found.
+
 **Terrain, and height.** Paint pillars, rocks, trees, water and rubble onto
 squares; raise a ledge or sink a pit in steps. It all lives with the fight, so
 the battlefield you set survives a refresh. Walls, pillars, rocks and trees
@@ -330,11 +340,14 @@ without anyone noticing.
 
 **And the map with it.** A player sees the board as the party knows it, through
 their own character's eyes or everyone's, and walks their own token: on their
-turn in a fight, freely outside one. Hidden rooms, traps, unseen monsters and hit
-points are never sent to a player's device. The DM's screen checks every step and
-can switch player movement off.
+turn in a fight, freely outside one. On their turn they can also attack, cast a
+spell and end it. Hidden rooms, traps, unseen monsters and hit points are never
+sent to a player's device. The DM's screen checks every ask, rolls the dice, and
+can switch all of it off.
 
-The room forwards messages and stores nothing. There is one deployed for this
+The room forwards messages and stores nothing, unless you run your own server with
+a folder to keep tables in: then players can look at the map between sessions, and
+you can pick the table up on another device. There is one deployed for this
 project — the DM's screen shows the address — or you can run your own from
 `relay/`, a Node server for the laptop at the table or your own server, or a free Cloudflare Worker.
 The characters on a player's phone stay theirs: a table's fight lands in its own

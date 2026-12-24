@@ -8,12 +8,12 @@ import { chromium } from 'playwright-core';
   there.
 
   Serve the build and a relay first:
-    npx vite preview --port 4320
-    node relay/server.mjs --port 4391
+    npx vite preview --port 4180
+    node relay/server.mjs --port 4390
 */
 const EXE = process.env.CHROME ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
-const BASE = 'http://localhost:4320';
-const RELAY = { url: 'ws://localhost:4391', room: 'SEATED' };
+const BASE = 'http://localhost:4180';
+const RELAY = { url: 'ws://localhost:4390', room: 'SEATED' };
 const problems = [];
 const say = (ok, what) => { console.log(`${ok ? '  ok ' : ' FAIL'}  ${what}`); if (!ok) problems.push(what); };
 const browser = await chromium.launch({ executablePath: EXE });
