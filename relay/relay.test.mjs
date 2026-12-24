@@ -318,7 +318,7 @@ describe('a relay that keeps tables', () => {
     expect(preflight.headers.get('Cache-Control')).toBe('no-store');
     expect((await (await call('health')).json()).keep).toBe(true);
     const disabled = await fetch(`http://localhost:${relay.port()}/keep/health`);
-    expect(disabled.status).toBe(404);
+    expect(await disabled.json()).toEqual({ keep: false });
     expect(disabled.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 });

@@ -40,6 +40,11 @@ export function startRelay({ port = 4390, host, heartbeat = 30_000, data, ...kee
   const http = createServer(keep?.request ?? ((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Access-Control-Allow-Origin', '*');
+    // "No" is an answer. As a 404 it was an error in every player's console.
+    if (req.url === '/keep/health') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end('{"keep":false}');
+    }
     res.writeHead(req.url?.startsWith('/keep/') ? 404 : 426);
     res.end();
   }));

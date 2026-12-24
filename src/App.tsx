@@ -37,6 +37,7 @@ import type { Intent, Seat } from './seats';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
+import type { ActAsk } from './seatTurn';
 import type { SessionRole, TableSession } from './sync';
 import { artSender, heldPieces, holdArt } from './mapArt';
 import type { HeldArt } from './mapArt';
@@ -443,7 +444,7 @@ export default function App() {
   const viewRef = useRef<PlayersView | null>(null);
   const [heard, setHeard] = useState(false);
   const [board, setBoard] = useState<PlayersBoard | null>(null);
-  const [steps, setSteps] = useState<StepAsk[]>([]);
+  const [steps, setSteps] = useState<(StepAsk | ActAsk)[]>([]);
   const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
   /* §175: the picture under the map, cut to what the party has found. */
   const [heldArt, setHeldArt] = useState<HeldArt | null>(null);
@@ -518,6 +519,8 @@ export default function App() {
           setRefusal(null); // the map has moved on from whatever that was
         },
         onStep: (ask) => setSteps((waiting) => [...waiting, ask]),
+        // §173: one line for both. A walk and the swing after it are in order.
+        onAct: (ask) => setSteps((waiting) => [...waiting, ask]),
         onRefused: (rosterId, why) => setRefusal({ rosterId, why }),
         onHello: () => {
           setHeard(true);
@@ -1438,6 +1441,7 @@ export default function App() {
             board={board}
             art={heldPieces(heldArt, board?.art)}
             onStep={(ask) => sessionRef.current?.say({ kind: 'step', ...ask })}
+            onAct={(ask) => sessionRef.current?.say({ kind: 'act', ...ask })}
             refusal={refusal?.rosterId === seatId ? refusal : null}
             say={say}
           />

@@ -3,7 +3,6 @@ import { signed } from '../format';
 import type { Build } from '../types';
 import type { BuildContext } from '../engine/character';
 import type { PlayState } from '../play';
-import { sheetOf } from '../sheet';
 import {
   dash,
   heal,
@@ -11,11 +10,7 @@ import {
   setStance,
   setTurnSlot,
   maySpend,
-  recordSpellCast,
   slotsLeft,
-  spendPact,
-  spendSlot,
-  startConcentration,
 } from '../play';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '../engine/dice';
 import type { Spell } from '../data/spells';
@@ -23,15 +18,11 @@ import { consumeItem, isConsumable, quantityOf } from '../engine/items';
 import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
-import { castingBlocks, handsOf } from '../engine/components';
-import { sourceForSpell } from '../engine/spellcasting';
-import { effectOf, rayBonus } from '../engine/spellEffects';
-import { discipleOfLife } from '../engine/healing';
 import { strikeOfLine } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
-import { areaOf, fromCaster } from '../data/spellAreas';
-import { inflictsOf } from '../data/spellConditions';
 import type { Casting } from '../fightSpells';
+import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from '../casting';
+import type { Payment } from '../casting';
 
 /**
  * The command menu: what an action can be spent on, the way the old RPGs
@@ -201,89 +192,29 @@ export function CommandMenu({
   // ----------------------------------------------------------------- spells
 
   const casting = ctx.spellcasting;
-  // §120: slot counts read off the join, so the off-by-one into the class
-  // table is written once rather than at each of the three places that asked.
-  const sheet = sheetOf(ctx, play);
-  const spells = casting.casts
-    ? (casting.preparesFromBook
-        ? [
-            // A book caster's cantrips are not "prepared" - they are simply
-            // known, and dropping them would take Fire Bolt off the menu.
-            ...casting.castable.filter((s) => s.level === 0),
-            ...casting.granted,
-            ...casting.prepared,
-          ]
-        : casting.castable
-      )
-        .slice()
-        // Only what this pip can pay for: the casting time names the slot.
-        .filter((s) => s.castingTime === (slot === 'bonus' ? 'bonus' : 'action'))
-        .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
-    : [];
+  const spells = spellsFor(ctx, slot);
 
   const rituals = spells.filter((s) => s.ritual && s.level > 0);
 
   /*
     What is stopping each spell right now, §64.
 
-    Read from the *live* loadout rather than from the build's plan, because a
-    character who stowed their shield this turn can cast what they could not
-    a moment ago - and because the whole point of the rule is that it depends
-    on what is in your hands.
-
     Offered-but-explained rather than hidden: a spell that vanished from the
     list would look like a bug, and "both hands are full" is a problem the
     player can solve on their own turn.
   */
-  const casterHands = {
-    held: handsOf(ctx.build),
-    warCaster: ctx.featIds.has('war-caster'),
-    subtleSpell: (ctx.build.classOptionIds ?? []).includes('subtle-spell'),
-    ...(silenced === undefined ? {} : { canSpeak: !silenced }),
-  };
-  const blocksFor = (spell: Spell) => castingBlocks(spell, casterHands);
+  const blocksFor = (spell: Spell) => blocksOn(ctx, spell, silenced);
 
   /**
    * How a spell gets paid for, or null when nothing can: the cheapest slot
    * that carries it, or the one asked for where it is big enough.
    */
-  const slotFor = (spell: Spell): { kind: 'slot'; level: number } | { kind: 'pact' } | null => {
-    if (spell.level === 0) return null;
-    const pact =
-      casting.pact && casting.pact.level >= spell.level && play.pactSpent < casting.pact.count;
-    if (castWith === 'pact' && pact) return { kind: 'pact' };
-    const least = Math.max(spell.level, typeof castWith === 'number' ? castWith : 0);
-    for (let level = least; level <= sheet.slots.length; level++) {
-      if ((sheet.slots[level - 1]?.left ?? 0) > 0) {
-        return { kind: 'slot', level };
-      }
-    }
-    return pact ? { kind: 'pact' } : null;
-  };
-
-  /** What this casting does to somebody, when the battle can resolve it. */
-  const resolves = (spell: Spell, slotLevel: number): Casting | null => {
-    const { source } = sourceForSpell(spell, casting.sources, ctx.build.spellSources?.[spell.id]);
-    const castingMod = source?.mod ?? 0;
-    const inflicts = inflictsOf(spell, ctx.build.ruleset);
-    const effect = effectOf(spell, {
-      ...(inflicts ? { inflicts } : {}),
-      slotLevel,
-      characterLevel: ctx.totalLevel,
-      castingMod,
-      perRay: rayBonus(spell, ctx.build.classOptionIds, castingMod),
-      toHit: source?.attackBonus ?? null,
-      saveDc: source?.saveDc ?? null,
-      healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
-    });
-    if (!effect) return null;
-    const area = areaOf(spell, ctx.build.ruleset);
-    return {
-      label: spell.name,
-      effect,
-      spell: true,
-      ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
-    };
+  const slotFor = (spell: Spell): Payment | null => {
+    const ways = waysToPay(ctx, play, spell);
+    const pact = ways.find((w) => w.kind === 'pact');
+    if (castWith === 'pact' && pact) return pact;
+    const least = typeof castWith === 'number' ? castWith : 0;
+    return ways.find((w) => w.kind === 'slot' && w.level >= least) ?? pact ?? null;
   };
 
   /**
@@ -313,49 +244,15 @@ export function CommandMenu({
     // The bonus-action spell rule, refused rather than merely greyed: the
     // button is disabled below, and this is the guard behind it.
     if (!maySpend(play, spell)) return;
-    let next = play;
-    let cost = 'no slot';
-    let slotLevel = spell.level;
-    if (spell.level > 0) {
-      const pay = slotFor(spell);
-      if (!pay) return;
-      if (pay.kind === 'pact') {
-        next = spendPact(next, casting.pact?.count ?? 0);
-        slotLevel = casting.pact?.level ?? spell.level;
-        cost = `pact slot`;
-      } else {
-        slotLevel = pay.level;
-        next = spendSlot(next, pay.level, sheet.slots[pay.level - 1]?.fromTable ?? 0);
-        cost =
-          pay.level > spell.level ? `level ${pay.level} slot, upcast` : `level ${pay.level} slot`;
-      }
-    } else {
-      cost = 'cantrip';
-    }
-    if (spell.castingTime === 'action') next = setTurnSlot(next, 'action', true);
-    if (spell.castingTime === 'bonus') next = setTurnSlot(next, 'bonusAction', true);
-    if (spell.castingTime === 'reaction') next = setTurnSlot(next, 'reaction', true);
-    // Remembered so the next cast this turn can be judged against it - see
-    // `maySpend`, which is the 2014 bonus-action spell rule in one predicate.
-    next = recordSpellCast(next, spell.castingTime);
-
-    let note = cost;
-    if (spell.concentration) {
-      const taken = startConcentration(next, spell.name);
-      next = taken.play;
-      note = taken.dropped
-        ? `${cost}; concentration — dropped ${taken.dropped}`
-        : `${cost}; concentration`;
-    }
+    const pay = slotFor(spell);
+    if (spell.level > 0 && !pay) return;
+    const paid = payForCast(ctx, play, spell, pay);
 
     setLastRoll(`Cast ${spell.name}`);
     // Arms a tool and writes nothing, so it cannot collide with the write below.
-    const casts = onCast ? resolves(spell, slotLevel) : null;
+    const casts = onCast ? castingOf(ctx, spell, pay?.level ?? spell.level) : null;
     if (casts) onCast?.(casts);
-    onAct({
-      play: recordRoll(next, { kind: 'check', label: `Cast ${spell.name}`, total: 0, working: note }),
-      log: `casts ${spell.name} (${note}).`,
-    });
+    onAct(paid);
     done();
   };
 

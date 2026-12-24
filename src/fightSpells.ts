@@ -57,6 +57,9 @@ export interface Arrival {
   spell: boolean;
   /** What stands between a square and where this came from. */
   coverAt?: (at: Square) => Cover;
+  /** §173: what came of it, said for the players: who saved, but not by how
+      much, and no reason why something shrugged it off. */
+  tell?: (line: string) => void;
 }
 
 /**
@@ -114,7 +117,7 @@ const concentrates = (roster: Roster, c: Combatant) =>
 export function arrive(
   view: FightView,
   roster: Roster,
-  { by, label, effect, spell, coverAt }: Arrival,
+  { by, label, effect, spell, coverAt, tell }: Arrival,
   targetIds: string[],
   rng: Rng = defaultRng,
 ): Roster {
@@ -128,7 +131,9 @@ export function arrive(
     if (!parsed) return roster;
     const amount = Math.max(0, rollNotation(parsed, rng).total);
     const names = targets.map((c) => combatantName(c, roster)).join(', ');
-    let out = say(roster, `${by.name} — ${label}: ${amount} back to ${names}.`);
+    const line = `${by.name} — ${label}: ${amount} back to ${names}.`;
+    tell?.(line);
+    let out = say(roster, line);
     for (const c of targets) {
       if (c.kind === 'monster') {
         // Negative damage, which is how the rail's own healing works.
@@ -145,12 +150,11 @@ export function arrive(
   const hold = effect.kind === 'save' ? effect.inflicts : undefined;
   // One held spell at a time: casting it afresh lets go of the last ones.
   let out = hold?.concentration ? releaseHeldBy(view, roster, by.id) : roster;
-  out = say(
-    out,
-    rolled.length
-      ? `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`
-      : `${by.name} — ${label}.`,
-  );
+  const opening = rolled.length
+    ? `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`
+    : `${by.name} — ${label}.`;
+  tell?.(opening);
+  out = say(out, opening);
   const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
 
   for (const { id } of targets) {
@@ -167,7 +171,10 @@ export function arrive(
     if (effect.kind === 'save') {
       const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
       if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
-      if (!odds || typeof odds === 'string') continue;
+      if (!odds || typeof odds === 'string') {
+        tell?.(`${name} is unaffected.`);
+        continue;
+      }
       const save = rollSave(odds, effect.ability, effect.dc, rng);
       verdict = ` ${save.text},`;
       failed = !save.pass;
@@ -209,6 +216,7 @@ export function arrive(
       ...(held?.landed.length ? [listed(held.landed)] : rolled.length ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
+    tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`);
     out = landDamage(view, out, target, dealt, by.id, rng);
   }
   return out;

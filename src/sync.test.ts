@@ -814,6 +814,18 @@ describe('§170: the shared board', () => {
     expect(refused).toEqual(['It is not your turn.']);
   });
 
+  it('hands an act to the DM’s screen whole, and nothing more than an act', () => {
+    const asked: unknown[] = [];
+    const [hostWire, seatWire] = pairedWires();
+    tableSession(room, world(), { ...quiet, onAct: (ask) => asked.push(ask) }, hostWire)!.setRole('host');
+    const ask = { rosterId: 'c0', id: 'a', turn: '1:x', act: { type: 'end' as const } };
+    seatWire.send({ kind: 'act', ...ask, extra: 1 } as never);
+    expect(asked).toEqual([ask]);
+    expect(hostApply({ kind: 'act', ...ask }, rosterOf(fighter()), [])).toEqual({});
+    expect(isTableMessage({ kind: 'act', ...ask })).toBe(true);
+    expect(isTableMessage({ kind: 'act', ...ask, act: { type: 'attack' } })).toBe(false);
+  });
+
   it('asks again on sitting down, for a phone that joined from another screen', () => {
     const [hostWire, seatWire] = pairedWires();
     const host = tableSession(room, world({ view: () => sharedView }), quiet, hostWire)!;

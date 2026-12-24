@@ -80,7 +80,6 @@ import type { GrabMode } from '../engine/grapple';
 import {
   cannotAct,
   mayApproach,
-  mayAttack,
 } from '../engine/advantage';
 import { restoredOn } from '../sheet';
 import { describeSpoils, spoilsFor } from '../engine/spoils';
@@ -159,11 +158,14 @@ import type { FightEvent } from '../fightEvents';
 import {
   allStrikesFor as strikeAllFor,
   clearReadyOf,
+  mayTarget,
   opportunitySwing as strikeOpportunity,
   spendReactionOf as strikeSpendReaction,
   strikesInto as strikeInto,
 } from '../fightStrike';
 import type { StrikeContext } from '../fightStrike';
+import { takeAct, turnFor, turnKey, whoActs } from '../seatActs';
+import type { ActAsk, Told } from '../seatTurn';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
 import { dash,   hpNow, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
@@ -339,7 +341,8 @@ type Tool =
       from: Square | null;
     };
 
-/** §170: whether players may walk their own tokens. On unless switched off. */
+/** §170: whether players may walk their own tokens, and since §173 play the
+    rest of their turn. On unless switched off. */
 const PLAYERS_MOVE_KEY = 'dnd-forge:players-move:v1';
 
 export function TableTab({
@@ -430,10 +433,10 @@ export function TableTab({
   /** §170: handed the fight as players may know it, every time that changes,
       and null on the way out. Absent while nobody is watching. */
   onPlayersView?: (view: PlayersView | null) => void;
-  /** §170: steps players have asked for, oldest first. */
-  steps?: StepAsk[];
+  /** §170, §173: what players have asked for, oldest first. */
+  steps?: (StepAsk | ActAsk)[];
   /** §170: the oldest one has been dealt with - refused, when there is a why. */
-  onStepDone?: (ask: StepAsk, why?: string) => void;
+  onStepDone?: (ask: StepAsk | ActAsk, why?: string) => void;
   /**
    * §83: the battle is the screen where this matters most - almost every
    * control is in a drawer covering the board it acts on, so the result of a
@@ -892,6 +895,7 @@ export function TableTab({
     // What was in hand was picked up in a fight that no longer happened: a
     // spell undone would otherwise still be aimed, its slot given back.
     setTool(null);
+    setTold(null); // §173: it has not happened any more
     setHistory(step.history);
     writeRoster(step.value);
     say?.(describe(step.value), { label: 'Redo', onAct: stepForward });
@@ -2656,20 +2660,8 @@ export function TableTab({
     queued plan can never do what a click could not.
   */
   const maySwingAt = (target: Combatant | undefined): target is Combatant =>
-    !!target &&
-    isRunning(encounter) &&
+    mayTarget(fight, partyVisible, target) &&
     active?.kind === 'character' &&
-    target.kind === 'monster' &&
-    (hpOf(target)?.now ?? 0) > 0 &&
-    !cannotAct(conditionsOf(active)) &&
-    // A charmed creature cannot attack whoever charmed it.
-    mayAttack(
-      { conditions: conditionsOf(active), conditionSources: sourcesOf(active) },
-      target.id,
-    ) &&
-    // The fog's rule, same as the aim chips: no attacking what the party
-    // cannot see, nor what is hidden in plain sight.
-    !(partyVisible && (!target.at || !partyVisible.has(keyOf(target.at)) || target.hidden)) &&
     // A spent action means the click is inspection, not a free second swing.
     !roster.entries.find((e) => e.id === active.rosterId)?.play.turn.action;
 
@@ -3418,12 +3410,16 @@ export function TableTab({
     moveSelected(to);
   };
 
+  /** §173: the ground a player's ask is judged on. */
+  const field = { ...strikeContext, visible: partyVisible };
   /*
     §170: what the players see, handed up for the wire. Every write to the
     fight changes it, so it is worked out once per change and only while
     somebody is watching - `onPlayersView` is absent until then.
   */
   const [playersMove, setPlayersMove] = useState(() => read(PLAYERS_MOVE_KEY) !== '0');
+  /** §173: what the last act a player asked for came to. */
+  const [told, setTold] = useState<Told | null>(null);
   const shared = useMemo(
     () =>
       onPlayersView
@@ -3436,11 +3432,13 @@ export function TableTab({
             tokens,
             moves: playersMove,
             secret,
+            turn: turnFor(fight, field),
+            told,
           })
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, flashes, floats, lunges, walks],
+    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, flashes, floats, lunges, walks],
   );
   useEffect(() => {
     onPlayersView?.(shared);
@@ -3483,14 +3481,39 @@ export function TableTab({
     setEncounter(enc);
     return undefined;
   };
+  /**
+   * §173: the rest of a player's turn. The dice, the slot and the log are the
+   * ones a click here would have used, and ending it is the DM's own button.
+   *
+   * An ask that has been here before is dropped without a word: a relay may
+   * say a thing twice, and the player has already had the answer.
+   */
+  const actsDone = useRef(new Set<string>());
+  const takeTurn = (ask: ActAsk): string | undefined => {
+    if (actsDone.current.has(ask.id)) return undefined;
+    actsDone.current.add(ask.id);
+    const who = whoActs(fight, ask, playersMove);
+    if ('why' in who) return who.why;
+    const { act } = ask;
+    if (act.type === 'end') {
+      advance();
+      return undefined;
+    }
+    const done = takeAct(fight, field, { rosterId: ask.rosterId, act });
+    if ('why' in done) return done.why;
+    noteLunge(who.me.id, done.toward);
+    setTold({ id: ask.id, turn: turnKey(fight), lines: done.lines });
+    onChange(done.roster);
+    return undefined;
+  };
   /* One a render, because each has to start from what the last one left. The
      ref is for StrictMode, which runs an effect twice on mount. */
-  const lastStep = useRef<StepAsk | null>(null);
+  const lastStep = useRef<StepAsk | ActAsk | null>(null);
   useEffect(() => {
     const ask = steps?.[0];
     if (!ask || loading || lastStep.current === ask) return;
     lastStep.current = ask;
-    onStepDone?.(ask, takeStep(ask));
+    onStepDone?.(ask, 'act' in ask ? takeTurn(ask) : takeStep(ask));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steps, loading]);
 

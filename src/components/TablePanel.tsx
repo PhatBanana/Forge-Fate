@@ -36,7 +36,7 @@ export function TablePanel({
   seats: Seat[];
   /** Everyone who could be handed an invitation, named. */
   entries: { id: string; name: string }[];
-  /** §170: whether players walk their own tokens, and the switch for it. */
+  /** §170, §173: whether players play their own turns, and the switch for it. */
   playersMove: boolean;
   onPlayersMove: (on: boolean) => void;
   keep?: KeepTableActions;
@@ -56,7 +56,7 @@ export function TablePanel({
             checked={playersMove}
             onChange={(e) => onPlayersMove(e.target.checked)}
           />{' '}
-          Players move their own tokens — on their turn in a fight, freely outside one
+          Players play their own turns — move, attack, cast and end it — and walk freely outside a fight
         </label>
         {!relay ? (
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
