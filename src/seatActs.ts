@@ -1,11 +1,14 @@
-import type { Act, ActAsk, AttackOption, CastWay, SeatTurn, SpellOption } from './seatTurn';
+import type { Act, ActAsk, AttackOption, CastWay, GroundOption, SeatTurn, SpellOption } from './seatTurn';
 import type { Combatant, Square } from './encounter';
 import { appendLog, currentCombatant, distanceBetween, isRunning } from './encounter';
 import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
-import { maySpend, setTurnSlot } from './play';
+import { maySpend, maySwing, setTurnSlot } from './play';
+import { caughtIn, isRooted, mayPlace, placeOf } from './castGround';
+import { deedsFor, doDeed } from './seatDeeds';
+import { keyOf } from './terrain';
 import type { Spell } from './data/spells';
 import { cannotAct } from './engine/advantage';
 import { defaultRng } from './engine/dice';
@@ -49,6 +52,9 @@ export interface Field extends StrikeContext {
 export const turnKey = (view: FightView): string =>
   `${view.encounter.round}:${currentCombatant(view.encounter)?.id ?? ''}`;
 
+const spellOf = (ctx: BuildContext, id: string): Spell =>
+  [...spellsFor(ctx, 'action'), ...spellsFor(ctx, 'bonus')].find((s) => s.id === id)!;
+
 /** What it asks of the ground: in the players' sight, in line, in reach. */
 function within(view: FightView, { sight, visible }: Field, me: Combatant, feet: number): Combatant[] {
   return view.encounter.combatants.filter(
@@ -71,12 +77,20 @@ const feetOf = (spell: Spell): number => {
   return range?.ranged?.normal ?? range?.reach ?? Infinity;
 };
 
+/** §176: the ground this one is put on. What is thrown at somebody is still
+    thrown at somebody, whatever it does where it lands. */
+const groundFor = ({ effect, area }: Casting, spell: Spell): GroundOption | null => {
+  if (!area || effect.kind !== 'save') return null;
+  const range = feetOf(spell);
+  return { ...area, ...(Number.isFinite(range) ? { range } : {}) };
+};
+
 /**
  * How many this casting is pointed at, or null for one a seat cannot aim:
- * ground has to be put down on a map, and "everyone in it" is that too.
+ * "everyone you choose" is a list only the DM has the whole of.
  */
 function picksOf({ effect, area }: Casting): number | null {
-  if (area) return null;
+  if (area && effect.kind !== 'strikes') return effect.kind === 'save' ? 1 : null;
   switch (effect.kind) {
     case 'strikes':
       return effect.strikes.length;
@@ -100,12 +114,14 @@ function spellOption(
   if (!maySpend(play, spell)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
   let kind: Casting['effect']['kind'] | undefined;
+  let area: GroundOption | null = null;
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, spell, level);
     const picks = casting && picksOf(casting);
     if (!casting || !picks) return [];
     kind = casting.effect.kind;
+    area = groundFor(casting, spell);
     return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks }];
   });
   if (!ways.length) return null;
@@ -118,11 +134,17 @@ function spellOption(
     ...(mends ? { mends: true } : {}),
     ...(kind === 'strikes' || kind === 'sure' ? { each: true } : {}),
     ways,
-    targets: within(view, field, me, feetOf(spell))
+    ...(area ? { area } : {}),
+    targets: (area ? [] : within(view, field, me, feetOf(spell)))
       .filter((c) => (mends ? mendable(view, c) : mayTarget(view, field.visible, c)))
       .map((c) => c.id),
   };
 }
+
+/** One shot an action, whoever has Extra Attack. */
+const loads = (ctx: BuildContext, { weapon }: BuildContext['attacks'][number]): boolean =>
+  weapon.properties.includes('loading') &&
+  !(ctx.featIds.has('crossbow-expert') && weapon.id.endsWith('crossbow'));
 
 /** What whoever is up can do, or null when that is nobody's to play. */
 export function turnFor(view: FightView, field: Field): SeatTurn | null {
@@ -133,7 +155,16 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   if (!play || !ctx) return null;
 
   const left = { action: !play.turn.action, bonus: !play.turn.bonusAction };
-  const turn = { combatantId: me.id, key: turnKey(view), left, attacks: [], spells: [] };
+  const swings = play.turn.action ? (play.turn.swings ?? 0) : 0;
+  const turn = {
+    combatantId: me.id,
+    key: turnKey(view),
+    left,
+    ...(swings ? { swings } : {}),
+    attacks: [],
+    spells: [],
+    deeds: [],
+  };
   const held = hpNowOf(view, me) <= 0 ? 'Down' : cannotAct(conditionsOf(view, me));
   if (held) return { ...turn, held };
 
@@ -151,11 +182,15 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
     if (blocks.length) blocked.push({ label: spell.name, why: blocks.map((b) => b.why).join('; and ') });
     else spells.push(option);
   }
+  const does = deedsFor(view, field, me, ctx, left);
+  blocked.push(...does.blocked);
   return {
     ...turn,
+    deeds: does.deeds,
     attacks: ctx.attacks.flatMap((line, i): AttackOption[] => {
       const off = line.hand === 'off';
-      if (off ? !left.bonus : !left.action) return [];
+      if (off ? !left.bonus : !maySwing(play.turn)) return [];
+      if (!left.action && play.turn.shot && loads(ctx, line)) return [];
       const feet = preferredReach(strikeOfLine(line));
       return [
         {
@@ -216,14 +251,25 @@ export function takeAct(
   const entry = view.roster.entries.find((e) => e.id === ask.rosterId);
   if (!turn || !me || !ctx || !entry) return { why: 'It is not your turn.' };
   const { act } = ask;
+  const cannot = () => {
+    if (turn.held) return { why: `You cannot act: ${turn.held.toLowerCase()}.` };
+    return { why: turn.left.action ? 'You cannot do that now.' : 'Your action is spent.' };
+  };
+  if (act.type === 'deed') {
+    const deed = turn.deeds.find((d) => d.id === act.deed && !!d.bonus === !!act.bonus);
+    if (!deed || me.kind !== 'character') return cannot();
+    const against = view.encounter.combatants.find((c) => c.id === act.target);
+    if (deed.targets && !(against && deed.targets.includes(against.id))) {
+      return { why: 'You cannot reach them from here.' };
+    }
+    return doDeed(view, me, deed, deed.targets && against, rng);
+  }
+  if (act.type === 'place') return layGround(view, field, { turn, me, ctx, entry }, act, rng);
   const option =
     act.type === 'attack'
       ? turn.attacks.find((a) => a.id === act.attackId)
-      : turn.spells.find((s) => s.id === act.spellId);
-  if (!option) {
-    if (turn.held) return { why: `You cannot act: ${turn.held.toLowerCase()}.` };
-    return { why: turn.left.action ? 'You cannot do that now.' : 'Your action is spent.' };
-  }
+      : turn.spells.find((s) => s.id === act.spellId && !s.area);
+  if (!option) return cannot();
   const targetIds = act.type === 'attack' ? [act.target] : act.targets;
   const who = { name: combatantName(me, view.roster), id: me.id };
   const targets = targetIds.map((id) =>
@@ -239,29 +285,21 @@ export function takeAct(
     const line = ctx.attacks[Number(act.attackId)];
     const off = line.hand === 'off';
     let roster = strikesInto(view, field, view.roster, who, [strikeOfLine(line)], targets[0], { spendAction: !off, tell }, rng);
-    if (off) {
-      const after = roster.entries.find((e) => e.id === entry.id)!;
-      roster = updatePlay(roster, entry.id, setTurnSlot(after.play, 'bonusAction', true));
-    }
+    const after = roster.entries.find((e) => e.id === entry.id)!.play;
+    if (off) roster = updatePlay(roster, entry.id, setTurnSlot(after, 'bonusAction', true));
+    else if (loads(ctx, line)) roster = updatePlay(roster, entry.id, { ...after, turn: { ...after.turn, shot: true } });
     return { roster, lines, toward };
   }
 
-  const spell = [...spellsFor(ctx, 'action'), ...spellsFor(ctx, 'bonus')].find((s) => s.id === act.spellId)!;
+  const spell = spellOf(ctx, act.spellId);
   const way = (option as SpellOption).ways.find((w) => w.slot === act.slot);
   if (!way) return { why: 'You have no slot like that left.' };
   const { each } = option as SpellOption;
   if (each ? targets.length !== way.picks : targets.length > way.picks || new Set(targetIds).size !== targets.length) {
     return { why: `${spell.name} is aimed at ${way.picks} with that slot.` };
   }
-  const pay =
-    way.slot === 0 ? null : { kind: way.slot === 'pact' ? ('pact' as const) : ('slot' as const), level: way.level };
   const { effect } = castingOf(ctx, spell, way.level)!;
-
-  // Paid for first and settled, as it is off the menu: a concentration given
-  // up for this one lets go of its victims before this one lands.
-  const paid = payForCast(ctx, entry.play, spell, pay);
-  let roster = updateEncounter(view.roster, appendLog(view.encounter, `${who.name} ${paid.log}`));
-  roster = settleAfflictions(view, view.roster, updatePlay(roster, entry.id, paid.play), rng);
+  let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
 
   if (effect.kind === 'strikes') {
     effect.strikes.forEach((strike, i) => {
@@ -276,4 +314,79 @@ export function takeAct(
   if (effect.kind === 'sure') for (const id of targetIds) land([id], { ...effect, times: 1 });
   else land(targetIds, effect);
   return { roster, lines, toward };
+}
+
+/** Paid for first and settled, as it is off the menu: a concentration given up
+    for this one lets go of its victims before this one lands. */
+function payInto(
+  view: FightView,
+  { ctx, entry, who }: { ctx: BuildContext; entry: Roster['entries'][number]; who: string },
+  spell: Spell,
+  way: CastWay,
+  rng: Rng,
+): Roster {
+  const pay =
+    way.slot === 0 ? null : { kind: way.slot === 'pact' ? ('pact' as const) : ('slot' as const), level: way.level };
+  const paid = payForCast(ctx, entry.play, spell, pay);
+  const said = updateEncounter(view.roster, appendLog(view.encounter, `${who} ${paid.log}`));
+  return settleAfflictions(view, view.roster, updatePlay(said, entry.id, paid.play), rng);
+}
+
+/**
+ * §176: a spell put on the ground.
+ *
+ * It lands on whoever is standing there, seen or not, because a fire does not
+ * ask. The player hears only of the ones they know about, so a cloud that
+ * finds somebody hiding in it says nothing to them. The DM's log does.
+ */
+function layGround(
+  view: FightView,
+  field: Field,
+  { turn, me, ctx, entry }: { turn: SeatTurn; me: Combatant; ctx: BuildContext; entry: Roster['entries'][number] },
+  act: Extract<Act, { type: 'place' }>,
+  rng: Rng,
+): Done | { why: string } {
+  const option = turn.spells.find((s) => s.id === act.spellId);
+  if (!option?.area || !me.at) return { why: 'You cannot do that now.' };
+  const way = option.ways.find((w) => w.slot === act.slot);
+  if (!way) return { why: 'You have no slot like that left.' };
+  const { area } = option;
+  const placed = placeOf(area, me.at, act.at, act.toward);
+  if (!placed) return { why: 'Point it somewhere first.' };
+  const known = !field.visible || field.visible.has(keyOf(placed.at)) || !!view.encounter.explored?.includes(keyOf(placed.at));
+  if (!isRooted(area) && !known) return { why: 'You do not know that ground yet.' };
+  if (!mayPlace(field.sight, area, me.at, area.range ?? Infinity, placed.at)) {
+    return { why: `${option.label} cannot be put there from here.` };
+  }
+
+  const who = { name: combatantName(me, view.roster), id: me.id };
+  const spell = spellOf(ctx, option.id);
+  const { effect } = castingOf(ctx, spell, way.level)!;
+  if (effect.kind !== 'save') return { why: 'You cannot do that now.' };
+  const caught = caughtIn(field.sight, area, placed, me.id, view.encounter.combatants).filter((c) =>
+    c.kind === 'monster' ? c.hp > 0 : mendable(view, c),
+  );
+  const seen = new Set(caught.filter((c) => isKnownTo(c, field.visible)).map((c) => c.id));
+  const lines: string[] = [];
+  const paid = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
+  const roster = arrive(
+    now(view, paid),
+    paid,
+    {
+      by: who,
+      label: spell.name,
+      effect,
+      spell: true,
+      coverAt: (at) => lineOfSight(field.sight, placed.at, at).cover,
+      // Said the same whether it caught nobody or somebody they cannot see.
+      tell: (line, about) => void (about && seen.has(about) && lines.push(line)),
+    },
+    caught.map((c) => c.id),
+    rng,
+  );
+  return {
+    roster,
+    lines: [`${who.name} casts ${spell.name}.`, ...(lines.length ? lines : ['It catches nobody you can see.'])],
+    toward: act.toward ?? (isRooted(area) ? undefined : placed.at),
+  };
 }

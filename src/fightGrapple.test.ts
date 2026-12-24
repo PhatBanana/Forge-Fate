@@ -258,6 +258,16 @@ describe('hiding', () => {
     const asAction = rollHide(v, roster, me, true, shoverWins);
     expect(asAction.entries[0].play.turn.action).toBe(true);
   });
+
+  it('§176: needs a 15 in 2024, and costs the action either way', () => {
+    const roster = table();
+    roster.entries[0].build.ruleset = '2024';
+    const v = viewOf(roster);
+    const low = rollHide(v, roster, charOf(v, 'c0'), true, () => 0);
+    expect(activeEncounter(low).combatants.some((c) => c.hidden !== undefined)).toBe(false);
+    expect(activeEncounter(low).log?.[0]?.text).toMatch(/fails to hide/);
+    expect(low.entries[0].play.turn.action).toBe(true);
+  });
 });
 
 describe('letting go', () => {

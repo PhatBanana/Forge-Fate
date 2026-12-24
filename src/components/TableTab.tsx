@@ -21,7 +21,6 @@ import {
   sideOf,
   tickZones,
   zoneReaches,
-  zoneSquareKeys,
   zoneSquares,
 } from '../zones';
 import type { Zone, ZoneEffect, ZoneShape } from '../zones';
@@ -50,6 +49,7 @@ import {
   ENVIRONMENT,
   appendLog,
   delayTurn,
+  distanceBetween,
   passTurn,
 } from '../encounter';
 import {
@@ -126,8 +126,11 @@ import {
   saveBonusFor as factSaveBonusFor,
   sourcesOf as factSourcesOf,
   stanceOf as factStanceOf,
+  isDisengaged,
 } from '../fightFacts';
 import type { FightView } from '../fightFacts';
+import { caughtIn } from '../castGround';
+import type { Placed } from '../castGround';
 import {
   eyesOf as sightEyesOf,
   lightingOf as sightLightingOf,
@@ -171,7 +174,7 @@ import { takeAct, turnFor, turnKey, whoActs } from '../seatActs';
 import type { ActAsk, Told } from '../seatTurn';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
-import { dash,   hpNow, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
+import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
 import { defaultRng, expectedTotal, parseNotation, rollD20 } from '../engine/dice';
 import { CONDITIONS, CONDITIONS_BY_ID, conditionTextFor } from '../data/conditions';
 import { hitChance } from '../engine/dpr';
@@ -1173,7 +1176,7 @@ export function TableTab({
       {
         id: self.id,
         at: self.at,
-        disengaged: stanceOf(self) === 'disengage',
+        disengaged: isDisengaged(fight, self),
       },
       to,
       encNow.combatants
@@ -2333,41 +2336,18 @@ export function TableTab({
       casting: { ...casting, effect },
       from,
       placed: around,
-      chosen: around ? caughtIn(casting, caster.id, around) : [],
+      chosen: around ? inGround(casting, caster.id, around) : [],
     });
   };
 
   /** Hit points left, or a character on the floor - who a fireball still burns. */
   const canBeHurt = (c: Combatant) => (hpOf(c)?.now ?? 0) > 0 || c.kind === 'character';
 
-  /**
-   * Who is standing in it, as a first answer the DM can edit.
-   *
-   * A shape that starts at the caster leaves them out, and a wall between
-   * somebody and where it starts keeps it off them - that is total cover. The
-   * spells that turn corners are the DM's to add to.
-   */
-  const caughtIn = (
-    { area }: Casting,
-    casterId: string,
-    { at, angle }: { at: Square; angle: number },
-  ): string[] => {
-    if (!area) return [];
-    const inside = zoneSquareKeys(
-      [{ id: 'cast', label: '', shape: area.shape, feet: area.feet, at, angle, tint: 0 }],
-      () => true,
-    );
-    return encounter.combatants
-      .filter(
-        (c) =>
-          c.at &&
-          inside.has(keyOf(c.at)) &&
-          canBeHurt(c) &&
-          !((area.self || area.notYou) && c.id === casterId) &&
-          lineOfSight(sightContext, at, c.at).visible,
-      )
-      .map((c) => c.id);
-  };
+  /** Who is standing in it, as a first answer the DM can edit. */
+  const inGround = ({ area }: Casting, casterId: string, placed: Placed): string[] =>
+    area
+      ? caughtIn(sightContext, area, placed, casterId, encounter.combatants.filter(canBeHurt)).map((c) => c.id)
+      : [];
 
   /** Put its ground down, or move it: the click is where, or which way. */
   const placeCast = (at: Square) => {
@@ -2383,7 +2363,7 @@ export function TableTab({
     const placed = aimed
       ? { at: tool.from!, angle: Math.atan2(at.y - tool.from!.y, at.x - tool.from!.x) }
       : { at, angle: 0 };
-    setTool({ ...tool, placed, chosen: caughtIn(tool.casting, tool.casterId, placed) });
+    setTool({ ...tool, placed, chosen: inGround(tool.casting, tool.casterId, placed) });
   };
 
   /** How many creatures this one may be pointed at. */
@@ -2669,7 +2649,7 @@ export function TableTab({
     mayTarget(fight, partyVisible, target) &&
     active?.kind === 'character' &&
     // A spent action means the click is inspection, not a free second swing.
-    !roster.entries.find((e) => e.id === active.rosterId)?.play.turn.action;
+    maySwing(roster.entries.find((e) => e.id === active.rosterId)?.play.turn ?? emptyTurn());
 
   const tokenClick = (id: string) => {
     // An armed shove takes the click before anything else: the tool in hand
@@ -3277,7 +3257,7 @@ export function TableTab({
     tool?.kind !== 'walk' &&
     active?.kind === 'character' &&
     !cannotAct(conditionsOf(active)) &&
-    !roster.entries.find((e) => e.id === active.rosterId)?.play.turn.action &&
+    maySwing(roster.entries.find((e) => e.id === active.rosterId)?.play.turn ?? emptyTurn()) &&
     strikesFor(active).length > 0;
 
   const tokens: Token[] = order
@@ -6216,6 +6196,11 @@ export function TableTab({
         onChange(updated);
       }}
       onHide={() => rollHide(selected, true)}
+      foesBeside={encounter.combatants.flatMap((c) =>
+        c.kind === 'monster' && c.hp > 0 && c.at && selected.at && distanceBetween(selected.at, c.at) <= 5
+          ? [{ id: c.id, name: nameOf(c) }]
+          : [],
+      )}
     />
   ) : selectedMonster ? (
     <div className="rail-monster">

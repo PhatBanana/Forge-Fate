@@ -1,3 +1,4 @@
+import { attacksPerAction } from '../engine/features';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import { featById } from '../data/feats';
 import { SKILLS_BY_ID } from '../data/skills';
@@ -46,8 +47,8 @@ function rowsFor(left: BuildContext, right: BuildContext): Row[] {
     { label: `Nova damage at AC ${ac}`, left: at(left, 'nova'), right: at(right, 'nova'), higherWins: true },
     {
       label: 'Attacks per round',
-      left: left.attacks.length ? 1 + left.features.filter((f) => f.tags?.includes('extra-attack')).length : 0,
-      right: right.attacks.length ? 1 + right.features.filter((f) => f.tags?.includes('extra-attack')).length : 0,
+      left: left.attacks.length ? attacksPerAction(left.features) : 0,
+      right: right.attacks.length ? attacksPerAction(right.features) : 0,
       higherWins: true,
     },
     { label: 'Spell save DC', left: left.spellSaveDc ?? 0, right: right.spellSaveDc ?? 0, higherWins: true },

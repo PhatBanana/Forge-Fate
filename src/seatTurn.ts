@@ -7,6 +7,10 @@
  * fill them in. Those are in `seatActs.ts`, on the DM's side.
  */
 
+import type { CastArea } from './castGround';
+import type { Square } from './encounter';
+import { ZONE_SHAPES } from './zones';
+
 export interface AttackOption {
   id: string;
   label: string;
@@ -25,6 +29,12 @@ export interface CastWay {
   picks: number;
 }
 
+/** §176: the ground a spell covers, for the ones that are put on the map. */
+export interface GroundOption extends CastArea {
+  /** How far off it may be put. Absent is as far as they can see. */
+  range?: number;
+}
+
 export interface SpellOption {
   id: string;
   label: string;
@@ -35,7 +45,24 @@ export interface SpellOption {
   /** Rays and darts: all of them are aimed, and two may go the same way. */
   each?: true;
   ways: CastWay[];
+  /** Nobody, for one that is put on the ground instead. */
   targets: string[];
+  area?: GroundOption;
+}
+
+/** §176: what a turn goes on besides swings and spells. */
+export const DEEDS = ['dash', 'disengage', 'dodge', 'hide', 'help', 'ready', 'escape', 'stand'] as const;
+export type Deed = (typeof DEEDS)[number];
+
+export interface DeedOption {
+  id: Deed;
+  label: string;
+  /** A rogue's Dash and the like. The same deed may be here both ways. */
+  bonus?: true;
+  /** Getting up costs feet and nothing else. */
+  free?: true;
+  /** Help is against somebody. */
+  targets?: string[];
 }
 
 export interface SeatTurn {
@@ -45,17 +72,24 @@ export interface SeatTurn {
   key: string;
   /** What has not been spent. */
   left: { action: boolean; bonus: boolean };
+  /** Swings an Attack action already taken still has in it. */
+  swings?: number;
   /** Why they can do nothing but end it. */
   held?: string;
   attacks: AttackOption[];
   spells: SpellOption[];
-  /** Spells they could cast but for something they can put right. */
+  deeds: DeedOption[];
+  /** What they could do but for something they can put right. */
   blocked?: { label: string; why: string }[];
 }
 
 export type Act =
   | { type: 'attack'; attackId: string; target: string }
   | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[] }
+  /** §176: `at` is where it goes and `toward` which way it points, each left
+      out where the shape has no such choice. */
+  | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square }
+  | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
   | { type: 'end' };
 
 export interface ActAsk {
@@ -81,6 +115,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string => isText(v) && v.length > 0 && v.length <= 200;
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 100 && v.every(isId);
+const isSquare = (v: unknown): v is Square => isObject(v) && Number.isInteger(v.x) && Number.isInteger(v.y);
+const isDeed = (v: unknown): v is Deed => (DEEDS as readonly unknown[]).includes(v);
+const orNone = (v: unknown, is: (v: unknown) => boolean) => v === undefined || is(v);
 const isSlot = (v: unknown): v is number | 'pact' =>
   v === 'pact' || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9);
 
@@ -91,6 +128,10 @@ function isAct(v: unknown): v is Act {
       return isId(v.attackId) && isId(v.target);
     case 'cast':
       return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0;
+    case 'place':
+      return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare);
+    case 'deed':
+      return isDeed(v.deed) && orNone(v.target, isId);
     case 'end':
       return true;
     default:
@@ -111,6 +152,15 @@ const isWay = (v: unknown): v is CastWay =>
   Number.isInteger(v.picks) &&
   (v.picks as number) > 0;
 
+const isGround = (v: unknown): v is GroundOption =>
+  isObject(v) &&
+  ZONE_SHAPES.some((s) => s.shape === v.shape) &&
+  Number.isFinite(v.feet) &&
+  orNone(v.range, Number.isFinite);
+
+const isDeedOption = (v: unknown): v is DeedOption =>
+  isObject(v) && isDeed(v.id) && isText(v.label) && orNone(v.targets, isIds);
+
 const isSpell = (v: unknown): v is SpellOption =>
   isObject(v) &&
   isId(v.id) &&
@@ -119,7 +169,8 @@ const isSpell = (v: unknown): v is SpellOption =>
   Array.isArray(v.ways) &&
   v.ways.length > 0 &&
   v.ways.every(isWay) &&
-  isIds(v.targets);
+  isIds(v.targets) &&
+  orNone(v.area, isGround);
 
 const isBlocked = (v: unknown): v is { label: string; why: string } =>
   isObject(v) && isText(v.label) && isText(v.why);
@@ -131,9 +182,11 @@ export function readTurn(v: unknown): SeatTurn | null {
     combatantId: v.combatantId,
     key: v.key,
     left: { action: left.action === true, bonus: left.bonus === true },
+    ...(Number.isInteger(v.swings) ? { swings: v.swings as number } : {}),
     ...(isText(v.held) ? { held: v.held } : {}),
     attacks: Array.isArray(v.attacks) ? v.attacks.filter(isAttack) : [],
     spells: Array.isArray(v.spells) ? v.spells.filter(isSpell) : [],
+    deeds: Array.isArray(v.deeds) ? v.deeds.filter(isDeedOption) : [],
     ...(Array.isArray(v.blocked) ? { blocked: v.blocked.filter(isBlocked) } : {}),
   };
 }

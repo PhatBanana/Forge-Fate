@@ -155,6 +155,10 @@ export function skillBonusFor(
 export const stanceOf = (view: FightView, c: Combatant): 'disengage' | 'dodge' | 'ready' | undefined =>
   c.kind === 'monster' ? c.stance : playOf(view, c.rosterId)?.turn.stance;
 
+/** §176: whether they slip away unanswered, whatever else they are doing. */
+export const isDisengaged = (view: FightView, c: Combatant): boolean =>
+  stanceOf(view, c) === 'disengage' || (c.kind === 'character' && !!playOf(view, c.rosterId)?.turn.disengaged);
+
 /** Whether their one reaction is already gone. */
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
   c.kind === 'monster' ? !!c.reactionSpent : !!playOf(view, c.rosterId)?.turn.reaction;

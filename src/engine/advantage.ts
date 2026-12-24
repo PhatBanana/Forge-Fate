@@ -103,6 +103,8 @@ export interface Exchange {
    * the same refusal `canSee` and the light pair make.
    */
   flanking?: boolean;
+  /** §176: an ally took the Help action against this target. */
+  helped?: boolean;
 }
 
 const has = (c: Combatant, id: string) => c.conditions.includes(id);
@@ -137,6 +139,7 @@ export function circumstances(exchange: Exchange): Circumstance[] {
     the word.
   */
   if (exchange.flanking) out.push({ label: 'flanking', gives: 'advantage' });
+  if (exchange.helped) out.push({ label: 'an ally is helping', gives: 'advantage' });
   if (has(target, 'blinded')) out.push({ label: 'target cannot see', gives: 'advantage' });
   for (const id of ['paralyzed', 'stunned', 'unconscious', 'petrified']) {
     if (has(target, id)) out.push({ label: `target is ${id}`, gives: 'advantage' });

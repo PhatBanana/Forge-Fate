@@ -445,12 +445,16 @@ export function rollHide(
       : (view.buildOf(c.rosterId)?.proficiencies.skills.find((s) => s.skill === 'stealth')
           ?.modifier ?? 0);
   const roll = rollD20(bonus, 'normal', rng).total;
+  // §176: 2024 asks for a 15 before anybody's Perception comes into it.
+  const fails = rulesetOf(view, c) === '2024' && roll < 15;
   let updated = updateEncounter(
     roster,
-    appendLog(
-      setHidden(view.encounter, c.id, roll),
-      `${combatantName(c, roster)} hides — Stealth ${roll}.`,
-    ),
+    fails
+      ? appendLog(view.encounter, `${combatantName(c, roster)} fails to hide — Stealth ${roll} against DC 15.`)
+      : appendLog(
+          setHidden(view.encounter, c.id, roll),
+          `${combatantName(c, roster)} hides — Stealth ${roll}.`,
+        ),
   );
   if (spendAction && c.kind === 'character') {
     const entry = updated.entries.find((e) => e.id === c.rosterId);

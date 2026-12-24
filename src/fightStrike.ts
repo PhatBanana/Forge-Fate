@@ -3,7 +3,8 @@ import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterRea
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { concentrationDc, damage, setTurnSlot, spendAmmo } from './play';
+import { concentrationDc, damage, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
@@ -11,6 +12,7 @@ import { exhaustionEffect } from './engine/exhaustion';
 import { COVER_AC, lineOfSight } from './engine/sight';
 import type { Cover, SightContext } from './engine/sight';
 import { cannotAct, describeOdds, mayAttack, oddsFor } from './engine/advantage';
+import type { Exchange } from './engine/advantage';
 import { grantsUnder, sideOf } from './zones';
 import { keyOf } from './terrain';
 import { flanked, heightAdvantage } from './engine/tactics';
@@ -206,7 +208,7 @@ export function strikesInto(
         .map((ally) => ally.at!),
     );
 
-  const odds = oddsFor({
+  const exchange: Exchange = {
     attacker: {
       conditions: attacker ? conditionsOf(view, attacker) : [],
       hidden: attacker?.hidden !== undefined,
@@ -244,8 +246,17 @@ export function strikesInto(
       have done - and the switch decides whether the advantage is taken.
     */
     ...(isFlanking && ctx.houseRules.flanking ? { flanking: true } : {}),
-  });
-  const oddsNote = describeOdds(odds);
+  };
+  // §176: Help is good for the next attack roll and no more, so only the first
+  // of these has it.
+  const helper =
+    attacker?.kind === 'character' &&
+    updated.entries.find(
+      (e) =>
+        e.play.turn.helping === target.id &&
+        e.id !== attacker.rosterId &&
+        enc.combatants.some((c) => c.kind === 'character' && c.rosterId === e.id),
+    );
 
   const rulings = [
     cover === 'none' ? '' : `${cover === 'half' ? 'half' : 'three-quarters'} cover +${COVER_AC[cover]}`,
@@ -254,12 +265,7 @@ export function strikesInto(
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
     attackerGround.toHit ? `+${attackerGround.toHit} to hit from the ground` : '',
     ...targetGround.notes,
-    // Replaces a hand-written "unseen attacker — advantage" that was never
-    // rolled. This one names every circumstance, including the ones that
-    // cancelled, and the die that follows is the die it describes.
-    oddsNote,
   ].filter(Boolean);
-  const ruling = rulings.length ? ` (${rulings.join(', ')})` : '';
 
   let totalDamage = 0;
   /*
@@ -288,7 +294,12 @@ export function strikesInto(
     : 0;
   if (wornDown) rulingNotes.add(`exhaustion −${wornDown} to the roll`);
 
-  for (const strike of strikes) {
+  for (const [i, strike] of strikes.entries()) {
+    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0 });
+    // Names every circumstance, including the ones that cancelled, and the die
+    // that follows is the die it describes.
+    const said = [...rulings, describeOdds(odds)].filter(Boolean);
+    const ruling = said.length ? ` (${said.join(', ')})` : '';
     const d20 = rollD20(
       strike.toHit + highGround + attackerGround.toHit - wornDown,
       odds.mode,
@@ -441,7 +452,13 @@ export function strikesInto(
   // same write as the dice - two onChange calls would erase each other.
   if (opts?.spendAction && attacker?.kind === 'character') {
     const entry = next.entries.find((e) => e.id === attacker.rosterId);
-    if (entry) next = updatePlay(next, entry.id, setTurnSlot(entry.play, 'action', true));
+    const each = attacksPerAction(view.buildOf(attacker.rosterId)?.features ?? []);
+    if (entry) next = updatePlay(next, entry.id, takeSwing(entry.play, each));
+  }
+  const helped = helper && next.entries.find((e) => e.id === helper.id);
+  if (helped) {
+    const { helping: _used, ...turn } = helped.play.turn;
+    next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
   return next;
   }

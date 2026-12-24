@@ -1,10 +1,15 @@
 import { useState } from 'react';
-import type { Act, CastWay, SeatTurn } from '../seatTurn';
+import type { Act, CastWay, Deed, SeatTurn } from '../seatTurn';
+import type { Square } from '../encounter';
+import { isAimed, isRooted, placeOf } from '../castGround';
+import { keyOf } from '../terrain';
 
-/** What the player has in hand: an attack, a spell and its slot, or the end. */
+/** What the player has in hand: an attack, a spell and its slot, another
+    action, or the end. */
 export type Armed =
   | { kind: 'attack'; id: string }
   | { kind: 'cast'; id: string; slot: CastWay['slot'] }
+  | { kind: 'deed'; id: Deed; bonus?: true }
   | { kind: 'end' };
 
 /**
@@ -16,35 +21,69 @@ export type Armed =
  * hand is looked up in the latest list, so an option that goes away goes out
  * of the player's hand with it.
  */
-export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void) {
+export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void, me?: Square) {
   const [armed, setArmed] = useState<Armed | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
+  /** §176: where a spell's ground was put, and which way it points. */
+  const [spot, setSpot] = useState<{ at?: Square; toward?: Square }>({});
 
   const attack = armed?.kind === 'attack' ? turn?.attacks.find((a) => a.id === armed.id) : undefined;
   const spell = armed?.kind === 'cast' ? turn?.spells.find((s) => s.id === armed.id) : undefined;
   const way = armed?.kind === 'cast' ? spell?.ways.find((w) => w.slot === armed.slot) : undefined;
   const ending = armed?.kind === 'end' && !!turn;
-  const option = attack ?? (way && spell);
+  const deed =
+    armed?.kind === 'deed'
+      ? turn?.deeds.find((d) => d.id === armed.id && !!d.bonus === !!armed.bonus)
+      : undefined;
+  const option = attack ?? (way && spell) ?? deed;
+  const targets = option?.targets ?? [];
+  const area = way && spell?.area;
+  const placed = area ? placeOf(area, me, spot.at, spot.toward) : null;
+  /** What the next tap on the map says about it. */
+  const wants = !area
+    ? null
+    : isRooted(area)
+      ? isAimed(area) ? 'way' : null
+      : isAimed(area) && spot.at && !spot.toward ? 'way' : 'spot';
   const limit = way?.picks ?? 1;
   const each = !!spell?.each && limit > 1;
-  const picks = option ? chosen.filter((id) => option.targets.includes(id)).slice(0, limit) : [];
-  const ready = ending || (each ? picks.length === limit : picks.length > 0);
+  const picks = chosen.filter((id) => targets.includes(id)).slice(0, limit);
+  const ready = ending || !!placed || (!!deed && !deed.targets) || (each ? picks.length === limit : picks.length > 0);
 
   const arm = (next: Armed | null) => {
     setArmed(next);
     // Another slot for the same spell keeps whoever was picked for it.
-    if (next?.kind !== 'cast' || next.id !== spell?.id) setChosen([]);
+    if (next?.kind !== 'cast' || next.id !== spell?.id) {
+      setChosen([]);
+      setSpot({});
+    }
   };
   const act = (at = picks) => {
     if (ending) onAct({ type: 'end' });
     else if (attack && at[0]) onAct({ type: 'attack', attackId: attack.id, target: at[0] });
-    else if (spell && way && at.length) {
+    else if (deed) {
+      onAct({
+        type: 'deed',
+        deed: deed.id,
+        ...(deed.bonus ? { bonus: true } : {}),
+        ...(at[0] ? { target: at[0] } : {}),
+      });
+    } else if (spell && way && area) {
+      if (!placed) return;
+      onAct({
+        type: 'place',
+        spellId: spell.id,
+        slot: way.slot,
+        ...(isRooted(area) ? {} : { at: placed.at }),
+        ...(isAimed(area) ? { toward: spot.toward } : {}),
+      });
+    } else if (spell && way && at.length) {
       onAct({ type: 'cast', spellId: spell.id, slot: way.slot, targets: at });
     }
   };
   /** One tap on somebody. False when they are not a target of this. */
   const pick = (id: string): boolean => {
-    if (!option?.targets.includes(id)) return false;
+    if (!targets.includes(id)) return false;
     if (limit === 1) {
       if (picks[0] === id) act([id]);
       else setChosen([id]);
@@ -53,8 +92,23 @@ export function useSeatTurn(turn: SeatTurn | null, onAct: (act: Act) => void) {
     return true;
   };
 
+  /** One tap on the ground. The same square twice is the go-ahead, as it is
+      for a step and for somebody aimed at. */
+  const place = (at: Square) => {
+    const last = spot.toward ?? spot.at;
+    if (placed && last && keyOf(last) === keyOf(at)) act();
+    else if (wants === 'spot') setSpot({ at });
+    else if (wants === 'way' && keyOf(at) !== keyOf(spot.at ?? me ?? at)) setSpot({ ...spot, toward: at });
+  };
+
   return {
     turn,
+    deed,
+    targets,
+    area,
+    placed,
+    wants,
+    place,
     ending,
     attack,
     spell,

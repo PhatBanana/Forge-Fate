@@ -1,5 +1,5 @@
 import type { SeatTurnHand } from './useSeatTurn';
-import type { AttackOption, CastWay, SpellOption, Told } from '../seatTurn';
+import type { AttackOption, CastWay, DeedOption, SpellOption, Told } from '../seatTurn';
 
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
@@ -15,6 +15,8 @@ export function SeatTurn({
   told,
   busy,
   names,
+  inside = [],
+  onAimAt,
 }: {
   hand: SeatTurnHand;
   told: Told | null;
@@ -22,8 +24,14 @@ export function SeatTurn({
   busy: boolean;
   /** What each token is called, by id. */
   names: Record<string, string>;
+  /** §176: who is standing in the ground a spell has been put on. */
+  inside?: string[];
+  /** Put it where this one is, or point it at them. */
+  onAimAt?: (id: string) => void;
 }) {
-  const { turn, option, spell, way, limit, each, picks, ending } = hand;
+  const { turn, option, spell, deed, way, limit, each, picks, ending, area, placed, wants } = hand;
+  // The board's names have a friend's hit points after them.
+  const called = (ids: string[]) => [...new Set(ids)].map((id) => names[id]?.split(' — ')[0] ?? 'them').join(', ');
   const outcome = told && (
     <ul className="seat-told" role="log" aria-label="What happened">
       {told.lines.map((line, i) => (
@@ -37,10 +45,7 @@ export function SeatTurn({
     <button className="btn btn-primary" disabled={busy || !hand.ready} onClick={hand.act}>
       {ending
         ? 'End my turn'
-        : `${spell ? 'Cast' : 'Attack with'} ${option?.label}${
-            // The list has a friend's hit points after the name; this wants the name.
-            picks.length ? `: ${[...new Set(picks)].map((id) => names[id]?.split(' — ')[0] ?? 'them').join(', ')}` : ''
-          }`}
+        : `${deed ? '' : spell ? 'Cast ' : 'Attack with '}${option?.label}${picks.length ? `: ${called(picks)}` : ''}`}
     </button>
   );
   const back = (
@@ -67,7 +72,17 @@ export function SeatTurn({
       <section className="seat-turn" aria-label="Your turn">
         <p className="seat-turn-ask">
           <b>{option.label}</b> —{' '}
-          {each
+          {area
+            ? wants === 'spot' && !placed
+              ? 'where?'
+              : wants === 'way' && !placed
+                ? 'which way?'
+                : inside.length
+                  ? `on ${called(inside)}.`
+                  : 'on nobody you can see.'
+            : deed && !deed.targets
+            ? deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
+            : each
             ? `aim all ${limit}. ${picks.length} aimed.`
             : limit > 1
               ? `up to ${limit}. ${picks.length} chosen.`
@@ -92,8 +107,17 @@ export function SeatTurn({
             ))}
           </select>
         )}
+        {area && wants && onAimAt && (
+          <div className="seat-turn-list" role="group" aria-label={wants === 'way' ? 'Point it at' : 'Put it on'}>
+            {Object.keys(names).filter((id) => wants === 'spot' || id !== turn.combatantId).map((id) => (
+              <button key={id} className="btn" disabled={busy} onClick={() => onAimAt(id)}>
+                {called([id])}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="seat-turn-list" role="group" aria-label="Targets">
-          {option.targets.map((id) => {
+          {hand.targets.map((id) => {
             const times = picks.filter((x) => x === id).length;
             return (
               <button
@@ -117,21 +141,24 @@ export function SeatTurn({
     );
   }
 
-  const choice = (one: AttackOption | SpellOption, note: string, take: () => void) => (
-    <button key={one.id} className="btn" disabled={busy || !one.targets.length} onClick={take}>
-      {one.label}
-      <small>
-        {[note, one.bonus && 'bonus action', !one.targets.length && 'nobody in reach'].filter(Boolean).join(' · ')}
-      </small>
-    </button>
-  );
+  const choice = (one: AttackOption | SpellOption | DeedOption, note: string, take: () => void) => {
+    const nobody = !('area' in one) && one.targets?.length === 0;
+    return (
+      <button key={`${one.id}${one.bonus ?? ''}`} className="btn" disabled={busy || nobody} onClick={take}>
+        {one.label}
+        <small>{[note, one.bonus && 'bonus action', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
+      </button>
+    );
+  };
   return (
     <section className="seat-turn" aria-label="Your turn">
       {outcome}
       <p className="seat-turn-ask">
         {turn.held
           ? `${turn.held}: you cannot act.`
-          : `Action ${turn.left.action ? 'ready' : 'spent'} · bonus action ${turn.left.bonus ? 'ready' : 'spent'}`}
+          : `Action ${
+              turn.left.action ? 'ready' : turn.swings ? `spent, ${turn.swings} more attack${turn.swings > 1 ? 's' : ''}` : 'spent'
+            } · bonus action ${turn.left.bonus ? 'ready' : 'spent'}`}
       </p>
       {turn.attacks.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Attacks">
@@ -143,6 +170,15 @@ export function SeatTurn({
           {turn.spells.map((one) =>
             choice(one, one.level ? `level ${one.level}` : 'cantrip', () =>
               hand.arm({ kind: 'cast', id: one.id, slot: one.ways[0].slot }),
+            ),
+          )}
+        </div>
+      )}
+      {turn.deeds.length > 0 && (
+        <div className="seat-turn-list" role="group" aria-label="Other actions">
+          {turn.deeds.map((one) =>
+            choice(one, one.free ? 'movement' : '', () =>
+              hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
             ),
           )}
         </div>

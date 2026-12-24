@@ -16,6 +16,7 @@ import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
+import { caughtIn, groundOf, isRooted, mayPlace } from '../castGround';
 import { newId } from '../storage';
 import type { ActAsk } from '../seatTurn';
 import { SeatTurn } from './SeatTurn';
@@ -123,8 +124,26 @@ export function SeatBoard({
     setNote(null);
     setAsking(true);
     onAct!({ rosterId, id: newId(), turn: turn.key, act });
-  });
+  }, token?.at);
   const inHand = hand.option;
+  /* §176: ground to put down. The DM's screen checks it all again. */
+  const { area, placed } = hand;
+  const sight = useMemo(
+    () => ({ dungeon, terrain: board.terrain, elevation: board.elevation }),
+    [dungeon, board.terrain, board.elevation],
+  );
+  const lay = useMemo(() => {
+    if (!area || isRooted(area) || !token) return [];
+    const out: { at: Square }[] = [];
+    for (let x = 0; x < width; x++) {
+      for (let y = 0; y < height; y++) {
+        const at = { x, y };
+        if ((!party || party.explored.has(keyOf(at))) && mayPlace(sight, area, token.at, area.range ?? Infinity, at)) out.push({ at });
+      }
+    }
+    return out;
+  }, [area, sight, party, token, width, height]);
+  const inside = area && placed ? caughtIn(sight, area, placed, combatantId!, board.tokens.filter((t) => t.kind === 'character' || !t.down)).map((t) => t.id) : [];
 
   // Arrived, or moved by the DM: either way the question is over.
   useEffect(() => {
@@ -174,8 +193,19 @@ export function SeatBoard({
     setAsking(true);
     onStep!({ rosterId, to });
   };
+  const put = (at: Square) => {
+    if (hand.wants === 'spot' && !lay.some((s) => keyOf(s.at) === keyOf(at))) {
+      return setNote(`${inHand!.label} cannot be put there from here.`);
+    }
+    setNote(null);
+    hand.place(at);
+  };
   const aimAt = (id: string | undefined) => {
     if (asking || !inHand) return;
+    if (area) {
+      const on = board.tokens.find((t) => t.id === id)?.at;
+      return on && put(on);
+    }
     setNote(id && hand.pick(id) ? null : `${inHand.label} cannot be aimed there.`);
   };
   /* §172: the DM's screen checks this too. Saying it here saves a player
@@ -193,6 +223,7 @@ export function SeatBoard({
   const choose = (at: Square) => {
     if (pointer.armed) return pointer.point(at);
     if (asking) return;
+    if (area) return put(at);
     if (inHand) return aimAt(board.tokens.find((t) => keyOf(t.at) === keyOf(at))?.id);
     if (!canWalk) return;
     if (chosen && keyOf(chosen) === keyOf(at)) return step(at);
@@ -214,15 +245,25 @@ export function SeatBoard({
     elevation: board.elevation,
     sprung: board.sprung,
     gloom: board.gloom,
-    zones: board.zones,
+    zones:
+      area && placed
+        ? [
+            ...board.zones,
+            { id: 'ghost', label: inHand!.label, tint: 0, origin: placed.at, squares: groundOf(area, placed), ghost: true },
+          ]
+        : board.zones,
     tokens: (narrowed
       ? board.tokens.filter((t) => t.kind === 'character' || narrowed.has(keyOf(t.at)))
       : board.tokens
-    ).map((t) => (inHand?.targets.includes(t.id) ? { ...t, targetable: true } : t)),
+    ).map((t) => (hand.targets.includes(t.id) || inside.includes(t.id) ? { ...t, targetable: true } : t)),
     fog: party ? { ...party, visible: narrowed ?? party.visible } : null,
     // §173: with something in hand the lit squares are who it can reach.
-    reach: inHand
-      ? board.tokens.filter((t) => inHand.targets.includes(t.id)).map(({ at }) => ({ at }))
+    reach: area
+      ? hand.wants === 'spot' && !placed
+        ? lay
+        : []
+      : inHand
+      ? board.tokens.filter((t) => hand.targets.includes(t.id)).map(({ at }) => ({ at }))
       : tiles,
     cursor:
       pointer.cursor ?? (inHand ? board.tokens.find((t) => t.id === hand.picks.at(-1))?.at : chosen),
@@ -259,7 +300,17 @@ export function SeatBoard({
           : asking
             ? 'Asking the DM’s screen…'
             : inHand
-              ? 'Tap somebody lit, or a name below.'
+              ? area
+                ? placed
+                  ? hand.wants
+                    ? 'Tap it again to cast, or tap somewhere else.'
+                    : 'It is all around you. Press the button to cast.'
+                  : hand.wants === 'way'
+                    ? 'Tap the way it should point.'
+                    : 'Tap where it should go.'
+                : hand.deed && !hand.deed.targets
+                  ? 'Press the button to do it.'
+                  : 'Tap somebody lit, or a name below.'
               : chosen
               ? 'Tap the square again, or press the button.'
               : running
@@ -362,6 +413,8 @@ export function SeatBoard({
         told={board.told ?? null}
         busy={asking || !linkUp}
         names={Object.fromEntries(board.tokens.map((t) => [t.id, t.title]))}
+        inside={inside}
+        onAimAt={aimAt}
       />
     </Panel>
   );

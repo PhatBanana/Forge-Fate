@@ -8,7 +8,9 @@ import {
   heal,
   recordRoll,
   setStance,
+  helpAgainst,
   setTurnSlot,
+  takeSwing,
   maySpend,
   slotsLeft,
 } from '../play';
@@ -19,6 +21,7 @@ import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
 import { strikeOfLine } from '../engine/strikes';
+import { attacksPerAction } from '../engine/features';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from '../casting';
@@ -58,6 +61,7 @@ export function CommandMenu({
   onStandUp,
   onReleaseGrapple,
   onHide,
+  foesBeside = [],
   silenced,
   standing,
   onClose,
@@ -105,6 +109,8 @@ export function CommandMenu({
   /** Roll Stealth and hide, through the battlefield's own machinery. The
       owner spends the action in the same write as the roll. */
   onHide?: () => void;
+  /** §176: who a Help can be spent against. Without any it is only said. */
+  foesBeside?: { id: string; name: string }[];
   /**
    * Standing somewhere no sound carries, §64.
    *
@@ -119,7 +125,7 @@ export function CommandMenu({
   standing?: boolean;
   onClose: () => void;
 }) {
-  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item'>(null);
+  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help'>(null);
   /** The last thing rolled, shown in the submenu beside the buttons. */
   const [lastRoll, setLastRoll] = useState<string | null>(null);
   /**
@@ -166,10 +172,13 @@ export function CommandMenu({
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => (slot === 'bonus' ? line.hand === 'off' : line.hand !== 'off'));
 
+  const swung = (hand: string) =>
+    hand === 'off' ? setTurnSlot(play, 'bonusAction', true) : takeSwing(play, attacksPerAction(ctx.features));
+
   const attack = (i: number) => {
     const line = ctx.attacks[i];
     log(
-      setTurnSlot(play, line.hand === 'off' ? 'bonusAction' : 'action', true),
+      swung(line.hand),
       'attack',
       `${line.weapon.name} to hit`,
       rollD20(line.toHit, 'normal', defaultRng),
@@ -544,7 +553,11 @@ export function CommandMenu({
                 () => stance('dodge', 'Dodge'),
                 'Attacks against you have disadvantage until your next turn',
               )}
-            {slot === 'action' && item('Help', () => generic('Help'), 'An ally gets advantage')}
+            {slot === 'action' && item(
+                'Help',
+                () => (foesBeside.length ? setSub('help') : generic('Help')),
+                'The next attack an ally makes on them has advantage',
+              )}
             {/*
               §146: a stance rather than a log line. Ready has offered "the
               reaction spends when it fires" since the menu existed, and
@@ -607,7 +620,7 @@ export function CommandMenu({
                     onAim([strikeOfLine(line)]);
                     // Aiming is taking the Attack action, same as rolling.
                     onAct({
-                      play: setTurnSlot(play, line.hand === 'off' ? 'bonusAction' : 'action', true),
+                      play: swung(line.hand),
                     });
                     done();
                   }}
@@ -724,6 +737,31 @@ export function CommandMenu({
                 ))}
             </div>
           )}
+          <button type="button" className="cmd-back" onClick={() => setSub(null)}>
+            ‹ Back
+          </button>
+        </div>
+      )}
+
+      {sub === 'help' && (
+        <div className="cmd-sub">
+          <p className="cmd-note">Help an ally hit…</p>
+          {foesBeside.map((foe) => (
+            <button
+              key={foe.id}
+              type="button"
+              className="hud-act"
+              onClick={() => {
+                onAct({
+                  play: helpAgainst(setTurnSlot(play, 'action', true), foe.id),
+                  log: `helps against ${foe.name}.`,
+                });
+                done();
+              }}
+            >
+              {foe.name}
+            </button>
+          ))}
           <button type="button" className="cmd-back" onClick={() => setSub(null)}>
             ‹ Back
           </button>

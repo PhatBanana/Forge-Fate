@@ -1,0 +1,147 @@
+import type { Deed, DeedOption } from './seatTurn';
+import type { Combatant } from './encounter';
+import { appendLog, distanceBetween } from './encounter';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import type { BuildContext } from './engine/character';
+import type { PlayState } from './play';
+import { dash, helpAgainst, setStance, setTurnSlot } from './play';
+import type { Rng } from './engine/dice';
+import { lineOfSight } from './engine/sight';
+import { conditionsOf, grapplerOf } from './fightFacts';
+import type { FightView } from './fightFacts';
+import { lightSees } from './fightSight';
+import { mayTarget } from './fightStrike';
+import type { StrikeContext } from './fightStrike';
+import { escapeGrapple, rollHide, standUpFrom } from './fightGrapple';
+import { combatantName } from './hitPoints';
+import { isKnownTo } from './playersView';
+
+/**
+ * §176: what a turn is spent on that is neither a swing nor a spell.
+ *
+ * Every one of them is the command menu's, and lands in the same per-turn
+ * state the menu writes, so what enforces a Dodge there enforces it here.
+ */
+
+interface Field extends StrikeContext {
+  visible: ReadonlySet<string> | null;
+}
+
+const LABELS: Record<Deed, string> = {
+  dash: 'Dash',
+  disengage: 'Disengage',
+  dodge: 'Dodge',
+  hide: 'Hide',
+  help: 'Help',
+  ready: 'Ready an attack',
+  escape: 'Break the hold',
+  stand: 'Stand up',
+};
+
+/** The ones this character may also do with the bonus action, at no cost. A
+    monk's 2014 versions cost ki, so those stay with the DM. */
+export function bonusDeeds(ctx: BuildContext): Set<Deed> {
+  const has = (name: string) => ctx.features.some((f) => f.name === name);
+  const out = new Set<Deed>();
+  if (has('Cunning Action')) for (const d of ['dash', 'disengage', 'hide'] as const) out.add(d);
+  if (ctx.race.traits.some((t) => t.name === 'Nimble Escape')) for (const d of ['disengage', 'hide'] as const) out.add(d);
+  if (ctx.build.ruleset === '2024') {
+    if (has('Patient Defense')) out.add('disengage');
+    if (has('Step of the Wind')) out.add('dash');
+  }
+  return out;
+}
+
+/** A monster the players know of that has its eyes on them. One they do not
+    know of is not mentioned: it will notice them in its own time. */
+const watcher = (view: FightView, { sight, litAt, visible }: Field, me: Combatant): Combatant | undefined =>
+  view.encounter.combatants.find((c) => {
+    if (c.kind !== 'monster' || !c.at || !me.at || c.hp <= 0 || c.dormant || !isKnownTo(c, visible)) return false;
+    const blind = conditionsOf(view, c).some((id) => id === 'blinded' || id === 'unconscious');
+    return !blind && lineOfSight(sight, c.at, me.at).visible && lightSees(view, c, me.at, litAt);
+  });
+
+export function deedsFor(
+  view: FightView,
+  field: Field,
+  me: Combatant,
+  ctx: BuildContext,
+  left: { action: boolean; bonus: boolean },
+): { deeds: DeedOption[]; blocked: { label: string; why: string }[] } {
+  const quick = left.bonus ? bonusDeeds(ctx) : new Set<Deed>();
+  const deeds: DeedOption[] = [];
+  const blocked: { label: string; why: string }[] = [];
+  const offer = (id: Deed, more: Partial<DeedOption> = {}) => {
+    if (left.action) deeds.push({ id, label: LABELS[id], ...more });
+    if (quick.has(id)) deeds.push({ id, label: LABELS[id], bonus: true, ...more });
+  };
+
+  if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
+    deeds.push({ id: 'stand', label: LABELS.stand, free: true });
+  }
+  if (left.action && grapplerOf(view, me)) deeds.push({ id: 'escape', label: LABELS.escape });
+  offer('dash');
+  offer('disengage');
+  offer('dodge');
+  if (me.at && me.hidden === undefined && (left.action || quick.has('hide'))) {
+    const eyes = watcher(view, field, me);
+    if (eyes) blocked.push({ label: LABELS.hide, why: `${combatantName(eyes, view.roster)} can see you` });
+    else offer('hide');
+  }
+  offer('help', {
+    targets: view.encounter.combatants
+      .filter(
+        (c) => !!me.at && !!c.at && distanceBetween(me.at, c.at) <= 5 && mayTarget(view, field.visible, c),
+      )
+      .map((c) => c.id),
+  });
+  offer('ready');
+  return { deeds, blocked };
+}
+
+/** Do one that was offered. The last line of the log is what it came to. */
+export function doDeed(
+  view: FightView,
+  me: Combatant & { kind: 'character' },
+  { id, bonus }: DeedOption,
+  target: Combatant | undefined,
+  rng: Rng,
+): { roster: Roster; lines: string[] } {
+  const name = combatantName(me, view.roster);
+  const slot = bonus ? 'bonusAction' : 'action';
+  const change = (roster: Roster, by: (play: PlayState) => PlayState) =>
+    updatePlay(roster, me.rosterId, by(roster.entries.find((e) => e.id === me.rosterId)!.play));
+  const said = (roster: Roster) => ({ roster, lines: [activeEncounter(roster).log![0].text] });
+  const take = (words: string, by: (play: PlayState) => PlayState) =>
+    said(
+      change(updateEncounter(view.roster, appendLog(view.encounter, `${name} ${words}.`)), (play) =>
+        by(setTurnSlot(play, slot, true)),
+      ),
+    );
+
+  switch (id) {
+    case 'stand':
+      return said(standUpFrom(view, view.roster, me) ?? view.roster);
+    case 'escape': {
+      const out = escapeGrapple(view, view.roster, me, rng);
+      const free = !conditionsOf({ ...view, roster: out }, me).includes('grappled');
+      // The log has the number to beat in it.
+      return { roster: out, lines: [`${name} ${free ? 'breaks free' : 'cannot break the hold'}.`] };
+    }
+    case 'hide':
+      return said(change(rollHide(view, view.roster, me, false, rng), (play) => setTurnSlot(play, slot, true)));
+    case 'dash':
+      return take('dashes', dash);
+    case 'help':
+      return take(`helps against ${target ? combatantName(target, view.roster) : 'them'}`, (play) =>
+        target ? helpAgainst(play, target.id) : play,
+      );
+    case 'disengage':
+      return take('disengages', (play) => setStance(play, 'disengage'));
+    case 'dodge':
+      return take('dodges', (play) => setStance(play, 'dodge'));
+    case 'ready':
+      return take('readies an attack', (play) => setStance(play, 'ready'));
+  }
+}

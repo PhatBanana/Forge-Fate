@@ -63,6 +63,7 @@ export function PlayCard({
   onStandUp,
   onReleaseGrapple,
   onHide,
+  foesBeside,
   silenced,
   standing,
 }: {
@@ -90,6 +91,7 @@ export function PlayCard({
   /** Offered only while they are holding somebody. */
   onReleaseGrapple?: () => void;
   onHide?: () => void;
+  foesBeside?: { id: string; name: string }[];
   /**
    * Standing in a Silence, §64 - so no spell with a verbal component.
    *
@@ -268,6 +270,7 @@ export function PlayCard({
           onStandUp={onStandUp}
           onReleaseGrapple={onReleaseGrapple}
           onHide={onHide}
+          foesBeside={foesBeside}
           silenced={silenced}
           standing={standing}
           onClose={() => {

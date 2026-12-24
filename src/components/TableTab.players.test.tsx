@@ -143,19 +143,25 @@ describe('a player’s turn, on the DM’s screen', () => {
     expect(t.enc().log![0].text).toMatch(/vs AC/);
     const { told, turn } = t.view()!.board;
     expect(told!.lines[0]).toMatch(/hit, \d+ .* to Goblin/);
-    expect(turn!.attacks).toEqual([]);
+    expect(turn!.swings).toBe(1); // a level 5 fighter's Extra Attack
     expect(JSON.stringify([told, turn])).not.toMatch(/AC|\bhp\b|maxHp/);
   });
 
   it('does one tap once, however often it arrives', async () => {
-    const t = await ready(withGoblin());
+    const tough = (enc: EncounterState) => ({
+      ...enc,
+      combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hp: 90, maxHp: 90 } : c)),
+    });
+    const t = await ready(withGoblin(tough));
     vi.spyOn(Math, 'random').mockReturnValue(0.7);
     await t.act('c0', t.swing, 'one');
     const after = t.hp();
     expect(await t.act('c0', t.swing, 'one')).toEqual([undefined]);
     expect(t.hp()).toBe(after);
-    // A second tap is a second ask, and there is no action left for it.
-    expect(await t.act('c0', t.swing, 'two')).toEqual(['Your action is spent.']);
+    // A second tap is a second ask: Extra Attack answers it, and not a third.
+    expect(await t.act('c0', t.swing, 'two')).toEqual([undefined]);
+    expect(t.hp()).toBeLessThan(after);
+    expect(await t.act('c0', t.swing, 'three')).toEqual(['Your action is spent.']);
   });
 
   it('refuses another’s turn, a turn gone by and a target nobody offered', async () => {

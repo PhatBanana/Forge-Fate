@@ -58,8 +58,9 @@ export interface Arrival {
   /** What stands between a square and where this came from. */
   coverAt?: (at: Square) => Cover;
   /** §173: what came of it, said for the players: who saved, but not by how
-      much, and no reason why something shrugged it off. */
-  tell?: (line: string) => void;
+      much, and no reason why something shrugged it off. `about` is whose line
+      it is, so one about somebody the players cannot see can be kept back. */
+  tell?: (line: string, about?: string) => void;
 }
 
 /**
@@ -172,7 +173,7 @@ export function arrive(
       const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
       if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
       if (!odds || typeof odds === 'string') {
-        tell?.(`${name} is unaffected.`);
+        tell?.(`${name} is unaffected.`, id);
         continue;
       }
       const save = rollSave(odds, effect.ability, effect.dc, rng);
@@ -216,7 +217,7 @@ export function arrive(
       ...(held?.landed.length ? [listed(held.landed)] : rolled.length ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
-    tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`);
+    tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
     out = landDamage(view, out, target, dealt, by.id, rng);
   }
   return out;

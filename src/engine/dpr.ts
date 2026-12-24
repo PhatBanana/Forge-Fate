@@ -5,6 +5,7 @@ import { masterySlots } from './attacks';
 import type { Attack } from './attacks';
 import type { Spell } from '../data/spells';
 import { hasFeatureTag } from './features';
+import { attacksPerAction } from './features';
 import type { HeldFeature } from './features';
 import type { ClassSlice } from './character';
 import type { ItemEffects } from './items';
@@ -199,17 +200,6 @@ export function cantripMultiplier(level: number): number {
   if (level >= 11) return 3;
   if (level >= 5) return 2;
   return 1;
-}
-
-// ------------------------------------------------------------ attack counts
-
-/**
- * How many times the Attack action swings. Each Extra Attack feature adds one,
- * so a Fighter 11 carrying two of them attacks three times - the count comes
- * from the feature table rather than a per-class rule.
- */
-function attacksPerAction(features: HeldFeature[]): number {
-  return 1 + features.filter((f) => f.tags?.includes('extra-attack')).length;
 }
 
 /**

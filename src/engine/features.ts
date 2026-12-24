@@ -75,6 +75,23 @@ export function hasFeatureTag(features: HeldFeature[], tag: FeatureTag): boolean
   return features.some((f) => f.tags?.includes(tag));
 }
 
+/**
+ * How many times the Attack action swings. Each Extra Attack feature adds one,
+ * so a Fighter 11 carrying two of them attacks three times - the count comes
+ * from the feature table rather than a per-class rule.
+ *
+ * From one class at a time: "if you gain the Extra Attack class feature from
+ * more than one class, the features don't add together" (SRD 5.1,
+ * Multiclassing).
+ */
+export function attacksPerAction(features: HeldFeature[]): number {
+  const from = new Map<string, number>();
+  for (const f of features) {
+    if (f.tags?.includes('extra-attack')) from.set(f.source, (from.get(f.source) ?? 0) + 1);
+  }
+  return 1 + Math.max(0, ...from.values());
+}
+
 /** The feature that supplied a tag, for naming it in the UI. */
 export function featureWithTag(features: HeldFeature[], tag: FeatureTag): HeldFeature | undefined {
   return features.find((f) => f.tags?.includes(tag));

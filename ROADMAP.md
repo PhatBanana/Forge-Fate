@@ -241,8 +241,10 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[ ]` **More than one storey.** **L**. A square is a column and a row through
   pathing, sight, fog and the wire, so this changes what a square is.
 - `[x]` **Attacks, spells and ending the turn from the seat** — §173.
-- `[ ]` **The rest of a turn from the seat.** **M**. Spells that need ground put
-  down, Extra Attack, and Dash, Dodge, Hide and the others.
+- `[x]` **The rest of a turn from the seat** — §176: spells on the ground, Extra
+  Attack, and Dash, Dodge, Hide, Help and the others.
+- `[ ]` **The last of a seat's turn.** **S**. Grapples and shoves, potions, and
+  spells on "each creature you choose".
 - `[x]` **Table feel** — §172: pings, chat, shared dice and ambient sound.
 - `[ ]` **Whispers that are private on the wire.** **S**. The relay hands every
   frame to everybody, so it would have to learn to address one device.

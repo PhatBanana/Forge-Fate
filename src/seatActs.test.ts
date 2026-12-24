@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, sortCombatants } from './encounter';
 import type { EncounterState, MonsterCombatant } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -103,10 +103,15 @@ describe('what the one who is up can do', () => {
     }
   });
 
-  it('only the spells the fight resolves without ground to place', () => {
-    const ids = table(fight('c1')).turn!.spells.map((s) => s.id);
-    expect(ids).toEqual(expect.arrayContaining(['fire-bolt', 'magic-missile', 'scorching-ray', 'hold-person']));
-    for (const not of ['fireball', 'shield', 'mage-armor']) expect(ids).not.toContain(not);
+  it('only the spells the fight resolves, and the ground for one that has some', () => {
+    const { spells } = table(fight('c1')).turn!;
+    const ids = spells.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(['fire-bolt', 'magic-missile', 'scorching-ray', 'hold-person', 'fireball']));
+    for (const not of ['shield', 'mage-armor']) expect(ids).not.toContain(not);
+    expect(spells.find((s) => s.id === 'fireball')).toMatchObject({
+      targets: [],
+      area: { shape: 'sphere', feet: 20, self: false, range: 150 },
+    });
   });
 
   it('a bigger slot is another way, with more darts', () => {
@@ -150,7 +155,7 @@ describe('what goes to the players', () => {
     const keys = new Set<string>();
     JSON.stringify(t.turn, (key, value) => (keys.add(key), value));
     for (const key of ['ac', 'hp', 'maxHp', 'chance', 'toHit', 'dc']) expect(keys).not.toContain(key);
-    expect(JSON.stringify(t.turn)).not.toMatch(/Ogre|Orc|Goblin/); // ids alone
+    expect(JSON.stringify(t.turn)).not.toMatch(/Ogre/); // the one behind the wall
     expect(readTurn(JSON.parse(JSON.stringify(t.turn)))).toEqual(t.turn);
   });
 
@@ -180,7 +185,9 @@ describe('what goes to the players', () => {
 
 describe('doing it', () => {
   it('an attack hurts them and spends the action', () => {
-    const t = table(fight('c0'));
+    const novice = fight('c0');
+    novice.entries[0].build.classes = [{ classId: 'fighter', level: 1 }];
+    const t = table(novice);
     const { roster } = done(t.act('c0', { type: 'attack', attackId: '0', target: t.id('Goblin') }));
     expect(hurt(roster, 'Goblin')).toBeGreaterThan(0);
     expect(roster.entries[0].play.turn.action).toBe(true);
@@ -222,10 +229,148 @@ describe('doing it', () => {
     const orc = m.id('Orc');
     const cast = (spellId: string, slot: number | 'pact', targets: string[]) =>
       m.act('c1', { type: 'cast', spellId, slot, targets });
-    expect(cast('fireball', 3, [orc])).toHaveProperty('why');
+    expect(cast('fireball', 3, [orc])).toHaveProperty('why'); // it is put on the ground, not on somebody
     expect(cast('magic-missile', 'pact', [orc, orc, orc])).toEqual({ why: 'You have no slot like that left.' });
     expect(cast('magic-missile', 1, [orc])).toHaveProperty('why');
     expect(cast('hold-person', 2, [orc, orc])).toHaveProperty('why');
+  });
+});
+
+/** §176: a spell put on the ground. */
+describe('laying ground', () => {
+  const lay = (t: ReturnType<typeof table>, spellId: string, slot: number, at?: { x: number; y: number }, toward?: { x: number; y: number }) =>
+    t.act('c1', { type: 'place', spellId, slot, ...(at ? { at } : {}), ...(toward ? { toward } : {}) }, () => 0);
+
+  it('burns whoever is standing there, friend or foe, for one slot and one action', () => {
+    const t = table(fight('c1'));
+    const { roster, lines } = done(lay(t, 'fireball', 3, { x: 7, y: 5 })); // 20 ft: 3..11
+    expect(hurt(roster, 'Goblin')).toBeGreaterThan(0);
+    expect(hurt(roster, 'Orc')).toBe(0);
+    expect(roster.entries[0].play.currentHp).not.toBeNull(); // Basher, at 5,5
+    expect(roster.entries[1].play.slotsSpent[2]).toBe(1);
+    expect(roster.entries[1].play.turn.action).toBe(true);
+    expect(lines.join(' ')).toMatch(/Goblin — fails the save, takes \d+/);
+    expect(lines.join(' ')).not.toMatch(/DC|\d+ vs/);
+  });
+
+  it('finds somebody hiding in it, and tells the player no more than an empty room would', () => {
+    const at = { x: 13, y: 5 };
+    const hiding = table(fight('c1', change('Orc', { hidden: 18 })));
+    const found = done(lay(hiding, 'fireball', 3, at));
+    expect(hurt(found.roster, 'Orc')).toBeGreaterThan(0);
+    expect(activeEncounter(found.roster).log!.some((l) => /Orc/.test(l.text))).toBe(true);
+    const empty = table(fight('c1', (e) => placeCombatant(e, named(e, 'Orc').id, { x: 30, y: 20 })));
+    expect(done(lay(empty, 'fireball', 3, at)).lines).toEqual(found.lines);
+  });
+
+  it('is not put past a wall, off the known map, or nowhere', () => {
+    const t = table(fight('c1'));
+    expect(lay(t, 'fireball', 3, { x: 5, y: 12 })).toHaveProperty('why');
+    expect(lay(t, 'fireball', 3)).toEqual({ why: 'Point it somewhere first.' });
+    expect(lay(t, 'fire-bolt', 0, { x: 6, y: 5 })).toHaveProperty('why');
+    expect(lay(t, 'fireball', 9, { x: 7, y: 5 })).toEqual({ why: 'You have no slot like that left.' });
+  });
+
+  it('a cone starts at the caster, wherever the ask says, and leaves them out of it', () => {
+    const roster = fight('c1');
+    const build = { ...mage(), spellIds: ['burning-hands'], preparedIds: ['burning-hands'] };
+    const t = table({ ...roster, entries: [roster.entries[0], { ...roster.entries[1], build }] });
+    expect(lay(t, 'burning-hands', 1)).toEqual({ why: 'Point it somewhere first.' });
+    const out = done(lay(t, 'burning-hands', 1, { x: 30, y: 20 }, { x: 6, y: 5 }));
+    expect(hurt(out.roster, 'Goblin')).toBeGreaterThan(0);
+    expect(out.roster.entries[1].play.currentHp).toBeNull();
+  });
+});
+
+/** §176: the swings an Attack action has in it. */
+describe('Extra Attack', () => {
+  const veteran = (weapon = 'longsword') => {
+    const roster = fight('c0', change('Goblin', { hp: 90, maxHp: 90 }));
+    const build = { ...sword(), classes: [{ classId: 'fighter' as const, level: 5 }], weapons: { mainHandId: weapon, magicBonus: {} } };
+    return table({ ...roster, entries: [{ ...roster.entries[0], build }, roster.entries[1]] });
+  };
+  const swing = (t: ReturnType<typeof table>) =>
+    t.act('c0', { type: 'attack', attackId: '0', target: t.id('Goblin') });
+
+  it('is a second swing and not a third', () => {
+    const once = table(done(swing(veteran())).roster);
+    expect(once.turn).toMatchObject({ left: { action: false }, swings: 1 });
+    expect(once.turn!.attacks).toHaveLength(1);
+    // The rest of what an action buys went with the first.
+    expect(once.turn!.deeds.filter((d) => !d.bonus)).toEqual([]);
+    const twice = table(done(swing(once)).roster);
+    expect(twice.turn!.attacks).toEqual([]);
+    expect(swing(twice)).toEqual({ why: 'Your action is spent.' });
+  });
+
+  it('gives a crossbow one shot all the same', () => {
+    const shot = table(done(swing(veteran('light-crossbow'))).roster);
+    expect(shot.turn!.swings).toBe(1);
+    expect(shot.turn!.attacks).toEqual([]);
+  });
+});
+
+describe('everything else an action goes on', () => {
+  const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], more = {}, rng = () => 0.7) =>
+    t.act('c0', { type: 'deed', deed: what, ...more }, rng);
+  const rogue = (roster: Roster) => ({
+    ...roster,
+    entries: [{ ...roster.entries[0], build: { ...sword(), classes: [{ classId: 'rogue' as const, level: 2 }] } }, roster.entries[1]],
+  });
+  const alone = (e: EncounterState) => ({ ...e, combatants: e.combatants.map((c) => (c.kind === 'monster' ? { ...c, at: { x: 5, y: 12 } } : c)) });
+
+  it('costs the action and leaves what the DM’s menu would', () => {
+    const t = table(fight('c0'));
+    const turnOf = (d: Parameters<typeof deed>[1]) => done(deed(t, d)).roster.entries[0].play.turn;
+    expect(turnOf('dash')).toMatchObject({ action: true, dashes: 1 });
+    expect(turnOf('dodge')).toMatchObject({ action: true, stance: 'dodge' });
+    expect(turnOf('disengage')).toMatchObject({ action: true, stance: 'disengage' });
+    expect(turnOf('ready')).toMatchObject({ action: true, stance: 'ready' });
+    expect(deed(t, 'dash', { bonus: true })).toHaveProperty('why');
+  });
+
+  it('a rogue does three of them with the bonus action, and can dodge as well', () => {
+    const t = table(rogue(fight('c0', alone)));
+    expect(t.turn!.deeds.filter((d) => d.bonus).map((d) => d.id)).toEqual(['dash', 'disengage', 'hide']);
+    const dodging = table(done(deed(t, 'dodge')).roster);
+    const { turn } = done(deed(dodging, 'disengage', { bonus: true })).roster.entries[0].play;
+    expect(turn).toMatchObject({ action: true, bonusAction: true, stance: 'dodge', disengaged: true });
+  });
+
+  it('nobody hides from what is looking at them, and an unseen watcher is not given away', () => {
+    const seen = table(fight('c0')).turn!;
+    expect(seen.deeds.map((d) => d.id)).not.toContain('hide');
+    expect(seen.blocked!.find((b) => b.label === 'Hide')!.why).toMatch(/can see you/);
+    const lurking = table(fight('c0', (e) => ({ ...e, combatants: e.combatants.map((c) => (c.kind === 'monster' ? { ...c, hidden: 25 } : c)) })));
+    expect(lurking.turn!.deeds.map((d) => d.id)).toContain('hide');
+    const t = table(fight('c0', alone));
+    const { roster, lines } = done(deed(t, 'hide'));
+    expect(activeEncounter(roster).combatants[0].hidden).toBeGreaterThan(0);
+    expect(lines).toEqual([expect.stringMatching(/hides — Stealth \d+/)]);
+  });
+
+  it('Help gives the next ally’s first swing advantage, once', () => {
+    const t = table(fight('c0'));
+    expect(t.turn!.deeds.find((d) => d.id === 'help')!.targets).toEqual([t.id('Goblin')]);
+    expect(deed(t, 'help', { target: t.id('Orc') })).toHaveProperty('why');
+    const { roster } = done(deed(t, 'help', { target: t.id('Goblin') }));
+    const next = nextTurn(activeEncounter(roster)).encounter; // whoever is up, the wizard's ray is what counts
+    const wizardUp = { ...next, turnIndex: sortCombatants(next.combatants).findIndex((c) => c.kind === 'character' && c.rosterId === 'c1') };
+    const w = table(updateEncounter(roster, wizardUp));
+    const goblin = w.id('Goblin');
+    const cast = done(w.act('c1', { type: 'cast', spellId: 'scorching-ray', slot: 2, targets: [goblin, goblin, goblin] }, () => 0));
+    const helped = activeEncounter(cast.roster).log!.filter((l) => /an ally is helping/.test(l.text));
+    expect(helped).toHaveLength(1);
+    expect(cast.roster.entries[0].play.turn.helping).toBeUndefined();
+  });
+
+  it('getting up costs feet and not the action', () => {
+    const roster = fight('c0');
+    const t = table(updatePlay(roster, 'c0', { ...roster.entries[0].play, conditions: ['prone'] }));
+    expect(t.turn!.deeds[0]).toEqual({ id: 'stand', label: 'Stand up', free: true });
+    const { play } = done(deed(t, 'stand')).roster.entries[0];
+    expect(play.conditions).toEqual([]);
+    expect(play.turn).toMatchObject({ action: false, moved: 15 });
   });
 });
 
@@ -251,6 +396,9 @@ describe('whose act it is', () => {
       { type: 'cast', spellId: 'x', slot: 'all', targets: ['m'] },
       { type: 'cast', spellId: 'x', slot: 1, targets: [] },
       { type: 'cast', spellId: 'x', slot: 1, targets: Array(101).fill('m') },
+      { type: 'place', spellId: 'x', slot: 1, at: { x: 1.5, y: 2 } },
+      { type: 'place', spellId: 'x', slot: 1, at: '1,2' },
+      { type: 'deed', deed: 'win' },
     ]) {
       expect(isActAsk({ ...good, act })).toBe(false);
     }

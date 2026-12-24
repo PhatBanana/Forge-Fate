@@ -4,7 +4,7 @@ import { CLASSES, CLASSES_BY_ID, classesFor, subclassLevelFor, subclassName, sub
 import { CLASS_FEATURES, classFeaturesAt } from '../data/classFeatures';
 import { SUBCLASS_FEATURES } from '../data/subclassFeatures';
 import { deriveBuild, emptyBuild } from './character';
-import { featureCount, featuresFor, hasFeatureTag, optionSlots } from './features';
+import { attacksPerAction, featureCount, featuresFor, hasFeatureTag, optionSlots } from './features';
 import { masterySlots } from './attacks';
 
 function build(overrides: Partial<Build> = {}): Build {
@@ -13,6 +13,16 @@ function build(overrides: Partial<Build> = {}): Build {
 
 const at = (classId: ClassId, level: number, subclassId?: string, ruleset: Build['ruleset'] = '2014') =>
   deriveBuild(build({ ruleset, classes: [{ classId, level, subclassId }] }));
+
+describe('how many swings an Attack action has', () => {
+  const swings = (...classes: Build['classes']) => attacksPerAction(deriveBuild(build({ classes })).features);
+  it('is the best one class gives, never two classes added together', () => {
+    expect(swings({ classId: 'fighter', level: 4 })).toBe(1);
+    expect(swings({ classId: 'fighter', level: 11 })).toBe(3);
+    expect(swings({ classId: 'fighter', level: 5 }, { classId: 'ranger', level: 5 })).toBe(2);
+    expect(swings({ classId: 'fighter', level: 11 }, { classId: 'paladin', level: 5 })).toBe(3);
+  });
+});
 
 describe('the feature table', () => {
   it('covers every class, in level order, with no level outside 1-20', () => {

@@ -1769,6 +1769,8 @@ describe('the pointer’s loop', () => {
   it('clicks a monster to attack it, and the spent pip makes the next click a selection', async () => {
     const user = userEvent.setup();
     const start = party();
+    // One swing an action: at level 5 the next click would be Extra Attack's.
+    start.entries[0].build.classes = [{ classId: 'fighter', level: 1 }];
     const view = setup({ ...start, encounter: { ...emptyEncounter(), mapRooms: 0 } });
     await blankFight(user, view);
     // The fighter goes first; the goblin's turn is beneath theirs.

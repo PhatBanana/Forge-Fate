@@ -10058,3 +10058,52 @@ through pathing, sight, fog and the wire, so a second floor is a change to what 
 square is. The tactical view keeps its own floor and does not show the picture.
 
 Gates: `scratchpad/run175.mjs`.
+
+## 176. The rest of a turn
+
+§173 left the seat with half a turn: no fireball, one swing a round whatever the
+level, and no way to dash out of trouble without asking.
+
+**Ground goes down on the seat's own map.** Tap where a fireball should go and
+its footprint is drawn there, with the names of who is in it, on all three
+boards. Tap again and it is cast. A cone starts at the caster and only wants
+pointing. The names do the same job as the map for a keyboard. The shape, where
+it may go and who it catches were closures inside the battle screen. They are
+`castGround.ts` now, and the DM's screen and the seat both ask it.
+
+**Fire does not ask who is visible.** A fireball burns whoever is standing there,
+so it finds somebody hiding. The player is told only of the ones they know about.
+A blast that caught one hidden goblin reads word for word like a blast in an
+empty room, and a test holds the two next to each other. The DM's log has it all.
+
+**Extra Attack is counted.** The first swing takes the action and leaves the rest
+of them in it. A Loading weapon still gives one shot. The DM's own click on a
+token counts the same way, so a level 5 fighter gets the second swing there too,
+where it used to select the monster.
+
+**Dash, Disengage, Dodge, Hide, Help and Ready**, by the action, and by the bonus
+action for whoever has Cunning Action or Nimble Escape, or a 2024 monk's free
+versions. Standing up and breaking a hold are there when they are needed. Each
+leaves exactly what the DM's menu leaves. Hide is not offered while a monster
+they know of can see them, and it says which one. If the only watcher is one
+they do not know of, it is offered, because a refusal would give the watcher
+away.
+
+**Help does something.** It was a line in the log. Now it names somebody within
+five feet, and the next attack an ally makes on them has advantage: one roll, and
+gone when the helper's next turn begins. The DM's menu asks who, as well.
+
+**Found on the way.**
+
+- Two classes with Extra Attack added up. A fighter 5 / ranger 5 was given three
+  swings in the damage curve and the comparison. The rule is that they do not
+  add together, so it is two.
+- A rogue who dodged and then disengaged stopped dodging, because a turn had room
+  for one stance.
+- Hiding in 2024 needs a 15. The roll was recorded whatever it was.
+
+Not here: spells on "each creature you choose", grapples and shoves, potions, and
+long range, which are still the DM's. A 2014 monk's versions cost ki, so they are
+too.
+
+Gates: `scratchpad/run176.mjs`.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { SeatBoard } from './SeatBoard';
 import { packSquares } from '../playersView';
 import type { PlayersBoard } from '../playersView';
@@ -145,6 +145,7 @@ describe('acting from the seat', () => {
     combatantId: 'me',
     key: '1:me',
     left: { action: true, bonus: true },
+    deeds: [],
     attacks: [{ id: '0', label: 'Longsword', targets: ['orc'] }],
     spells: [
       { id: 'bolt', label: 'Fire Bolt', level: 0, targets: ['orc'], ways: [{ slot: 0, level: 0, picks: 1 }] },
@@ -166,6 +167,65 @@ describe('acting from the seat', () => {
       ...over,
     });
   const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+  const fire = (area: SeatTurn['spells'][number]['area'], label = 'Fireball') =>
+    turn({ spells: [{ id: 'fire', label, level: 3, targets: [], area, ways: [{ slot: 3, level: 3, picks: 1 }] }] });
+
+  it('§176: a burst goes where it is tapped, says who is in it, and the second tap casts', () => {
+    const { onAct, tap } = mount({ board: acting({ turn: fire({ shape: 'sphere', feet: 5, range: 150 }) }) });
+    press(/Fireball/);
+    expect(screen.getByText(/where\?/)).toBeTruthy();
+    tap(6, 2);
+    expect(screen.getByText(/on .*Orc, Elf|on .*Elf, Orc/)).toBeTruthy();
+    expect(onAct).not.toHaveBeenCalled();
+    tap(6, 2);
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'place', spellId: 'fire', slot: 3, at: { x: 6, y: 2 } });
+  });
+
+  it('§176: a cone starts at them and only wants pointing', () => {
+    const { onAct } = mount({ board: acting({ turn: fire({ shape: 'cone', feet: 60, self: true }, 'Cone of Cold') }) });
+    press(/Cone of Cold/);
+    expect(screen.getByRole('button', { name: 'Cast Cone of Cold' }).hasAttribute('disabled')).toBe(true);
+    // By name, for whoever is not using the map.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Point it at' })).getByRole('button', { name: /Orc/ }));
+    press('Cast Cone of Cold');
+    expect(onAct.mock.calls[0][0].act).toMatchObject({ type: 'place', toward: { x: 5, y: 2 } });
+    expect(onAct.mock.calls[0][0].act).not.toHaveProperty('at');
+  });
+
+  it('§176: ground out of range is refused here, without asking', () => {
+    const { onAct, tap } = mount({ board: acting({ turn: fire({ shape: 'sphere', feet: 5, range: 5 }) }) });
+    press(/Fireball/);
+    tap(7, 2);
+    tap(7, 2);
+    expect(onAct).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toMatch(/cannot be put there/);
+  });
+
+  it('§176: the other actions, by the action or the bonus action, and Help against somebody', () => {
+    const { onAct } = mount({
+      board: acting({
+        turn: turn({
+          swings: 1,
+          left: { action: false, bonus: true },
+          deeds: [
+            { id: 'dash', label: 'Dash', bonus: true },
+            { id: 'help', label: 'Help', targets: ['orc'] },
+          ],
+        }),
+      }),
+    });
+    expect(screen.getByText(/Action spent, 1 more attack/)).toBeTruthy();
+    press(/^Dash/);
+    press('Dash');
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'deed', deed: 'dash', bonus: true });
+    cleanup();
+    const again = mount({ board: acting({ turn: turn({ deeds: [{ id: 'help', label: 'Help', targets: ['orc'] }] }) }) });
+    press('Help');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Targets' })).getByRole('button', { name: /Orc/ }));
+    press(/^Help: Orc/);
+    expect(again.onAct.mock.calls[0][0].act).toEqual({ type: 'deed', deed: 'help', target: 'orc' });
+  });
 
   it('an attack takes a choice and two taps on the map', () => {
     const { onAct, onStep, tap } = mount({ board: acting() });

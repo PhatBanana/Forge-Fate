@@ -60,6 +60,16 @@ export interface TurnState {
    * dodging protects you until *your* next turn begins.
    */
   stance?: 'disengage' | 'dodge' | 'ready';
+  /** §176: disengaged as well as the stance above - a rogue who dodges with
+      the action and slips away with the bonus action is doing both. */
+  disengaged?: true;
+  /** §176: swings the Attack action still owes, once it has been taken. */
+  swings?: number;
+  /** §176: a Loading weapon has fired, and gives one shot an action. */
+  shot?: true;
+  /** §176: the combatant this one is Helping against, until somebody uses it
+      or their own next turn begins. */
+  helping?: string;
   /**
    * Spells cast this turn, and whether one of them took the bonus action.
    *
@@ -322,7 +332,26 @@ export function awardXp(play: PlayState, amount: number): PlayState {
  * this knows what it bought.
  */
 export function setStance(play: PlayState, stance: 'disengage' | 'dodge' | 'ready'): PlayState {
-  return { ...play, turn: { ...play.turn, stance } };
+  const { turn } = play;
+  if (stance === 'disengage' && turn.stance) return { ...play, turn: { ...turn, disengaged: true } };
+  const disengaged = turn.stance === 'disengage' && stance !== 'disengage';
+  return { ...play, turn: { ...turn, stance, ...(disengaged ? { disengaged } : {}) } };
+}
+
+/** §176: Help an ally hit this one. The advantage is `strikesInto`'s to give. */
+export const helpAgainst = (play: PlayState, helping: string): PlayState => ({
+  ...play,
+  turn: { ...play.turn, helping },
+});
+
+/** Whether the Attack action has a swing in it, taken already or not. */
+export const maySwing = ({ action, swings = 0 }: TurnState): boolean => !action || swings > 0;
+
+/** One swing of the Attack action: the first takes the action, and Extra
+    Attack's come out of what it left. */
+export function takeSwing(play: PlayState, perAction: number): PlayState {
+  const { action, swings = 0 } = play.turn;
+  return { ...play, turn: { ...play.turn, action: true, swings: Math.max(0, (action ? swings : perAction) - 1) } };
 }
 
 /** Whether anything of this turn has been used. */
