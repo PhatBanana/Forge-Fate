@@ -448,8 +448,9 @@ is written from the books, and the app says which is which.
   is not granted either: it follows a land the app does not ask for.
 - **Most Eldritch Invocations are text.** The pact weapon, Thirsting Blade and
   Devouring Blade are in the numbers, as are the ones that change sight, swimming or
-  skills. Agonizing Blast is applied to Eldritch Blast only. Lifedrinker, Eldritch
-  Smite, Eldritch Mind and the at-will spells are for the table to apply.
+  skills. Lifedrinker and Eldritch Smite are applied in a fight. Agonizing Blast is
+  applied to Eldritch Blast only. Eldritch Mind and the at-will spells are for the
+  table to apply.
 - **The spell list is the SRD plus a few from later books.** 344 spells in 2014, 357 in 2024, every
   full caster covered at every level they reach. Toll the Dead, Absorb Elements
   and the smites are in because they change how those classes play. About one
@@ -459,8 +460,7 @@ is written from the books, and the app says which is which.
 - **Artificer infusions are not modelled**, and two class resources are
   2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
 - **Rage is applied in a fight; Frenzy is not.** Neither edition's extra attack or
-  damage is added, nor 2014's exhaustion afterwards. The DM's group save takes a
-  number with no damage type, so nobody's resistance touches it.
+  damage is added, nor 2014's exhaustion afterwards.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 

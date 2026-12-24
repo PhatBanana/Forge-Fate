@@ -68,6 +68,8 @@ export const DEEDS = [
   'grapple', 'shove', 'trip', 'release',
   // §182 and §183.
   'innate', 'rage', 'keep-rage',
+  // §185: added to a hit already made.
+  'smite', 'smite-prone', 'drain',
 ] as const;
 export type Deed = (typeof DEEDS)[number];
 

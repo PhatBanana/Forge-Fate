@@ -396,6 +396,10 @@ export function currentCombatant(encounter: EncounterState): Combatant | null {
   return sortCombatants(encounter.combatants)[encounter.turnIndex] ?? null;
 }
 
+/** One name for one turn: the same character next round is another. */
+export const turnKeyOf = (encounter: EncounterState): string =>
+  `${encounter.round}:${currentCombatant(encounter)?.id ?? ''}`;
+
 // --------------------------------------------------------------- the roster
 
 /**

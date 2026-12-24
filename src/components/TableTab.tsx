@@ -202,6 +202,9 @@ import { MonsterCommandMenu } from './MonsterTray';
 import type { Strike } from './MonsterTray';
 import { routineOptions, routineReach } from '../engine/strikes';
 import { strikeFor } from '../rage';
+import { doPact, pactOffers } from '../pactHit';
+import { applyDefences } from '../engine/defences';
+import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
 import { listed, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
@@ -2925,16 +2928,23 @@ export function TableTab({
     if (!amount || !saveResults) return;
 
     let updated = roster;
+    const said: string[] = [];
     for (const result of saveResults) {
-      const dealt = Math.floor(amount * shareTaken(result.evasion, result.pass, saveForm.half));
+      const share = Math.floor(amount * shareTaken(result.evasion, result.pass, saveForm.half));
       const target = activeEncounter(updated).combatants.find((c) => c.id === result.id);
+      if (!target) continue;
+      // §185: with a type said, what they resist counts, after the save.
+      const { dealt, notes } = saveForm.type
+        ? applyDefences(share, { type: saveForm.type, magical: saveForm.spell, spell: saveForm.spell }, defencesOf(fight, target))
+        : { dealt: share, notes: [] };
+      if (notes.length) said.push(`${result.name} — ${notes.join('; ')}${dealt === share ? '' : `: ${share} → ${dealt}`}.`);
       // No single hand behind it, so no dealer, but every point taken and
       // every knockdown counts.
-      if (target) updated = landDamage(fight, updated, target, dealt, undefined, defaultRng);
+      updated = landDamage(fight, updated, target, dealt, undefined, defaultRng);
     }
     const enc = appendLog(
-      activeEncounter(updated),
-      `${amount} damage applied${saveForm.half ? ', half on a pass' : ' to the failed'}.`,
+      said.reduce(appendLog, activeEncounter(updated)),
+      `${amount} ${saveForm.type ? `${saveForm.type} ` : ''}damage applied${saveForm.half ? ', half on a pass' : ' to the failed'}.`,
     );
     onChange(updateEncounter(updated, enc));
     setSaveResults(null);
@@ -6210,6 +6220,13 @@ export function TableTab({
       /* Letting go is free, so it needs no turn - a DM should be able to
          release a hold whenever the fiction says the hand opened. */
       onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
+      onHit={pactOffers(fight, selected).map(({ id, label }) => ({
+        label,
+        act: () => {
+          const out = selected.kind === 'character' && doPact(fight, selected, id, defaultRng);
+          if (out) onChange(out.roster);
+        },
+      }))}
       /* §65. Only when they are down, only when the feet are there, and only
          on their own turn - the budget it spends belongs to that turn. */
       onStandUp={

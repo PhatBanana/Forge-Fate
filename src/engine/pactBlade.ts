@@ -26,6 +26,10 @@ export interface PactBlade {
   ability?: Ability;
   /** 2014 says the pact weapon counts as magical. 2024 does not. */
   magical: boolean;
+  /** 2014 adds Charisma to every hit; 2024 a d6 to one hit a turn. §185. */
+  lifedrinker?: 'every' | 'once';
+  /** Eldritch Smite: a pact slot spent on a hit. */
+  smite: boolean;
   /** The Extra Attack the invocations add, as features like any class's. */
   swings: HeldFeature[];
 }
@@ -42,8 +46,10 @@ export function pactBladeOf(
   if (!weapon.melee && !build.classOptionIds.includes('improved-pact-weapon')) return undefined;
 
   const level = warlock.entry.level;
-  const swings = optionsHeld(build)
-    .filter((o) => o.bladeSwing && level >= (o.prereq?.minLevel ?? 1))
+  const held = optionsHeld(build).filter((o) => level >= (o.prereq?.minLevel ?? 1));
+  const has = (id: string) => held.some((o) => o.id === id);
+  const swings = held
+    .filter((o) => o.bladeSwing)
     .filter((o) => !o.prereq?.option || build.classOptionIds.includes(o.prereq.option))
     .map((o): HeldFeature => ({
       level: o.prereq?.minLevel ?? 1,
@@ -57,6 +63,8 @@ export function pactBladeOf(
   return {
     ...(build.ruleset === '2024' ? { ability: 'cha' as const } : {}),
     magical: build.ruleset === '2014',
+    ...(has('lifedrinker') ? { lifedrinker: build.ruleset === '2014' ? ('every' as const) : ('once' as const) } : {}),
+    smite: has('eldritch-smite'),
     swings,
   };
 }

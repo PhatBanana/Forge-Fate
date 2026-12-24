@@ -3,6 +3,14 @@ import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told }
 
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
+/** What the free ones cost, when it is not feet. */
+const costs: Partial<Record<DeedOption['id'], string>> = {
+  release: 'costs nothing',
+  smite: 'takes a pact slot',
+  'smite-prone': 'takes a pact slot',
+  drain: 'takes a Hit Die',
+};
+
 /**
  * §173: what a player can do with their turn besides walk.
  *
@@ -81,7 +89,7 @@ export function SeatTurn({
                   ? `on ${called(inside)}.`
                   : 'on nobody you can see.'
             : deed && !deed.targets
-            ? deed.id === 'release' ? 'costs nothing.' : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
+            ? costs[deed.id] ? `${costs[deed.id]}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
             : each
             ? `aim all ${limit}. ${picks.length} aimed.`
             : limit > 1
@@ -177,7 +185,7 @@ export function SeatTurn({
       {turn.deeds.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Other actions">
           {turn.deeds.map((one) =>
-            choice(one, one.id === 'release' ? 'free' : one.free ? 'movement' : '', () =>
+            choice(one, costs[one.id] ?? (one.free ? 'movement' : ''), () =>
               hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
             ),
           )}

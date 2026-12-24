@@ -227,6 +227,7 @@ written and is not now.
   Knowledge and Tireless.
 - `[x]` **Rage in a fight, both editions** — §183.
 - `[x]` **Invocations and subclass spells, checked** — §184.
+- `[x]` **Eldritch Smite and Lifedrinker in a fight** — §185.
 
 ### 12. The virtual tabletop — `[~]` **the goal; most of it is in**
 

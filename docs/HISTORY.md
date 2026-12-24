@@ -10369,3 +10369,30 @@ Ones' feat, spells cast at will, and Agonizing Blast on a cantrip other than Eld
 SRD 5.1 for 2014 and SRD 5.2 for 2024.
 
 Gates: `scratchpad/run184.mjs`, a 2024 bladelock in the Builder and on the sheet.
+
+## 185. What a Warlock adds to a hit, and a type for the group save
+
+**Eldritch Smite is asked for after the hit.** The rule is "once per turn when you hit", and
+the time to want it is when the die says 20. So the fight remembers the last hit with the
+pact weapon for as long as that turn runs, and the DM's menu and the player's own turn both
+offer the smite while it does: the pact slot's force damage, doubled if the hit was a
+critical, with knocking a Huge or smaller target prone as a second button. It costs the slot
+and no action. A miss, an empty slot or a dead target offers nothing.
+
+**Lifedrinker differs by edition.** 2014 adds Charisma in necrotic to every hit. 2024 adds a
+d6 to the first hit of a turn, and the app picks whichever of its three types the target
+resists least. The Hit Die that heals is offered afterwards, to somebody who is hurt. The
+"turn" is whoever's is running, so an opportunity attack gets its own. Both are in the damage
+curve, the smite in the nova.
+
+**The group save can say what kind of damage.** With a type picked, resistance, immunity and
+vulnerability are applied after the save, a raging Barbarian's included, and the log says who
+shrugged off what. Left at "not said", the number lands as it always did.
+
+Smites are not on the menu for an opportunity attack made from a player's own phone, because a
+seat has buttons only on its own turn. The DM's menu has them.
+
+SRD 5.1 for 2014 and SRD 5.2 for 2024.
+
+Gates: `scratchpad/run185.mjs`, a warlock on a phone, one on the DM's menu, and a slashing
+group save on a raging barbarian. It misses on a natural 1, so a rare run wants repeating.

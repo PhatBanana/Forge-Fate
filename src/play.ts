@@ -85,6 +85,16 @@ export interface TurnState {
   bonusSpellCast?: boolean;
   /** §183: attacked this turn, or spent what keeps a 2024 rage going. */
   pressed?: true;
+  /**
+   * §185: the last hit with a pact weapon, and the turn it was made on, for what
+   * may be added to it. The three after it are the turns each was used on. All
+   * of them name the turn that was running, so an opportunity attack counts as
+   * another turn.
+   */
+  pactHit?: { on: string; id: string; crit?: true };
+  smote?: string;
+  drained?: string;
+  fed?: string;
 }
 
 export function emptyTurn(): TurnState {

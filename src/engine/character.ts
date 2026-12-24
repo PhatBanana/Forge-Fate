@@ -24,6 +24,7 @@ import { computeAttacks, deriveLoadout, weaponForProfile } from './attacks';
 import type { Attack, Loadouts } from './attacks';
 import { computeDpr } from './dpr';
 import { pactBladeOf } from './pactBlade';
+import type { PactBlade } from './pactBlade';
 import { computeHealing } from './healing';
 import { computeSpellcasting } from './spellcasting';
 import type { SpellcastingResult } from './spellcasting';
@@ -72,6 +73,8 @@ export interface BuildContext {
   loadout: Loadout;
   /** What you roll to hit and for damage, per weapon in hand. */
   attacks: Attack[];
+  /** §184: what a Warlock's pact does for the weapon in the main hand. */
+  pactBlade?: PactBlade;
   /** Expected damage per round, across the plausible range of target ACs. */
   dpr: DprResult;
   /** What this character can restore, for the classes built to do it. */
@@ -446,6 +449,7 @@ export function deriveBuild(build: Build): BuildContext {
     weaponStyle: loadouts.style,
     loadout: loadouts.loadout,
     attacks,
+    pactBlade,
     spellcasting,
     healing: computeHealing({
       // Everything they can cast, granted spells included - a Life Cleric's
@@ -467,6 +471,8 @@ export function deriveBuild(build: Build): BuildContext {
       featIds,
       subclassIds,
       itemRiders: items.effects.damageRiders,
+      pactBlade,
+      pactSlot: spellcasting.pact?.level,
       itemExtraBonusAttack: items.effects.extraBonusAttack,
       advantage: build.combatAssumptions.advantage,
       concentrating: build.combatAssumptions.concentrating,

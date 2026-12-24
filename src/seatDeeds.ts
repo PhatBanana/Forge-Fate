@@ -21,6 +21,7 @@ import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, standUpFrom } fro
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
+import { doPact, pactOffers } from './pactHit';
 import { keepRage, rageOf, startRage } from './rage';
 
 /**
@@ -50,6 +51,9 @@ const LABELS: Record<Deed, string> = {
   innate: 'Innate Sorcery',
   rage: 'Rage',
   'keep-rage': 'Keep raging',
+  smite: 'Eldritch Smite',
+  'smite-prone': 'Eldritch Smite, knocked prone',
+  drain: 'Lifedrinker',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -95,6 +99,7 @@ export function deedsFor(
     if (quick.has(id)) deeds.push({ id, label: LABELS[id], bonus: true, ...more });
   };
 
+  for (const offer of pactOffers(view, me)) deeds.push({ ...offer, free: true });
   if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
   }
@@ -176,6 +181,12 @@ export function doDeed(
       const out = target && resolveGrab(view, view.roster, me.id, target.id, GRABS[id]!, field.sight, rng);
       if (!out?.said) return { why: 'You cannot reach them from here.' };
       return { roster: out.roster, lines: [out.said], events: out.events };
+    }
+    case 'smite':
+    case 'smite-prone':
+    case 'drain': {
+      const out = doPact(view, me, id, rng);
+      return out ? { roster: out.roster, lines: [out.line] } : { why: 'You cannot do that now.' };
     }
     case 'release':
       return said(releaseGrapple(view, view.roster, me) ?? view.roster);

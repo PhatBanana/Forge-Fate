@@ -174,6 +174,10 @@ export interface Attack {
   ability: Ability;
   toHit: number;
   damage: { dice: string; bonus: number; type: string };
+  /** §185: damage of another type on every hit, as 2014's Lifedrinker has. */
+  extra?: { dice: string; type: string };
+  /** The pact weapon, for what a hit with it lets a Warlock do. */
+  pact?: true;
   /** Itemised, the way the AC calculation is - no number is just asserted. */
   toHitLines: Line[];
   damageLines: Line[];
@@ -397,6 +401,13 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
   if (hasExtraAttack && hand === 'main') {
     notes.push('Extra Attack: this attack is made more than once on your turn.');
   }
+  const extra =
+    pact?.lifedrinker === 'every' ? { dice: String(Math.max(1, mods.cha)), type: 'necrotic' } : undefined;
+  if (extra) notes.push(`Lifedrinker: ${extra.dice} more necrotic damage on every hit.`);
+  if (pact?.lifedrinker === 'once') {
+    notes.push('Lifedrinker: 1d6 more necrotic, psychic or radiant damage on one hit a turn.');
+  }
+  if (pact?.smite) notes.push('Eldritch Smite: once a turn, a pact slot spent on a hit for force damage.');
   if (weapon.properties.includes('loading') && hasExtraAttack) {
     problems.push(
       `${weapon.name} has the Loading property: one shot per action, so Extra Attack does nothing with it.`,
@@ -409,6 +420,8 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
     ability,
     toHit,
     damage: { dice, bonus, type: weapon.damage.type },
+    ...(pact ? { pact: true as const } : {}),
+    ...(extra ? { extra } : {}),
     toHitLines,
     damageLines,
     notes,

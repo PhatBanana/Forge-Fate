@@ -48,7 +48,7 @@ import type { Resolution } from './fightEvents';
 
 /** Prone, added rather than toggled: shoving somebody already down must
     not stand them back up. */
-function knockProne(roster: Roster, id: string): Roster {
+export function knockProne(roster: Roster, id: string): Roster {
   const encNow = activeEncounter(roster);
   const c = encNow.combatants.find((x) => x.id === id);
   if (!c) return roster;

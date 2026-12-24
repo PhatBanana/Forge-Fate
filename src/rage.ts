@@ -119,7 +119,7 @@ export function strikeFor(ctx: BuildContext, play: PlayState, line: Attack): Str
   return {
     ...strike,
     label: `${strike.label} (Rage ${signed(extra)})`,
-    damage: [{ ...strike.damage[0], dice: damageOf(ctx, play, line) }],
+    damage: [{ ...strike.damage[0], dice: damageOf(ctx, play, line) }, ...strike.damage.slice(1)],
   };
 }
 

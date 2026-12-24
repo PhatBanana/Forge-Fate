@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DAMAGE_TYPES } from '../engine/defences';
 import { Panel } from './shared';
 
 /** The call being made: which save, against what, for how much. */
@@ -6,6 +7,8 @@ export interface SaveCall {
   ability: string;
   dc: number;
   damage: string;
+  /** §185: what kind, so resistances count. Empty leaves them out of it. */
+  type: string;
   /** Half on a pass - the commonest rider in the game, so it defaults on. */
   half: boolean;
   /** Magic Resistance answers a spell and not a rockfall. */
@@ -49,7 +52,7 @@ export function GroupSaves({
   onApply: (call: SaveCall) => void;
   onDiscard: () => void;
 }) {
-  const [form, setForm] = useState<SaveCall>({ ability: 'dex', dc: 15, damage: '', half: true, spell: true });
+  const [form, setForm] = useState<SaveCall>({ ability: 'dex', dc: 15, damage: '', type: '', half: true, spell: true });
 
   return (
     <Panel
@@ -88,6 +91,21 @@ export function GroupSaves({
             value={form.damage}
             onChange={(e) => setForm({ ...form, damage: e.target.value })}
           />
+        </label>
+        <label className="field field-sm">
+          <span>Type</span>
+          <select
+            value={form.type}
+            title="With a type, resistances, immunities and vulnerabilities count"
+            onChange={(e) => setForm({ ...form, type: e.target.value })}
+          >
+            <option value="">not said</option>
+            {DAMAGE_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="checkbox" style={{ alignSelf: 'center' }}>
           <input
@@ -144,7 +162,7 @@ export function GroupSaves({
               disabled={!Number(form.damage)}
               onClick={() => onApply(form)}
             >
-              Apply {form.damage || '—'} damage
+              Apply {form.damage || '—'} {form.type && `${form.type} `}damage
             </button>
             <button className="btn btn-sm" onClick={onDiscard}>
               Discard

@@ -1,6 +1,6 @@
 import type { Act, ActAsk, AttackOption, CastWay, GroundOption, SeatTurn, SpellOption } from './seatTurn';
 import type { Combatant, Square } from './encounter';
-import { appendLog, currentCombatant, distanceBetween, isRunning } from './encounter';
+import { appendLog, currentCombatant, distanceBetween, isRunning, turnKeyOf } from './encounter';
 import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
@@ -52,8 +52,7 @@ export interface Field extends StrikeContext {
 }
 
 /** One name for one turn: the same character next round is another. */
-export const turnKey = (view: FightView): string =>
-  `${view.encounter.round}:${currentCombatant(view.encounter)?.id ?? ''}`;
+export const turnKey = (view: FightView): string => turnKeyOf(view.encounter);
 
 const spellOf = (ctx: BuildContext, id: string): Spell =>
   [...spellsFor(ctx, 'action'), ...spellsFor(ctx, 'bonus')].find((s) => s.id === id)!;

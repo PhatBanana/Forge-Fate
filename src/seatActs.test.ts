@@ -587,6 +587,31 @@ describe('Rage', () => {
   });
 });
 
+/** §185: a 2024 bladelock in the wizard's place. */
+describe('Eldritch Smite from a seat', () => {
+  it('is a free deed once the blade has landed, and the ask does it', () => {
+    const roster = fight('c1', change('Goblin', { hp: 90, maxHp: 90, at: { x: 5, y: 3 } }));
+    const build: Build = {
+      ...mage(),
+      ruleset: '2024',
+      classes: [{ classId: 'warlock', level: 5 }],
+      weapons: { mainHandId: 'longsword', magicBonus: {} },
+      classOptionIds: ['pact-of-the-blade', 'eldritch-smite'],
+    };
+    const armed = { ...roster, entries: roster.entries.map((e) => (e.id === 'c1' ? { ...e, build } : e)) };
+    const t = table(armed);
+    expect(t.turn!.deeds.map((d) => d.id)).not.toContain('smite');
+    expect(done(t.act('c1', { type: 'attack', attackId: '0', target: t.id('Goblin') })).lines).toHaveLength(1);
+    const hit = table(done(t.act('c1', { type: 'attack', attackId: '0', target: t.id('Goblin') })).roster);
+    const offer = readTurn(JSON.parse(JSON.stringify(hit.turn)))!.deeds.find((d) => d.id === 'smite-prone');
+    expect(offer).toMatchObject({ free: true, label: 'Eldritch Smite 4d8, knocked prone' });
+    const after = done(hit.act('c1', { type: 'deed', deed: 'smite-prone' }));
+    expect(after.lines[0]).toMatch(/Eldritch Smite: 24 force to Goblin, knocked prone/);
+    expect(table(after.roster).turn!.deeds.map((d) => d.id)).not.toContain('smite');
+    expect('why' in table(after.roster).act('c1', { type: 'deed', deed: 'smite' })).toBe(true);
+  });
+});
+
 /** §182: a 2024 Sorcerer in the wizard's place. */
 describe('Innate Sorcery', () => {
   const sorcerer = (level: number, play = {}) => {

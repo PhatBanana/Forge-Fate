@@ -1,10 +1,11 @@
-import { appendLog, currentCombatant, isRunning, recordDamage } from './encounter';
+import { appendLog, currentCombatant, isRunning, recordDamage, turnKeyOf } from './encounter';
 import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterReaction } from './monsterInstance';
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { concentrationDc, damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { relentless } from './fightDamage';
+import { drainInto } from './pactHit';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
@@ -278,6 +279,16 @@ export function strikesInto(
   */
   let anyCrit = false;
   let hits = 0;
+  // §185: a hit with the pact weapon, for Lifedrinker now and a smite after.
+  const nowUp = turnKeyOf(enc);
+  const blade = attacker?.kind === 'character' ? view.buildOf(attacker.rosterId)?.pactBlade : undefined;
+  let mayDrain =
+    blade?.lifedrinker === 'once' &&
+    attacker?.kind === 'character' &&
+    updated.entries.find((e) => e.id === attacker.rosterId)?.play.turn.drained !== nowUp;
+  let drained = false;
+  let pactHit = false;
+  let pactCrit = false;
   const lines: string[] = [];
   /*
     What the defences had to say, gathered once rather than repeated per
@@ -347,6 +358,19 @@ export function strikesInto(
           : `${rolled.total} → ${through.dealt} ${part.type}`,
       );
       for (const note of through.notes) rulingNotes.add(note);
+    }
+    if (hit && strike.pact) {
+      pactHit = true;
+      pactCrit ||= crit;
+      if (mayDrain) {
+        const { rolled, type, through } = drainInto(view, target, crit, rng);
+        mayDrain = false;
+        drained = true;
+        dealt += through.dealt;
+        if (through.dealt > 0) felt.push(`${through.dealt} ${type}`);
+        parts.push(`${through.dealt === rolled ? rolled : `${rolled} → ${through.dealt}`} ${type} (Lifedrinker)`);
+        for (const note of through.notes) rulingNotes.add(note);
+      }
     }
     totalDamage += dealt;
     if (dealt > 0) hits += 1;
@@ -455,6 +479,11 @@ export function strikesInto(
   if (attacker?.kind === 'character' && target.kind === 'monster' && strikes.length) {
     const entry = next.entries.find((e) => e.id === attacker.rosterId);
     if (entry) next = updatePlay(next, entry.id, pressOn(entry.play));
+  }
+  if (attacker?.kind === 'character' && pactHit) {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    const turn = { pactHit: { on: nowUp, id: target.id, ...(pactCrit ? { crit: true as const } : {}) }, ...(drained ? { drained: nowUp } : {}) };
+    if (entry) next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, ...turn } });
   }
 
   // A token-click attack is taking the Attack action: the pip rides the

@@ -47,6 +47,8 @@ export interface Strike {
   spell?: boolean;
   /** §182: what gives the roll advantage, when it is the attack's own doing. */
   favoured?: string;
+  /** §185: made with a Warlock's pact weapon. */
+  pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */
   halfOnMiss?: boolean;
   /**
@@ -152,7 +154,9 @@ export const strikeOfLine = (line: Attack): Strike => ({
       dice: `${line.damage.dice}${line.damage.bonus ? signed(line.damage.bonus) : ''}`,
       type: line.damage.type,
     },
+    ...(line.extra ? [line.extra] : []),
   ],
+  ...(line.pact ? { pact: true } : {}),
 });
 
 /** An ability as a strike, or null when it is not an attack at all. */

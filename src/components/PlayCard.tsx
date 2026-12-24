@@ -63,6 +63,7 @@ export function PlayCard({
   onEscapeGrapple,
   onStandUp,
   onReleaseGrapple,
+  onHit,
   onHide,
   foesBeside,
   silenced,
@@ -91,6 +92,8 @@ export function PlayCard({
   onStandUp?: { feet: number; act: () => void };
   /** Offered only while they are holding somebody. */
   onReleaseGrapple?: () => void;
+  /** §185: what may be added to a hit just made. */
+  onHit?: { label: string; act: () => void }[];
   onHide?: () => void;
   foesBeside?: { id: string; name: string }[];
   /**
@@ -270,6 +273,7 @@ export function PlayCard({
           onEscapeGrapple={onEscapeGrapple}
           onStandUp={onStandUp}
           onReleaseGrapple={onReleaseGrapple}
+          onHit={onHit}
           onHide={onHide}
           foesBeside={foesBeside}
           silenced={silenced}

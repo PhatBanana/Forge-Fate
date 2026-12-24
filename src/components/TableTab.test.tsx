@@ -4383,6 +4383,43 @@ describe('ground that helps, and ground that picks a side', () => {
     expect(bonusIn(after) - bonusIn(before)).toBe(3);
   });
 
+  it('halves a group save\u2019s slashing for somebody raging, and only with the type said', async () => {
+    const user = userEvent.setup();
+    const start = party();
+    const raging = {
+      ...start,
+      entries: start.entries.map((e, i) =>
+        i === 0
+          ? {
+              ...e,
+              build: { ...e.build, classes: [{ classId: 'barbarian' as const, level: 5 }], defenses: { ...e.build.defenses, armorId: 'none' } },
+              play: { ...e.play, rage: { rounds: 10 } },
+            }
+          : e,
+      ),
+    };
+    const view = setup(raging);
+    await open(user, 'Party');
+    await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
+    await open(user, 'Areas');
+    const wounds = async (type: string) => {
+      const was = view.roster.entries[0].play.currentHp;
+      fireEvent.change(screen.getByLabelText('DC'), { target: { value: '99' } });
+      fireEvent.change(screen.getByLabelText('Damage'), { target: { value: '10' } });
+      await user.selectOptions(screen.getByLabelText('Type'), type);
+      await user.click(screen.getByRole('button', { name: /roll the room/i }));
+      await user.click(screen.getByRole('button', { name: /^apply 10/i }));
+      const now = view.roster.entries[0].play.currentHp!;
+      return was === null ? null : was - now;
+    };
+    // The first blow comes off full, which is stored as null.
+    await wounds('');
+    expect(await wounds('')).toBe(10);
+    expect(await wounds('slashing')).toBe(5);
+    expect(logOf(view)).toMatch(/resists slashing: 10 → 5/);
+    expect(await wounds('fire')).toBe(10);
+  });
+
   it('burns the goblin standing in Spirit Guardians and not the fighter', async () => {
     const user = userEvent.setup();
     const view = setup({ ...party(), encounter: { ...emptyEncounter(), mapRooms: 0 } });

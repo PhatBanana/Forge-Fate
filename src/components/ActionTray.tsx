@@ -62,6 +62,7 @@ export function CommandMenu({
   onEscapeGrapple,
   onStandUp,
   onReleaseGrapple,
+  onHit,
   onHide,
   foesBeside = [],
   silenced,
@@ -106,6 +107,8 @@ export function CommandMenu({
    * a command the rules refuse would be worse than one that hides it.
    */
   onStandUp?: { feet: number; act: () => void };
+  /** §185: what a hit just made lets them add, which takes no action. */
+  onHit?: { label: string; act: () => void }[];
   /** Offered only while they are holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /** Roll Stealth and hide, through the battlefield's own machinery. The
@@ -446,6 +449,8 @@ export function CommandMenu({
         <>
           {slot === 'bonus' && rage?.why && <p className="cmd-note">Rage: {rage.why}.</p>}
           <div className="cmd-grid">
+            {onHit?.map(({ label, act }) =>
+              item(label, () => { act(); done(); }, 'Added to the hit just made. It takes no action.'))}
             {slot === 'action' && onMoveCommand &&
               item(
                 'Move',

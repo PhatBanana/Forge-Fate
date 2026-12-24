@@ -62,7 +62,7 @@ export interface ParsedDefence {
   source: string;
 }
 
-const DAMAGE_TYPES = [
+export const DAMAGE_TYPES = [
   'acid',
   'bludgeoning',
   'cold',

@@ -10,6 +10,7 @@ import type { HeldFeature } from './features';
 import type { ClassSlice } from './character';
 import { rageDamage } from './rageDamage';
 import type { ItemEffects } from './items';
+import type { PactBlade } from './pactBlade';
 import { averageRoll, damageRolls, rayBonus } from './spellEffects';
 import { sourceForSpell } from './spellcasting';
 import type { CastingSource } from './spellcasting';
@@ -225,6 +226,9 @@ export interface DprInput {
   proficiency: number;
   featIds: Set<string>;
   subclassIds: Set<string>;
+  /** §185: Lifedrinker and Eldritch Smite, and the slot the smite spends. */
+  pactBlade?: PactBlade;
+  pactSlot?: number;
   /** Assume advantage on every attack. */
   advantage: boolean;
   /** Assume a concentration buff such as Hunter's Mark is up. */
@@ -374,7 +378,13 @@ function smiteDice(slices: ClassSlice[]): number {
 
 export function computeDpr(input: DprInput): DprResult {
   const { build, attacks, features, slices, featIds, totalLevel } = input;
-  const itemRiders = input.itemRiders ?? [];
+  const { pactBlade } = input;
+  const itemRiders = [
+    ...(input.itemRiders ?? []),
+    ...(pactBlade?.lifedrinker === 'every'
+      ? [{ label: 'Lifedrinker', flat: Math.max(1, input.mods.cha), type: 'necrotic', when: 'hit' as const }]
+      : []),
+  ];
   const itemExtraBonusAttack = input.itemExtraBonusAttack ?? false;
   const options = new Set(build.classOptionIds);
   const notes: string[] = [];
@@ -475,7 +485,10 @@ export function computeDpr(input: DprInput): DprResult {
 
   // -- once-per-turn riders --------------------------------------------------
   const sneakDice = sneakAttackDice(slices);
-  const tabled = tabledRiders(slices);
+  const tabled = [
+    ...tabledRiders(slices),
+    ...(pactBlade?.lifedrinker === 'once' ? [{ name: 'Lifedrinker', die: 6, dice: 1 }] : []),
+  ];
   // These are spells, so they count when the character actually has them - not
   // merely because they are the right class.
   const spells = new Set(build.spellIds);
@@ -574,7 +587,10 @@ export function computeDpr(input: DprInput): DprResult {
   const sustainedAt = (ac: number): number => sustainedWith(ac, bestBuffAt(ac));
 
   // -- nova ------------------------------------------------------------------
-  const smite = smiteDice(slices);
+  const smites = [
+    { name: 'Divine Smite', dice: smiteDice(slices) },
+    { name: 'Eldritch Smite', dice: pactBlade?.smite && input.pactSlot ? 1 + input.pactSlot : 0 },
+  ].filter((s) => s.dice > 0);
   /*
     Read by tag, not by name. This was `f.name === 'Action Surge'` until the
     SRD audit renamed the row "Action Surge (1 use)" to match the source's own
@@ -591,7 +607,7 @@ export function computeDpr(input: DprInput): DprResult {
       const power = canPowerAttack && perSwing(ac, true, toHit) > perSwing(ac, false, toHit);
       total += swings * perSwing(ac, power, toHit);
     }
-    if (smite) {
+    for (const { dice: smite } of smites) {
       // One smite on the first hit of the round.
       const odds = oddsFor(main.toHit, ac, critOn, input.advantage);
       const chanceAnyHits = 1 - (1 - odds.hit) ** swings;
@@ -732,10 +748,10 @@ export function computeDpr(input: DprInput): DprResult {
       detail: 'Once per short rest.',
     });
   }
-  if (smite) {
+  for (const { name, dice: smite } of smites) {
     const chanceAnyHits = 1 - (1 - odds.hit) ** swings;
     lines.push({
-      label: `Divine Smite ${smite}d8 (nova only)`,
+      label: `${name} ${smite}d8 (nova only)`,
       value: round(chanceAnyHits * averageDice(smite, 8) + odds.crit * averageDice(smite, 8)),
       detail: 'One slot, on the first hit.',
     });
