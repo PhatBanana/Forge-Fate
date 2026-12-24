@@ -172,7 +172,7 @@ await dm.getByRole('button', { name: 'Put everyone on the map' }).click();
 await dm.waitForTimeout(1500);
 await dm.screenshot({ path: 'scratchpad/run175-art-dm.png' });
 await player.waitForTimeout(800);
-const pieces = player.heard.map((f) => JSON.parse(f)).filter((m) => m.kind === 'art');
+const pieces = player.heard.filter(Boolean).map((f) => JSON.parse(f)).filter((m) => m.kind === 'art');
 say(pieces.length > 0, `the player is sent the picture in pieces (${pieces.length})`);
 say(Math.max(0, ...pieces.map((m) => m.src.length)) < 300_000, `the largest is ${Math.round(Math.max(0, ...pieces.map((m) => m.src.length)) / 1024)} kB`);
 const magenta = await player.evaluate(async (srcs) => {

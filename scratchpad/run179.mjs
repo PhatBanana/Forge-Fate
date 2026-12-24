@@ -185,7 +185,7 @@ await player.waitForTimeout(800);
 await dm.getByRole('button', { name: /start the fight/i }).first().click();
 await player.waitForTimeout(1500);
 
-const sent = () => player.frames_.map((f) => JSON.parse(f)).filter((m) => m.kind === 'art' && m.src);
+const sent = () => player.frames_.filter(Boolean).map((f) => JSON.parse(f)).filter((m) => m.kind === 'art' && m.src);
 // The newest of each piece, as the phone holds them.
 const from = (floor) => Object.values(Object.fromEntries(sent().filter((m) => Math.floor(m.at[0] / 125) === floor).map((m) => [m.at, m.src])));
 /** One square of a piece, in pixels. */

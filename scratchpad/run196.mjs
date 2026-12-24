@@ -137,9 +137,10 @@ for (const [device, options, theme] of [
   const why = await player.evaluate(async ({ url, room, question }) => {
     const at = new URL(url);
     at.searchParams.set('room', room);
+    at.searchParams.set('me', localStorage.getItem('dnd-forge:device:v1')); // §193: as the phone in the chair
     const ws = new WebSocket(at);
     const heard = [];
-    ws.onmessage = (e) => heard.push(JSON.parse(e.data));
+    ws.onmessage = (e) => { const text = String(e.data).replace(/^[^{]*/, ''); if (text) heard.push(JSON.parse(text)); };
     await new Promise((ok) => (ws.onopen = ok));
     ws.send(JSON.stringify({ kind: 'act', rosterId: 'a', id: 'late', turn: question, act: { type: 'react', question, take: true } }));
     ws.send(JSON.stringify({ kind: 'act', rosterId: 'a', id: 'odd', turn: question, act: { type: 'react', question, take: 'yes' } }));

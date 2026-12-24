@@ -160,7 +160,7 @@ for (const [device, options, theme, me, name] of [
     at.searchParams.set('me', localStorage.getItem('dnd-forge:device:v1')); // §193: as the phone in the chair
     const ws = new WebSocket(at);
     const heard = [];
-    ws.onmessage = (e) => heard.push(JSON.parse(String(e.data).replace(/^[^{]*/, '')));
+    ws.onmessage = (e) => { const text = String(e.data).replace(/^[^{]*/, ''); if (text) heard.push(JSON.parse(text)); }; // §193: the first says only its name
     await new Promise((ok) => (ws.onopen = ok));
     const ask = { kind: 'act', rosterId, id: 'forged', turn: '1:k1', act: { type: 'attack', attackId: '0', target: 'm1' } };
     ws.send(JSON.stringify(ask));
