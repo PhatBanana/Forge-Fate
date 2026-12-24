@@ -1903,7 +1903,7 @@ describe('the 2024 class resources against SRD 5.2', () => {
   /** Ki is Focus in 2024, which is a rename and not a second resource. */
   it('renames Ki to Focus Points without duplicating it', () => {
     expect(resourcesForClass('monk', '2014').map((r) => r.name)).toEqual(['Ki points']);
-    expect(resourcesForClass('monk', '2024').map((r) => r.name)).toEqual(['Focus Points']);
+    expect(resourcesForClass('monk', '2024').map((r) => r.name)).toEqual(['Focus Points', 'Uncanny Metabolism']);
   });
 
   /**

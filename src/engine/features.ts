@@ -1,4 +1,6 @@
-import type { Ruleset } from '../types';
+import type { Build, Ruleset } from '../types';
+import { CLASS_OPTIONS_BY_ID } from '../data/classOptions';
+import type { ClassOption } from '../data/classOptions';
 import { classFeaturesAt } from '../data/classFeatures';
 import type { ClassFeature, ClassOptionKind, FeatureTag } from '../data/classFeatures';
 import { subclassLevelFor } from '../data/classes';
@@ -92,8 +94,30 @@ export function optionSlots(features: HeldFeature[], kind: ClassOptionKind): num
     .reduce((sum, f) => sum + f.grants!.count, 0);
 }
 
+/** What an order needs to be read off: the edition, and what was chosen. */
+export type Orders = Pick<Build, 'ruleset' | 'classOptionIds'>;
+
+/**
+ * §169: the Divine and Primal Order this character follows.
+ *
+ * Read from the slices rather than from features because armor and weapon
+ * training is worked out before features are. One each: a second choice on the
+ * sheet is an overspend for the build review to name, not a second grant.
+ */
+export function ordersOf(slices: ClassSlice[], { ruleset, classOptionIds }: Orders): ClassOption[] {
+  if (ruleset !== '2024') return [];
+  return (['divine-order', 'primal-order'] as const).flatMap((kind) => {
+    const chosen = classOptionIds
+      .map((id) => CLASS_OPTIONS_BY_ID[id])
+      .find((option) => option?.kind === kind && slices.some((s) => s.klass.id === option.classId));
+    return chosen ?? [];
+  });
+}
+
 /** Every option kind this character has any slots in, in a stable order. */
 export const OPTION_KINDS: ClassOptionKind[] = [
+  'divine-order',
+  'primal-order',
   'fighting-style',
   'pact-boon',
   'invocation',

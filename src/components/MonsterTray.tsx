@@ -7,6 +7,7 @@ import { defaultRng, rollDie } from '../engine/dice';
 import { routinesFor, strikeOf } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
+import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import { saveAttackOf } from '../engine/saveAttack';
 import type { Casting } from '../fightSpells';
 
@@ -129,6 +130,32 @@ export function MonsterCommandMenu({
       {count !== undefined && <em>{count}</em>}
     </button>
   );
+
+  /*
+    §169: held fast, there is nothing on this menu to do. Said rather than
+    shown empty, and the recharge die stays, because a breath comes back at the
+    start of a turn whether or not anybody can breathe it.
+  */
+  const held = cannotAct(combatant.conditions);
+  if (held) {
+    const walks = onMove && speedUnderConditions(1, combatant.conditions) > 0;
+    const spent = announced.flatMap((ability) => {
+      const usage = parseUsage(ability.usage);
+      return usage?.kind === 'recharge' && !gate(ability).ok ? [{ ability, min: usage.min }] : [];
+    });
+    return (
+      <div className="cmd-menu" role="menu" aria-label={`${combatant.label}'s actions`}>
+        <p className="cmd-note">{held}: no actions, bonus actions or reactions.</p>
+        <div className="cmd-grid">
+          {walks && item('Move', () => onMove(), 'It can still walk — it cannot do anything else')}
+          {onReleaseGrapple && item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding')}
+          {spent.map(({ ability, min }) =>
+            item(`${ability.name}: roll recharge`, () => rechargeRoll(ability, min), `${ability.usage} brings it back`),
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -224,7 +224,7 @@ describe('armor proficiency', () => {
         featIds: ['heavily-armored'],
       }),
     );
-    const profs = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build.ruleset);
+    const profs = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build);
     expect([...profs].sort()).toEqual(['heavy', 'light', 'medium']);
   });
 
@@ -232,7 +232,7 @@ describe('armor proficiency', () => {
     const early = deriveBuild(
       build({ raceId: 'human', classes: [{ classId: 'cleric', level: 1, subclassId: 'life' }] }),
     );
-    expect(armorProficiencies(early.slices, early.race, early.featIds, early.build.ruleset).has('heavy')).toBe(
+    expect(armorProficiencies(early.slices, early.race, early.featIds, early.build).has('heavy')).toBe(
       true,
     );
 
@@ -240,7 +240,7 @@ describe('armor proficiency', () => {
       build({ raceId: 'human', classes: [{ classId: 'warlock', level: 1, subclassId: 'hexblade' }] }),
     );
     expect(
-      armorProficiencies(warlock2.slices, warlock2.race, warlock2.featIds, warlock2.build.ruleset).has(
+      armorProficiencies(warlock2.slices, warlock2.race, warlock2.featIds, warlock2.build).has(
         'medium',
       ),
     ).toBe(true);
@@ -270,7 +270,7 @@ describe('armor proficiency', () => {
       );
 
     const heavy = (ctx: ReturnType<typeof cleric>) =>
-      armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build.ruleset).has('heavy');
+      armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build).has('heavy');
 
     expect(heavy(cleric('2014', 1))).toBe(true);
     expect(heavy(cleric('2024', 1))).toBe(false);
@@ -286,7 +286,7 @@ describe('armor proficiency', () => {
         baseScores: { str: 15, dex: 14, con: 14, int: 8, wis: 10, cha: 8 },
       }),
     );
-    const profs = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build.ruleset);
+    const profs = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build);
     expect(bestArmorFor(profs, ctx.mods, ctx.scores, 10)).toBe('plate');
 
     // Strength 10 rules plate and splint out on the speed penalty.
@@ -463,8 +463,8 @@ describe('proficiency from a multiclass dip', () => {
   const profs = (classes: Build['classes']) => {
     const ctx = deriveBuild({ ...emptyBuild(), raceId: 'human', classes });
     return {
-      armor: armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build.ruleset),
-      weapons: weaponProficiencies(ctx.slices, ctx.race, ctx.build.ruleset),
+      armor: armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build),
+      weapons: weaponProficiencies(ctx.slices, ctx.race, ctx.build),
     };
   };
 

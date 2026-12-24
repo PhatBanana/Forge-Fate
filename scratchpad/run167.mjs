@@ -14,7 +14,7 @@ const problems = [];
 const say = (ok, what) => { console.log(`${ok ? '  ok ' : ' FAIL'}  ${what}`); if (!ok) problems.push(what); };
 const browser = await chromium.launch({ executablePath: EXE });
 
-// An Intelligence no die can answer, so every save in here fails.
+// The dice are held low below, so every save in here fails.
 const party = [{
   id: 'w', updatedAt: 1,
   build: {
@@ -43,6 +43,8 @@ for (const theme of ['dark', 'light']) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
+  // Not one constant: ids are drawn from it too.
+  await page.addInitScript(() => { const roll = Math.random; Math.random = () => roll() * 0.04; });
   await page.addInitScript(([t, roster]) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');

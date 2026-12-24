@@ -45,7 +45,9 @@ export interface Overspend {
     | 'pact-boon'
     | 'invocation'
     | 'metamagic'
-    | 'maneuver';
+    | 'maneuver'
+    | 'divine-order'
+    | 'primal-order';
   /** Plural noun for a sentence: "cantrips", "Eldritch Invocations". */
   label: string;
   allowed: number;

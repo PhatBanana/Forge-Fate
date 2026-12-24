@@ -287,7 +287,7 @@ export function CharacterSheet({
   const { build, proficiencies: profs, spellcasting: casting } = ctx;
   const details = build.details;
   const background = build.backgroundId ? BACKGROUNDS_BY_ID[build.backgroundId] : undefined;
-  const armor = [...armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build.ruleset)];
+  const armor = [...armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build)];
   const setDetail = (partial: Partial<CharacterDetails>) =>
     onBuildChange({ ...build, details: { ...details, ...partial } });
 

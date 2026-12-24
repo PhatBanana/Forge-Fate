@@ -7,7 +7,7 @@ import { BACKGROUNDS_BY_ID } from '../data/backgrounds';
 import { featById } from '../data/feats';
 import { ARMOR_BY_ID } from '../data/armor';
 import type { ClassSlice } from './character';
-import { featureCount, featureWithTag, hasFeatureTag } from './features';
+import { featureCount, featuresFor, featureWithTag, hasFeatureTag, ordersOf } from './features';
 import type { HeldFeature } from './features';
 
 /**
@@ -130,6 +130,8 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
         : (slice.klass.multiclass?.skills?.count ?? 0);
   }
 
+  skillPicks += furtherPicks(input).reduce((sum, source) => sum + source.count, 0);
+
   let expertisePicks = featureCount(input.features, 'expertise');
 
   let openLanguages = 0;
@@ -188,6 +190,9 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
   const armor = ARMOR_BY_ID[build.defenses.armorId];
   const observant = allFeatIds.some((id) => featById(id, ruleset)?.grants?.passive?.length);
 
+  const orders = ordersOf(slices, build);
+  const wisdom = Math.max(1, mods.wis);
+
   const skills: SkillLine[] = SKILLS.map((skill) => {
     const sources = granted.get(skill.id) ?? [];
     const proficient = sources.length > 0;
@@ -200,6 +205,11 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
     else if (halfApplies) modifier += Math.floor(proficiency / 2);
 
     const lineNotes: string[] = [];
+    for (const order of orders) {
+      if (!order.wisdomOn?.includes(skill.id)) continue;
+      modifier += wisdom;
+      lineNotes.push(`${order.name}: +${wisdom} from your Wisdom.`);
+    }
     if (halfApplies) lineNotes.push(`${half}: half your proficiency bonus, rounded down.`);
     if (hasExpertise) lineNotes.push('Expertise: double proficiency bonus.');
     if (skill.id === 'stealth' && armor?.stealthDisadvantage) {
@@ -269,6 +279,17 @@ export interface PickSource {
   from: Set<SkillId> | null;
 }
 
+/** §169: picks a feature adds from its class's list, like Primal Knowledge. */
+function furtherPicks({ build, slices }: PickContext): PickSource[] {
+  return slices.flatMap((slice) =>
+    featuresFor([slice], build.ruleset).flatMap((f) =>
+      f.skillPicks
+        ? [{ label: f.name, count: f.skillPicks, from: new Set(skillChoicesFor(slice.klass, build.ruleset).from) }]
+        : [],
+    ),
+  );
+}
+
 export function pickSources(input: PickContext): PickSource[] {
   const sources: PickSource[] = [];
   const { build, race, slices } = input;
@@ -301,6 +322,7 @@ export function pickSources(input: PickContext): PickSource[] {
       from: new Set(dip.from),
     });
   }
+  sources.push(...furtherPicks(input));
   for (const id of input.featIds) {
     const feat = featById(id, build.ruleset);
     const skills = feat?.grants?.skills;

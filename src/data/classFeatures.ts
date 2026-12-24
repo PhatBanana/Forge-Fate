@@ -42,7 +42,9 @@ export type ClassOptionKind =
   | 'invocation'
   | 'metamagic'
   | 'maneuver'
-  | 'pact-boon';
+  | 'pact-boon'
+  | 'divine-order'
+  | 'primal-order';
 
 export interface ClassFeature {
   level: number;
@@ -53,6 +55,12 @@ export interface ClassFeature {
   tags?: FeatureTag[];
   /** Choices this feature opens: two invocations, three maneuvers, a style. */
   grants?: { kind: ClassOptionKind; count: number };
+  /** §169: saving throws it makes you proficient in. */
+  saves?: Ability[];
+  /** §169: spells it keeps prepared for you, by id, free of the count. */
+  prepared?: string[];
+  /** §169: further picks from the class's own skill list. */
+  skillPicks?: number;
   /** For 'expertise': how many skills this grant covers. */
   count?: number;
   /**
@@ -125,7 +133,7 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 2, name: 'Reckless Attack', summary: 'Advantage on your Strength attacks, and everyone gets advantage on you. Usually worth it.' },
     { level: 2, name: 'Danger Sense', summary: 'Advantage on Dexterity saves against effects you can see.', rulesets: ['2014'] },
     { level: 2, name: 'Danger Sense', summary: 'Advantage on Dexterity saves unless you are incapacitated.', rulesets: ['2024'] },
-    { level: 3, name: 'Primal Knowledge', summary: 'Another skill from the Barbarian list, and while raging Acrobatics, Intimidation, Perception, Stealth and Survival can be Strength checks.', rulesets: ['2024'] },
+    { level: 3, name: 'Primal Knowledge', summary: 'Another skill from the Barbarian list, and while raging Acrobatics, Intimidation, Perception, Stealth and Survival can be Strength checks.', rulesets: ['2024'], skillPicks: 1 },
     { level: 5, name: 'Extra Attack', summary: 'Attack twice with the Attack action.', tags: ['extra-attack'] },
     { level: 5, name: 'Fast Movement', summary: '+10 feet of speed while not in heavy armor.' },
     { level: 7, name: 'Feral Instinct', summary: 'Advantage on initiative, and you can act while surprised if you rage first.', rulesets: ['2014'] },
@@ -178,13 +186,13 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 18, name: 'Magical Secrets', summary: 'Two more spells from any class list.', rulesets: ['2014'] },
     { level: 18, name: 'Superior Inspiration', summary: 'Roll initiative with fewer than two uses of Bardic Inspiration and you go back up to two.', rulesets: ['2024'] },
     { level: 20, name: 'Superior Inspiration', summary: 'Regain Bardic Inspiration uses when you roll initiative.', rulesets: ['2014'] },
-    { level: 20, name: 'Words of Creation', summary: 'Power Word Heal and Power Word Kill are always prepared, and each can take a second target within 10 feet of the first.', rulesets: ['2024'] },
+    { level: 20, name: 'Words of Creation', summary: 'Power Word Heal and Power Word Kill are always prepared, and each can take a second target within 10 feet of the first.', rulesets: ['2024'], prepared: ['power-word-heal', 'power-word-kill'] },
   ],
 
   cleric: [
     { level: 1, name: 'Spellcasting', summary: 'Full caster on Wisdom, preparing from the whole Cleric list every day.' },
     { level: 1, name: 'Divine Domain', summary: 'Your subclass, chosen at 1st level.', rulesets: ['2014'] },
-    { level: 1, name: 'Divine Order', summary: 'Protector for martial weapons and heavy armor, or Thaumaturge for a cantrip and your Wisdom on Arcana and Religion checks.', rulesets: ['2024'] },
+    { level: 1, name: 'Divine Order', summary: 'Protector for martial weapons and heavy armor, or Thaumaturge for a cantrip and your Wisdom on Arcana and Religion checks.', rulesets: ['2024'], grants: { kind: 'divine-order', count: 1 } },
     { level: 2, name: 'Channel Divinity (1/rest)', summary: 'One use of Channel Divinity, back on a short rest.', rulesets: ['2014'] },
     { level: 2, name: 'Channel Divinity: Turn Undead', summary: 'Undead within 30 feet that fail a Wisdom save flee for a minute.', rulesets: ['2014'] },
     { level: 2, name: 'Channel Divinity', summary: 'Two uses, rising to four by 18. A short rest returns one, a long rest all of them.', rulesets: ['2024'] },
@@ -211,8 +219,8 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
   druid: [
     { level: 1, name: 'Druidic', summary: 'A secret language, and you can leave hidden messages in it.', rulesets: ['2014'] },
     { level: 1, name: 'Spellcasting', summary: 'Full caster on Wisdom, preparing from the whole Druid list every day.' },
-    { level: 1, name: 'Druidic', summary: 'A secret language you can leave hidden messages in, and Speak with Animals is always prepared.', rulesets: ['2024'] },
-    { level: 1, name: 'Primal Order', summary: 'Warden for martial weapons and medium armor, or Magician for a cantrip and your Wisdom on Arcana and Nature checks.', rulesets: ['2024'] },
+    { level: 1, name: 'Druidic', summary: 'A secret language you can leave hidden messages in, and Speak with Animals is always prepared.', rulesets: ['2024'], prepared: ['speak-with-animals'] },
+    { level: 1, name: 'Primal Order', summary: 'Warden for martial weapons and medium armor, or Magician for a cantrip and your Wisdom on Arcana and Nature checks.', rulesets: ['2024'], grants: { kind: 'primal-order', count: 1 } },
     { level: 2, name: 'Wild Shape', summary: 'Turn into a beast twice per short rest. Circle of the Moon makes this a combat form; otherwise it is utility.', rulesets: ['2014'] },
     { level: 2, name: 'Wild Shape', summary: 'Turn into one of four known beasts as a bonus action. Two uses, rising to four by 17. A short rest returns one, a long rest all of them.', rulesets: ['2024'] },
     { level: 2, name: 'Wild Companion', summary: 'Spend a spell slot or a use of Wild Shape to cast Find Familiar.', rulesets: ['2024'] },
@@ -293,8 +301,8 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 10, name: 'Self-Restoration', summary: 'Shed charmed, frightened or poisoned at the end of each of your turns, and never tire from hunger or thirst.', rulesets: ['2024'] },
     { level: 13, name: 'Tongue of the Sun and Moon', summary: 'Understand and be understood in any language.', rulesets: ['2014'] },
     { level: 13, name: 'Deflect Energy', summary: 'Deflect Attacks works against every damage type.', rulesets: ['2024'] },
-    { level: 14, name: 'Diamond Soul', summary: 'Proficiency in every saving throw, and reroll failures for ki.', rulesets: ['2014'] },
-    { level: 14, name: 'Disciplined Survivor', summary: 'Proficiency in every saving throw, and reroll a failure for 1 Focus Point.', rulesets: ['2024'] },
+    { level: 14, name: 'Diamond Soul', summary: 'Proficiency in every saving throw, and reroll failures for ki.', rulesets: ['2014'], saves: ['str', 'dex', 'con', 'int', 'wis', 'cha'] },
+    { level: 14, name: 'Disciplined Survivor', summary: 'Proficiency in every saving throw, and reroll a failure for 1 Focus Point.', rulesets: ['2024'], saves: ['str', 'dex', 'con', 'int', 'wis', 'cha'] },
     { level: 15, name: 'Timeless Body', summary: 'You stop ageing and no longer need food.', rulesets: ['2014'] },
     { level: 15, name: 'Perfect Focus', summary: 'Roll initiative with 3 or fewer Focus Points and you go back up to 4, if you do not use Uncanny Metabolism.', rulesets: ['2024'] },
     { level: 18, name: 'Empty Body', summary: 'Invisibility and resistance for ki, and Astral Projection.', rulesets: ['2014'] },
@@ -312,13 +320,13 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 2, name: 'Fighting Style', summary: 'A combat specialisation you keep for the whole character.', tags: ['fighting-style'], grants: { kind: 'fighting-style', count: 1 } },
     { level: 2, name: 'Spellcasting', summary: 'Half caster on Charisma, preparing from the Paladin list.', rulesets: ['2014'] },
     { level: 2, name: 'Divine Smite', summary: 'Burn a spell slot on a hit for 2d8 radiant, more against undead and fiends. Nova damage on demand.', rulesets: ['2014'] },
-    { level: 2, name: 'Paladin\'s Smite', summary: 'Divine Smite is always prepared, and you can cast it without a slot once per long rest.', rulesets: ['2024'] },
+    { level: 2, name: 'Paladin\'s Smite', summary: 'Divine Smite is always prepared, and you can cast it without a slot once per long rest.', rulesets: ['2024'], prepared: ['divine-smite'] },
     { level: 3, name: 'Divine Health', summary: 'Immune to disease.', rulesets: ['2014'] },
     { level: 3, name: 'Channel Divinity', summary: 'Your Oath\'s two Channel Divinity options, once per short rest.', rulesets: ['2014'] },
     { level: 3, name: 'Channel Divinity', summary: 'Two uses, and a third at 11. A short rest returns one, a long rest all of them.', rulesets: ['2024'] },
     { level: 3, name: 'Channel Divinity: Divine Sense', summary: 'For 10 minutes, know where every celestial, fiend and undead within 60 feet is.', rulesets: ['2024'] },
     { level: 5, name: 'Extra Attack', summary: 'Attack twice with the Attack action.', tags: ['extra-attack'] },
-    { level: 5, name: 'Faithful Steed', summary: 'Find Steed is always prepared, and you can cast it without a slot once per long rest.', rulesets: ['2024'] },
+    { level: 5, name: 'Faithful Steed', summary: 'Find Steed is always prepared, and you can cast it without a slot once per long rest.', rulesets: ['2024'], prepared: ['find-steed'] },
     { level: 6, name: 'Aura of Protection', summary: 'You and nearby allies add your Charisma to every saving throw. Arguably the strongest defensive feature in 5e.' },
     { level: 9, name: 'Abjure Foes', summary: 'Spend a Channel Divinity to frighten up to your Charisma modifier in creatures within 60 feet. Each can only move, act or take a bonus action on its turn.', rulesets: ['2024'] },
     { level: 10, name: 'Aura of Courage', summary: 'You and nearby allies cannot be frightened.' },
@@ -336,7 +344,7 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
   ranger: [
     { level: 1, name: 'Favored Enemy', summary: 'Advantage on tracking one creature type, and a language. Weak, and 2024 replaced it.', rulesets: ['2014'] },
     { level: 1, name: 'Natural Explorer', summary: 'Travel benefits in one terrain type. Heavily campaign-dependent.', rulesets: ['2014'] },
-    { level: 1, name: 'Favored Enemy', summary: 'Hunter\'s Mark is always prepared, with two free castings per long rest, rising to six by 17.', rulesets: ['2024'] },
+    { level: 1, name: 'Favored Enemy', summary: 'Hunter\'s Mark is always prepared, with two free castings per long rest, rising to six by 17.', rulesets: ['2024'], prepared: ['hunters-mark'] },
     { level: 1, name: 'Spellcasting', summary: 'Half caster on Wisdom, preparing from the Ranger list. You can replace one spell on a long rest.', rulesets: ['2024'] },
     { level: 1, name: 'Weapon Mastery', summary: 'The mastery property of two kinds of weapon you are proficient with. Swap them on a long rest.', rulesets: ['2024'] },
     { level: 2, name: 'Fighting Style', summary: 'A combat specialisation you keep for the whole character.', tags: ['fighting-style'], grants: { kind: 'fighting-style', count: 1 } },
@@ -382,8 +390,8 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 11, name: 'Improved Cunning Strike', summary: 'Use two Cunning Strike effects on one Sneak Attack.', rulesets: ['2024'] },
     { level: 14, name: 'Blindsense', summary: 'Sense hidden and invisible creatures within 10 feet.', rulesets: ['2014'] },
     { level: 14, name: 'Devious Strikes', summary: 'Three more Cunning Strike effects: daze for 2 dice, blind for 3, knock out for 6.', rulesets: ['2024'] },
-    { level: 15, name: 'Slippery Mind', summary: 'Proficiency in Wisdom saving throws.', rulesets: ['2014'] },
-    { level: 15, name: 'Slippery Mind', summary: 'Proficiency in Wisdom and Charisma saving throws.', rulesets: ['2024'] },
+    { level: 15, name: 'Slippery Mind', summary: 'Proficiency in Wisdom saving throws.', rulesets: ['2014'], saves: ['wis'] },
+    { level: 15, name: 'Slippery Mind', summary: 'Proficiency in Wisdom and Charisma saving throws.', rulesets: ['2024'], saves: ['wis', 'cha'] },
     { level: 18, name: 'Elusive', summary: 'No attack roll has advantage against you while you are not incapacitated.' },
     { level: 20, name: 'Stroke of Luck', summary: 'Turn a miss into a hit or a failed check into a 20, once per short rest.', rulesets: ['2014'] },
     { level: 20, name: 'Stroke of Luck', summary: 'Turn a failed attack, check or save into a 20, once per short rest.', rulesets: ['2024'] },
@@ -426,7 +434,7 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 7, name: 'Eldritch Invocations', summary: 'A sixth invocation.', rulesets: ['2024'], grants: { kind: 'invocation', count: 1 } },
     { level: 9, name: 'Eldritch Invocations', summary: 'A fifth invocation.', rulesets: ['2014'], grants: { kind: 'invocation', count: 1 } },
     { level: 9, name: 'Eldritch Invocations', summary: 'A seventh invocation.', rulesets: ['2024'], grants: { kind: 'invocation', count: 1 } },
-    { level: 9, name: 'Contact Patron', summary: 'Contact Other Plane is always prepared, and once per long rest you cast it without a slot and pass its save.', rulesets: ['2024'] },
+    { level: 9, name: 'Contact Patron', summary: 'Contact Other Plane is always prepared, and once per long rest you cast it without a slot and pass its save.', rulesets: ['2024'], prepared: ['contact-other-plane'] },
     { level: 11, name: 'Mystic Arcanum (6th)', summary: 'One 6th level spell, once per long rest.' },
     { level: 12, name: 'Eldritch Invocations', summary: 'A sixth invocation.', rulesets: ['2014'], grants: { kind: 'invocation', count: 1 } },
     { level: 12, name: 'Eldritch Invocations', summary: 'An eighth invocation.', rulesets: ['2024'], grants: { kind: 'invocation', count: 1 } },

@@ -128,7 +128,7 @@ describe('the weapon table', () => {
 describe('weapon proficiency', () => {
   const profs = (b: Build) => {
     const ctx = deriveBuild(b);
-    return weaponProficiencies(ctx.slices, ctx.race, b.ruleset);
+    return weaponProficiencies(ctx.slices, ctx.race, b);
   };
 
   it('gives martial classes the whole category', () => {

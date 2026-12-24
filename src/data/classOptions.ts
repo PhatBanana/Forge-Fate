@@ -1,5 +1,6 @@
-import type { CastingType, ClassId, Condition, Loadout, MoveGrant, Ruleset, ScoreRule, SightGrant, WeaponStyle } from '../types';
+import type { ArmorProficiency, CastingType, ClassId, Condition, Loadout, MoveGrant, Ruleset, ScoreRule, SightGrant, WeaponProficiency, WeaponStyle } from '../types';
 import type { ClassOptionKind } from './classFeatures';
+import type { SkillId } from './skills';
 import type { Source } from './sources';
 import { FEATS } from './feats';
 import { visible } from '../originals';
@@ -54,9 +55,61 @@ export interface ClassOption {
   sight?: SightGrant;
   /** What taking this option does to how you get about. */
   move?: MoveGrant;
+  /** §169: what a Divine or Primal Order trains you in, or teaches you. */
+  armor?: ArmorProficiency[];
+  weapons?: WeaponProficiency;
+  cantrips?: number;
+  /** Skills your Wisdom is added to, for at least +1. */
+  wisdomOn?: SkillId[];
 }
 
 export const CLASS_OPTIONS: ClassOption[] = [
+  // ------------------------------------------- 2024's two orders (§169)
+  {
+    id: 'protector', name: 'Protector', kind: 'divine-order', classId: 'cleric',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Proficiency with martial weapons and training with heavy armor.',
+    armor: ['heavy'],
+    weapons: { categories: ['martial'] },
+    base: 5,
+    rules: [
+      { when: style('str-melee'), delta: 3, why: 'This build fights in melee on Strength, which is who martial weapons and heavy armor are for.' },
+      { when: style('spell'), delta: -1, why: 'A Cleric who casts every turn swings no weapon, so half of this goes unused.' },
+    ],
+  },
+  {
+    id: 'thaumaturge', name: 'Thaumaturge', kind: 'divine-order', classId: 'cleric',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'One more Cleric cantrip, and your Wisdom on Arcana and Religion checks.',
+    cantrips: 1,
+    wisdomOn: ['arcana', 'religion'],
+    base: 5,
+    rules: [
+      { when: style('spell'), delta: 2, why: 'A cantrip is something this build will use every fight.' },
+    ],
+  },
+  {
+    id: 'warden', name: 'Warden', kind: 'primal-order', classId: 'druid',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Proficiency with martial weapons and training with medium armor.',
+    armor: ['medium'],
+    weapons: { categories: ['martial'] },
+    base: 5,
+    rules: [
+      { when: any(style('str-melee', 'dex-melee', 'dex-ranged')), delta: 2, why: 'Martial weapons matter to a Druid who swings or shoots one.' },
+    ],
+  },
+  {
+    id: 'magician', name: 'Magician', kind: 'primal-order', classId: 'druid',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'One more Druid cantrip, and your Wisdom on Arcana and Nature checks.',
+    cantrips: 1,
+    wisdomOn: ['arcana', 'nature'],
+    base: 5,
+    rules: [
+      { when: style('spell'), delta: 1, why: 'A cantrip is something this build will use every fight.' },
+    ],
+  },
   // ------------------------------------------------------- fighting styles
   // Under 2024 these are feats, added in Phase 1b; here they are the 2014
   // class feature. The ids match the feat records, so a character switching

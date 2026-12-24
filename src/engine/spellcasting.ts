@@ -10,6 +10,7 @@ import {
 } from '../data/spellSlots';
 import { spellById, spellsIn } from '../data/spells2024';
 import type { Spell } from '../data/spells';
+import { featuresFor, ordersOf } from './features';
 import type { ClassSlice } from './character';
 
 /**
@@ -290,8 +291,8 @@ export function dcForSpell(
 }
 
 /**
- * Spells a subclass hands you outright, at or below the level you have reached
- * in that class.
+ * Spells a class or subclass hands you outright, at or below the level you have
+ * reached in that class.
  *
  * These are always prepared and never count against how many you may prepare -
  * a Life Cleric's Bless and Cure Wounds are free, on top of the list, which is
@@ -299,29 +300,23 @@ export function dcForSpell(
  * the subclass notes ("Free spells and recovered slots") for a long time
  * without ever handing them over.
  *
- * 2014 only, deliberately. Every one of these lists was revised for 2024 and no
+ * The class's own, like a 2024 Ranger's Hunter's Mark, are on its features and
+ * work in either edition, §169.
+ *
+ * A subclass's are 2014 only, deliberately. Every one of these lists was revised for 2024 and no
  * licensed source carries the revisions - the SRD 5.2 API serves the subclass
  * and returns an empty spell list - so a 2024 character gets nothing rather
  * than getting a table somebody made up. `subclassSpellNote` says so on the
  * sheet instead of leaving it as a silent absence.
  */
 export function grantedSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[] {
-  if (ruleset !== '2014') return [];
-  const out: Spell[] = [];
-  const seen = new Set<string>();
-  for (const slice of slices) {
-    for (const grant of slice.subclass?.spells ?? []) {
-      if (slice.entry.level < grant.level) continue;
-      for (const id of grant.ids) {
-        const spell = spellById(id, ruleset);
-        if (spell && !seen.has(id)) {
-          seen.add(id);
-          out.push(spell);
-        }
-      }
-    }
-  }
-  return out;
+  const ids = slices.flatMap((slice) => [
+    ...featuresFor([slice], ruleset).flatMap((f) => f.prepared ?? []),
+    ...(ruleset === '2014' ? (slice.subclass?.spells ?? []) : [])
+      .filter((grant) => slice.entry.level >= grant.level)
+      .flatMap((grant) => grant.ids),
+  ]);
+  return [...new Set(ids)].flatMap((id) => spellById(id, ruleset) ?? []);
 }
 
 /**
@@ -410,7 +405,8 @@ export function computeSpellcasting(input: SpellcastingInput): SpellcastingResul
     null,
   );
 
-  const { known, prepared: preparedCount, cantrips } = knownAndPrepared(slices, mods, build.ruleset);
+  const { known, prepared: preparedCount, cantrips: fromClasses } = knownAndPrepared(slices, mods, build.ruleset);
+  const cantrips = fromClasses + ordersOf(slices, build).reduce((sum, order) => sum + (order.cantrips ?? 0), 0);
   const available = availableSpells(slices, build.ruleset);
   const availableIds = new Set(available.map((s) => s.id));
 

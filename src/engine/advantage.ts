@@ -1,6 +1,6 @@
 import type { D20Mode } from './dice';
 import type { Ruleset } from '../types';
-import { INCAPACITATING, SPEED_ZERO } from '../data/conditions';
+import { CONDITIONS_BY_ID, INCAPACITATING, SPEED_ZERO } from '../data/conditions';
 import { exhaustionEffect } from './exhaustion';
 
 /**
@@ -254,6 +254,18 @@ const STOPS_MOVEMENT = SPEED_ZERO;
  */
 export function speedUnderConditions(speed: number, conditions: string[]): number {
   return conditions.some((c) => STOPS_MOVEMENT.includes(c)) ? 0 : speed;
+}
+
+/**
+ * §169: the condition that keeps them from acting, named, or nothing.
+ *
+ * "You can't take actions or reactions" is what every one of these says. The
+ * saves, the swings against them and the reactions have read that for a while;
+ * the menus went on offering a paralyzed ogre its Multiattack.
+ */
+export function cannotAct(conditions: string[]): string | undefined {
+  const held = conditions.find((c) => INCAPACITATING.includes(c));
+  return held && CONDITIONS_BY_ID[held].name;
 }
 
 /**

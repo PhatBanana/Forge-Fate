@@ -436,3 +436,11 @@ describe('getting up off the floor', () => {
     expect(screen.queryByRole('button', { name: 'Stand up' })).toBeNull();
   });
 });
+
+describe('the menu of somebody who cannot act (§169)', () => {
+  it('offers nothing but the reason', () => {
+    setup(fighter(), { ...emptyPlay(), conditions: ['stunned'] });
+    expect(screen.getByText(/^Stunned: no actions/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Attack/ })).toBeNull();
+  });
+});

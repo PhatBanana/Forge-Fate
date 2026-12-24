@@ -155,6 +155,16 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       minLevel: 1,
       note: 'At 20th level rages are unlimited; the tracker stops counting at six rather than pretending there is a limit.',
     },
+    {
+      id: 'persistent-rage',
+      name: "Persistent Rage",
+      max: steps([15, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 15,
+      rulesets: IN_2024,
+      note: "Regain every use of Rage when you roll initiative.",
+    },
   ],
 
   bard: [
@@ -188,6 +198,16 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pips',
       minLevel: 2,
     },
+    {
+      id: 'divine-intervention',
+      name: "Divine Intervention",
+      max: steps([10, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 10,
+      rulesets: IN_2024,
+      note: "Any Cleric spell of 5th level or lower, no slot and no materials. Casting Wish with it at 20th costs 2d4 long rests.",
+    },
   ],
 
   druid: [
@@ -200,6 +220,26 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pips',
       minLevel: 2,
       note: 'Two uses at every level; a Moon Druid simply gets far more out of each.',
+    },
+    {
+      id: 'wild-resurgence',
+      name: "Wild Resurgence slot",
+      max: steps([5, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 5,
+      rulesets: IN_2024,
+      note: "Trade one use of Wild Shape for a 1st level spell slot.",
+    },
+    {
+      id: 'archdruid',
+      name: "Nature Magician",
+      max: steps([20, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 20,
+      rulesets: IN_2024,
+      note: "Turn uses of Wild Shape into one spell slot, two levels for each use.",
     },
   ],
 
@@ -258,6 +298,16 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pool',
       minLevel: 2,
     },
+    {
+      id: 'uncanny-metabolism',
+      name: "Uncanny Metabolism",
+      max: steps([2, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 2,
+      rulesets: IN_2024,
+      note: "On rolling initiative: all your Focus Points back, and hit points equal to your Martial Arts die plus your Monk level.",
+    },
   ],
 
   paladin: [
@@ -289,6 +339,26 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pips',
       minLevel: 3,
     },
+    {
+      id: 'paladins-smite',
+      name: "Paladin's Smite",
+      max: steps([2, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 2,
+      rulesets: IN_2024,
+      note: "Divine Smite without a slot.",
+    },
+    {
+      id: 'faithful-steed',
+      name: "Faithful Steed",
+      max: steps([5, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 5,
+      rulesets: IN_2024,
+      note: "Find Steed without a slot.",
+    },
   ],
 
   sorcerer: [
@@ -300,6 +370,26 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pool',
       minLevel: 2,
       note: 'Font of Magic: trade points for a spell slot, or a slot back for its level in points. The sheet does both beside the slots.',
+    },
+    {
+      id: 'innate-sorcery',
+      name: 'Innate Sorcery',
+      max: steps([1, 2]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 1,
+      rulesets: IN_2024,
+      note: 'For a minute, +1 to your Sorcerer spell save DC and advantage on your Sorcerer spell attacks. Neither is added for you.',
+    },
+    {
+      id: 'sorcerous-restoration',
+      name: "Sorcerous Restoration",
+      max: steps([5, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 5,
+      rulesets: IN_2024,
+      note: "On a short rest, sorcery points back up to half your Sorcerer level.",
     },
   ],
 
@@ -321,6 +411,26 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       minLevel: 11,
       note: 'One casting each of 6th, 7th, 8th and 9th level, separate from Pact Magic.',
     },
+    {
+      id: 'magical-cunning',
+      name: "Magical Cunning",
+      max: steps([2, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 2,
+      rulesets: IN_2024,
+      note: "A minute of ritual returns up to half your Pact Magic slots, rounded up; at 20th, all of them.",
+    },
+    {
+      id: 'contact-patron',
+      name: "Contact Patron",
+      max: steps([9, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 9,
+      rulesets: IN_2024,
+      note: "Contact Other Plane without a slot, and its save is passed for you.",
+    },
   ],
 
   wizard: [
@@ -334,6 +444,15 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       // One use a day; the number that matters is how much it gives back.
       detail: (level) => `${Math.ceil(level / 2)} levels of slots`,
       note: 'Once a day, on a short rest, recover slots totalling half your level rounded up. Restore them in the slot tracker above.',
+    },
+    {
+      id: 'signature-spells',
+      name: 'Signature Spells',
+      max: steps([20, 2]),
+      recharge: 'short',
+      display: 'pips',
+      minLevel: 20,
+      note: 'Each of your two signature spells once at 3rd level without a slot.',
     },
   ],
 
@@ -364,11 +483,41 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       rulesets: IN_2024,
       note: "Free castings of Hunter's Mark, which need no spell slot and no concentration beyond the one the spell itself asks for.",
     },
+    {
+      id: 'tireless',
+      name: "Tireless",
+      max: { kind: 'abilityMod', ability: 'wis', min: 1 },
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 10,
+      rulesets: IN_2024,
+      note: "As an action, 1d8 plus your Wisdom modifier in temporary hit points. A short rest also takes off a level of exhaustion.",
+    },
+    {
+      id: 'natures-veil',
+      name: "Nature's Veil",
+      max: { kind: 'abilityMod', ability: 'wis', min: 1 },
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 14,
+      rulesets: IN_2024,
+      note: "As a bonus action, invisible until the end of your next turn.",
+    },
   ],
 
-  // A Rogue has no per-rest pool in either edition: Sneak Attack costs nothing
-  // and is counted on the attack line. Absent rather than empty, so the panel
-  // says nothing rather than showing an empty box.
+  // Sneak Attack costs nothing and is counted on the attack line, so a Rogue
+  // has nothing to track before the capstone.
+  rogue: [
+    {
+      id: 'stroke-of-luck',
+      name: 'Stroke of Luck',
+      max: steps([20, 1]),
+      recharge: 'short',
+      display: 'pips',
+      minLevel: 20,
+      note: 'Turn a failure into a success, once.',
+    },
+  ],
 };
 
 /**

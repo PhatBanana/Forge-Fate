@@ -416,7 +416,7 @@ export const SUBCLASS_FEATURES: Record<string, ClassFeature[]> = {
   samurai: [
     f(3, 'Bonus Proficiency', 'A social skill or a language.'),
     f(3, 'Fighting Spirit', 'Advantage on your attacks and 5 temporary hit points, three times per rest.'),
-    f(7, 'Elegant Courtier', 'Wisdom saves, and Charisma on Persuasion.'),
+    { ...f(7, 'Elegant Courtier', 'Wisdom saves, and Charisma on Persuasion.'), saves: ['wis'] },
     f(10, 'Tireless Spirit', 'Regain a Fighting Spirit on initiative.'),
     f(15, 'Rapid Strike', 'Trade advantage for an extra attack.'),
     f(18, 'Strength before Death', 'Take a whole extra turn when you drop to 0.'),

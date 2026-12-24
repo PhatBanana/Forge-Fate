@@ -1896,7 +1896,7 @@ function DefensesPanel({
   const setDefenses = (partial: Partial<Build['defenses']>) =>
     patch({ defenses: { ...defenses, ...partial } });
 
-  const proficiencies = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build.ruleset);
+  const proficiencies = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build);
 
   // Show what each option would actually give, and mark the ones this
   // character is not trained in rather than hiding them.
@@ -2744,7 +2744,7 @@ function SpellsPanel({
       {granted.length > 0 && (
         <>
           <div className="field-label" style={{ margin: '10px 0 6px' }}>
-            Granted by your subclass — always prepared, and free
+            Granted by your class — always prepared, and free
           </div>
           {granted.map((suggestion) => (
             <SpellCard
@@ -2857,7 +2857,7 @@ function SpellCard({
         <RulesDisclosure kind="spell" name={spell.name} ruleset={ruleset} />
         {suggestion.granted && !suggestion.taken ? (
           <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
-            Your subclass grants this. It is always prepared and costs you none of
+            Your class or subclass grants this. It is always prepared and costs you none of
             your picks, so there is nothing to add — and taking it as a pick as
             well would spend one for nothing.
           </p>
@@ -2940,7 +2940,7 @@ function WeaponPickers({
   ctx: BuildContext;
   patch: (partial: Partial<Build>) => void;
 }) {
-  const proficiencies = weaponProficiencies(ctx.slices, ctx.race, build.ruleset);
+  const proficiencies = weaponProficiencies(ctx.slices, ctx.race, build);
 
   const weapons = weaponsFor(build.ruleset);
   const byId = new Map(weapons.map((w) => [w.id, w]));
@@ -3070,7 +3070,7 @@ function MasteryPicker({
   const slots = masterySlots(ctx.slices, build.ruleset);
   if (slots === 0) return null;
 
-  const proficiencies = weaponProficiencies(ctx.slices, ctx.race, build.ruleset);
+  const proficiencies = weaponProficiencies(ctx.slices, ctx.race, build);
   const suggestions = recommendMasteries(build, proficiencies, ctx.weaponStyle);
   const open = Math.max(0, slots - build.masteryIds.length);
 

@@ -425,10 +425,9 @@ is written from the books, and the app says which is which.
   they keep their 2014 wording.
 - **Artificer infusions are not modelled**, and two class resources are
   2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
-- **Some 2024 class features are described and not applied.** The extra skills
-  and cantrips from Primal Knowledge and the two Orders, and the later saving
-  throw proficiencies, are yours to add. Smaller limited uses such as Innate
-  Sorcery and Magical Cunning have no counter.
+- **A few 2024 class features are counted and not applied.** Innate Sorcery's
+  better DC and advantage, Primal Knowledge's Strength checks while raging, and
+  the exhaustion Tireless removes on a short rest are yours to add.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 
@@ -465,6 +464,16 @@ is written from the books, and the app says which is which.
 - **Class levels stop at 20.** Epic Boons and the level 20 capstones do raise
   scores past 20, each to its own printed ceiling, and a 2024 table that plays on
   records further boons as awards rather than as levels.
+
+## Licence
+
+The code and the project's own writing are in the **public domain**, under the
+[Unlicense](LICENSE). Use them for anything, with no credit needed.
+
+The rules text is not ours to give away. Everything in `src/data/srd`, every
+**Full description** and the rules facts drawn from the SRD stay under CC-BY-4.0,
+so a copy that includes them has to keep the attribution below. The packages it
+is built with keep their own licences.
 
 ## Attribution
 

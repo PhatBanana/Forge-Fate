@@ -21,6 +21,7 @@ import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '..
 import type { Spell } from '../data/spells';
 import { consumeItem, isConsumable, quantityOf } from '../engine/items';
 import { gearById } from '../data/gear';
+import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
 import { castingBlocks, handsOf } from '../engine/components';
 import { sourceForSpell } from '../engine/spellcasting';
@@ -503,6 +504,27 @@ export function CommandMenu({
       {count !== undefined && <em>{count}</em>}
     </button>
   );
+
+  // §169: the same clause the monsters' menu reads.
+  const held = cannotAct(play.conditions);
+  if (held) {
+    return (
+      <div className="cmd-menu" role="menu" aria-label="What they can still do" onKeyDown={onKey}>
+        <p className="cmd-note">{held}: no actions, bonus actions or reactions.</p>
+        <div className="cmd-grid">
+          {onMoveCommand && speedUnderConditions(1, play.conditions) > 0 &&
+            item('Move', () => { onMoveCommand(); done(); }, 'They can still walk — they cannot do anything else')}
+          {onReleaseGrapple &&
+            item('Let go', () => { onReleaseGrapple(); done(); }, 'Release whoever you are holding')}
+        </div>
+        {!standing && (
+          <button type="button" className="cmd-back" onClick={onClose}>
+            ‹ Close
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

@@ -5,7 +5,8 @@ import { ARMOR_BY_ID, SHIELD_AC } from '../data/armor';
 import type { ClassSlice } from './character';
 import { subclassLevelFor } from '../data/classes';
 import { featById } from '../data/feats';
-import { featuresFor } from './features';
+import { featuresFor, ordersOf } from './features';
+import type { Orders } from './features';
 import type { Ruleset } from '../types';
 
 export interface Line {
@@ -45,13 +46,17 @@ export interface HpResult {
  * it feeds `subclassLevelFor`, which answers 3 under 2024 and the class's
  * own level under 2014. A caller who left it off was not saying "2014", it
  * was saying nothing - and got 2014's answer for a 2024 character.
+ *
+ * §169: the build now, not only its edition, because a 2024 Cleric or Druid
+ * may have chosen an order that trains them.
  */
 export function armorProficiencies(
   slices: ClassSlice[],
   race: Race,
   featIds: Set<string>,
-  ruleset: Ruleset,
+  orders: Orders,
 ): Set<ArmorProficiency> {
+  const { ruleset } = orders;
   const out = new Set<ArmorProficiency>();
   for (const slice of slices) {
     // Only your starting class grants its full armor list. A dip grants the
@@ -65,6 +70,7 @@ export function armorProficiencies(
       for (const prof of slice.subclass.armorProficiency ?? []) out.add(prof);
     }
   }
+  for (const order of ordersOf(slices, orders)) for (const prof of order.armor ?? []) out.add(prof);
   for (const prof of race.armorProficiency ?? []) out.add(prof);
   if (featIds.has('lightly-armored')) out.add('light');
   if (featIds.has('moderately-armored')) {
@@ -84,8 +90,9 @@ export function weaponProficiencies(
   slices: ClassSlice[],
   race: Race,
   // §127: required, for the reason `armorProficiencies` above spells out.
-  ruleset: Ruleset,
+  orders: Orders,
 ): { categories: Set<WeaponCategory>; specific: Set<string> } {
+  const { ruleset } = orders;
   const categories = new Set<WeaponCategory>();
   const specific = new Set<string>();
 
@@ -102,6 +109,7 @@ export function weaponProficiencies(
       add(slice.subclass.weaponProficiency);
     }
   }
+  for (const order of ordersOf(slices, orders)) add(order.weapons);
   add(race.weaponProficiency);
   return { categories, specific };
 }
@@ -188,7 +196,7 @@ export function computeAc(
 ): AcResult {
   const defenses = build.defenses;
   const armor = ARMOR_BY_ID[defenses.armorId] ?? ARMOR_BY_ID.none;
-  const proficiencies = armorProficiencies(slices, race, featIds, build.ruleset);
+  const proficiencies = armorProficiencies(slices, race, featIds, build);
   const problems: string[] = [];
   const notes: string[] = [];
   const lines: Line[] = [];

@@ -78,6 +78,7 @@ import {
 } from '../engine/grapple';
 import type { GrabMode } from '../engine/grapple';
 import {
+  cannotAct,
   mayApproach,
   mayAttack,
 } from '../engine/advantage';
@@ -1878,6 +1879,8 @@ export function TableTab({
     }
     if (active?.kind !== 'monster' || selected?.id !== active.id || !active.at) return null;
     if ((hpOf(active)?.now ?? 0) <= 0 || active.dormant) return null;
+    // §169: nothing to propose for something that cannot act.
+    if (cannotAct(active.conditions)) return null;
     const monster = byId.get(active.monsterId);
     if (!monster || !walk) return null;
 
@@ -1953,6 +1956,8 @@ export function TableTab({
     for (const c of encounter.combatants) {
       if (c.kind !== 'monster' || !c.at || c.dormant) continue;
       if ((hpOf(c)?.now ?? 0) <= 0) continue;
+      // Held creatures threaten nobody until it lets go of them.
+      if (cannotAct(c.conditions)) continue;
       const monster = byId.get(c.monsterId);
       if (!monster) continue;
 
@@ -2593,6 +2598,7 @@ export function TableTab({
     active?.kind === 'character' &&
     target.kind === 'monster' &&
     (hpOf(target)?.now ?? 0) > 0 &&
+    !cannotAct(conditionsOf(active)) &&
     // A charmed creature cannot attack whoever charmed it.
     mayAttack(
       { conditions: conditionsOf(active), conditionSources: sourcesOf(active) },
@@ -3209,6 +3215,7 @@ export function TableTab({
     tool?.kind !== 'cast' &&
     tool?.kind !== 'walk' &&
     active?.kind === 'character' &&
+    !cannotAct(conditionsOf(active)) &&
     !roster.entries.find((e) => e.id === active.rosterId)?.play.turn.action &&
     strikesFor(active).length > 0;
 
@@ -6280,7 +6287,7 @@ export function TableTab({
                 key={ability.name}
                 type="button"
                 className="hud-act hud-act-sub"
-                disabled={cost > left}
+                disabled={cost > left || !!cannotAct(selected.conditions)}
                 title={ability.desc}
                 onClick={() =>
                   setEncounter(

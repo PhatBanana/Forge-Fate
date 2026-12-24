@@ -109,7 +109,7 @@ export function checkPrereq(feat: Feat, ctx: BuildContext, atLevel?: number): Pr
 
   if (prereq.note) {
     const note = prereq.note.toLowerCase();
-    const proficiencies = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build.ruleset);
+    const proficiencies = armorProficiencies(ctx.slices, ctx.race, ctx.featIds, ctx.build);
     let covered: boolean | null = null;
 
     if (note.includes('fighting style')) {
@@ -120,7 +120,7 @@ export function checkPrereq(feat: Feat, ctx: BuildContext, atLevel?: number): Pr
     else if (note.includes('medium armor')) covered = proficiencies.has('medium');
     else if (note.includes('light armor')) covered = proficiencies.has('light');
     else if (note.includes('martial weapon')) {
-      const weapons = weaponProficiencies(ctx.slices, ctx.race, ctx.build.ruleset);
+      const weapons = weaponProficiencies(ctx.slices, ctx.race, ctx.build);
       // The category covers a Fighter; the specific list covers an Elf, whose
       // Weapon Training names four martial weapons without the category.
       covered =

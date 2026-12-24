@@ -9799,3 +9799,31 @@ back one use on a short rest in 2024. The app gave back all of them or none, and
 Wild Shape off the sheet, so it is tracked: two uses, three at 6th, four at 17th.
 
 A Warlock saved with a 2024 Pact Boon keeps it, and it takes an invocation slot.
+
+## 169. Held means held, and features that count
+
+**A paralyzed creature was still offered its turn.** §167 could hold a bandit, and
+the bandit's own tray went on listing its attacks, the plan went on proposing
+one, and the map went on taking the click. `cannotAct` names the condition that
+stops a creature, and all of them ask it. The tray says why it is empty, and
+keeps what is still allowed: movement if the condition leaves any, letting go of a
+grapple, and a monster's recharge rolls. Player characters get the same.
+
+**Features that were only text now change the sheet.** Divine Order and Primal
+Order are choices with their armor, weapons, cantrip and skill bonus. Primal
+Knowledge adds its skill. Diamond Soul, Disciplined Survivor, Slippery Mind and
+Elegant Courtier add their saves. Spells a class always has prepared are on the
+list and do not count against it.
+
+**Resilient never gave its saving throw.** The feat asked which ability, raised
+it, and left the save alone, in both editions. Writing one function for every
+source of a save proficiency is what found it.
+
+**Counters for the small uses.** Fifteen or so features that run out until a rest
+had nowhere to be spent. A test now reads the feature table for anything that
+sounds like a use and fails if nothing counts it.
+
+**A licence.** There was none, which legally means nobody may reuse it. The code
+is public domain under the Unlicense; the SRD text keeps CC-BY-4.0.
+
+Gates: `scratchpad/run169.mjs`, both themes.

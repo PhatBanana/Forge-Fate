@@ -99,12 +99,12 @@ describe('the resource table', () => {
   it("gives a 2024 Ranger the Hunter's Mark castings 2014 has no equivalent for", () => {
     expect(held([{ classId: 'ranger', level: 11, subclassId: 'hunter' }])).toEqual([]);
     const in2024 = resourcesForClass('ranger', '2024' as Ruleset);
-    expect(in2024.map((r) => r.id)).toEqual(['favored-enemy']);
+    expect(in2024.map((r) => r.id)).toEqual(['favored-enemy', 'tireless', 'natures-veil']);
   });
 
-  it('gives a Rogue nothing in either edition, having no per-rest pool', () => {
+  it('gives a Rogue nothing before the capstone, in either edition', () => {
     expect(held([{ classId: 'rogue', level: 11, subclassId: 'thief' }])).toEqual([]);
-    expect(resourcesForClass('rogue', '2024' as Ruleset)).toEqual([]);
+    expect(resourcesForClass('rogue', '2024' as Ruleset).map((r) => [r.id, r.minLevel])).toEqual([['stroke-of-luck', 20]]);
   });
 });
 

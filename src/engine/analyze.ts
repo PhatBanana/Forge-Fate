@@ -7,6 +7,7 @@ import { skillChoicesFor } from '../data/classes';
 import type { BuildContext } from './character';
 import { cellFor } from './raceMatrix';
 import { checkPrereq, matches } from './conditions';
+import { grantedSpells } from './spellcasting';
 import { describeSlots, optionGroups, reconcileClassOptions, slotsFor } from './classOptions';
 import { isLegalPointBuy, pointsSpent } from './pointBuy';
 import { ammunitionCarried } from './inventory';
@@ -717,28 +718,24 @@ function spellcastingFindings(ctx: BuildContext): Finding[] {
   const chosen = casting.chosen;
 
   /*
-    A pick your subclass hands over anyway.
+    A pick your class or subclass hands over anyway.
 
     `granted` excludes anything already recorded as a pick, so this reads the
-    subclass lists directly rather than the resolved grant - the collision is
+    lists directly rather than the resolved grant - the collision is
     exactly the case the resolved list hides. Same shape as "Athletics is
     granted twice" in the proficiency section, and the same reason: a pick
     spent on something you already have buys nothing.
   */
   const grantedIds = new Set(
-    ctx.slices.flatMap((slice) =>
-      (slice.subclass?.spells ?? [])
-        .filter((grant) => slice.entry.level >= grant.level && ctx.build.ruleset === '2014')
-        .flatMap((grant) => grant.ids),
-    ),
+    grantedSpells(ctx.slices, ctx.build.ruleset).map((spell) => spell.id),
   );
   const wasted = chosen.filter((spell) => grantedIds.has(spell.id));
   if (wasted.length) {
     const names = wasted.map((s) => s.name).join(', ');
     findings.push({
       severity: 'warning',
-      title: `${names} ${wasted.length === 1 ? 'is' : 'are'} already granted by your subclass`,
-      detail: `Your subclass hands ${wasted.length === 1 ? 'this' : 'these'} over always prepared and free of your usual count, so recording ${wasted.length === 1 ? 'it' : 'them'} as a pick spends ${wasted.length === 1 ? 'a slot' : 'slots'} on ${wasted.length === 1 ? 'a spell' : 'spells'} you already have.`,
+      title: `${names} ${wasted.length === 1 ? 'is' : 'are'} already granted by your class`,
+      detail: `Your class or subclass hands ${wasted.length === 1 ? 'this' : 'these'} over always prepared and free of your usual count, so recording ${wasted.length === 1 ? 'it' : 'them'} as a pick spends ${wasted.length === 1 ? 'a slot' : 'slots'} on ${wasted.length === 1 ? 'a spell' : 'spells'} you already have.`,
       fix: 'Drop it in the Spells panel and spend the pick on something else.',
     });
   }

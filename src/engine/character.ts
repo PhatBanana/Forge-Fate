@@ -386,7 +386,7 @@ export function deriveBuild(build: Build): BuildContext {
     mods,
     proficiency,
     featIds,
-    proficiencies: weaponProficiencies(slices, race, build.ruleset),
+    proficiencies: weaponProficiencies(slices, race, build),
     itemWeaponBonus: items.effects.weaponBonus,
     itemAmmunitionBonus: items.effects.ammunitionBonus,
     isMonk: slices.some((sl) => sl.klass.id === 'monk'),
@@ -503,9 +503,10 @@ export function deriveBuild(build: Build): BuildContext {
 /**
  * §128: which saving throws this character is proficient in.
  *
- * Your starting class only. A multiclass dip grants none - the same rule the
- * armor and weapon tables follow, and the single most common way a hand-built
- * sheet ends up wrong.
+ * Your starting class: a multiclass dip grants none - the same rule the armor
+ * and weapon tables follow, and the single most common way a hand-built sheet
+ * ends up wrong. Then whatever says so itself, §169: Diamond Soul, Slippery
+ * Mind, and Resilient in the ability it raised.
  *
  * It lives here because `BuildContext.proficiencies` covers skills, tools,
  * languages and expertise but not saves, so every consumer reached past it
@@ -514,7 +515,12 @@ export function deriveBuild(build: Build): BuildContext {
  * half could not see it.
  */
 export function saveProficiencies(ctx: BuildContext): Set<Ability> {
-  return new Set(ctx.slices[0]?.klass.saves ?? []);
+  const resilient = ctx.featIds.has('resilient') ? ctx.build.featAsiChoices.resilient : undefined;
+  return new Set([
+    ...(ctx.slices[0]?.klass.saves ?? []),
+    ...ctx.features.flatMap((f) => f.saves ?? []),
+    ...(resilient ? [resilient] : []),
+  ]);
 }
 
 /**
@@ -538,7 +544,7 @@ export function saveBonusOf(ctx: BuildContext, ability: Ability): number {
 export function equipBestArmor(build: Build): Build {
   const ctx = deriveBuild(build);
   const armorId = bestArmorFor(
-    armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build.ruleset),
+    armorProficiencies(ctx.slices, ctx.race, ctx.featIds, build),
     ctx.mods,
     ctx.scores,
     ctx.ac.total - ctx.mods.dex,

@@ -221,11 +221,11 @@ written and is not now.
 - `[x]` **2024 spells** — §165. Eighteen spells the app carries are outside SRD
   5.2 and keep their 2014 entries; there is no licensed source for the rest.
 - `[x]` **2024 class features and Wild Shape** — §168.
-- `[ ]` **Features that are text and could be numbers.** **M**. Primal
-  Knowledge's skill, Divine and Primal Order, Disciplined Survivor and Slippery
-  Mind's saves, and the spells a class always has prepared.
-- `[ ]` **Small limited uses.** **S**. Innate Sorcery, Magical Cunning, Tireless,
-  Nature's Veil, Divine Intervention and Uncanny Metabolism have no counter.
+- `[x]` **Features that are text and could be numbers** — §169.
+- `[x]` **Small limited uses** — §169.
+- `[ ]` **What those features do in play.** **S**. Innate Sorcery's +1 DC and
+  advantage, Primal Knowledge's Strength checks while raging, and Tireless
+  taking off exhaustion on a short rest are still text.
 - `[ ]` **Invocations and subclass spells, checked.** **M**. Invocation text and
   level requirements are unchecked for 2024, and each subclass has one spell
   list for both editions; the SRD's Fiend list differs from it.

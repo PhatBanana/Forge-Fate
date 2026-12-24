@@ -100,6 +100,8 @@ export const KIND_LABELS: Record<ClassOptionKind, { one: string; many: string }>
   // Metamagic is its own plural.
   metamagic: { one: 'Metamagic option', many: 'Metamagic options' },
   maneuver: { one: 'maneuver', many: 'maneuvers' },
+  'divine-order': { one: 'Divine Order', many: 'Divine Orders' },
+  'primal-order': { one: 'Primal Order', many: 'Primal Orders' },
 };
 
 /** "3 maneuvers", "1 Eldritch Invocation". */
@@ -204,6 +206,13 @@ export function reconcileClassOptions(build: Build, ctx: BuildContext): {
     // A pact kept from 2024, where it was an invocation.
     if (kindIn(option, build.ruleset) === 'pact-boon') {
       changes.push(`${option.name} is a Pact Boon in this ruleset, not an invocation, so it was dropped.`);
+      return false;
+    }
+    if (
+      (option.kind === 'divine-order' || option.kind === 'primal-order') &&
+      !ctx.slices.some((s) => s.klass.id === option.classId)
+    ) {
+      changes.push(`${option.name} was dropped, since this character is no longer a ${option.classId}.`);
       return false;
     }
     const problems = checkOptionPrereq(option, ctx);
