@@ -507,7 +507,8 @@ export function removeCombatant(encounter: EncounterState, id: string): Encounte
   if (going === -1) return encounter;
 
   const combatants = encounter.combatants.filter((c) => c.id !== id);
-  if (!combatants.length) return { ...emptyEncounter(), nextSeq: encounter.nextSeq };
+  // §189: the ground stays. Taking the last token off used to take the map.
+  if (!combatants.length) return { ...encounter, combatants, turnIndex: -1, round: 0 };
 
   /*
     Keep the pointer on the same combatant.

@@ -4,6 +4,8 @@ import { emptyPlay } from './play';
 import type { PlayState } from './play';
 import { emptyEncounter, hydrateAfflictions, removeCombatant } from './encounter';
 import type { EncounterState } from './encounter';
+import { hydrateScenes } from './scenes';
+import type { Scene } from './scenes';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { hydrateArt } from './mapArt';
 import { hydrateLayout } from './engine/dungeon';
@@ -59,6 +61,9 @@ export interface Roster {
    * existed, which the shallow merge in `loadRoster` fills in.
    */
   encounter?: EncounterState;
+  /** §189: every map this table has, and which of them is the one above. */
+  scenes?: Scene[];
+  sceneId?: string;
 }
 
 /** How the damage numbers are presented, not facts about the character. */
@@ -275,6 +280,7 @@ export function hydrateRoster(parsed: unknown): Roster | null {
     // Absent before encounters existed, and hydrated rather than trusted:
     // a saved fight can name a character who has since been deleted.
     encounter: hydrateEncounter(raw?.encounter, entries),
+    ...hydrateScenes(raw, (one) => hydrateEncounter(one, entries)),
   };
 }
 
@@ -403,14 +409,18 @@ export function removeCharacter(roster: Roster, id: string): Roster {
     next load; this catches it now, which is the difference between a row that
     disappears and a row that reads "Unnamed" until you refresh.
   */
-  const inFight = roster.encounter?.combatants.find(
-    (c) => c.kind === 'character' && c.rosterId === id,
-  );
-  const encounter = inFight
-    ? removeCombatant(roster.encounter!, inFight.id)
-    : roster.encounter;
+  const out = (encounter: EncounterState | undefined) => {
+    const inFight = encounter?.combatants.find((c) => c.kind === 'character' && c.rosterId === id);
+    return inFight ? removeCombatant(encounter!, inFight.id) : encounter;
+  };
 
-  return { ...roster, entries, activeId, encounter };
+  return {
+    ...roster,
+    entries,
+    activeId,
+    encounter: out(roster.encounter),
+    ...(roster.scenes && { scenes: roster.scenes.map((s) => (s.encounter ? { ...s, encounter: out(s.encounter) } : s)) }),
+  };
 }
 
 /** The fight on the table. Absent until somebody starts one. */

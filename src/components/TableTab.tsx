@@ -27,6 +27,10 @@ import type { Zone, ZoneEffect, ZoneShape } from '../zones';
 import { simulate } from '../engine/simulate';
 import { makeRng } from '../engine/dungeon';
 import { planDeployment } from '../engine/deploy';
+import { addScene, enterScene, leaveScene, removeScene, renameScene, scenesOf } from '../scenes';
+import { ScenesPanel } from './ScenesPanel';
+import type { SceneFrom } from './ScenesPanel';
+import { randomSeed } from '../engine/dungeon';
 import { applyDungeon, beginDelve, loadDungeons } from '../dungeons';
 import { loadEncounters, loadIntoPlay, saveEncounters } from '../encounters';
 import type { Roster } from '../storage';
@@ -668,6 +672,8 @@ export function TableTab({
      new ground. Deployment runs one commit later than the venue change, so
      the map memos it plans against are the delve's map, not the old one. */
   const [delveDeploying, setDelveDeploying] = useState(false);
+  /** §189: a scene has just been gone to, and these still need a square. */
+  const [arriving, setArriving] = useState<'party' | 'everybody' | null>(null);
   /*
     §92: queued plans - what a player wants to do when their turn comes,
     composed while somebody else's turn runs. Ephemeral BY DESIGN, and the
@@ -1387,27 +1393,36 @@ export function TableTab({
     if (!pendingDungeonId || loading) return;
     const saved = dungeonLibrary.find((d) => d.id === pendingDungeonId);
     if (saved) {
-      let next = applyDungeon(encounter, saved.map, (id) => byId.get(id));
-      if (pendingDelve) {
-        /*
-          §90: the door entered as a run. The campaign's party is seated
-          first if a campaign is being played - "the party enters at the
-          door" should not require a walk through the Fighters drawer -
-          then the fog comes down and the place goes to sleep. Seating on
-          the new ground happens one commit later (see `delveDeploying`):
-          the deployment plans against map memos, and this commit's memos
-          still describe the old venue.
-        */
+      /*
+        §90: the door entered as a run. The campaign's party is seated
+        first if a campaign is being played - "the party enters at the
+        door" should not require a walk through the Fighters drawer -
+        then the fog comes down and the place goes to sleep. Seating on
+        the new ground happens one commit later (see `delveDeploying`):
+        the deployment plans against map memos, and this commit's memos
+        still describe the old venue.
+      */
+      const delve = (at: typeof encounter) => {
+        let next = at;
         for (const id of campaign?.partyIds ?? []) {
           const entry = roster.entries.find((e) => e.id === id);
           if (!entry) continue;
           next = addCharacter(next, id, { dex: deriveBuild(entry.build).mods.dex });
         }
-        next = beginDelve(next, saved.name);
-        setDelveDeploying(true);
-        say?.(`The delve begins: ${saved.name}.`);
+        return beginDelve(next, saved.name);
+      };
+      if (roster.scenes?.length) {
+        // §189: a table with scenes gets another, rather than losing this one.
+        const made = addScene(roster, saved.name, applyDungeon(bareScene(), saved.map, (id) => byId.get(id)));
+        goToScene(made.roster, made.id, true, pendingDelve ? delve : undefined);
+      } else {
+        const laid = applyDungeon(encounter, saved.map, (id) => byId.get(id));
+        setEncounter(pendingDelve ? delve(laid) : laid);
+        if (pendingDelve) {
+          setDelveDeploying(true);
+          say?.(`The delve begins: ${saved.name}.`);
+        }
       }
-      setEncounter(next);
     }
     onPendingDungeonDone?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3562,7 +3577,7 @@ export function TableTab({
     it the map's law - walkable, and not already stood on - and folds every
     placement into one write.
   */
-  const deploy = () => {
+  const seatPlan = (everybody = true) => {
     const occupied = new Set(
       encounter.combatants.filter((c) => c.at).map((c) => keyOf(c.at!)),
     );
@@ -3571,10 +3586,14 @@ export function TableTab({
       dungeon,
       (at) => walkable(sightContext, at) && !occupied.has(keyOf(at)),
       placeless.filter((c) => c.kind === 'character').map((c) => c.id),
-      placeless.filter((c) => c.kind === 'monster').map((c) => c.id),
+      everybody ? placeless.filter((c) => c.kind === 'monster').map((c) => c.id) : [],
     );
     let next = encounter;
     for (const [id, at] of plan) next = placeCombatant(next, id, at);
+    return { plan, next };
+  };
+  const deploy = () => {
+    const { plan, next } = seatPlan();
     setEncounter(next);
     /* §83: the seating happens on the board, behind the open Field drawer
        that holds this button. The count is the part you cannot see at a
@@ -3598,6 +3617,62 @@ export function TableTab({
     deploy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [delveDeploying]);
+
+  /**
+   * §189: from one map to another, and what that ends on the way.
+   *
+   * What a spell here was doing to somebody ends as they go, by the rules any
+   * other leaving goes by. A plan or a chosen target names somebody on the map
+   * being left, and on the next one the same id is somebody else.
+   */
+  const moveTo = (from: Roster, id: string, withParty: boolean): Roster => {
+    if (!withParty) return enterScene(from, id);
+    const { roster: left, gone } = leaveScene(from);
+    return enterScene(settleAfflictions(fight, from, left, defaultRng), id, gone);
+  };
+  const goToScene = (from: Roster, id: string, withParty: boolean, change = (at: typeof encounter) => at) => {
+    const scene = scenesOf(from).scenes.find((s) => s.id === id);
+    if (!scene) return;
+    const next = moveTo(from, id, withParty);
+    commit(updateEncounter(next, change(activeEncounter(next))));
+    setPlans([]);
+    setTool(null);
+    setSelectedId(null);
+    setTold(null);
+    setSaveResults(null);
+    setBoardAt(null);
+    setStorey(0);
+    setCamera(WHOLE_MAP); // a fight in progress closes in on itself
+    setArriving(scene.fresh ? 'everybody' : 'party');
+    say?.(`${scene.name} is on the table.`);
+  };
+  /** Bare ground under the light this table is playing by. */
+  const bareScene = () => ({
+    ...emptyEncounter(),
+    fog: encounter.fog,
+    ambientLight: encounter.ambientLight,
+    mapSize: size,
+    mapSeed: randomSeed(),
+  });
+  const addSceneFrom = (name: string, from: SceneFrom) => {
+    const made =
+      from.kind === 'dungeon'
+        ? applyDungeon(bareScene(), from.saved.map, (id) => byId.get(id))
+        : from.kind === 'fight'
+          ? loadIntoPlay(from.saved, new Set(roster.entries.map((e) => e.id)))
+          : { ...bareScene(), mapRooms: from.kind === 'blank' ? 0 : 8 };
+    commit(addScene(roster, name, made).roster);
+    say?.(`${name} is ready.`);
+  };
+  /* One commit after the move, as a delve's is, and part of the same step: it
+     is not a thing anybody did, so an undo goes back past it. */
+  useEffect(() => {
+    if (!arriving) return;
+    setArriving(null);
+    const { plan, next } = seatPlan(arriving === 'everybody');
+    if (plan.size) writeRoster(updateEncounter(roster, next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arriving]);
 
   const rollAll = () =>
     setEncounter(rollMonsterInitiative(encounter, byId, defaultRng, ruleset));
@@ -5171,6 +5246,21 @@ export function TableTab({
       </div>
   );
 
+  const { scenes, here } = scenesOf(roster);
+  const scenesPanel = (
+    <ScenesPanel
+      scenes={scenes}
+      here={here}
+      encounter={encounter}
+      dungeons={dungeonLibrary}
+      fights={library}
+      onGo={(id, withParty) => goToScene(roster, id, withParty)}
+      onAdd={addSceneFrom}
+      onRename={(id, name) => commit(renameScene(roster, id, name))}
+      onRemove={(id) => commit(removeScene(roster, id))}
+    />
+  );
+
   /** What the field is: the ground under the fight, and how it is being looked at. */
   const fieldPanel = (
     <Panel
@@ -5187,7 +5277,7 @@ export function TableTab({
       {dungeonLibrary.length > 0 && (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
           <label className="checkbox">
-            <span>Load a dungeon</span>
+            <span>Replace this map</span>
             <select
               aria-label="Load a saved dungeon"
               value=""
@@ -6944,7 +7034,7 @@ export function TableTab({
   );
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
-    { id: 'field', label: 'Field', hint: 'The ground, the dungeon, fog and the camera', content: fieldPanel },
+    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog and the camera', content: <>{scenesPanel}{fieldPanel}</> },
     { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <>{zonePanel}{savesPanel}{askPanel}</> },
     { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded

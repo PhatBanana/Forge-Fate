@@ -562,6 +562,35 @@ describe('what this fight will do', () => {
  * number rather than two numbers that have to be kept in step. Dragging itself
  * is a pointer gesture over an SVG and is checked in a browser.
  */
+describe('§189: scenes', () => {
+  it('takes the party to another map and back, in one step each way', async () => {
+    const user = userEvent.setup();
+    const view = setup(party());
+    await open(user, 'Party');
+    await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
+    await open(user, 'Field');
+    await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
+    const home = view.encounter;
+
+    await user.type(screen.getByLabelText('Name of the new scene'), 'The cellar{Enter}');
+    expect(view.encounter).toEqual(home); // made, not gone to
+    await user.click(screen.getByRole('button', { name: 'Go to The cellar' }));
+    expect(view.encounter.mapSeed).not.toBe(home.mapSeed);
+    // Seated by the rules a deployment goes by, on the new ground.
+    expect(view.encounter.combatants).toHaveLength(1);
+    expect(view.encounter.combatants[0].at).toBeTruthy();
+
+    // One undo is the whole move, seating and all.
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(view.encounter).toEqual(home);
+    await user.click(screen.getByRole('button', { name: 'Go to The cellar' }));
+
+    await user.click(screen.getByRole('button', { name: 'Go to The first map' }));
+    expect(view.encounter.mapSeed).toBe(home.mapSeed);
+    expect(view.encounter.combatants[0].at).toEqual(home.combatants[0].at);
+  });
+});
+
 describe('the map', () => {
   it('puts everyone in the fight onto the first room', async () => {
     const user = userEvent.setup();

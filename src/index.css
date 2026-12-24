@@ -10960,3 +10960,68 @@ body:has(.hud-aim-row) .btl-tail {
     --hud-bottom: 0px;
   }
 }
+
+/* §189: the maps a table has. */
+.scene-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.scene-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+}
+
+.scene-list li.is-here {
+  border-color: var(--accent);
+}
+
+.scene-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.scene-name input {
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  border: 1px solid transparent;
+  background: none;
+  padding: 2px 4px;
+}
+
+.scene-name input:hover,
+.scene-name input:focus {
+  border-color: var(--border);
+}
+
+.scene-name .src {
+  display: block;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.scene-here {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.scene-new {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.scene-new input,
+.scene-new select {
+  flex: 1 1 130px;
+  min-width: 0;
+}

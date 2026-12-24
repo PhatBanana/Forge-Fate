@@ -10521,3 +10521,35 @@ for the finger to come up.
 
 Gates: `scratchpad/run188.mjs`, which stops its relay in the middle of a fight and joins the table
 as a stranger.
+
+## 189. Scenes that keep
+
+There was one map. Loading a dungeon laid it over the last, and with that went everything the
+party had uncovered, whatever had been painted, and the goblins they had walked past. A table that
+went down to the cellar could not come back up to the same hall.
+
+**A scene is a map put to one side as it is** (`scenes.ts`): who is on it, what has been found,
+zones, lights, a fight in its third round. The Field drawer lists them. A new one is made of new
+rooms, a blank grid, a saved dungeon or a saved fight, and waits until it is gone to, so a DM can
+make Saturday's four on Friday. The one on the table stays where it always was, on the roster's
+`encounter`, and has no copy in the list, so nothing that reads a fight had to change.
+
+**The party comes along, or does not.** Coming, they stand where they stood last time they were
+there, with the initiative they had, and somebody new to it is seated as a deployment would seat
+them. A torch goes in the hand that holds it and a lamp stays on its hook. What a spell on this map
+was doing to them ends as they leave, by the rule that already covered taking somebody out of a
+fight, and so does a grapple. Not coming, they stay where they are and the DM has gone ahead: which
+is also how a party that has split up is run.
+
+One undo takes back the whole move, the seating included. A fight that was left goes on from
+whoever was up.
+
+**None of it reaches a phone.** The list is on the roster, and the players' view was sending the
+roster with the fight swapped out, so every map the DM had ready would have gone to every player,
+by name. The view names what it sends now, as the board has since §170.
+
+"Use in a battle" on the Dungeons screen makes a scene once a table has more than one, and still
+lays the map over the only one when it has not. Taking the last token off a map used to throw the
+map away as well. It does not now.
+
+Gates: `scratchpad/run189.mjs`, a DM with two maps and a phone that hears of one at a time.

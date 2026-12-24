@@ -9,6 +9,7 @@ import type { DungeonLayout } from './engine/dungeon';
 import { seen } from './engine/furniture';
 import { lightingOf, partyVisible } from './fightSight';
 import { fixtureMonster, viewOf } from './test/fight';
+import { addScene } from './scenes';
 import { fighter, rosterOf, wizard } from './test/factories';
 import {
   boardDungeon,
@@ -98,6 +99,13 @@ const change = (enc: EncounterState, label: string, to: Partial<MonsterCombatant
 });
 
 describe('what never leaves the DM’s screen', () => {
+  it('§189: the maps they are not on, by name or otherwise', () => {
+    const { roster: all } = addScene(fight(), 'SECRET-LAIR', { ...emptyEncounter(), mapSeed: 'SECRET-SEED-2' });
+    const { roster } = share(all);
+    expect(JSON.stringify(roster)).not.toContain('SECRET');
+    expect(Object.keys(roster).sort()).toEqual(['activeId', 'encounter', 'entries']);
+  });
+
   it('the seed, notes, log, afflictions, unsprung traps and unseen monsters', () => {
     const { roster, board } = share(
       fight((enc) => ({

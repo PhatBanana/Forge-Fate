@@ -13,7 +13,6 @@ import type { WalkPlan } from './fightMovement';
 import { eyesOf } from './fightSight';
 import { currentCombatant, isRunning, sortCombatants } from './encounter';
 import type { Combatant, EncounterState, Square } from './encounter';
-import { updateEncounter } from './storage';
 import type { Roster } from './storage';
 import { hydrateElevation, hydrateTerrain, keyOf } from './terrain';
 import type { ElevationMap, TerrainMap } from './terrain';
@@ -381,7 +380,8 @@ export function playersView({
   const walker = moves && active?.kind === 'character' && active.at ? active : null;
 
   return {
-    roster: updateEncounter(roster, encounterFor(encounter, visible)),
+    // Built up like the rest: §189 put every other map on the roster.
+    roster: { entries: roster.entries, activeId: roster.activeId, encounter: encounterFor(encounter, visible) },
     ...(art && { art: { art, squares: found } }),
     board: {
       ...(art && { art: mapNameOf(art) }),
