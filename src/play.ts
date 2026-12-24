@@ -1,6 +1,7 @@
 import { SORCERY_POINT_SLOT_COSTS } from './data/classResources';
 import { appendRoll } from './engine/dice';
 import type { RollRecord } from './engine/dice';
+import type { ShortRestReturn } from './engine/resources';
 import type { ClassId, CustomResource } from './types';
 
 /**
@@ -606,14 +607,24 @@ export function startOfEncounter(play: PlayState, encounterKeys: string[]): Play
  * `shortRechargeKeys` is whatever the caller says comes back, which now
  * includes per-encounter resources - see `restoredKeys` for why an hour's rest
  * must not leave you with less than walking straight into the next fight would.
+ * An entry with `uses` gives back only that many, which is 2024's rule for Rage
+ * and three others (§168).
  */
 export function shortRest(
   play: PlayState,
-  shortRechargeKeys: string[] = [],
+  shortRechargeKeys: ShortRestReturn[] = [],
   customResources: CustomResource[] = [],
 ): PlayState {
   const resourcesSpent = { ...play.resourcesSpent };
-  for (const key of shortRechargeKeys) delete resourcesSpent[key];
+  for (const back of shortRechargeKeys) {
+    if (typeof back === 'string') {
+      delete resourcesSpent[back];
+      continue;
+    }
+    const spent = (resourcesSpent[back.key] ?? 0) - back.uses;
+    if (spent > 0) resourcesSpent[back.key] = spent;
+    else delete resourcesSpent[back.key];
+  }
   return {
     ...play,
     pactSpent: 0,

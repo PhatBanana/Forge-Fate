@@ -96,7 +96,13 @@ export function rechargeFor(held: HeldResource): Recharge {
 }
 
 /**
- * The keys a given moment hands back, for one character.
+ * One resource a short rest hands back. A bare key is all of it; `uses` is that
+ * many and no more, for 2024's "one expended use" (§168).
+ */
+export type ShortRestReturn = string | { key: string; uses: number };
+
+/**
+ * What a given moment hands back, for one character.
  *
  * Two rules live here rather than at the four call sites that used to spell
  * them out, because they were spelled out as `=== 'short'` and that comparison
@@ -104,24 +110,28 @@ export function rechargeFor(held: HeldResource): Recharge {
  * per-encounter resource would have been treated as once-a-day by every rest
  * button in the app.
  *
- * - A short rest returns anything that is not long-rest-only.
+ * - A short rest returns anything that is not long-rest-only, and one use of
+ *   anything that is `'one-short'`.
  * - The start of a fight returns exactly the per-encounter ones.
  */
+export function restoredKeys(held: HeldResource[], moment: 'encounter'): string[];
+export function restoredKeys(held: HeldResource[], moment: 'short'): ShortRestReturn[];
 export function restoredKeys(
   held: HeldResource[],
   moment: 'encounter' | 'short',
-): string[] {
+): ShortRestReturn[] {
   return held
     .filter((h) => {
       const recharge = rechargeFor(h);
       return moment === 'short' ? recharge !== 'long' : recharge === 'encounter';
     })
-    .map((h) => h.key);
+    .map((h) => (rechargeFor(h) === 'one-short' ? { key: h.key, uses: 1 } : h.key));
 }
 
 /** What to call this recharge on a sheet. */
 export const RECHARGE_LABEL: Record<Recharge, string> = {
   short: 'short rest',
+  'one-short': 'one per short rest, all on a long rest',
   long: 'long rest',
   encounter: 'each fight',
 };

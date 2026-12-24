@@ -17,14 +17,14 @@
  * Two sources, because neither is right on its own:
  *
  *   dnd5eapi     SRD 5.1, complete and careful. The source for everything
- *                2014, and for 2024 subclass features and monsters.
+ *                2014, and for 2024 class and subclass features and monsters.
  *   open5e       SRD 5.2, which is where the 2024 equipment table and the 2024
  *                class progressions live, and the only one of the two that
  *                prints a 2024 monster's initiative. Used for those only: its 2014
  *                spell-to-class data has no paladin list at all, and dnd5eapi's
  *                2024 cost column is visibly broken (longbow, javelin, dart and
- *                mace all "5 gp") while its 2024 class levels endpoint is
- *                advertised and returns 404.
+ *                mace all "5 gp"). Its 2024 class levels returned 404 when the
+ *                progressions were first fetched; they answer since §168.
  *
  * Behind a proxy, Node needs telling: NODE_USE_ENV_PROXY=1 node scripts/...
  */
@@ -210,6 +210,43 @@ async function classes2024() {
   }
 
   return records;
+}
+
+// ------------------------------------------------------ 2024 class features
+/**
+ * What each class gets at each level in SRD 5.2, with its text, §168.
+ *
+ * `srd-2024-classes` holds the columns of the class tables and no features, so
+ * the 2024 half of `CLASS_FEATURES` had nothing to be checked against.
+ *
+ * The text is kept because the summaries state numbers, and the audit asks the
+ * text for each one. `resources` is the level's own columns; Wild Shape's is
+ * the one that Open5e does not have.
+ *
+ * Ability Score Improvement and the subclass rows are dropped, as in 2014.
+ */
+async function classFeatures2024() {
+  const index = await getJson(`${DND5EAPI}/api/2024/classes?limit=100`);
+  const tables = await getAll(index.results.map((r) => `${DND5EAPI}${r.url}/levels`));
+  const features = await getIndex('/api/2024/features');
+  const byIndex = Object.fromEntries(features.map((f) => [f.index, f]));
+
+  return byKey(index.results.map((klass, i) => ({
+    name: klass.name,
+    levels: tables[i]
+      .filter((row) => !row.subclass)
+      .sort((a, b) => a.level - b.level)
+      .map((row) => ({
+        level: row.level,
+        features: row.features
+          .filter((f) => f.name !== 'Ability Score Improvement' && !/ Subclass$/.test(f.name))
+          .map((f) => ({
+            name: f.name,
+            text: (byIndex[f.index]?.description ?? '').replace(/\s+/g, ' ').trim(),
+          })),
+        resources: row.class_specific ?? null,
+      })),
+  })));
 }
 
 // ----------------------------------------------------------- 2024 weapons
@@ -1279,6 +1316,7 @@ const SETS = {
   'srd-2024-weapons': weapons2024,
   'srd-2024-subclasses': subclasses2024,
   'srd-2024-classes': classes2024,
+  'srd-2024-class-features': classFeatures2024,
   'srd-2014-text': text2014,
   'srd-2024-text': text2024,
   'srd-2014-monsters': monsters2014,

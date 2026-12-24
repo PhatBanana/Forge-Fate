@@ -1,5 +1,5 @@
 import type { Build } from '../types';
-import { CLASS_OPTIONS, optionById, optionsFor } from '../data/classOptions';
+import { CLASS_OPTIONS, kindIn, optionById, optionsFor } from '../data/classOptions';
 import type { ClassOption } from '../data/classOptions';
 import type { ClassOptionKind } from '../data/classFeatures';
 import { OPTION_KINDS, optionSlots } from './features';
@@ -28,6 +28,15 @@ export interface OptionSuggestion {
   taken: boolean;
 }
 
+/**
+ * Whether this character has a given pact. 2014 keeps it in `pactBoon`; in 2024
+ * it is an invocation among the others. A 2024 character saved before §168 has
+ * it in `pactBoon`, and that still counts.
+ */
+function hasPact(build: Build, id: string): boolean {
+  return build.pactBoon === id || (build.ruleset === '2024' && build.classOptionIds.includes(id));
+}
+
 function checkOptionPrereq(option: ClassOption, ctx: BuildContext): string[] {
   const problems: string[] = [];
   const prereq = option.prereq;
@@ -46,7 +55,7 @@ function checkOptionPrereq(option: ClassOption, ctx: BuildContext): string[] {
     }
   }
 
-  if (prereq.pactBoon && ctx.build.pactBoon !== prereq.pactBoon) {
+  if (prereq.pactBoon && !hasPact(ctx.build, prereq.pactBoon)) {
     const needed = optionById(prereq.pactBoon);
     problems.push(`Requires ${needed?.name ?? prereq.pactBoon}.`);
   }
@@ -140,12 +149,14 @@ export function optionGroups(ctx: BuildContext): OptionGroup[] {
     const slots = slotsFor(kind, ctx);
     if (slots === 0) continue;
 
-    const chosen =
-      kind === 'pact-boon'
-        ? ctx.build.pactBoon
-          ? [ctx.build.pactBoon]
-          : []
-        : ctx.build.classOptionIds.filter((id) => optionById(id)?.kind === kind);
+    // A Set, so a pact held in both places is one choice.
+    const { ruleset, pactBoon, classOptionIds } = ctx.build;
+    const chosen = [...new Set([...(pactBoon ? [pactBoon] : []), ...classOptionIds])].filter(
+      (id) => {
+        const option = optionById(id);
+        return option !== undefined && kindIn(option, ruleset) === kind;
+      },
+    );
 
     const suggestions = optionsFor(kind, ctx.build.ruleset)
       .map((option) => scoreOption(option, ctx))
@@ -188,6 +199,11 @@ export function reconcileClassOptions(build: Build, ctx: BuildContext): {
     }
     if (!(option.rulesets ?? ['2014', '2024']).includes(build.ruleset)) {
       changes.push(`${option.name} is not in this ruleset, so it was dropped.`);
+      return false;
+    }
+    // A pact kept from 2024, where it was an invocation.
+    if (kindIn(option, build.ruleset) === 'pact-boon') {
+      changes.push(`${option.name} is a Pact Boon in this ruleset, not an invocation, so it was dropped.`);
       return false;
     }
     const problems = checkOptionPrereq(option, ctx);

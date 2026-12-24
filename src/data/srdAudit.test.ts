@@ -10,6 +10,7 @@ import subclass2024Fixture from './srd/srd-2024-subclasses.json';
 import subclass2014Fixture from './srd/srd-2014-subclasses.json';
 import featBackgroundFixture from './srd/srd-feats-backgrounds.json';
 import class2024Fixture from './srd/srd-2024-classes.json';
+import classFeatures2024Fixture from './srd/srd-2024-class-features.json';
 import { GEAR } from './gear';
 import { WEAPONS, weaponsFor } from './weapons';
 import { ARMOR } from './armor';
@@ -20,7 +21,8 @@ import { CLASSES } from './classes';
 import { isOriginal } from './sources';
 import { CLASS_FEATURES } from './classFeatures';
 import { SORCERY_POINT_SLOT_COSTS, resourcesForClass } from './classResources';
-import { heldResources } from '../engine/resources';
+import { heldResources, rechargeFor } from '../engine/resources';
+import { optionSlots } from '../engine/features';
 import { PREPARED_2024 } from './spellSlots';
 import { computeSlots } from '../engine/spellcasting';
 import { deriveBuild, emptyBuild } from '../engine/character';
@@ -1181,10 +1183,7 @@ describe('feats and backgrounds against SRD 5.1 and 5.2', () => {
  * `classLevels2014` in the refresh script.
  *
  * Only 2014-applicable rows are compared, because the app's table serves both
- * editions off one list. **The 2024 half of this table is still unverified** -
- * no fixture anywhere carries 2024 class features - so a row tagged `['2014']`
- * here is a claim about SRD 5.1 only, and rows added for 2024 are still
- * written from the books.
+ * editions off one list. The 2024 rows have their own check, next.
  */
 describe('the 2014 class feature table against SRD 5.1', () => {
   const srd = records<Record<string, { name: string; levels: { level: number; features: string[] }[] }>>(
@@ -1296,6 +1295,224 @@ describe('the 2014 class feature table against SRD 5.1', () => {
       'warlock L15 Eldritch Invocations',
       'warlock L18 Eldritch Invocations',
     ]);
+  });
+});
+
+/**
+ * The 2024 half of the same table, against SRD 5.2 (§168).
+ *
+ * Unchecked until the source gained 2024 class levels, and it showed: a 2024
+ * character was missing most of what 2024 added and still held much of what it
+ * took away. The three checks are the 2014 two and one more:
+ *
+ * 1. every feature the SRD grants is here, at the level the SRD grants it;
+ * 2. every row a 2024 character can reach is in the SRD, or is in `EXTRA` with
+ *    the reason;
+ * 3. every number a summary states is in the text of the feature, or in the
+ *    class table's own columns.
+ *
+ * The third cannot tell a right number from a wrong one that happens to be in
+ * the same text. It is there to catch a 2014 number left on a 2024 row.
+ */
+describe('the 2024 class feature table against SRD 5.2', () => {
+  interface Level {
+    level: number;
+    features: { name: string; text: string }[];
+    resources: Record<string, unknown> | null;
+  }
+  const srd = records<Record<string, { name: string; levels: Level[] }>>(classFeatures2024Fixture);
+
+  /** The Fighter's later tiers, which the app numbers instead: "Extra Attack (2)". */
+  const ALIAS: Record<string, string> = {
+    'two extra attacks': 'extra attack',
+    'three extra attacks': 'extra attack',
+  };
+  const base = (name: string) => {
+    const k = key(name.replace(/\s*\([^)]*\)\s*$/, ''));
+    return ALIAS[k] ?? k;
+  };
+
+  const rows = (id: string) => (CLASS_FEATURES[id as ClassId] ?? [])
+    .filter((f) => !f.rulesets || f.rulesets.includes('2024'));
+
+  /**
+   * Rows the SRD does not grant as a feature at that level, and why each one is
+   * here. `inside` is the feature whose text prints it, so its numbers are
+   * checked against that.
+   */
+  const OPTION = 'The SRD prints it inside the feature that pays for it. The app lists it by name, so a player sees what the points or uses buy.';
+  const COLUMN = 'The SRD prints this increase in the class table and not as a feature. The app makes it a row, so the level-up summary has something to say.';
+  const EXTRA: Record<string, { inside: string; why: string }> = {
+    'bard 5 Bardic Inspiration (d8)': { inside: 'Bardic Inspiration', why: COLUMN },
+    'bard 10 Bardic Inspiration (d10)': { inside: 'Bardic Inspiration', why: COLUMN },
+    'bard 15 Bardic Inspiration (d12)': { inside: 'Bardic Inspiration', why: COLUMN },
+    'cleric 2 Channel Divinity: Divine Spark': { inside: 'Channel Divinity', why: OPTION },
+    'cleric 2 Channel Divinity: Turn Undead': { inside: 'Channel Divinity', why: OPTION },
+    'druid 4 Wild Shape (CR 1/2, no Fly Speed)': { inside: 'Wild Shape', why: COLUMN },
+    'druid 8 Wild Shape (CR 1)': { inside: 'Wild Shape', why: COLUMN },
+    'monk 2 Flurry of Blows': { inside: "Monk's Focus", why: OPTION },
+    'monk 2 Patient Defense': { inside: "Monk's Focus", why: OPTION },
+    'monk 2 Step of the Wind': { inside: "Monk's Focus", why: OPTION },
+    'paladin 3 Channel Divinity: Divine Sense': { inside: 'Channel Divinity', why: OPTION },
+    ...Object.fromEntries([2, 5, 7, 9, 12, 15, 18].map((level) => [
+      `warlock ${level} Eldritch Invocations`, { inside: 'Eldritch Invocations', why: COLUMN },
+    ])),
+  };
+
+  /** The text behind a row: its own feature, or the one that prints it. */
+  const textOf = (id: string, level: number, name: string): string | undefined => {
+    const own = srd[id].levels.find((r) => r.level === level)?.features
+      .find((f) => base(f.name) === base(name));
+    if (own) return own.text;
+    const inside = EXTRA[`${id} ${level} ${name}`]?.inside;
+    return srd[id].levels.filter((r) => r.level <= level)
+      .flatMap((r) => r.features).find((f) => f.name === inside)?.text;
+  };
+
+  it('covers the twelve classes, every one with its text', () => {
+    expect(Object.keys(srd).length).toBe(12);
+    const silent = Object.entries(srd).flatMap(([id, table]) => table.levels
+      .flatMap((r) => r.features.filter((f) => !f.text).map((f) => `${id} ${r.level} ${f.name}`)));
+    expect(silent).toEqual([]);
+  });
+
+  it('grants every feature the SRD grants, at the level the SRD grants it', () => {
+    const missing: string[] = [];
+    for (const [id, table] of Object.entries(srd)) {
+      const klass = CLASSES.find((c) => c.id === id)!;
+      for (const row of table.levels) {
+        for (const feature of row.features) {
+          // Epic Boon is a feat slot, and those are `asiLevels`, as in 2014.
+          const have = feature.name === 'Epic Boon'
+            ? klass.asiLevels.includes(row.level)
+            : rows(id).some((f) => f.level === row.level && base(f.name) === base(feature.name));
+          if (!have) missing.push(`${id} ${row.level} ${feature.name}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('gives a 2024 character nothing the SRD does not, except where it says why', () => {
+    const extra: string[] = [];
+    for (const [id, table] of Object.entries(srd)) {
+      for (const f of rows(id)) {
+        const granted = table.levels.find((r) => r.level === f.level)?.features ?? [];
+        if (!granted.some((g) => base(g.name) === base(f.name))) extra.push(`${id} ${f.level} ${f.name}`);
+      }
+    }
+    expect(extra.filter((e) => !(e in EXTRA))).toEqual([]);
+    expect(Object.keys(EXTRA).filter((e) => !extra.includes(e)), 'exceptions that no longer apply').toEqual([]);
+  });
+
+  it('names the option inside the feature the exception says prints it', () => {
+    const wrong = Object.entries(EXTRA).filter(([row, { inside, why }]) => {
+      if (why !== OPTION) return false;
+      const [, id, level, name] = /^(\S+) (\d+) (.*)$/.exec(row)!;
+      return !textOf(id, Number(level), name)?.includes(name.replace(`${inside}: `, ''));
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('states no number the text and the class table do not', () => {
+    const WORDS: Record<string, number> = {
+      twice: 2, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    };
+    const numbers = (text: string) => new Set([
+      // "5e" is the name of the game, not a number.
+      ...(text.match(/\d+(?!e\b)/g) ?? []).map(Number),
+      ...(text.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => w in WORDS).map((w) => WORDS[w]),
+    ]);
+
+    const wrong: string[] = [];
+    for (const [id, table] of Object.entries(srd)) {
+      // What the columns hold, and the levels where one of them moves.
+      const columns = new Set<number>();
+      table.levels.forEach((row, i) => {
+        const now = JSON.stringify(row.resources ?? {});
+        for (const n of now.match(/\d+/g) ?? []) columns.add(Number(n));
+        if (i > 0 && now !== JSON.stringify(table.levels[i - 1].resources ?? {})) columns.add(row.level);
+      });
+      // A pool equal to your level is every number there is, so it proves nothing.
+      if (id === 'monk' || id === 'sorcerer') columns.clear();
+
+      for (const f of rows(id)) {
+        const text = textOf(id, f.level, f.name);
+        if (text === undefined) continue; // The check above has already said so.
+        const printed = numbers(text);
+        for (const n of numbers(f.summary)) {
+          if (!printed.has(n) && !columns.has(n)) wrong.push(`${id} ${f.level} ${f.name}: ${n}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([
+      // The Unarmored Movement column: 30 feet from level 18. Pinned below.
+      'monk 2 Unarmored Movement: 30',
+      'monk 2 Unarmored Movement: 18',
+    ]);
+    const speed = srd.monk.levels.map((r) => r.resources?.unarmored_movement_bonus);
+    expect([speed[16], speed[17]]).toEqual([25, 30]);
+  });
+
+  it('gives a Warlock as many invocations as the Invocations column', () => {
+    const wrong = srd.warlock.levels.filter((row) => {
+      const ctx = deriveBuild({
+        ...emptyBuild(), ruleset: '2024', classes: [{ classId: 'warlock', level: row.level }],
+      });
+      return optionSlots(ctx.features, 'invocation') !== row.resources?.eldritch_invocations;
+    });
+    expect(wrong.map((r) => r.level)).toEqual([]);
+  });
+
+  /**
+   * The class columns again, from the source that has Wild Shape's. Read off a
+   * derived character, so the level a resource starts at is checked too.
+   */
+  it('counts Wild Shape and the other pools as the class table does', () => {
+    const POOLS: [ClassId, string, string][] = [
+      ['barbarian', 'rage', 'rage_count'],
+      ['cleric', 'channel-divinity', 'channel_divinity_charges'],
+      ['druid', 'wild-shape', 'wild_shape_uses'],
+      ['fighter', 'second-wind', 'second_wind_uses'],
+      ['monk', 'ki', 'focus_points'],
+      ['paladin', 'channel-divinity-paladin', 'channel_divinity_charges'],
+      ['ranger', 'favored-enemy', 'favored_enemies'],
+      ['sorcerer', 'sorcery-points', 'sorcery_points'],
+    ];
+    const wrong: string[] = [];
+    for (const [classId, resourceId, column] of POOLS) {
+      for (const row of srd[classId].levels) {
+        const ctx = deriveBuild({
+          ...emptyBuild(), ruleset: '2024', classes: [{ classId, level: row.level }],
+        });
+        const mine = heldResources(ctx.slices, '2024', ctx.mods)
+          .find((h) => h.resource.id === resourceId)?.max ?? 0;
+        if (mine !== row.resources?.[column]) {
+          wrong.push(`${classId} L${row.level} ${resourceId}: app ${mine}, srd ${row.resources?.[column]}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('gives one use back on a short rest exactly where the text says one', () => {
+    const inText = Object.entries(srd).flatMap(([id, table]) => table.levels
+      .flatMap((r) => r.features)
+      .filter((f) => /You regain one (of its )?expended uses? when you finish a Short Rest, and you regain all expended uses when you finish a Long Rest/.test(f.text))
+      .map((f) => `${id}: ${f.name}`));
+    const inApp = Object.keys(srd).flatMap((id) => {
+      const ctx = deriveBuild({
+        ...emptyBuild(), ruleset: '2024', classes: [{ classId: id as ClassId, level: 20 }],
+      });
+      return heldResources(ctx.slices, '2024', ctx.mods)
+        .filter((h) => rechargeFor(h) === 'one-short')
+        .map((h) => `${id}: ${h.resource.name}`);
+    });
+    expect(inText).toEqual([
+      'barbarian: Rage', 'cleric: Channel Divinity', 'druid: Wild Shape',
+      'fighter: Second Wind', 'paladin: Channel Divinity',
+    ]);
+    expect(inApp).toEqual(inText);
   });
 });
 

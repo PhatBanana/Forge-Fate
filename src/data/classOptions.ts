@@ -720,9 +720,19 @@ function fightingStyleFeats(): ClassOption[] {
   }));
 }
 
+/**
+ * Which list an option is on. SRD 5.2 has no Pact Boon: it prints Pact of the
+ * Blade, Chain and Tome among the Eldritch Invocations, so in 2024 a pact takes
+ * an invocation slot (§168). The rows stay one each, because the pact is the
+ * same choice in both editions and only its price moved.
+ */
+export function kindIn(option: ClassOption, ruleset: Ruleset): ClassOptionKind {
+  return ruleset === '2024' && option.kind === 'pact-boon' ? 'invocation' : option.kind;
+}
+
 export function optionsFor(kind: ClassOptionKind, ruleset: Ruleset): ClassOption[] {
   const rows = CLASS_OPTIONS.filter(
-    (o) => o.kind === kind && (o.rulesets ?? ['2014', '2024']).includes(ruleset),
+    (o) => kindIn(o, ruleset) === kind && (o.rulesets ?? ['2014', '2024']).includes(ruleset),
   );
   if (kind === 'fighting-style' && ruleset === '2024') rows.push(...fightingStyleFeats());
   return visible(rows);

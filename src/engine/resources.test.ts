@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deriveBuild, emptyBuild } from './character';
-import { heldResources, rechargeFor } from './resources';
+import { heldResources, rechargeFor, restoredKeys } from './resources';
 import { CLASS_RESOURCES, resourcesForClass } from '../data/classResources';
 import type { Build, ClassId, Ruleset } from '../types';
 
@@ -52,15 +52,14 @@ describe('the resource table', () => {
     expect(resourcesForClass('barbarian', '2024' as Ruleset).length).toBeGreaterThan(0);
   });
 
-  /** Only where the count could be sourced. Three rows stay 2014-only. */
-  it('keeps out of 2024 the three whose numbers are not in the source', () => {
+  /** The Artificer is not in 2024, and Divine Sense is a Channel Divinity there. */
+  it('keeps out of 2024 the two that are not resources there', () => {
     const only2014 = Object.entries(CLASS_RESOURCES).flatMap(([classId, list]) =>
       (list ?? []).filter((r) => r.rulesets?.length === 1 && r.rulesets[0] === '2014')
         .map((r) => `${classId}:${r.id}`),
     );
     expect(only2014.sort()).toEqual([
       'artificer:flash-of-genius',
-      'druid:wild-shape',
       'paladin:divine-sense',
     ]);
     // And each says why on the row rather than leaving it to be guessed at.
@@ -229,6 +228,22 @@ describe('recharge', () => {
     const fighter = held([{ classId: 'fighter', level: 17, subclassId: 'champion' }]);
     expect(rechargeFor(find(fighter, 'action-surge')!)).toBe('short');
     expect(rechargeFor(find(fighter, 'indomitable')!)).toBe('long');
+  });
+
+  /** §168. Which resources these are is the audit's business; this is the rule. */
+  it('hands back one use of a 2024 Rage on a short rest, and all of a 2014 Ki', () => {
+    const barbarian: Build['classes'] = [{ classId: 'barbarian', level: 5 }];
+    const in2024 = held(barbarian, { ruleset: '2024' });
+    expect(restoredKeys(in2024, 'short')).toEqual([{ key: 'barbarian:rage', uses: 1 }]);
+    expect(restoredKeys(in2024, 'encounter')).toEqual([]);
+    // 2014 Rage still waits for a long rest, and Ki still comes back whole.
+    expect(restoredKeys(held(barbarian), 'short')).toEqual([]);
+    expect(restoredKeys(held([{ classId: 'monk', level: 5 }]), 'short')).toEqual(['monk:ki']);
+  });
+
+  it('drops the 2014 note about unlimited rages from the 2024 row', () => {
+    expect(resourcesForClass('barbarian', '2014')[0].note).toContain('unlimited');
+    expect(resourcesForClass('barbarian', '2024')[0].note).toBeUndefined();
   });
 });
 

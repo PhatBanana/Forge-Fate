@@ -195,6 +195,24 @@ describe('unarmored defense', () => {
     expect(ctx.ac.source).toBe('Draconic Resilience');
     expect(ctx.ac.total).toBe(15); // 13 + 2, DEX 15 after the human +1
   });
+
+  it('adds Charisma to it in 2024, and not before 3rd level (§168)', () => {
+    const at = (level: number) => deriveBuild(
+      build({
+        raceId: 'human-2024',
+        ruleset: '2024',
+        classes: [{ classId: 'sorcerer', level, subclassId: 'draconic' }],
+        baseScores: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 16 },
+        weapons: weaponsForProfile('spell', 'none'),
+      }),
+    );
+    const third = at(3);
+    expect(third.ac.source).toBe('Draconic Resilience');
+    expect(third.ac.total).toBe(10 + third.mods.dex + third.mods.cha);
+    const hp = (level: number) => at(level).hp.lines
+      .find((l) => l.label.startsWith('Draconic Resilience'))?.value;
+    expect([hp(2), hp(3)]).toEqual([undefined, 3]);
+  });
 });
 
 describe('armor proficiency', () => {
@@ -532,6 +550,17 @@ describe('walking speed', () => {
     expect(barbarian('none').speed.total).toBe(40);
     expect(barbarian('half-plate').speed.total).toBe(40);
     expect(barbarian('plate').speed.total).toBe(30);
+  });
+
+  it('gives a 2024 Ranger Roving at 6, unless the armor is heavy (§168)', () => {
+    const ranger = (level: number, ruleset: Build['ruleset'], armorId = 'none') =>
+      deriveBuild(
+        build({ raceId: 'human', ruleset, classes: [{ classId: 'ranger', level }] }, { armorId }),
+      ).speed.lines.some((l) => l.label === 'Roving (Ranger 6)' && l.value === 10);
+    expect(ranger(5, '2024')).toBe(false);
+    expect(ranger(6, '2024')).toBe(true);
+    expect(ranger(6, '2024', 'plate')).toBe(false);
+    expect(ranger(6, '2014')).toBe(false);
   });
 
   it('scales Unarmored Movement with Monk level, and a shield forfeits it', () => {

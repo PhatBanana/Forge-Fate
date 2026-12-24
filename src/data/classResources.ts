@@ -18,8 +18,10 @@ import { FORGE_CLASS_RESOURCES } from './forge/classes';
  * `['2014']`, so a 2024 character was shown *no class resources at all* - a
  * 2024 Fighter 9 had no Second Wind, no Action Surge and no Indomitable.
  *
- * Three rows stay 2014-only, and each says why on the row. The rule is the one
- * this file always had: a number that cannot be sourced is not written down.
+ * Two rows stay 2014-only: the Artificer's, whose class is not in 2024 at all,
+ * and Divine Sense, which says why on the row. Wild Shape was a third until
+ * its column turned up in the source (§168). The rule is the one this file
+ * always had: a number that cannot be sourced is not written down.
  */
 
 /**
@@ -49,8 +51,15 @@ import { FORGE_CLASS_RESOURCES } from './forge/classes';
  * than one who walked straight into the second. Every place that asks "does a
  * short rest return this?" therefore asks `!== 'long'` rather than
  * `=== 'short'`.
+ *
+ * ## One back
+ *
+ * `'one-short'` is SRD 5.2's own shape: "You regain one expended use when you
+ * finish a Short Rest, and you regain all expended uses when you finish a Long
+ * Rest." Rage, Channel Divinity, Second Wind and Wild Shape all say it, and
+ * the app gave back all of them or none of them until §168.
  */
-export type Recharge = 'short' | 'long' | 'encounter';
+export type Recharge = 'short' | 'one-short' | 'long' | 'encounter';
 
 /**
  * How a maximum is worked out. Three shapes cover every class resource in the
@@ -139,6 +148,8 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
           { level: 17, count: 6 },
         ],
       },
+      // 2024 has six rages at 20th and no unlimited level, so no 2014 note.
+      in2024: { recharge: 'one-short', note: undefined },
       recharge: 'long',
       display: 'pips',
       minLevel: 1,
@@ -172,7 +183,7 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
         ],
       },
       // 2024 hands out one more at every step.
-      in2024: { max: steps([2, 2], [6, 3], [18, 4]) },
+      in2024: { max: steps([2, 2], [6, 3], [18, 4]), recharge: 'one-short' },
       recharge: 'short',
       display: 'pips',
       minLevel: 2,
@@ -184,11 +195,11 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       id: 'wild-shape',
       name: 'Wild Shape',
       max: { kind: 'table', byLevel: [{ level: 2, count: 2 }] },
+      in2024: { max: steps([2, 2], [6, 3], [17, 4]), recharge: 'one-short', note: undefined },
       recharge: 'short',
       display: 'pips',
       minLevel: 2,
-      rulesets: IN_2014,
-      note: 'Two uses at every level; a Moon Druid simply gets far more out of each. 2014 only: SRD 5.2 says a 2024 Druid gets "additional uses ... as shown in the Wild Shape column" and the column is not in the source, so the later increases would have to be invented.',
+      note: 'Two uses at every level; a Moon Druid simply gets far more out of each.',
     },
   ],
 
@@ -199,7 +210,7 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       max: { kind: 'table', byLevel: [{ level: 1, count: 1 }] },
       // The change most likely to be missed: 2024 turns one use into two,
       // rising to four, which is a different feature to play around.
-      in2024: { max: steps([1, 2], [4, 3], [10, 4]) },
+      in2024: { max: steps([1, 2], [4, 3], [10, 4]), recharge: 'one-short' },
       recharge: 'short',
       display: 'pips',
       minLevel: 1,
@@ -273,7 +284,7 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       id: 'channel-divinity-paladin',
       name: 'Channel Divinity',
       max: { kind: 'table', byLevel: [{ level: 3, count: 1 }] },
-      in2024: { max: steps([3, 2], [11, 3]) },
+      in2024: { max: steps([3, 2], [11, 3]), recharge: 'one-short' },
       recharge: 'short',
       display: 'pips',
       minLevel: 3,

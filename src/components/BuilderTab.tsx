@@ -2300,6 +2300,12 @@ function ClassOptionsPanel({
       patch({ pactBoon: reconciled.build.pactBoon, classOptionIds: reconciled.build.classOptionIds });
       return;
     }
+    // A 2024 pact saved before it became an invocation (§168) is still in
+    // `pactBoon`, so that is where it has to be taken away from.
+    if (build.pactBoon === id) {
+      patch({ pactBoon: undefined, classOptionIds: build.classOptionIds.filter((o) => o !== id) });
+      return;
+    }
     patch({
       classOptionIds: build.classOptionIds.includes(id)
         ? build.classOptionIds.filter((o) => o !== id)
