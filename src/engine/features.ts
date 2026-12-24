@@ -1,5 +1,5 @@
 import type { Build, Ruleset } from '../types';
-import { CLASS_OPTIONS_BY_ID } from '../data/classOptions';
+import { optionById } from '../data/classOptions';
 import type { ClassOption } from '../data/classOptions';
 import { classFeaturesAt } from '../data/classFeatures';
 import type { ClassFeature, ClassOptionKind, FeatureTag } from '../data/classFeatures';
@@ -125,7 +125,7 @@ export function ordersOf(slices: ClassSlice[], { ruleset, classOptionIds }: Orde
   if (ruleset !== '2024') return [];
   return (['divine-order', 'primal-order'] as const).flatMap((kind) => {
     const chosen = classOptionIds
-      .map((id) => CLASS_OPTIONS_BY_ID[id])
+      .map((id) => optionById(id, ruleset))
       .find((option) => option?.kind === kind && slices.some((s) => s.klass.id === option.classId));
     return chosen ?? [];
   });

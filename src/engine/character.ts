@@ -23,6 +23,7 @@ import type { HeldFeature } from './features';
 import { computeAttacks, deriveLoadout, weaponForProfile } from './attacks';
 import type { Attack, Loadouts } from './attacks';
 import { computeDpr } from './dpr';
+import { pactBladeOf } from './pactBlade';
 import { computeHealing } from './healing';
 import { computeSpellcasting } from './spellcasting';
 import type { SpellcastingResult } from './spellcasting';
@@ -380,8 +381,13 @@ export function deriveBuild(build: Build): BuildContext {
     isMonk: slices.some((sl) => sl.klass.id === 'monk'),
   });
 
+  // Before anything counts swings: the pact's Extra Attack hangs on the weapon.
+  const pactBlade = pactBladeOf(build, slices, loadouts.mainHand);
+  if (pactBlade) features.push(...pactBlade.swings);
+
   const attacks = computeAttacks({
     build,
+    pactBlade,
     loadouts,
     mods,
     proficiency,
@@ -399,7 +405,12 @@ export function deriveBuild(build: Build): BuildContext {
         : undefined,
   });
 
-  const weaponAbility: Ability = loadouts.style === 'str-melee' ? 'str' : 'dex';
+  // A tie goes to the pact, so a new bladelock is told to raise Charisma.
+  const byPact = Boolean(pactBlade?.ability && mods[pactBlade.ability] >= mods[attacks[0].ability]);
+  const weaponAbility: Ability =
+    byPact
+      ? pactBlade!.ability!
+      : loadouts.style === 'str-melee' ? 'str' : 'dex';
   const keyAbility: Ability =
     loadouts.style === 'spell' ? (castingAbility ?? 'cha') : weaponAbility;
 
@@ -420,7 +431,8 @@ export function deriveBuild(build: Build): BuildContext {
     scores,
     mods,
     proficiency,
-    abilityPriority: mergeAbilityPriority(slices, loadouts.style),
+    // A blade swung on Charisma wants what casting wants.
+    abilityPriority: mergeAbilityPriority(slices, byPact ? 'spell' : loadouts.style),
     keyAbility,
     castingTypes,
     concentrates: castingTypes.length > 0,

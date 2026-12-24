@@ -284,13 +284,15 @@ export interface Subclass {
    * They are always prepared and never count against how many you may prepare,
    * which is most of why those subclasses are rated as highly as they are.
    *
-   * **These are the 2014 lists**, verified against SRD 5.1, and the engine
-   * grants them under 2014 only. 2024 revised every one of them and no
-   * licensed source carries the revisions — the SRD 5.2 API serves the
-   * subclass but returns an empty spell list — so granting the 2014 list to a
-   * 2024 character would be inventing the table rather than reading it.
+   * **These are the 2014 lists**, verified against SRD 5.1. 2024 revised every
+   * one of them, so its lists are `spells2024`.
    */
   spells?: SubclassSpells[];
+  /**
+   * §184: the same thing in 2024, verified against SRD 5.2. A subclass with a
+   * 2014 list and none here gets nothing in 2024 rather than the old one.
+   */
+  spells2024?: SubclassSpells[];
   tags?: SubclassTag[];
 }
 

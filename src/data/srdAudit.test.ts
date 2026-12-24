@@ -7,6 +7,9 @@ import coreFixture from './srd/srd-2014-core.json';
 import classLevelsFixture from './srd/srd-2014-class-levels.json';
 import weapon2024Fixture from './srd/srd-2024-weapons.json';
 import subclass2024Fixture from './srd/srd-2024-subclasses.json';
+import invocationFixture from './srd/srd-invocations.json';
+import { optionsFor } from './classOptions';
+import { spellById } from './spells2024';
 import subclass2014Fixture from './srd/srd-2014-subclasses.json';
 import featBackgroundFixture from './srd/srd-feats-backgrounds.json';
 import class2024Fixture from './srd/srd-2024-classes.json';
@@ -646,6 +649,8 @@ describe('the 2014 subclass spell lists against SRD 5.1', () => {
 
 interface SrdSubclass {
   name: string; class: string; features: { name: string; level: number }[];
+  /** `null` for Circle of the Land, which chooses among four tables. */
+  spells: Record<string, string[]> | null;
 }
 
 describe('the 2024 subclasses against SRD 5.2', () => {
@@ -690,6 +695,91 @@ describe('the 2024 subclasses against SRD 5.2', () => {
     expect(stale, 'exceptions that no longer apply').toEqual([]);
   });
 });
+
+/** §184. The API's own spell field is empty; the tables are in the feature text. */
+describe('the 2024 subclass spell lists against SRD 5.2', () => {
+  const srd = records<Record<string, SrdSubclass>>(subclass2024Fixture);
+  const IDS: Record<string, string> = {
+    'life domain': 'life', 'oath of devotion': 'devotion',
+    'draconic sorcery': 'draconic', 'fiend patron': 'fiend',
+  };
+
+  it('grants exactly what each table prints', () => {
+    const printed = Object.entries(srd).filter(([, s]) => s.spells && Object.keys(s.spells).length);
+    expect(printed.map(([k]) => k).sort()).toEqual(Object.keys(IDS).sort());
+    for (const [k, s] of printed) {
+      const sub = CLASSES.flatMap((c) => c.subclasses).find((x) => x.id === IDS[k])!;
+      const app = Object.fromEntries((sub.spells2024 ?? []).map((g) => [
+        g.level,
+        g.ids.map((id) => srdKey(spellById(id, '2024')?.name ?? `no spell ${id}`)).sort(),
+      ]));
+      const book = Object.fromEntries(
+        Object.entries(s.spells!).map(([level, names]) => [level, names.map(srdKey).sort()]),
+      );
+      expect(app, s.name).toEqual(book);
+    }
+  });
+
+  it('claims no other list, since no other has a source', () => {
+    const claimed = CLASSES.flatMap((c) => c.subclasses).filter((s) => s.spells2024).map((s) => s.id);
+    expect(claimed.sort()).toEqual(Object.values(IDS).sort());
+  });
+});
+
+// ------------------------------------------------------------- invocations
+
+interface SrdInvocation {
+  name: string; level: number | null; pact: string | null; after: string | null; text: string;
+}
+
+/** §184. Names, levels and what each builds on, in the edition's own SRD. */
+describe.each(RULESETS)('the %s invocations against the SRD', (ruleset) => {
+  const srd = records<Record<Ruleset, Record<string, SrdInvocation>>>(invocationFixture)[ruleset];
+  const app = new Map(optionsFor('invocation', ruleset).map((o) => [key(o.name), o]));
+  const slug = (name: string | null) => name?.toLowerCase().replace(/ /g, '-');
+
+  it('has every one, asking for what the book asks', () => {
+    for (const [k, book] of Object.entries(srd)) {
+      const option = app.get(k);
+      expect(option, `${book.name} is missing`).toBeDefined();
+      expect({
+        level: option!.prereq?.minLevel ?? null,
+        pact: option!.prereq?.pactBoon ?? null,
+        after: option!.prereq?.option ?? null,
+      }, book.name).toEqual({
+        level: book.level,
+        pact: slug(book.pact) ?? null,
+        after: slug(book.after) ?? null,
+      });
+    }
+  });
+
+  /**
+   * SRD 5.1 stops short of the 2014 supplements and the 2024 list leaves some
+   * of them out, so an extra is allowed only from one of those books.
+   */
+  it('has no others but the supplements\'', () => {
+    const extra = [...app].filter(([k]) => !(k in srd)).map(([, o]) => o);
+    expect(extra.filter((o) => o.source === 'PHB').map((o) => o.name)).toEqual([]);
+  });
+
+  it('states no number the text does not have', () => {
+    for (const [k, book] of Object.entries(srd)) {
+      const said = book.text.toLowerCase();
+      for (const n of app.get(k)!.summary.match(/\d+(?:d\d+)?/g) ?? []) {
+        const known = NOT_IN_TEXT[`${ruleset} ${k} ${n}`];
+        expect(known || said.includes(n), `${book.name}: ${n}`).toBeTruthy();
+      }
+    }
+  });
+});
+
+/** Numbers a summary works out for the reader, and where they come from. */
+const NOT_IN_TEXT: Record<string, string> = {
+  '2014 fiendish vigor 1d4': 'False Life: 1d4 + 4.',
+  '2014 fiendish vigor 4': 'False Life: 1d4 + 4.',
+  '2024 fiendish vigor 12': 'False Life: 2d4 + 4, with every die at its highest.',
+};
 
 /**
  * The twelve SRD 5.1 subclasses against their own edition.

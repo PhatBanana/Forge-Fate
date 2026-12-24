@@ -5,6 +5,7 @@ import { CLASSES_BY_ID, skillChoicesFor } from '../data/classes';
 import { RACES_BY_ID } from '../data/races';
 import { BACKGROUNDS_BY_ID } from '../data/backgrounds';
 import { featById } from '../data/feats';
+import { optionsHeld } from '../data/classOptions';
 import { ARMOR_BY_ID } from '../data/armor';
 import type { ClassSlice } from './character';
 import { featureCount, featuresFor, featureWithTag, hasFeatureTag, ordersOf } from './features';
@@ -85,6 +86,13 @@ function applyFixed(map: Map<SkillId, string[]>, grant: SkillGrant | undefined, 
   for (const skill of grant?.fixed ?? []) addSource(map, skill, source);
 }
 
+/** Beguiling Influence: skills an invocation trains you in outright. */
+function applyOptions(map: Map<SkillId, string[]>, build: Build): void {
+  for (const option of optionsHeld(build)) {
+    for (const skill of option.skills ?? []) addSource(map, skill, option.name);
+  }
+}
+
 function chooseCount(grant: SkillGrant | undefined): number {
   return grant?.choose?.count ?? 0;
 }
@@ -133,6 +141,7 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
     for (const skill of background.skills) addSource(granted, skill, `${background.name} background`);
   }
   applyFixed(granted, race.skillGrants, race.name);
+  applyOptions(granted, input.build);
 
   // --- how many picks you control ------------------------------------------
   let skillPicks = chooseCount(race.skillGrants);
@@ -454,6 +463,7 @@ export function reconcileSkillPicks(build: Build): { build: Build; changes: stri
     addSource(granted, skill, `${background!.name} background`);
   }
   applyFixed(granted, ctx.race.skillGrants, ctx.race.name);
+  applyOptions(granted, build);
 
   const changes: string[] = [];
 

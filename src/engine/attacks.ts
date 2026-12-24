@@ -3,6 +3,7 @@ import { MASTERY_LABELS, MASTERY_SUMMARIES, damageDice, isTwoHanded, weaponById,
 import type { MasteryProperty, Weapon, WeaponCategory } from '../data/weapons';
 import type { Line } from './defense';
 import type { HeldFeature } from './features';
+import type { PactBlade } from './pactBlade';
 
 /**
  * What a character is holding, and what that means.
@@ -217,6 +218,8 @@ export interface AttackInput {
    * line says so rather than assuming it silently.
    */
   shillelagh?: { ability: Ability };
+  /** §184: the main hand holds a Warlock's pact weapon, and what that does. */
+  pactBlade?: PactBlade;
 }
 
 /** The two weapons Shillelagh names. Nothing else qualifies. */
@@ -268,24 +271,24 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
       ? input.shillelagh
       : undefined;
 
-  const ability: Ability = shillelagh
-    ? shillelagh.ability
-    : !weapon.melee
-      ? 'dex'
-      : canUseDex && mods.dex > mods.str
-        ? 'dex'
-        : 'str';
+  const usual: Ability = !weapon.melee ? 'dex' : canUseDex && mods.dex > mods.str ? 'dex' : 'str';
+  // "You can use your Charisma modifier", so only when it is the better one.
+  const pact = hand === 'main' ? input.pactBlade : undefined;
+  const byPact = !shillelagh && pact?.ability && mods[pact.ability] > mods[usual] ? pact.ability : undefined;
+  const ability: Ability = shillelagh?.ability ?? byPact ?? usual;
 
   let toHit = mods[ability];
   toHitLines.push({
     label: shillelagh
       ? `${ability.toUpperCase()} modifier (Shillelagh)`
-      : `${ability.toUpperCase()} modifier`,
+      : byPact
+        ? `${ability.toUpperCase()} modifier (Pact of the Blade)`
+        : `${ability.toUpperCase()} modifier`,
     value: mods[ability],
   });
 
   // --- proficiency -----------------------------------------------------------
-  const proficient = isProficientWithLocal(weapon, proficiencies);
+  const proficient = Boolean(pact) || isProficientWithLocal(weapon, proficiencies);
   if (proficient) {
     toHit += proficiency;
     toHitLines.push({ label: 'Proficiency bonus', value: proficiency });
@@ -414,7 +417,7 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
     // Any magic bonus at all - from the weapon, an attuned item or the
     // ammunition - makes the blow magical for the purposes of a stat block
     // that resists nonmagical weapons.
-    magical: magic > 0,
+    magical: magic > 0 || Boolean(pact?.magical),
   };
 }
 

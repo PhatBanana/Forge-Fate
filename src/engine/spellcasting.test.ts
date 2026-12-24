@@ -799,21 +799,24 @@ describe('spells a subclass grants', () => {
     expect(warlock.granted.map((s) => s.id)).toContain('fireball');
   });
 
-  /**
-   * 2024 revised every one of these lists and no licensed source carries the
-   * revisions, so a 2024 character gets nothing rather than the 2014 table
-   * under a 2024 label. Pinned because the tempting thing is to grant it
-   * anyway and hope nobody checks.
-   */
-  it('grants nothing under 2024, where the lists are not sourced', () => {
-    const in2024 = cast(
-      build({
-        ruleset: '2024',
-        raceId: 'human-2024',
-        classes: [{ classId: 'cleric', level: 5, subclassId: 'life' }],
-      }),
-    );
-    expect(in2024.granted).toEqual([]);
+  /** 2024 revised every one of these lists, §184. */
+  const in2024 = (classId: ClassId, subclassId: string, level: number) =>
+    cast(build({ ruleset: '2024', raceId: 'human-2024', classes: [{ classId, level, subclassId }] }))
+      .granted.map((s) => s.id);
+
+  it('grants the 2024 list under 2024, and not the 2014 one', () => {
+    expect(in2024('cleric', 'life', 2)).toEqual([]);
+    expect(in2024('cleric', 'life', 5)).toEqual([
+      'aid', 'bless', 'cure-wounds', 'lesser-restoration', 'mass-healing-word', 'revivify',
+    ]);
+    expect(in2024('warlock', 'fiend', 3)).toContain('suggestion');
+    expect(in2024('warlock', 'fiend', 3)).not.toContain('blindness-deafness');
+    // The Sorcerer has a list in 2024 and none in 2014.
+    expect(in2024('sorcerer', 'draconic', 3)).toContain('dragons-breath');
+  });
+
+  it('gives nothing in 2024 to a subclass whose 2024 list has no source', () => {
+    expect(in2024('cleric', 'war', 5)).toEqual([]);
   });
 });
 

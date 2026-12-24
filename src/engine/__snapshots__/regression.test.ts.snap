@@ -575,6 +575,7 @@ exports[`2024 builds derive as recorded > cleric/wizard with two save DCs 1`] = 
     "3 skill proficiencies not chosen",
     "1 expertise slot unspent",
     "1 Divine Order unspent",
+    "Cure Wounds is already granted by your class",
     "18 more spells could be prepared",
     "Cleric needs two high stats",
     "Chain mail gives disadvantage on Stealth",

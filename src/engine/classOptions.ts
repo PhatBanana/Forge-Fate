@@ -6,6 +6,7 @@ import { OPTION_KINDS, optionSlots } from './features';
 import type { BuildContext } from './character';
 import { headlineOf, scoreRules } from './recommend';
 import type { Reason } from './recommend';
+import { hasPact } from './pactBlade';
 
 /**
  * Scoring for the choices a class feature hands you.
@@ -28,15 +29,6 @@ export interface OptionSuggestion {
   taken: boolean;
 }
 
-/**
- * Whether this character has a given pact. 2014 keeps it in `pactBoon`; in 2024
- * it is an invocation among the others. A 2024 character saved before §168 has
- * it in `pactBoon`, and that still counts.
- */
-function hasPact(build: Build, id: string): boolean {
-  return build.pactBoon === id || (build.ruleset === '2024' && build.classOptionIds.includes(id));
-}
-
 function checkOptionPrereq(option: ClassOption, ctx: BuildContext): string[] {
   const problems: string[] = [];
   const prereq = option.prereq;
@@ -56,8 +48,12 @@ function checkOptionPrereq(option: ClassOption, ctx: BuildContext): string[] {
   }
 
   if (prereq.pactBoon && !hasPact(ctx.build, prereq.pactBoon)) {
-    const needed = optionById(prereq.pactBoon);
+    const needed = optionById(prereq.pactBoon, ctx.build.ruleset);
     problems.push(`Requires ${needed?.name ?? prereq.pactBoon}.`);
+  }
+
+  if (prereq.option && !ctx.build.classOptionIds.includes(prereq.option)) {
+    problems.push(`Requires ${optionById(prereq.option, ctx.build.ruleset)?.name ?? prereq.option}.`);
   }
 
   if (prereq.note) problems.push(prereq.note);
@@ -155,7 +151,7 @@ export function optionGroups(ctx: BuildContext): OptionGroup[] {
     const { ruleset, pactBoon, classOptionIds } = ctx.build;
     const chosen = [...new Set([...(pactBoon ? [pactBoon] : []), ...classOptionIds])].filter(
       (id) => {
-        const option = optionById(id);
+        const option = optionById(id, ruleset);
         return option !== undefined && kindIn(option, ruleset) === kind;
       },
     );
@@ -194,7 +190,7 @@ export function reconcileClassOptions(build: Build, ctx: BuildContext): {
 } {
   const changes: string[] = [];
   const kept = build.classOptionIds.filter((id) => {
-    const option = optionById(id);
+    const option = optionById(id, build.ruleset);
     if (!option) {
       changes.push('An option this character no longer has access to was removed.');
       return false;
@@ -230,7 +226,11 @@ export function reconcileClassOptions(build: Build, ctx: BuildContext): {
   }
 
   if (!changes.length) return { build, changes };
-  return { build: { ...build, classOptionIds: kept, pactBoon }, changes };
+  // Dropping one can take the footing from another - Pact of the Blade, then
+  // Thirsting Blade, then Devouring Blade - so look again until it settles.
+  const next = { ...build, classOptionIds: kept, pactBoon };
+  const settled = reconcileClassOptions(next, { ...ctx, build: next });
+  return { build: settled.build, changes: [...changes, ...settled.changes] };
 }
 
 /** All options, for the data-integrity tests. */

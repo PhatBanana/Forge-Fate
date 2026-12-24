@@ -1,0 +1,430 @@
+{
+ "source": "dnd5eapi SRD 5.1, open5e SRD 5.2",
+ "refreshed": "2026-12-24",
+ "records": {
+  "2014": {
+   "agonizing blast": {
+    "name": "Agonizing Blast",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "When you cast eldritch blast, add your Charisma modifier to the damage it deals on a hit."
+   },
+   "armor of shadows": {
+    "name": "Armor of Shadows",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast mage armor on yourself at will, without expending a spell slot or material components."
+   },
+   "ascendant step": {
+    "name": "Ascendant Step",
+    "level": 9,
+    "pact": null,
+    "after": null,
+    "text": "You can cast levitate on yourself at will, without expending a spell slot or material components."
+   },
+   "beast speech": {
+    "name": "Beast Speech",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast speak with animals at will, without expending a spell slot."
+   },
+   "beguiling influence": {
+    "name": "Beguiling Influence",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You gain proficiency in the Deception and Persuasion skills."
+   },
+   "bewitching whispers": {
+    "name": "Bewitching Whispers",
+    "level": 7,
+    "pact": null,
+    "after": null,
+    "text": "You can cast compulsion once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "book of ancient secrets": {
+    "name": "Book of Ancient Secrets",
+    "level": null,
+    "pact": "pact of the tome",
+    "after": null,
+    "text": "You can now inscribe magical rituals in your Book of Shadows. Choose two 1st-level spells that have the ritual tag from any class's spell list (the two needn't be from the same list). The spells appear in the book and don't count against the number of spells you know. With your Book of Shadows in hand, you can cast the chosen spells as rituals. You can't cast the spells except as rituals, unless you've learned them by some other means. You can also cast a warlock spell you know as a ritual if it has the ritual tag. On your adventures, you can add other ritual spells to your Book of Shadows. When you find such a spell, you can add it to the book if the spell's level is equal to or less than half your warlock level (rounded up) and if you can spare the time to transcribe the spell. For each level of the spell, the transcription process takes 2 hours and costs 50 gp for the rare inks needed to inscribe it."
+   },
+   "chains of carceri": {
+    "name": "Chains of Carceri",
+    "level": 15,
+    "pact": "pact of the chain",
+    "after": null,
+    "text": "You can cast hold monster at will--targeting a celestial, fiend, or elemental--without expending a spell slot or material components. You must finish a long rest before you can use this invocation on the same creature again."
+   },
+   "devil s sight": {
+    "name": "Devil's Sight",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can see normally in darkness, both magical and nonmagical, to a distance of 120 feet."
+   },
+   "dreadful word": {
+    "name": "Dreadful Word",
+    "level": 7,
+    "pact": null,
+    "after": null,
+    "text": "You can cast confusion once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "eldritch sight": {
+    "name": "Eldritch Sight",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast detect magic at will, without expending a spell slot."
+   },
+   "eldritch spear": {
+    "name": "Eldritch Spear",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "When you cast eldritch blast, its range is 300 feet."
+   },
+   "eyes of the rune keeper": {
+    "name": "Eyes of the Rune Keeper",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can read all writing."
+   },
+   "fiendish vigor": {
+    "name": "Fiendish Vigor",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast false life on yourself at will as a 1st-level spell, without expending a spell slot or material components."
+   },
+   "gaze of two minds": {
+    "name": "Gaze of Two Minds",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can use your action to touch a willing humanoid and perceive through its senses until the end of your next turn. As long as the creature is on the same plane of existence as you, you can use your action on subsequent turns to maintain this connection, extending the duration until the end of your next turn. While perceiving through the other creature's senses, you benefit from any special senses possessed by that creature, and you are blinded and deafened to your own surroundings."
+   },
+   "lifedrinker": {
+    "name": "Lifedrinker",
+    "level": 12,
+    "pact": "pact of the blade",
+    "after": null,
+    "text": "When you hit a creature with your pact weapon, the creature takes extra necrotic damage equal to your Charisma modifier (minimum 1)."
+   },
+   "mask of many faces": {
+    "name": "Mask of Many Faces",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast disguise self at will, without expending a spell slot."
+   },
+   "master of myriad forms": {
+    "name": "Master of Myriad Forms",
+    "level": 15,
+    "pact": null,
+    "after": null,
+    "text": "You can cast alter self at will, without expending a spell slot."
+   },
+   "minions of chaos": {
+    "name": "Minions of Chaos",
+    "level": 9,
+    "pact": null,
+    "after": null,
+    "text": "You can cast conjure elemental once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "mire the mind": {
+    "name": "Mire the Mind",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can cast slow once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "misty visions": {
+    "name": "Misty Visions",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast silent image at will, without expending a spell slot or material components."
+   },
+   "one with shadows": {
+    "name": "One with Shadows",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "When you are in an area of dim light or darkness, you can use your action to become invisible until you move or take an action or a reaction."
+   },
+   "otherworldly leap": {
+    "name": "Otherworldly Leap",
+    "level": 9,
+    "pact": null,
+    "after": null,
+    "text": "You can cast jump on yourself at will, without expending a spell slot or material components."
+   },
+   "repelling blast": {
+    "name": "Repelling Blast",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "When you hit a creature with eldritch blast, you can push the creature up to 10 feet away from you in a straight line."
+   },
+   "sculptor of flesh": {
+    "name": "Sculptor of Flesh",
+    "level": 7,
+    "pact": null,
+    "after": null,
+    "text": "You can cast polymorph once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "sign of ill omen": {
+    "name": "Sign of Ill Omen",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can cast bestow curse once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "thief of five fates": {
+    "name": "Thief of Five Fates",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast bane once using a warlock spell slot. You can't do so again until you finish a long rest."
+   },
+   "thirsting blade": {
+    "name": "Thirsting Blade",
+    "level": 5,
+    "pact": "pact of the blade",
+    "after": null,
+    "text": "You can attack with your pact weapon twice, instead of once, whenever you take the Attack action on your turn."
+   },
+   "visions of distant realms": {
+    "name": "Visions of Distant Realms",
+    "level": 15,
+    "pact": null,
+    "after": null,
+    "text": "You can cast arcane eye at will, without expending a spell slot."
+   },
+   "voice of the chain master": {
+    "name": "Voice of the Chain Master",
+    "level": null,
+    "pact": "pact of the chain",
+    "after": null,
+    "text": "You can communicate telepathically with your familiar and perceive through your familiar's senses as long as you are on the same plane of existence. Additionally, while perceiving through your familiar's senses, you can also speak through your familiar in your own voice, even if your familiar is normally incapable of speech."
+   },
+   "whispers of the grave": {
+    "name": "Whispers of the Grave",
+    "level": 9,
+    "pact": null,
+    "after": null,
+    "text": "You can cast speak with dead at will, without expending a spell slot."
+   },
+   "witch sight": {
+    "name": "Witch Sight",
+    "level": 15,
+    "pact": null,
+    "after": null,
+    "text": "You can see the true form of any shapechanger or creature concealed by illusion or transmutation magic while the creature is within 30 feet of you and within line of sight."
+   }
+  },
+  "2024": {
+   "agonizing blast": {
+    "name": "Agonizing Blast",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell's damage rolls. **Repeatable.** You can gain this invocation more than once. Each time you do so, choose a different eligible cantrip."
+   },
+   "armor of shadows": {
+    "name": "Armor of Shadows",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Mage Armor* on yourself without expending a spell slot."
+   },
+   "ascendant step": {
+    "name": "Ascendant Step",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Levitate* on yourself without expending a spell slot."
+   },
+   "devil s sight": {
+    "name": "Devil's Sight",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You can see normally in Dim Light and Darkness both magical and nonmagical—within 120 feet of yourself."
+   },
+   "devouring blade": {
+    "name": "Devouring Blade",
+    "level": 12,
+    "pact": null,
+    "after": "Thirsting Blade",
+    "text": "The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one."
+   },
+   "eldritch mind": {
+    "name": "Eldritch Mind",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You have Advantage on Constitution saving throws that you make to maintain Concentration."
+   },
+   "eldritch smite": {
+    "name": "Eldritch Smite",
+    "level": 5,
+    "pact": "pact of the blade",
+    "after": null,
+    "text": "Once per turn when you hit a creature with your pact weapon, you can expend a Pact Magic spell slot to deal an extra 1d8 Force damage to the target, plus another 1d8 per level of the spell slot, and you can give the target the Prone condition if it is Huge or smaller."
+   },
+   "eldritch spear": {
+    "name": "Eldritch Spear",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level. **Repeatable.** You can gain this invocation more than once. Each time you do so, choose a different eligible cantrip."
+   },
+   "fiendish vigor": {
+    "name": "Fiendish Vigor",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *False Life* on yourself without expending a spell slot. When you cast the spell with this feature, you don't roll the die for the Temporary Hit Points; you automatically get the highest number on the die."
+   },
+   "gaze of two minds": {
+    "name": "Gaze of Two Minds",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can use a Bonus Action to touch a willing creature and perceive through its senses until the end of your next turn. As long as the creature is on the same plane of existence as you, you can take a Bonus Action on subsequent turns to maintain this connection, extending the duration until the end of your next turn. The connection ends if you don't maintain it in this way. While perceiving through the other creature's senses, you benefit from any special senses possessed by that creature, and you can cast spells as if you were in your space or the other creature's space if the two of you are within 60 feet of each other."
+   },
+   "gift of the depths": {
+    "name": "Gift of the Depths",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can breathe underwater, and you gain a Swim Speed equal to your Speed. You can also cast *Water Breathing* once without expending a spell slot. You regain the ability to cast it in this way again when you finish a Long Rest."
+   },
+   "gift of the protectors": {
+    "name": "Gift of the Protectors",
+    "level": 9,
+    "pact": "pact of the tome",
+    "after": null,
+    "text": "A new page appears in your *Book of Shadows* when you conjure it. With your permission, a creature can take an action to write its name on that page, which can contain a number of names equal to your Charisma modifier (minimum of one name). When any creature whose name is on the page is reduced to 0 Hit Points but not killed outright, the creature magically drops to 1 Hit Point instead. Once this magic is triggered, no creature can benefit from it until you finish a Long Rest. As a Magic action, you can erase a name on the page by touching it."
+   },
+   "investment of the chain master": {
+    "name": "Investment of the Chain Master",
+    "level": 5,
+    "pact": "pact of the chain",
+    "after": null,
+    "text": "When you cast *Find Familiar*, you infuse the summoned familiar with a measure of your eldritch power, granting the creature the following benefits. **Aerial or Aquatic.** The familiar gains either a Fly Speed or a Swim Speed (your choice) of 40 feet. **Quick Attack.** As a Bonus Action, you can command the familiar to take the Attack action. **Necrotic or Radiant Damage.** Whenever the familiar deals Bludgeoning, Piercing, or Slashing damage, you can make it deal Necrotic or Radiant damage instead. **Your Save DC.** If the familiar forces a creature to make a saving throw, it uses your spell save DC. **Resistance.** When the familiar takes damage, you can take a Reaction to grant it Resistance against that damage."
+   },
+   "lessons of the first ones": {
+    "name": "Lessons of the First Ones",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You have received knowledge from an elder entity of the multiverse, allowing you to gain one Origin feat of your choice (see \"Feats\"). **Repeatable.** You can gain this invocation more than once. Each time you do so, choose a different Origin feat."
+   },
+   "lifedrinker": {
+    "name": "Lifedrinker",
+    "level": 9,
+    "pact": "pact of the blade",
+    "after": null,
+    "text": "Once per turn when you hit a creature with your pact weapon, you can deal an extra 1d6 Necrotic, Psychic, or Radiant damage (your choice) to the creature, and you can expend one of your Hit Point Dice to roll it and regain a number of Hit Points equal to the roll plus your Constitution modifier (minimum of 1 Hit Point)."
+   },
+   "mask of many faces": {
+    "name": "Mask of Many Faces",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Disguise Self* without expending a spell slot."
+   },
+   "master of myriad forms": {
+    "name": "Master of Myriad Forms",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Alter Self* without expending a spell slot."
+   },
+   "misty visions": {
+    "name": "Misty Visions",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Silent Image* without expending a spell slot."
+   },
+   "one with shadows": {
+    "name": "One with Shadows",
+    "level": 5,
+    "pact": null,
+    "after": null,
+    "text": "While you're in an area of Dim Light or Darkness, you can cast *Invisibility* on yourself without expending a spell slot."
+   },
+   "otherworldly leap": {
+    "name": "Otherworldly Leap",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Jump* on yourself without expending a spell slot."
+   },
+   "pact of the blade": {
+    "name": "Pact of the Blade",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "As a Bonus Action, you can conjure a pact weapon in your hand—a Simple or Martial Melee weapon of your choice with which you bond—or create a bond with a magic weapon you touch; you can't bond with a magic weapon if someone else is attuned to it or another Warlock is bonded with it. Until the bond ends, you have proficiency with the weapon, and you can use it as a Spellcasting Focus. Whenever you attack with the bonded weapon, you can use your Charisma modifier for the attack and damage rolls instead of using Strength or Dexterity; and you can cause the weapon to deal Necrotic, Psychic, or Radiant damage or its normal damage type. Your bond with the weapon ends if you use this feature's Bonus Action again, if the weapon is more than 5 feet away from you for 1 minute or more, or if you die. A conjured weapon disappears when the bond ends."
+   },
+   "pact of the chain": {
+    "name": "Pact of the Chain",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "You learn the *Find Familiar* spell and can cast it as a Magic action without expending a spell slot. When you cast the spell, you choose one of the normal forms for your familiar or one of the following special forms: **Imp, Pseudodragon, Quasit, Skeleton, Sphinx of Wonder, Sprite,** or **Venomous Snake** (see \"Monsters\" for the familiar's stat block). Additionally, when you take the Attack action, you can forgo one of your own attacks to allow your familiar to make one attack of its own with its Reaction."
+   },
+   "pact of the tome": {
+    "name": "Pact of the Tome",
+    "level": null,
+    "pact": null,
+    "after": null,
+    "text": "Stitching together strands of shadow, you conjure forth a book in your hand at the end of a Short or Long Rest. This *Book of Shadows* (you determine its appearance) contains eldritch magic that only you can access, granting you the benefits below. The book disappears if you conjure another book with this feature or if you die. **Cantrips and Rituals.** When the book appears, choose three cantrips, and choose two level 1 spells that have the Ritual tag. The spells can be from any class's spell list, and they must be spells you don't already have prepared. While the book is on your person, you have the chosen spells prepared, and they function as Warlock spells for you. **Spellcasting Focus.** You can use the book as a Spellcasting Focus."
+   },
+   "repelling blast": {
+    "name": "Repelling Blast",
+    "level": 2,
+    "pact": null,
+    "after": null,
+    "text": "Choose one of your known Warlock cantrips that requires an attack roll. When you hit a Large or smaller creature with that cantrip, you can push the creature up to 10 feet straight away from you. **Repeatable.** You can gain this invocation more than once. Each time you do so, choose a different eligible cantrip."
+   },
+   "thirsting blade": {
+    "name": "Thirsting Blade",
+    "level": 5,
+    "pact": "pact of the blade",
+    "after": null,
+    "text": "You gain the Extra Attack feature for your pact weapon only. With that feature, you can attack twice with the weapon instead of once when you take the Attack action on your turn."
+   },
+   "visions of distant realms": {
+    "name": "Visions of Distant Realms",
+    "level": 9,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Arcane Eye* without expending a spell slot."
+   },
+   "whispers of the grave": {
+    "name": "Whispers of the Grave",
+    "level": 7,
+    "pact": null,
+    "after": null,
+    "text": "You can cast *Speak with Dead* without expending a spell slot."
+   },
+   "witch sight": {
+    "name": "Witch Sight",
+    "level": 15,
+    "pact": null,
+    "after": null,
+    "text": "You have Truesight with a range of 30 feet."
+   }
+  }
+ }
+}

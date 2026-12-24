@@ -10334,3 +10334,38 @@ SRD 5.1 for 2014 and SRD 5.2 for 2024.
 
 Gates: `scratchpad/run183.mjs`, a 2024 barbarian on a phone and a 2014 one in the DM's
 menu.
+
+## 184. Invocations and subclass spells, per edition
+
+**A 2024 Warlock was choosing from the 2014 list.** One row served both editions, so
+Ascendant Step asked for level 9 where 2024 asks for 5, and Agonizing Blast could be
+taken at level 1. SRD 5.2 drops nine of the old ones and has five the app did not. Each row now carries what 2024 prints differently, and every reader asks for it by
+edition. Six that SRD 5.1 has and the app lacked are in as well. A 2024 character holding
+one that 2024 dropped has it taken off, with a line saying so. Invocations from Xanathar's
+and Tasha's have no SRD to check against and stay on both lists.
+
+**The pact weapon is a weapon now.** Pact of the Blade made a Warlock no better with a
+longsword. In both editions it is proficiency, and in 2024 it attacks with Charisma when
+that is the better score. Thirsting Blade was a line of text, so a bladelock swung once in
+the sheet, the damage curve and the fight; it is two, and three with Devouring Blade. It
+does not add to another class's Extra Attack. The weapon in the main hand is taken to be
+the pact weapon, so the picker no longer calls it untrained and the Builder no longer tells
+that Warlock to raise Strength.
+
+**2024 subclass spells had a source.** The code said the SRD 5.2 API returns an empty list,
+which is true of that field. The tables are in the text of the feature that grants them.
+Life, Devotion, Draconic and Fiend have theirs, checked against it. Circle of the Land
+picks one of four tables each long rest, and stays out as it does in 2014. The guided
+sheet lists what is granted, in both editions; it said "Nothing recorded yet" over ten
+prepared spells.
+
+**What the audit holds.** Every invocation's name, level, pact and the one it builds on, in
+both editions, and every number in its summary. The four spell lists, and that no other
+subclass claims one.
+
+**Left to the table.** Lifedrinker, Eldritch Smite, Eldritch Mind, Lessons of the First
+Ones' feat, spells cast at will, and Agonizing Blast on a cantrip other than Eldritch Blast.
+
+SRD 5.1 for 2014 and SRD 5.2 for 2024.
+
+Gates: `scratchpad/run184.mjs`, a 2024 bladelock in the Builder and on the sheet.

@@ -150,10 +150,11 @@ export function ScreenSheet({
     ...(build.pactBoon ? [build.pactBoon] : []),
     ...build.classOptionIds,
   ]
-    .map((id) => optionById(id)?.name ?? id)
+    .map((id) => optionById(id, build.ruleset)?.name ?? id)
     .sort((a, b) => a.localeCompare(b));
 
-  const spells = ctx.spellcasting.chosen.map((spell) => spell.name);
+  // What the class and subclass keep prepared is on the sheet too, §184.
+  const spells = [...ctx.spellcasting.chosen, ...ctx.spellcasting.granted].map((spell) => spell.name);
 
   /*
     §139: what landed since the last render.
@@ -375,7 +376,7 @@ export function ScreenSheet({
               {/* What is recorded, as chips rather than a list: this is the
                   reading you glance at, and a spell here is a name you are
                   checking you still have rather than a thing you are reading. */}
-              {ctx.spellcasting.chosen.length > 0 && (
+              {spells.length > 0 && (
                 <div className="ss-chips" style={{ marginTop: 8 }}>
                   {spells.map((name) => (
                     <span className={chipClass(name)} key={name}>
@@ -384,7 +385,7 @@ export function ScreenSheet({
                   ))}
                 </div>
               )}
-              {ctx.spellcasting.chosen.length === 0 && (
+              {spells.length === 0 && (
                 <p className="muted">Nothing recorded yet.</p>
               )}
             </section>

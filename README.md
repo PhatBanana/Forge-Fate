@@ -442,10 +442,14 @@ is written from the books, and the app says which is which.
   the Harrier, the Marshal and the Adept. Each is measured against the
   published classes' damage band by a test that recomputes the band rather
   than pinning it, so none of them can quietly outdamage the books.
-- **Subclass spell lists are granted for 2014 only.** A Life Cleric, Devotion
-  Paladin and Fiend Warlock get theirs. 2024 revised every one of those lists
-  and no licensed source carries the revisions, so a 2024 character is granted
-  nothing rather than handed the old table under a new label.
+- **Subclass spell lists are the SRD's, in both editions.** A Life Cleric, Devotion
+  Paladin and Fiend Warlock get theirs, and in 2024 a Draconic Sorcerer too. No
+  licensed source has the others, so they are granted nothing. Circle of the Land
+  is not granted either: it follows a land the app does not ask for.
+- **Most Eldritch Invocations are text.** The pact weapon, Thirsting Blade and
+  Devouring Blade are in the numbers, as are the ones that change sight, swimming or
+  skills. Agonizing Blast is applied to Eldritch Blast only. Lifedrinker, Eldritch
+  Smite, Eldritch Mind and the at-will spells are for the table to apply.
 - **The spell list is the SRD plus a few from later books.** 344 spells in 2014, 357 in 2024, every
   full caster covered at every level they reach. Toll the Dead, Absorb Elements
   and the smites are in because they change how those classes play. About one

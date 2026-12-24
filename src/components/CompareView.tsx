@@ -201,8 +201,8 @@ export function CompareView({ left, right }: { left: BuildContext; right: BuildC
     {
       label: 'Class options',
       ...difference(
-        left.build.classOptionIds.map((id) => optionById(id)?.name ?? id),
-        right.build.classOptionIds.map((id) => optionById(id)?.name ?? id),
+        left.build.classOptionIds.map((id) => optionById(id, left.build.ruleset)?.name ?? id),
+        right.build.classOptionIds.map((id) => optionById(id, right.build.ruleset)?.name ?? id),
       ),
     },
     {

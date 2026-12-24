@@ -22,6 +22,8 @@ import { Portrait } from './Portrait';
 import { ARMOR, ARMOR_CATEGORY_LABEL } from '../data/armor';
 import { armorProficiencies, isProficientWith, weaponProficiencies } from '../engine/defense';
 import { damageDice, isLight, isTwoHanded, weaponsFor } from '../data/weapons';
+import type { Weapon } from '../data/weapons';
+import { pactBladeOf } from '../engine/pactBlade';
 import { masterySlots, recommendMasteries } from '../engine/attacks';
 import { legalPicks, reconcileSkillPicks } from '../engine/proficiency';
 import { fillSkillPicks, recommendExpertise, recommendSkills } from '../engine/skillValue';
@@ -2945,11 +2947,15 @@ function WeaponPickers({
   const weapons = weaponsFor(build.ruleset);
   const byId = new Map(weapons.map((w) => [w.id, w]));
 
-  const options = (melee: boolean | null) =>
+  // The pact weapon is the one in the main hand, and the pact trains you in it.
+  const trained = (weapon: Weapon, main: boolean) =>
+    isProficientWith(weapon, proficiencies) || (main && Boolean(pactBladeOf(build, ctx.slices, weapon)));
+
+  const options = (melee: boolean | null, main = false) =>
     weapons.filter((w) => melee === null || w.melee === melee).map((weapon) => ({
       value: weapon.id,
       label: `${weapon.name} — ${damageDice(weapon)} ${weapon.damage.type}${
-        isProficientWith(weapon, proficiencies) ? '' : ' (not proficient)'
+        trained(weapon, main) ? '' : ' (not proficient)'
       }`,
       group: `${weapon.category === 'simple' ? 'Simple' : 'Martial'} ${weapon.melee ? 'melee' : 'ranged'}`,
     }));
@@ -2966,7 +2972,7 @@ function WeaponPickers({
         label="Main hand"
         value={build.weapons.mainHandId ?? ''}
         onChange={(mainHandId) => setWeapons({ mainHandId: mainHandId || undefined })}
-        options={[{ value: '', label: '— nothing equipped —' }, ...options(null)]}
+        options={[{ value: '', label: '— nothing equipped —' }, ...options(null, true)]}
       />
 
       {offHandUsable && (

@@ -1,5 +1,5 @@
 import type { MoveGrant } from '../types';
-import { CLASS_OPTIONS } from '../data/classOptions';
+import { optionsHeld } from '../data/classOptions';
 import { featById } from '../data/feats';
 import type { BuildContext } from './character';
 
@@ -116,9 +116,8 @@ export function moveGrantsFor(ctx: BuildContext): MoveGrant[] {
   for (const feature of ctx.features) {
     if (feature.move) out.push(feature.move);
   }
-  for (const id of ctx.build.classOptionIds ?? []) {
-    const option = CLASS_OPTIONS.find((o) => o.id === id);
-    if (option?.move) out.push(option.move);
+  for (const option of optionsHeld(ctx.build)) {
+    if (option.move) out.push(option.move);
   }
   for (const id of ctx.featIds) {
     const feat = featById(id, ctx.build.ruleset);

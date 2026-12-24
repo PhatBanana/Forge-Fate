@@ -1,6 +1,6 @@
 {
  "source": "dnd5eapi SRD 5.2",
- "refreshed": "2026-07-31",
+ "refreshed": "2026-12-24",
  "records": {
   "champion": {
    "name": "Champion",
@@ -30,14 +30,15 @@
      "name": "Survivor",
      "level": 18
     }
-   ]
+   ],
+   "spells": {}
   },
   "circle of the land": {
    "name": "Circle of the Land",
    "class": "druid",
    "features": [
     {
-     "name": "Circle of the Land Spells Whenever you finish a Long Rest, choose one type of land: arid, polar, temperate, or tropical. Consult the table below that corresponds to the chosen type; you have the spells listed for your Druid level and lower prepared.",
+     "name": "Circle of the Land Spells",
      "level": 3
     },
     {
@@ -56,7 +57,8 @@
      "name": "Nature's Sanctuary",
      "level": 14
     }
-   ]
+   ],
+   "spells": null
   },
   "college of lore": {
    "name": "College of Lore",
@@ -78,7 +80,8 @@
      "name": "Peerless Skill",
      "level": 14
     }
-   ]
+   ],
+   "spells": {}
   },
   "draconic sorcery": {
    "name": "Draconic Sorcery",
@@ -104,7 +107,27 @@
      "name": "Dragon Companion",
      "level": 18
     }
-   ]
+   ],
+   "spells": {
+    "3": [
+     "Alter Self",
+     "Chromatic Orb",
+     "Command",
+     "Dragon’s Breath"
+    ],
+    "5": [
+     "Fear",
+     "Fly"
+    ],
+    "7": [
+     "Arcane Eye",
+     "Charm Monster"
+    ],
+    "9": [
+     "Legend Lore",
+     "Summon Dragon"
+    ]
+   }
   },
   "evoker": {
    "name": "Evoker",
@@ -130,7 +153,8 @@
      "name": "Overchannel",
      "level": 14
     }
-   ]
+   ],
+   "spells": {}
   },
   "fiend patron": {
    "name": "Fiend Patron",
@@ -156,7 +180,27 @@
      "name": "Hurl Through Hell",
      "level": 14
     }
-   ]
+   ],
+   "spells": {
+    "3": [
+     "Burning Hands",
+     "Command",
+     "Scorching Ray",
+     "Suggestion"
+    ],
+    "5": [
+     "Fireball",
+     "Stinking Cloud"
+    ],
+    "7": [
+     "Fire Shield",
+     "Wall of Fire"
+    ],
+    "9": [
+     "Geas",
+     "Insect Plague"
+    ]
+   }
   },
   "hunter": {
    "name": "Hunter",
@@ -182,7 +226,8 @@
      "name": "Superior Hunter's Defense",
      "level": 15
     }
-   ]
+   ],
+   "spells": {}
   },
   "life domain": {
    "name": "Life Domain",
@@ -208,7 +253,27 @@
      "name": "Supreme Healing",
      "level": 17
     }
-   ]
+   ],
+   "spells": {
+    "3": [
+     "Aid",
+     "Bless",
+     "Cure Wounds",
+     "Lesser Restoration"
+    ],
+    "5": [
+     "Mass Healing Word",
+     "Revivify"
+    ],
+    "7": [
+     "Aura of Life",
+     "Death Ward"
+    ],
+    "9": [
+     "Greater Restoration",
+     "Mass Cure Wounds"
+    ]
+   }
   },
   "oath of devotion": {
    "name": "Oath of Devotion",
@@ -234,7 +299,29 @@
      "name": "Holy Nimbus",
      "level": 20
     }
-   ]
+   ],
+   "spells": {
+    "3": [
+     "Protection from Evil and Good",
+     "Shield of Faith"
+    ],
+    "5": [
+     "Aid",
+     "Zone of Truth"
+    ],
+    "9": [
+     "Beacon of Hope",
+     "Dispel Magic"
+    ],
+    "13": [
+     "Freedom of Movement",
+     "Guardian of Faith"
+    ],
+    "17": [
+     "Commune",
+     "Flame Strike"
+    ]
+   }
   },
   "path of the berserker": {
    "name": "Path of the Berserker",
@@ -256,7 +343,8 @@
      "name": "Intimidating Presence",
      "level": 14
     }
-   ]
+   ],
+   "spells": {}
   },
   "thief": {
    "name": "Thief",
@@ -282,7 +370,8 @@
      "name": "Thief's Reflexes",
      "level": 17
     }
-   ]
+   ],
+   "spells": {}
   },
   "warrior of the open hand": {
    "name": "Warrior of the Open Hand",
@@ -304,7 +393,8 @@
      "name": "Quivering Palm",
      "level": 17
     }
-   ]
+   ],
+   "spells": {}
   }
  }
 }

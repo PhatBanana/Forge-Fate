@@ -303,16 +303,12 @@ export function dcForSpell(
  * The class's own, like a 2024 Ranger's Hunter's Mark, are on its features and
  * work in either edition, §169.
  *
- * A subclass's are 2014 only, deliberately. Every one of these lists was revised for 2024 and no
- * licensed source carries the revisions - the SRD 5.2 API serves the subclass
- * and returns an empty spell list - so a 2024 character gets nothing rather
- * than getting a table somebody made up. `subclassSpellNote` says so on the
- * sheet instead of leaving it as a silent absence.
+ * A subclass has one list per edition, §184, because 2024 revised them all.
  */
 export function grantedSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[] {
   const ids = slices.flatMap((slice) => [
     ...featuresFor([slice], ruleset).flatMap((f) => f.prepared ?? []),
-    ...(ruleset === '2014' ? (slice.subclass?.spells ?? []) : [])
+    ...((ruleset === '2014' ? slice.subclass?.spells : slice.subclass?.spells2024) ?? [])
       .filter((grant) => slice.entry.level >= grant.level)
       .flatMap((grant) => grant.ids),
   ]);

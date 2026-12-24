@@ -374,7 +374,75 @@ async function subclasses2024() {
     features: (r.features ?? [])
       .map((f) => ({ name: f.name, level: f.level }))
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)),
+    spells: spellTable(r),
   })));
+}
+
+/**
+ * The spells a 2024 subclass hands over, by level, §184.
+ *
+ * The API's own `spells` field is empty for every one of these, which was read
+ * as "no source" for a long time. The table is in the text of the "... Spells"
+ * feature: a row is a level and a comma-separated list, and a long list wraps
+ * onto a line of its own.
+ *
+ * Circle of the Land prints four tables and asks for a choice each long rest,
+ * so it is null rather than four lists run together.
+ */
+function spellTable(subclass) {
+  const feature = (subclass.features ?? []).find((f) => /spells listed|listed spells/.test(f.description));
+  if (!feature) return {};
+  if (subclass.index === 'circle-of-the-land') return null;
+  const rows = [];
+  for (const line of feature.description.split('\n')) {
+    const row = /^(\d+) (?:\/ )?(.+)$/.exec(line);
+    if (row) rows.push([row[1], row[2]]);
+    else if (rows.length) rows[rows.length - 1][1] += ` ${line}`;
+  }
+  if (rows.length < 4) throw new Error(`${subclass.name}: cannot read its spell table`);
+  return Object.fromEntries(rows.map(([level, names]) => [
+    level,
+    names.split(',').map((n) => n.trim()).filter(Boolean),
+  ]));
+}
+
+// ------------------------------------------------------------ invocations
+/**
+ * Every Eldritch Invocation and what it asks for, in both editions, §184.
+ *
+ * SRD 5.1's are features of their own. SRD 5.2's are headings inside one
+ * feature's text, and only Open5e carries that text.
+ */
+async function invocations() {
+  const index = await getJson(`${DND5EAPI}/api/2014/features?limit=1000`);
+  const rows = await getAll(index.results
+    .filter((r) => r.index.startsWith('eldritch-invocation-'))
+    .map((r) => `${DND5EAPI}${r.url}`));
+  const pact = (text) => /pact of the (blade|chain|tome)/i.exec(text)?.[0].toLowerCase() ?? null;
+
+  const in2014 = rows.map((r) => ({
+    name: r.name.replace(/^Eldritch Invocation: /, ''),
+    level: r.prerequisites.find((p) => p.type === 'level')?.level ?? null,
+    pact: pact(r.prerequisites.map((p) => (p.feature ?? '').replace(/-/g, ' ')).join(' ')),
+    after: null,
+    text: r.desc.join(' ').replace(/\s+/g, ' ').trim(),
+  }));
+
+  const warlock = await getJson(`${OPEN5E}/v2/classes/srd-2024_warlock/`);
+  const options = warlock.features.find((f) => f.key.endsWith('eldritch-invocation-options'));
+  const in2024 = options.desc.split(/^### /m).slice(1).map((section) => {
+    const [heading, ...rest] = section.split('\n');
+    const body = rest.join('\n').trim();
+    const asks = /^\*Prerequisites?: (.+)\*/.exec(body)?.[1] ?? '';
+    return {
+      name: heading.replace(/\*/g, '').trim(),
+      level: Number(/Level (\d+)\+/.exec(asks)?.[1]) || null,
+      pact: pact(asks),
+      after: /, ([^,]+) Invocation$/.exec(asks)?.[1].replace(/^Pact of.*/, '') || null,
+      text: body.replace(/^\*Prerequisites?:.+\*/, '').replace(/\s+/g, ' ').trim(),
+    };
+  });
+  return { 2014: byKey(in2014), 2024: byKey(in2024) };
 }
 
 // -------------------------------------------------- feats and backgrounds
@@ -1315,6 +1383,7 @@ const SETS = {
   'srd-feats-backgrounds': featsAndBackgrounds,
   'srd-2024-weapons': weapons2024,
   'srd-2024-subclasses': subclasses2024,
+  'srd-invocations': invocations,
   'srd-2024-classes': classes2024,
   'srd-2024-class-features': classFeatures2024,
   'srd-2014-text': text2014,
@@ -1338,6 +1407,7 @@ const SOURCE_EXCEPTIONS = {
   'srd-2024-monsters': 'dnd5eapi SRD 5.2, initiative from open5e SRD 5.2',
   'srd-feats-backgrounds': 'dnd5eapi SRD 5.1 and 5.2',
   'srd-conditions': 'dnd5eapi SRD 5.1 and 5.2',
+  'srd-invocations': 'dnd5eapi SRD 5.1, open5e SRD 5.2',
 };
 
 const wanted = process.argv.slice(2);

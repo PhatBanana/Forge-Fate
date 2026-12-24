@@ -60,8 +60,8 @@ describe('the options table', () => {
     expect(optionsFor('fighting-style', '2014').length).toBe(10);
     expect(optionsFor('fighting-style', '2024').length).toBe(10);
     // Same ids either way, so switching rules keeps your style.
-    expect(optionById('archery')!.id).toBe('archery');
-    expect(optionById('defense')!.id).toBe('defense');
+    expect(optionById('archery', '2014')!.id).toBe('archery');
+    expect(optionById('defense', '2014')!.id).toBe('defense');
     for (const id of ['archery', 'defense', 'dueling']) {
       expect(optionsFor('fighting-style', '2024').map((o) => o.id), id).toContain(id);
     }
@@ -121,7 +121,7 @@ describe('scoring options', () => {
     const noBoon = warlock(5);
     const withChain = warlock(5, { pactBoon: 'pact-of-the-chain' });
     const voice = (ctx: ReturnType<typeof deriveBuild>) =>
-      scoreOption(optionById('voice-of-the-chain-master')!, ctx);
+      scoreOption(optionById('voice-of-the-chain-master', '2014')!, ctx);
     expect(voice(noBoon).eligible).toBe(false);
     expect(voice(noBoon).blockedBy[0]).toContain('Pact of the Chain');
     expect(voice(withChain).eligible).toBe(true);
@@ -136,8 +136,8 @@ describe('scoring options', () => {
       ],
       pactBoon: 'pact-of-the-blade',
     }));
-    expect(scoreOption(optionById('thirsting-blade')!, dip).eligible).toBe(false);
-    expect(scoreOption(optionById('thirsting-blade')!, dip).blockedBy[0]).toContain('level 5');
+    expect(scoreOption(optionById('thirsting-blade', '2014')!, dip).eligible).toBe(false);
+    expect(scoreOption(optionById('thirsting-blade', '2014')!, dip).blockedBy[0]).toContain('level 5');
   });
 
   it('ranks a melee invocation above a blasting one for a bladelock', () => {
@@ -190,7 +190,7 @@ describe('the 2024 pacts', () => {
   it('use a slot and open the invocations that need them', () => {
     const ctx = warlock(5, { ruleset: '2024', classOptionIds: ['pact-of-the-blade'] });
     expect(invocations(ctx).open).toBe(4);
-    expect(scoreOption(optionById('thirsting-blade')!, ctx).eligible).toBe(true);
+    expect(scoreOption(optionById('thirsting-blade', '2014')!, ctx).eligible).toBe(true);
     expect(reconcileClassOptions(ctx.build, ctx).changes).toEqual([]);
   });
 

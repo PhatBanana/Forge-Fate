@@ -1,4 +1,4 @@
-import type { ArmorProficiency, CastingType, ClassId, Condition, Loadout, MoveGrant, Ruleset, ScoreRule, SightGrant, WeaponProficiency, WeaponStyle } from '../types';
+import type { ArmorProficiency, Build, CastingType, ClassId, Condition, Loadout, MoveGrant, Ruleset, ScoreRule, SightGrant, WeaponProficiency, WeaponStyle } from '../types';
 import type { ClassOptionKind } from './classFeatures';
 import type { SkillId } from './skills';
 import type { Source } from './sources';
@@ -18,6 +18,30 @@ const concentrates = (): Condition => ({ kind: 'concentrates' });
 const any = (...of: Condition[]): Condition => ({ kind: 'any', of });
 const not = (of: Condition): Condition => ({ kind: 'not', of });
 
+/** The half of an option that the two editions can print differently. */
+export interface OptionText {
+  summary: string;
+  prereq?: {
+    minLevel?: number;
+    /** Invocations that need a specific Pact Boon. */
+    pactBoon?: string;
+    /** Another option it builds on: Devouring Blade needs Thirsting Blade. */
+    option?: string;
+    /** Free text shown in the UI when nothing else expresses it. */
+    note?: string;
+  };
+  /** Baseline power, 0-10, before build-specific adjustments. */
+  base: number;
+  /**
+   * What taking this option does to your eyes. Devil's Sight is the reason
+   * magical darkness needs a second number: ordinary darkvision is explicitly
+   * stopped by it, and this is not.
+   */
+  sight?: SightGrant;
+  /** What taking this option does to how you get about. */
+  move?: MoveGrant;
+}
+
 /**
  * The choices a class feature hands you: a Fighting Style, an Eldritch
  * Invocation, a Metamagic, a Battle Master maneuver, a Pact Boon.
@@ -27,7 +51,7 @@ const not = (of: Condition): Condition => ({ kind: 'not', of });
  * scored by the same code and explained in the same format. What differs is
  * that they are gated by a class feature rather than by an improvement slot.
  */
-export interface ClassOption {
+export interface ClassOption extends OptionText {
   id: string;
   name: string;
   kind: ClassOptionKind;
@@ -36,25 +60,17 @@ export interface ClassOption {
   source: Source;
   /** Absent means both rulesets. */
   rulesets?: Ruleset[];
-  summary: string;
-  prereq?: {
-    minLevel?: number;
-    /** Invocations that need a specific Pact Boon. */
-    pactBoon?: string;
-    /** Free text shown in the UI when nothing else expresses it. */
-    note?: string;
-  };
-  /** Baseline power, 0-10, before build-specific adjustments. */
-  base: number;
-  rules?: ScoreRule[];
   /**
-   * What taking this option does to your eyes. Devil's Sight is the SRD's
-   * only one, and it is the reason magical darkness needs a second number:
-   * ordinary darkvision is explicitly stopped by it, and this is not.
+   * §184: where 2024 prints the same option differently. Read it through
+   * `optionById` or `optionsFor`, which take the edition and hand back the row
+   * as that edition has it.
    */
-  sight?: SightGrant;
-  /** What taking this option does to how you get about. */
-  move?: MoveGrant;
+  in2024?: Partial<OptionText>;
+  rules?: ScoreRule[];
+  /** Skills it makes you proficient in outright. */
+  skills?: SkillId[];
+  /** One more swing with the pact weapon, on top of any it builds on. */
+  bladeSwing?: boolean;
   /** §169: what a Divine or Primal Order trains you in, or teaches you. */
   armor?: ArmorProficiency[];
   weapons?: WeaponProficiency;
@@ -216,6 +232,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
       { when: any(style('str-melee', 'dex-melee')), delta: 2, why: 'This build fights in melee, which is what the pact weapon is for.' },
       { when: style('spell'), delta: -4, why: 'A caster who never swings has no use for a conjured sword.' },
     ],
+    in2024: { base: 8, summary: 'Conjure a melee weapon you are proficient with, or bond with a magic one, and attack with Charisma. It can deal necrotic, psychic or radiant damage.' },
   },
   {
     id: 'pact-of-the-chain', name: 'Pact of the Chain', kind: 'pact-boon', classId: 'warlock',
@@ -225,6 +242,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: style('spell'), delta: 1, why: 'An invisible scout costs you nothing on a turn you are casting anyway.' },
     ],
+    in2024: { summary: 'Cast Find Familiar as a Magic action without a slot, for a familiar that can be an imp, quasit, sphinx of wonder or sprite, among others, and can attack.' },
   },
   {
     id: 'pact-of-the-tome', name: 'Pact of the Tome', kind: 'pact-boon', classId: 'warlock',
@@ -234,6 +252,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: style('spell'), delta: 1, why: 'Three extra cantrips widen a spell list that is otherwise very short.' },
     ],
+    in2024: { summary: 'Three cantrips and two 1st level rituals from any class list.' },
   },
   {
     id: 'pact-of-the-talisman', name: 'Pact of the Talisman', kind: 'pact-boon', classId: 'warlock',
@@ -253,6 +272,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
       { when: lvl(5), delta: 2, why: 'From 5th level the blast fires twice, so the modifier is added twice per turn.' },
       { when: any(style('str-melee', 'dex-melee')), delta: -3, why: 'A blade pact Warlock swinging a weapon does not lean on Eldritch Blast.' },
     ],
+    in2024: { summary: 'Add your Charisma modifier to the damage of one Warlock cantrip you know. You can take it again for another.', prereq: { minLevel: 2 } },
   },
   {
     id: 'repelling-blast', name: 'Repelling Blast', kind: 'invocation', classId: 'warlock',
@@ -262,6 +282,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: style('spell'), delta: 2, why: 'Free forced movement every turn, which is control you would otherwise spend a spell on.' },
     ],
+    in2024: { summary: 'Push a Large or smaller creature 10 feet away with one Warlock cantrip that hits it. You can take it again for another.', prereq: { minLevel: 2 } },
   },
   {
     id: 'devils-sight', name: "Devil's Sight", kind: 'invocation', classId: 'warlock',
@@ -279,12 +300,14 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: casting('pact', 'full'), delta: 2, why: 'Paired with Darkness this is advantage on every attack and disadvantage on theirs.' },
     ],
+    in2024: { prereq: { minLevel: 2 } },
   },
   {
     id: 'eldritch-spear', name: 'Eldritch Spear', kind: 'invocation', classId: 'warlock',
     source: 'PHB',
     summary: "Eldritch Blast's range becomes 300 feet.",
     base: 3,
+    in2024: { summary: 'One Warlock cantrip reaches 30 feet further for every Warlock level you have.', prereq: { minLevel: 2 } },
   },
   {
     id: 'armor-of-shadows', name: 'Armor of Shadows', kind: 'invocation', classId: 'warlock',
@@ -300,28 +323,31 @@ export const CLASS_OPTIONS: ClassOption[] = [
     source: 'PHB',
     summary: 'Cast Disguise Self at will.',
     base: 5,
+    in2024: { prereq: { minLevel: 2 } },
   },
   {
     id: 'misty-visions', name: 'Misty Visions', kind: 'invocation', classId: 'warlock',
     source: 'PHB',
     summary: 'Cast Silent Image at will.',
     base: 4,
+    in2024: { prereq: { minLevel: 2 } },
   },
   {
     id: 'fiendish-vigor', name: 'Fiendish Vigor', kind: 'invocation', classId: 'warlock',
     source: 'PHB',
     summary: 'Cast False Life on yourself at will, for a flat 1d4 + 4 temporary hit points.',
     base: 4,
+    in2024: { summary: 'Cast False Life on yourself at will, for 12 temporary hit points without rolling.', base: 6, prereq: { minLevel: 2 } },
   },
   {
     id: 'beast-speech', name: 'Beast Speech', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Speak with animals at will.',
     base: 3,
   },
   {
     id: 'eyes-of-the-rune-keeper', name: 'Eyes of the Rune Keeper', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Read any writing.',
     base: 3,
   },
@@ -330,16 +356,17 @@ export const CLASS_OPTIONS: ClassOption[] = [
     source: 'PHB',
     summary: "Perceive through a willing creature's senses.",
     base: 3,
+    in2024: { summary: "Perceive through a willing creature's senses, and cast from its space while it is within 60 feet.", base: 5, prereq: { minLevel: 5 } },
   },
   {
     id: 'thief-of-five-fates', name: 'Thief of Five Fates', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Cast Bane once per long rest with a spell slot.',
     base: 1,
   },
   {
     id: 'book-of-ancient-secrets', name: 'Book of Ancient Secrets', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Two 1st level rituals, and you can add more rituals you find.',
     base: 7,
     prereq: { pactBoon: 'pact-of-the-tome' },
@@ -367,6 +394,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
       { when: any(style('str-melee', 'dex-melee')), delta: 3, why: 'This is the Warlock\'s only Extra Attack, and a melee build is dead without it.' },
       { when: style('spell'), delta: -6, why: 'You are not making weapon attacks.' },
     ],
+    bladeSwing: true,
   },
   {
     id: 'lifedrinker', name: 'Lifedrinker', kind: 'invocation', classId: 'warlock',
@@ -377,10 +405,11 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: any(style('str-melee', 'dex-melee')), delta: 2, why: 'Charisma to damage on every swing, and you have two swings by now.' },
     ],
+    in2024: { summary: 'Once per turn your pact weapon deals an extra 1d6 necrotic, psychic or radiant damage, and you can spend a Hit Die to heal.', prereq: { minLevel: 9, pactBoon: 'pact-of-the-blade' } },
   },
   {
     id: 'voice-of-the-chain-master', name: 'Voice of the Chain Master', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'See and speak through your familiar at any distance.',
     base: 6,
     prereq: { pactBoon: 'pact-of-the-chain' },
@@ -391,6 +420,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Your familiar gains flight or a swim speed, attacks as a bonus action, and its saves scale with you.',
     base: 8,
     prereq: { pactBoon: 'pact-of-the-chain' },
+    in2024: { summary: 'Your familiar gains a fly or swim speed of 40 feet, attacks as a bonus action, and uses your spell save DC.', prereq: { minLevel: 5, pactBoon: 'pact-of-the-chain' } },
   },
   {
     id: 'aspect-of-the-moon', name: 'Aspect of the Moon', kind: 'invocation', classId: 'warlock',
@@ -405,6 +435,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Cast Levitate on yourself at will.',
     base: 5,
     prereq: { minLevel: 9 },
+    in2024: { prereq: { minLevel: 5 } },
   },
   {
     id: 'one-with-shadows', name: 'One with Shadows', kind: 'invocation', classId: 'warlock',
@@ -412,31 +443,32 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Become invisible in dim light or darkness while you stay still.',
     base: 3,
     prereq: { minLevel: 5 },
+    in2024: { summary: 'Cast Invisibility on yourself without a slot while in dim light or darkness.', base: 6 },
   },
   {
     id: 'mire-the-mind', name: 'Mire the Mind', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Cast Slow once per long rest with a spell slot.',
     base: 4,
     prereq: { minLevel: 5 },
   },
   {
     id: 'sign-of-ill-omen', name: 'Sign of Ill Omen', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Cast Bestow Curse once per long rest with a spell slot.',
     base: 4,
     prereq: { minLevel: 5 },
   },
   {
     id: 'dreadful-word', name: 'Dreadful Word', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Cast Confusion once per long rest with a spell slot.',
     base: 4,
     prereq: { minLevel: 7 },
   },
   {
     id: 'sculptor-of-flesh', name: 'Sculptor of Flesh', kind: 'invocation', classId: 'warlock',
-    source: 'PHB',
+    source: 'PHB', rulesets: ['2014'],
     summary: 'Cast Polymorph once per long rest with a spell slot.',
     base: 7,
     prereq: { minLevel: 7 },
@@ -450,6 +482,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Cast Speak with Dead at will.',
     base: 4,
     prereq: { minLevel: 9 },
+    in2024: { prereq: { minLevel: 7 } },
   },
   {
     id: 'visions-of-distant-realms', name: 'Visions of Distant Realms', kind: 'invocation', classId: 'warlock',
@@ -457,6 +490,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Cast Arcane Eye at will.',
     base: 6,
     prereq: { minLevel: 15 },
+    in2024: { prereq: { minLevel: 9 } },
   },
   {
     id: 'witch-sight', name: 'Witch Sight', kind: 'invocation', classId: 'warlock',
@@ -464,6 +498,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'See the true form of any shapechanger or illusion-disguised creature within 30 feet.',
     base: 4,
     prereq: { minLevel: 15 },
+    in2024: { summary: 'Truesight out to 30 feet.', base: 7, sight: { blindsight: 30 } },
   },
   {
     id: 'master-of-myriad-forms', name: 'Master of Myriad Forms', kind: 'invocation', classId: 'warlock',
@@ -471,6 +506,7 @@ export const CLASS_OPTIONS: ClassOption[] = [
     summary: 'Cast Alter Self at will.',
     base: 5,
     prereq: { minLevel: 15 },
+    in2024: { prereq: { minLevel: 5 } },
   },
   {
     id: 'eldritch-mind', name: 'Eldritch Mind', kind: 'invocation', classId: 'warlock',
@@ -521,6 +557,95 @@ export const CLASS_OPTIONS: ClassOption[] = [
     rules: [
       { when: casting('pact'), delta: 1, why: 'A short-rest class can afford to spend the slot, and it can save your life.' },
     ],
+  },
+  {
+    id: 'otherworldly-leap', name: 'Otherworldly Leap', kind: 'invocation', classId: 'warlock',
+    source: 'PHB',
+    summary: 'Cast Jump on yourself at will.',
+    base: 3,
+    prereq: { minLevel: 9 },
+    in2024: { prereq: { minLevel: 2 } },
+  },
+
+  // The SRD 5.1 invocations that SRD 5.2 dropped, §184.
+  {
+    id: 'beguiling-influence', name: 'Beguiling Influence', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'Proficiency in Deception and Persuasion.',
+    skills: ['deception', 'persuasion'],
+    base: 5,
+  },
+  {
+    id: 'eldritch-sight', name: 'Eldritch Sight', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'Cast Detect Magic at will.',
+    base: 5,
+  },
+  {
+    id: 'bewitching-whispers', name: 'Bewitching Whispers', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'Cast Compulsion once per long rest with a spell slot.',
+    base: 2,
+    prereq: { minLevel: 7 },
+  },
+  {
+    id: 'minions-of-chaos', name: 'Minions of Chaos', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'Cast Conjure Elemental once per long rest with a spell slot.',
+    base: 4,
+    prereq: { minLevel: 9 },
+  },
+  {
+    id: 'chains-of-carceri', name: 'Chains of Carceri', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'Cast Hold Monster at will on a celestial, fiend or elemental, once each per long rest.',
+    base: 5,
+    prereq: { minLevel: 15, pactBoon: 'pact-of-the-chain' },
+  },
+
+  // SRD 5.2's own, §184.
+  {
+    id: 'eldritch-smite', name: 'Eldritch Smite', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Once per turn, spend a pact slot on a pact weapon hit for 1d8 force damage plus 1d8 per slot level, and knock a Huge or smaller target prone.',
+    base: 7,
+    prereq: { minLevel: 5, pactBoon: 'pact-of-the-blade' },
+    rules: [
+      { when: any(style('str-melee', 'dex-melee')), delta: 2, why: 'Your slots come back on a short rest, and this turns one into damage on a hit you already landed.' },
+    ],
+  },
+  {
+    id: 'devouring-blade', name: 'Devouring Blade', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Thirsting Blade gives two extra attacks rather than one.',
+    bladeSwing: true,
+    base: 8,
+    prereq: { minLevel: 12, option: 'thirsting-blade' },
+    rules: [
+      { when: any(style('str-melee', 'dex-melee')), delta: 3, why: 'A third swing every turn, which only a Fighter otherwise gets.' },
+    ],
+  },
+  {
+    id: 'gift-of-the-depths', name: 'Gift of the Depths', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Breathe underwater, swim at your walking speed, and cast Water Breathing once per long rest without a slot.',
+    move: { swim: 'walk' },
+    base: 3,
+    prereq: { minLevel: 5 },
+  },
+  {
+    id: 'gift-of-the-protectors', name: 'Gift of the Protectors', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Creatures named in your Book of Shadows drop to 1 hit point rather than 0, one of them per long rest.',
+    base: 7,
+    prereq: { minLevel: 9, pactBoon: 'pact-of-the-tome' },
+  },
+  {
+    id: 'lessons-of-the-first-ones', name: 'Lessons of the First Ones', kind: 'invocation', classId: 'warlock',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'One Origin feat of your choice. You can take it again for another.',
+    base: 6,
+    prereq: { minLevel: 2 },
   },
 
   // -------------------------------------------------------------- metamagic
@@ -718,11 +843,18 @@ export const CLASS_OPTIONS: ClassOption[] = [
   },
 ];
 
-export const CLASS_OPTIONS_BY_ID: Record<string, ClassOption> = Object.fromEntries(
-  CLASS_OPTIONS.map((o) => [o.id, o]),
-);
+/** A row as one edition prints it. */
+const printedIn = (option: ClassOption, ruleset: Ruleset): ClassOption =>
+  ruleset === '2024' && option.in2024 ? { ...option, ...option.in2024 } : option;
 
-/** Options of a kind that a given class can choose from, in this ruleset. */
+const byIdIn = (ruleset: Ruleset): Record<string, ClassOption> =>
+  Object.fromEntries(CLASS_OPTIONS.map((o) => [o.id, printedIn(o, ruleset)]));
+
+const BY_ID: Record<Ruleset, Record<string, ClassOption>> = {
+  '2014': byIdIn('2014'),
+  '2024': byIdIn('2024'),
+};
+
 /**
  * The 2024 fighting styles, which live in `feats.ts` and are picked here.
  *
@@ -784,13 +916,25 @@ export function kindIn(option: ClassOption, ruleset: Ruleset): ClassOptionKind {
 }
 
 export function optionsFor(kind: ClassOptionKind, ruleset: Ruleset): ClassOption[] {
-  const rows = CLASS_OPTIONS.filter(
+  const rows = Object.values(BY_ID[ruleset]).filter(
     (o) => kindIn(o, ruleset) === kind && (o.rulesets ?? ['2014', '2024']).includes(ruleset),
   );
   if (kind === 'fighting-style' && ruleset === '2024') rows.push(...fightingStyleFeats());
   return visible(rows);
 }
 
-export function optionById(id: string): ClassOption | undefined {
-  return CLASS_OPTIONS_BY_ID[id];
+/**
+ * One option as an edition prints it. An option the edition does not have is
+ * still found, so a sheet can name what it is dropping.
+ */
+export function optionById(id: string, ruleset: Ruleset): ClassOption | undefined {
+  return BY_ID[ruleset][id];
+}
+
+/** What this character took that this edition has: the only ones that act. */
+export function optionsHeld({ ruleset, classOptionIds }: Pick<Build, 'ruleset' | 'classOptionIds'>): ClassOption[] {
+  return (classOptionIds ?? []).flatMap((id) => {
+    const option = optionById(id, ruleset);
+    return option && (option.rulesets ?? ['2014', '2024']).includes(ruleset) ? [option] : [];
+  });
 }

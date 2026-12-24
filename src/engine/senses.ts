@@ -1,5 +1,5 @@
 import type { SightGrant } from '../types';
-import { CLASS_OPTIONS } from '../data/classOptions';
+import { optionsHeld } from '../data/classOptions';
 import { featById } from '../data/feats';
 import type { BuildContext } from './character';
 import { feetIn } from './light';
@@ -59,9 +59,8 @@ export function sightGrantsFor(ctx: BuildContext): SightGrant[] {
   }
 
   // Invocations, maneuvers, fighting styles - whatever was actually taken.
-  for (const id of ctx.build.classOptionIds ?? []) {
-    const option = CLASS_OPTIONS.find((o) => o.id === id);
-    if (option?.sight) out.push(option.sight);
+  for (const option of optionsHeld(ctx.build)) {
+    if (option.sight) out.push(option.sight);
   }
 
   for (const id of ctx.featIds) {
