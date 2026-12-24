@@ -1660,16 +1660,28 @@ function tint([r, g, b]: Rgb): Color {
   return new Color().setRGB(r, g, b, SRGBColorSpace);
 }
 
+/**
+ * A body colour, no darker than can be seen. The bestiary's blacks (a
+ * shadow, a black pudding) are right on a flat map, but on a lit model they
+ * lose every edge and merge with the base. Scaling keeps the hue.
+ */
+function visible(rgb: Rgb): Color {
+  const color = tint(rgb);
+  /* linear luminance */
+  const light = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  return light < 0.05 ? color.multiplyScalar(0.05 / Math.max(light, 0.005)) : color;
+}
+
 export function beastFigure(art: BeastArt): BufferGeometry {
   const { family, primary, secondary, glow: fire, scale } = art;
   const key = `${family}|${primary}|${secondary}|${fire}|${scale}`;
   let figure = beastCache.get(key);
   if (!figure) {
-    const body = tint(primary);
+    const body = visible(primary);
     figure = assemble(
       BEASTS[family]({
         body,
-        second: tint(secondary),
+        second: visible(secondary),
         eye: tint(fire),
         dim: body.clone().multiplyScalar(0.55),
         pale: body.clone().lerp(new Color(1, 1, 1), 0.28),
