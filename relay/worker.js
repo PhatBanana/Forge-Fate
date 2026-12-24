@@ -2,21 +2,39 @@
  * §95: the same relay as server.mjs, shaped for Cloudflare Workers.
  *
  * One Durable Object per room code: every websocket that joins a room is
- * forwarded every text message the others send, and nothing is stored.
+ * forwarded every text message the others send, with optional HTTP keeping on a separate object.
  * Deploy with wrangler (see relay/README.md) and point the app's relay
  * URL at wss://<your-worker>.<your-subdomain>.workers.dev.
  */
-import { MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
+import { KEEP_HEADERS, MAX_FRAME, MAX_MEMBERS, canonical, isRoomCode } from './limits.mjs';
+
+export { KeepShelf } from './worker-keep.mjs';
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/keep/') && request.headers.get('Upgrade') !== 'websocket') {
+      if (env.KEEP_ENABLED !== 'true') {
+        const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+        if (url.href.slice(url.origin.length) === '/keep/health') {
+          return Response.json({ keep: false }, { headers });
+        }
+        return new Response(null, { status: 404, headers });
+      }
+      try {
+        const id = env.KEEP_SHELF.idFromName('shelf');
+        return await env.KEEP_SHELF.get(id).fetch(request);
+      } catch {
+        return new Response(null, { status: 500, headers: KEEP_HEADERS });
+      }
+    }
     /*
       §117: upper-cased before it names anything. `idFromName` is
       case-sensitive, so without this a link whose case got touched on
       the way - a chat client, a QR reader - addresses a different
       Durable Object, and that phone sits alone in a room of one.
     */
-    const raw = new URL(request.url).searchParams.get('room');
+    const raw = url.searchParams.get('room');
     const room = raw ? canonical(raw) : null;
     /*
       §135: shaped like a room code, or it never names a Durable Object.

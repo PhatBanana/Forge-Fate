@@ -2,7 +2,7 @@
 
 A room that forwards and forgets: every message a member sends is delivered
 to every other member of the same `?room=CODE`, verbatim. Forwarding needs no accounts or storage.
-The app wire lives in `src/sync.ts`. A Node relay can also keep room copies.
+The app wire lives in `src/sync.ts`. Both relays can also keep room copies.
 The room code is the whole secret, minted unguessable by the app.
 
 Two interchangeable rooms:
@@ -117,18 +117,44 @@ can claim an unclaimed code. Keep unused codes and DM keys private.
     npx -y wrangler@4 deploy
 
 Point the app's relay URL at `wss://forge-fate-relay.<your-subdomain>.workers.dev`.
-Durable Objects on the free plan cover a table's worth of traffic easily —
-they must be the SQLite-backed kind (`new_sqlite_classes` in wrangler.toml;
-the free plan admits no other, and this room stores nothing anyway).
+
+### Keeping on the Worker (§192)
+
+Set `KEEP_ENABLED = "true"` under `[vars]` in `relay/wrangler.toml` for your
+deployment. The `v2` migration adds the SQLite-backed `KeepShelf` Durable
+Object. After deployment, an HTTPS GET to `/keep/health` should return
+`{"keep":true}`. The checked-in configuration returns `{"keep":false}`.
+Use the same relay URL in the app for live play and keeping.
+
+The Worker uses the Node relay's default keep limits. It counts callers
+using Cloudflare's connecting IP and may also return `429` when concurrent
+uploads fill the object's shared 24 MB input buffer. The per-caller
+window lives in memory and starts fresh when the object restarts.
+
+Room claims and the relay-wide quotas share one SQLite-backed Durable Object.
+Tables and pictures are split into 4 MB chunks to fit Cloudflare's 8 MB
+entry limit. An alarm sweeps expired rooms and their pictures. Turning
+keeping off disables HTTP access while the existing copies continue to
+expire. The Cloudflare account operator can access stored data.
+[Storage limits](https://developers.cloudflare.com/durable-objects/platform/limits/),
+[SQLite storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/),
+[alarms](https://developers.cloudflare.com/durable-objects/api/alarms/).
+
+SQLite-backed objects are available on Workers Free. Cloudflare's limits
+table lists 10 GB per object and 5 GB per Free account, and its storage-full
+FAQ cites 1 GB per Free object. A deployment that reaches its SQLite storage
+ceiling returns `507` on writes that require more storage.
+
+### Public relay
 
 **This project's instance** is deployed and live:
 
     wss://forge-fate-relay.phatbanana.workers.dev
 
 Anyone running the app from GitHub Pages can use it as the relay URL. It
-forwards and forgets like every other room; being on the free plan, if it
-ever goes over quota it stops until the day rolls over rather than costing
-anyone anything. `scratchpad/setup-relay.sh` is the wizard that walks a
+forwards and forgets. On the Free plan, traffic that exceeds the daily
+quota is refused until the quota resets.
+`scratchpad/setup-relay.sh` is the wizard that walks a
 human through deploying their own.
 
 ## What it refuses (§135)

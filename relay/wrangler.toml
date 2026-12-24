@@ -12,3 +12,14 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[vars]
+KEEP_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "KEEP_SHELF"
+class_name = "KeepShelf"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["KeepShelf"]
