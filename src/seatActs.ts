@@ -21,7 +21,7 @@ import { preferredReach, strikeOfLine } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from './casting';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
-import { strikeFor } from './rage';
+import { frenzyAttack, frenzyStrike, strikeFor } from './rage';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { now, settleAfflictions } from './fightAfflictions';
@@ -207,19 +207,20 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
     items: drinksFor(ctx, left, within(view, field, me, 5).filter((c) => mendable(view, c)).map((c) => c.id)),
     attacks: ctx.attacks.flatMap((line, i): AttackOption[] => {
       const off = line.hand === 'off';
-      if (off ? !left.bonus : !maySwing(play.turn)) return [];
-      if (!left.action && play.turn.shot && loads(ctx, line)) return [];
-      const feet = preferredReach(strikeOfLine(line));
-      return [
-        {
-          id: String(i),
-          label: line.weapon.name,
-          ...(off ? { bonus: true } : {}),
-          targets: within(view, field, me, feet)
-            .filter((c) => mayTarget(view, field.visible, c))
-            .map((c) => c.id),
-        },
-      ];
+      const offer = (id: string, label: string, feet: number, bonus: boolean): AttackOption => ({
+        id, label, ...(bonus ? { bonus: true } : {}),
+        targets: within(view, field, me, feet)
+          .filter((c) => mayTarget(view, field.visible, c))
+          .map((c) => c.id),
+      });
+      const attacks: AttackOption[] = [];
+      if ((off ? left.bonus : maySwing(play.turn)) && (left.action || !play.turn.shot || !loads(ctx, line))) {
+        attacks.push(offer(String(i), line.weapon.name, preferredReach(strikeOfLine(line)), off));
+      }
+      if (left.bonus && frenzyAttack(ctx, play, line)) {
+        attacks.push(offer(`frenzy-${i}`, `${line.weapon.name} (Frenzy)`, preferredReach(frenzyStrike(ctx, play, line)), true));
+      }
+      return attacks;
     }),
     spells,
     ...(blocked.length ? { blocked } : {}),
@@ -309,9 +310,11 @@ export function takeAct(
   const toward = targets.find((c) => c.id !== me.id)?.at;
 
   if (act.type === 'attack') {
-    const line = ctx.attacks[Number(act.attackId)];
-    const off = line.hand === 'off';
-    let roster = strikesInto(view, field, view.roster, who, [strikeFor(ctx, entry.play, line)], targets[0], { spendAction: !off, tell }, rng);
+    const frenzy = act.attackId.startsWith('frenzy-');
+    const line = ctx.attacks[Number(act.attackId.replace(/^frenzy-/, ''))];
+    const off = frenzy || line.hand === 'off';
+    const strike = frenzy ? frenzyStrike(ctx, entry.play, line) : strikeFor(ctx, entry.play, line);
+    let roster = strikesInto(view, field, view.roster, who, [strike], targets[0], { spendAction: !off, tell }, rng);
     const after = roster.entries.find((e) => e.id === entry.id)!.play;
     if (off) roster = updatePlay(roster, entry.id, setTurnSlot(after, 'bonusAction', true));
     else if (loads(ctx, line)) roster = updatePlay(roster, entry.id, { ...after, turn: { ...after.turn, shot: true } });

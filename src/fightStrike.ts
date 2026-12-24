@@ -3,8 +3,10 @@ import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterRea
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { concentrationDc, damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { rollConcentration } from './fightSaves';
 import { relentless } from './fightDamage';
+import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
@@ -31,7 +33,6 @@ import {
   defencesOf,
   exhaustionOf,
   rulesetOf,
-  saveBonusFor,
   sourcesOf,
   stanceOf,
   hpNowIn,
@@ -210,7 +211,20 @@ export function strikesInto(
         .map((ally) => ally.at!),
     );
 
+  const attackerPlay = attacker?.kind === 'character'
+    ? updated.entries.find((e) => e.id === attacker.rosterId)?.play
+    : undefined;
+  const attackerBuild = attacker?.kind === 'character' ? view.buildOf(attacker.rosterId) : undefined;
+  const ownTurn = isRunning(enc) && currentCombatant(enc)?.id === attacker?.id;
+  const declared = ownTurn && attackerPlay?.turn.reckless === 'armed' && !attackerPlay.turn.attacked;
+  const reckless = declared || attackerPlay?.turn.reckless === 'active';
+  const targetReckless = target.kind === 'character' &&
+    updated.entries.find((e) => e.id === target.rosterId)?.play.turn.reckless === 'active';
+  const frenzy = reckless && ownTurn && attackerPlay && attackerBuild ? frenzyDice(attackerBuild, attackerPlay) : 0;
+  let frenzyHit = false;
+
   const exchange: Exchange = {
+    targetReckless,
     attacker: {
       conditions: attacker ? conditionsOf(view, attacker) : [],
       hidden: attacker?.hidden !== undefined,
@@ -307,7 +321,7 @@ export function strikesInto(
   if (wornDown) rulingNotes.add(`exhaustion −${wornDown} to the roll`);
 
   for (const [i, strike] of strikes.entries()) {
-    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0, favoured: strike.favoured });
+    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0, favoured: strike.favoured, reckless: reckless && strike.strength });
     // Names every circumstance, including the ones that cancelled, and the die
     // that follows is the die it describes.
     const said = [...rulings, describeOdds(odds)].filter(Boolean);
@@ -331,11 +345,14 @@ export function strikesInto(
       opts?.tell?.(`${who.name} — ${strike.label} ${d20.total}: misses ${targetName}.`);
       continue;
     }
+    const firstStrengthHit = hit && strike.strength && reckless && ownTurn && !frenzyHit;
+    if (firstStrengthHit) frenzyHit = true;
     let dealt = 0;
     const parts: string[] = [];
     const felt: string[] = [];
-    for (const part of strike.damage) {
-      const parsed = parseNotation(part.dice);
+    for (const [index, part] of strike.damage.entries()) {
+      const rider = index === 0 && firstStrengthHit ? frenzy : 0;
+      const parsed = parseNotation(rider ? `${part.dice}+${rider}d6` : part.dice);
       if (!parsed) continue;
       const full = rollDamage(parsed, crit, rng);
       const rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
@@ -357,6 +374,7 @@ export function strikesInto(
           ? `${rolled.total} ${part.type}`
           : `${rolled.total} → ${through.dealt} ${part.type}`,
       );
+      if (rider) parts[parts.length - 1] += ` (Frenzy ${rider}d6)`;
       for (const note of through.notes) rulingNotes.add(note);
     }
     if (hit && strike.pact) {
@@ -430,16 +448,8 @@ export function strikesInto(
       // Dropped by the blow, and `damage` lets go of it below.
       enc = appendLog(enc, `${targetName} loses concentration on ${entry.play.concentratingOn}.`);
     } else if (entry?.play.concentratingOn) {
-      const dc = concentrationDc(totalDamage);
-      const bonus = saveBonusFor(view, target, 'con') ?? 0;
-      const roll = rollD20(bonus, 'normal', rng).total;
-      const held = roll >= dc;
-      enc = appendLog(
-        enc,
-        `${targetName} — CON save ${roll} vs DC ${dc} to hold ${entry.play.concentratingOn}: ${
-          held ? 'holds' : 'LOST'
-        }.`,
-      );
+      const { held, text } = rollConcentration(view, updated, target, totalDamage, entry.play.concentratingOn, rng);
+      enc = appendLog(enc, `${targetName} — ${text}`);
       if (!held) concentrationBroken = entry.id;
     }
   }
@@ -479,6 +489,18 @@ export function strikesInto(
   if (attacker?.kind === 'character' && target.kind === 'monster' && strikes.length) {
     const entry = next.entries.find((e) => e.id === attacker.rosterId);
     if (entry) next = updatePlay(next, entry.id, pressOn(entry.play));
+  }
+  if (attacker?.kind === 'character' && ownTurn && strikes.length &&
+      (declared || frenzyHit || (attackerBuild && attackerPlay && canDeclareReckless(attackerBuild, attackerPlay)))) {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    if (entry) {
+      const turn = {
+        ...entry.play.turn, attacked: true as const,
+        ...(declared ? { reckless: 'active' as const } : {}),
+        ...(frenzyHit ? { frenzyHit: true as const } : {}),
+      };
+      next = updatePlay(next, entry.id, { ...entry.play, turn });
+    }
   }
   if (attacker?.kind === 'character' && pactHit) {
     const entry = next.entries.find((e) => e.id === attacker.rosterId);

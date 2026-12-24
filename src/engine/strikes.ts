@@ -47,6 +47,8 @@ export interface Strike {
   spell?: boolean;
   /** §182: what gives the roll advantage, when it is the attack's own doing. */
   favoured?: string;
+  /** §198: whether this roll uses Strength, for Reckless Attack. */
+  strength?: true;
   /** §185: made with a Warlock's pact weapon. */
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */

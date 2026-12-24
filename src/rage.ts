@@ -65,7 +65,7 @@ export function rageOf(ctx: BuildContext, play: PlayState): Rage | null {
 }
 
 /** Start one, paid for. The bonus action is the caller's to spend. */
-export function startRage(ctx: BuildContext, play: PlayState): PlayState {
+export function startRage(ctx: BuildContext, play: PlayState, frenzy = false): PlayState {
   const now = rageOf(ctx, play);
   if (!now || now.on || now.why) return play;
   const { held, left } = sheetOf(ctx, play).resources.find((r) => r.held.resource.id === 'rage')!;
@@ -76,6 +76,7 @@ export function startRage(ctx: BuildContext, play: PlayState): PlayState {
     rage: {
       rounds: ROUNDS[ctx.build.ruleset],
       ...(is2024 ? { fresh: true as const } : {}),
+      ...(frenzy && canStartFrenzy(ctx) ? { frenzy: true as const, fresh: true as const } : {}),
       ...(is2024 && !lastsAlone(ctx) ? { fragile: true as const } : {}),
     },
   };
@@ -83,6 +84,29 @@ export function startRage(ctx: BuildContext, play: PlayState): PlayState {
     ? { ...next, conditions: next.conditions.filter((id) => id !== 'charmed' && id !== 'frightened') }
     : next;
 }
+
+export const canStartFrenzy = (ctx: BuildContext): boolean =>
+  ctx.build.ruleset === '2014' && has(ctx, 'Frenzy');
+
+export const frenzyAttack = (ctx: BuildContext, play: PlayState, line: Attack): boolean =>
+  canStartFrenzy(ctx) && isRaging(ctx, play) && !!play.rage?.frenzy && !play.rage.fresh &&
+  line.hand !== 'off' && line.weapon.melee;
+
+export function frenzyStrike(ctx: BuildContext, play: PlayState, line: Attack): Strike {
+  const strike = strikeFor(ctx, play, line);
+  return { ...strike, label: `${strike.label} (Frenzy)`, range: { reach: strike.range?.reach ?? 5 } };
+}
+
+export const canDeclareReckless = (ctx: BuildContext, play: PlayState): boolean =>
+  ctx.build.ruleset === '2024' && has(ctx, 'Reckless Attack') && !play.turn.attacked && !play.turn.reckless;
+
+export const declareReckless = (play: PlayState): PlayState =>
+  ({ ...play, turn: { ...play.turn, reckless: 'armed' } });
+
+export const frenzyDice = (ctx: BuildContext, play: PlayState): number =>
+  ctx.build.ruleset === '2024' && has(ctx, 'Frenzy') && isRaging(ctx, play) && !play.turn.frenzyHit
+    ? rageDamage(ctx.slices)
+    : 0;
 
 /** 2024's bonus action, for a turn with nobody to hit. */
 export const keepRage = (play: PlayState): PlayState => ({ ...play, turn: { ...play.turn, pressed: true } });
@@ -113,7 +137,7 @@ export function damageOf(ctx: BuildContext, play: PlayState, line: Attack): stri
 
 /** An attack line as a strike, as it would land right now. */
 export function strikeFor(ctx: BuildContext, play: PlayState, line: Attack): Strike {
-  const strike = strikeOfLine(line);
+  const strike = { ...strikeOfLine(line), ...(line.ability === 'str' ? { strength: true as const } : {}) };
   const extra = rageBonus(ctx, play, line);
   if (!extra) return strike;
   return {
@@ -132,5 +156,6 @@ export function rageNote(ctx: BuildContext, play: PlayState): string | null {
     : ctx.build.ruleset === '2024'
       ? ' An attack or a bonus action each turn keeps it going.'
       : ' It ends with a turn on which you have neither attacked nor been hurt.';
-  return `Raging: ${signed(rageDamage(ctx.slices))} on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, no spells. ${left} round${left === 1 ? '' : 's'} at most.${keep}`;
+  const frenzy = play.rage?.frenzy ? ' Frenzy adds a bonus melee attack on later turns and exhaustion when Rage ends.' : '';
+  return `Raging: ${signed(rageDamage(ctx.slices))} on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, no spells. ${left} round${left === 1 ? '' : 's'} at most.${keep}${frenzy}`;
 }

@@ -3,13 +3,12 @@ import type { Combatant } from './encounter';
 import { damageMonster, setDormant } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { concentrationDc, damage, hpNow } from './play';
+import { damage, hpNow } from './play';
 import type { PlayState } from './play';
-import { rollD20 } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { combatantName } from './hitPoints';
-import { hpNowIn, maxHpOf, ragingAs, saveBonusFor } from './fightFacts';
-import { rollSave, saveOddsFor } from './fightSaves';
+import { hpNowIn, maxHpOf, ragingAs } from './fightFacts';
+import { rollConcentration, rollSave, saveOddsFor } from './fightSaves';
 import type { FightView } from './fightFacts';
 
 /**
@@ -43,7 +42,7 @@ export function relentless(
   const down = { ...damage(play, dealt, max), relentless: tried + 1 };
   return {
     stands: save.pass,
-    play: save.pass ? { ...down, currentHp: back, rage: play.rage } : down,
+    play: save.pass ? { ...down, currentHp: back, rage: play.rage, exhaustion: play.exhaustion } : down,
     line: `${combatantName(target, roster)} — Relentless Rage, ${save.text}${save.pass ? `, still up on ${back}` : ''}.`,
   };
 }
@@ -101,18 +100,8 @@ export function landDamage(
       appendLog(activeEncounter(out), `${combatantName(target, roster)} loses concentration on ${entry.play.concentratingOn}.`),
     );
   } else if (entry.play.concentratingOn) {
-    const dc = concentrationDc(dealt);
-    const roll = rollD20(saveBonusFor(view, target, 'con') ?? 0, 'normal', rng).total;
-    const held = roll >= dc;
-    out = updateEncounter(
-      out,
-      appendLog(
-        activeEncounter(out),
-        `${combatantName(target, roster)} — CON save ${roll} vs DC ${dc} to hold ${entry.play.concentratingOn}: ${
-          held ? 'holds' : 'LOST'
-        }.`,
-      ),
-    );
+    const { held, text } = rollConcentration(view, out, target, dealt, entry.play.concentratingOn, rng);
+    out = updateEncounter(out, appendLog(activeEncounter(out), `${combatantName(target, roster)} — ${text}`));
     if (!held) play = { ...play, concentratingOn: undefined };
   }
   return updatePlay(out, entry.id, play);

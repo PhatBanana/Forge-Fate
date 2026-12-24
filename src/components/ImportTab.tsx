@@ -1,3 +1,4 @@
+import { hydrateBuild } from '../storage';
 import { useState } from 'react';
 import type { Build } from '../types';
 import {
@@ -79,8 +80,10 @@ export function ImportTab({
     try {
       const parsed = JSON.parse(await file.text());
       if (parsed && typeof parsed === 'object' && 'baseScores' in parsed) {
-        onImport(parsed as Build);
-        setImportedName((parsed as Build).name || 'Unnamed character');
+        const imported = hydrateBuild(parsed);
+        if (!imported) throw new Error('That file does not contain a valid Forge & Fate build.');
+        onImport(imported);
+        setImportedName(imported.name || 'Unnamed character');
         setWarnings(['Loaded a build saved by this app.']);
       } else {
         apply(buildFromDdb(parsed, build.ruleset));

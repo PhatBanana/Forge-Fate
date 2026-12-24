@@ -85,6 +85,10 @@ export interface TurnState {
   bonusSpellCast?: boolean;
   /** §183: attacked this turn, or spent what keeps a 2024 rage going. */
   pressed?: true;
+  /** §198: Reckless Attack is declared for the first roll, then lasts until the next turn. */
+  reckless?: 'armed' | 'active';
+  attacked?: true;
+  frenzyHit?: true;
   /**
    * §185: the last hit with a pact weapon, and the turn it was made on, for what
    * may be added to it. The three after it are the turns each was used on. All
@@ -205,8 +209,8 @@ export interface PlayState {
   innateSorcery?: number;
   /** §183: a Barbarian's rage, while it is on. `fragile` is one that being
       incapacitated ends and not only being knocked out; `fresh` has not yet
-      reached the end of a turn. Both are 2024's. */
-  rage?: { rounds: number; fragile?: true; fresh?: true };
+      reached the end of a turn. `frenzy` is the 2014 choice that costs exhaustion. */
+  rage?: { rounds: number; fragile?: true; fresh?: true; frenzy?: true };
   /** §183: attacked, or been hurt, since their last turn ended. */
   roused?: true;
   /** §183: times Relentless Rage has been tried since a rest. */
@@ -389,8 +393,8 @@ export const pressOn = (play: PlayState): PlayState => ({
 
 export function endRage(play: PlayState): PlayState {
   if (!play.rage) return play;
-  const { rage: _over, ...rest } = play;
-  return rest;
+  const { rage, ...rest } = play;
+  return rage.frenzy ? setExhaustion(rest, rest.exhaustion + 1) : rest;
 }
 
 /** A condition has landed, and some of them end a rage. */
@@ -690,6 +694,7 @@ export function shortRest(
   /** §182: levels of exhaustion it takes off, which is a 2024 Ranger's one. */
   eases = 0,
 ): PlayState {
+  play = endRage(play);
   const resourcesSpent = { ...play.resourcesSpent };
   for (const back of shortRechargeKeys) {
     if (typeof back === 'string') {
@@ -725,6 +730,7 @@ export function longRest(
   hitDiceByClass: Partial<Record<ClassId, number>>,
   customResources: CustomResource[] = [],
 ): PlayState {
+  play = endRage(play);
   const totalDice = Object.values(hitDiceByClass).reduce((sum, n) => sum + (n ?? 0), 0);
   let toRecover = Math.max(1, Math.floor(totalDice / 2));
 

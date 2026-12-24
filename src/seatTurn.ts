@@ -67,7 +67,7 @@ export const DEEDS = [
   // §180: each of the first three takes the place of one attack.
   'grapple', 'shove', 'trip', 'release',
   // §182 and §183.
-  'innate', 'rage', 'keep-rage',
+  'innate', 'rage', 'keep-rage', 'frenzy-rage', 'reckless',
   // §185: added to a hit already made.
   'smite', 'smite-prone', 'drain',
 ] as const;

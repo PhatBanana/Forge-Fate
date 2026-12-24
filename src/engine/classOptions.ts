@@ -1,3 +1,4 @@
+import { agonizingChoices } from './agonizingBlast';
 import type { Build } from '../types';
 import { CLASS_OPTIONS, kindIn, optionById, optionsFor } from '../data/classOptions';
 import type { ClassOption } from '../data/classOptions';
@@ -166,12 +167,13 @@ export function optionGroups(ctx: BuildContext): OptionGroup[] {
           a.option.name.localeCompare(b.option.name),
       );
 
+    const repeats = Math.max(0, agonizingChoices(ctx.build).length - 1);
     groups.push({
       kind,
       label: KIND_LABELS[kind].many,
       slots,
       chosen,
-      open: Math.max(0, slots - chosen.length),
+      open: Math.max(0, slots - chosen.length - (kind === 'invocation' ? repeats : 0)),
       suggestions,
     });
   }

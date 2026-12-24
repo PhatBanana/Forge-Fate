@@ -22,7 +22,7 @@ import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
 import { doPact, pactOffers } from './pactHit';
-import { keepRage, rageOf, startRage } from './rage';
+import { canDeclareReckless, canStartFrenzy, declareReckless, keepRage, rageOf, startRage } from './rage';
 
 /**
  * §176: what a turn is spent on that is neither a swing nor a spell.
@@ -50,6 +50,8 @@ const LABELS: Record<Deed, string> = {
   release: 'Let go',
   innate: 'Innate Sorcery',
   rage: 'Rage',
+  'frenzy-rage': 'Frenzied Rage',
+  reckless: 'Reckless Attack',
   'keep-rage': 'Keep raging',
   smite: 'Eldritch Smite',
   'smite-prone': 'Eldritch Smite, knocked prone',
@@ -132,7 +134,11 @@ export function deedsFor(
   }
   const rage = play && left.bonus ? rageOf(ctx, play) : null;
   if (rage?.why) blocked.push({ label: LABELS.rage, why: rage.why });
-  else if (rage && !rage.on) deeds.push({ id: 'rage', label: LABELS.rage, bonus: true });
+  else if (rage && !rage.on) {
+    deeds.push({ id: 'rage', label: LABELS.rage, bonus: true });
+    if (canStartFrenzy(ctx)) deeds.push({ id: 'frenzy-rage', label: LABELS['frenzy-rage'], bonus: true });
+  }
+  if (play && canDeclareReckless(ctx, play)) deeds.push({ id: 'reckless', label: LABELS.reckless });
   if (rage?.slipping) deeds.push({ id: 'keep-rage', label: LABELS['keep-rage'], bonus: true });
   offer('dash');
   offer('disengage');
@@ -210,9 +216,13 @@ export function doDeed(
       const ctx = view.buildOf(me.rosterId);
       return take('calls on Innate Sorcery', (play) => (ctx ? startInnate(ctx, play) : play));
     }
+    case 'reckless':
+      return said(change(updateEncounter(view.roster, appendLog(view.encounter, `${name} prepares a Reckless Attack.`)), declareReckless));
+    case 'frenzy-rage':
     case 'rage': {
       const ctx = view.buildOf(me.rosterId);
-      return take('flies into a rage', (play) => (ctx ? startRage(ctx, play) : play));
+      const frenzy = id === 'frenzy-rage';
+      return take(frenzy ? 'flies into a frenzy' : 'flies into a rage', (play) => (ctx ? startRage(ctx, play, frenzy) : play));
     }
     case 'keep-rage':
       return take('keeps their rage going', keepRage);

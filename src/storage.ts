@@ -1,4 +1,5 @@
 import { hydrateMonsterTurn } from './monsterInstance';
+import { hydrateAgonizingChoices } from './engine/agonizingBlast';
 import { emptyDetails } from './types';
 import type { Build, Loadout, WeaponStyle } from './types';
 import { emptyPlay } from './play';
@@ -150,6 +151,7 @@ export function hydrateBuild(parsed: unknown): Build | null {
       ((candidate.defenses as { defenseFightingStyle?: boolean } | undefined)?.defenseFightingStyle
         ? ['defense']
         : []),
+    agonizingBlastIds: hydrateAgonizingChoices(candidate.agonizingBlastIds),
     masteryIds: candidate.masteryIds ?? [],
     // Absent on every character built before spell sources were recorded, which
     // is exactly what `sourceForSpell` falls back for.

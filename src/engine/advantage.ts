@@ -107,6 +107,8 @@ export interface Exchange {
   helped?: boolean;
   /** §182: something about the attack itself, by name. */
   favoured?: string;
+  reckless?: boolean;
+  targetReckless?: boolean;
 }
 
 const has = (c: Combatant, id: string) => c.conditions.includes(id);
@@ -142,6 +144,8 @@ export function circumstances(exchange: Exchange): Circumstance[] {
   */
   if (exchange.flanking) out.push({ label: 'flanking', gives: 'advantage' });
   if (exchange.helped) out.push({ label: 'an ally is helping', gives: 'advantage' });
+  if (exchange.reckless) out.push({ label: 'Reckless Attack', gives: 'advantage' });
+  if (exchange.targetReckless) out.push({ label: 'reckless target', gives: 'advantage' });
   if (exchange.favoured) out.push({ label: exchange.favoured, gives: 'advantage' });
   if (has(target, 'blinded')) out.push({ label: 'target cannot see', gives: 'advantage' });
   for (const id of ['paralyzed', 'stunned', 'unconscious', 'petrified']) {

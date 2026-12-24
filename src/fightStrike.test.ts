@@ -3,6 +3,7 @@ import { addCharacter, addMonster, emptyEncounter, placeCombatant } from './enco
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import { generateDungeon } from './engine/dungeon';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
+import { landDamage } from './fightDamage';
 import { spendReactionOf, strikesInto } from './fightStrike';
 import { hitPointsOf } from './hitPoints';
 import { maxHpOf } from './fightFacts';
@@ -11,7 +12,7 @@ import { reactionSpentOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import type { Strike } from './engine/strikes';
 import { charOf, fixtureMonster, monsterOf, viewOf } from './test/fight';
-import { fighter, rosterOf, wizard } from './test/factories';
+import { buildOf, fighter, rosterOf, wizard } from './test/factories';
 
 /**
  * §115. The swing, asked directly. Every one of these was previously
@@ -181,6 +182,33 @@ describe('what the swing asks before the die', () => {
       })(),
     );
     expect(after.entries[1].play.concentratingOn).toBeUndefined();
+  });
+});
+
+describe('concentration advantage', () => {
+  it.each(['eldritch-mind', 'war-caster'])('works after strikes and other damage with %s', (id) => {
+    const base = table();
+    const build = buildOf({
+      ruleset: '2024', classes: [{ classId: 'warlock', level: 4 }],
+      classOptionIds: id === 'eldritch-mind' ? [id] : [],
+      featIds: id === 'war-caster' ? [id] : [],
+    });
+    const roster = {
+      ...base,
+      entries: base.entries.map((entry) => entry.id === 'c1'
+        ? { ...entry, build, play: { ...entry.play, concentratingOn: 'Hex' } }
+        : entry),
+    };
+    const view = viewOf(roster);
+    const goblin = monsterOf(view);
+    const target = charOf(view, 'c1');
+    const rolls = [0.8, 0, 0, 0.9];
+    const strike = strikesInto(view, ctx(), roster, { name: 'Goblin', id: goblin.id },
+      sword(), target, undefined, () => rolls.shift() ?? 0);
+    expect(strike.entries[1].play.concentratingOn).toBe('Hex');
+    const saves = [0, 0.9];
+    const other = landDamage(view, roster, target, 1, goblin.id, () => saves.shift() ?? 0);
+    expect(other.entries[1].play.concentratingOn).toBe('Hex');
   });
 });
 
