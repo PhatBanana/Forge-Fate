@@ -7,6 +7,7 @@ import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import { dash, helpAgainst, setStance, setTurnSlot } from './play';
 import type { Rng } from './engine/dice';
+import { movingMark, setMark } from './fightMarks';
 import { handsFree, handsOf } from './engine/components';
 import { canShove } from './engine/shove';
 import type { GrabMode } from './engine/grapple';
@@ -54,6 +55,7 @@ const LABELS: Record<Deed, string> = {
   smite: 'Eldritch Smite',
   'smite-prone': 'Eldritch Smite, knocked prone',
   drain: 'Lifedrinker',
+  'move-mark': 'Move the mark',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -175,6 +177,11 @@ export function doDeed(
     );
 
   switch (id) {
+    case 'move-mark': {
+      const mark = movingMark(view, view.roster, me);
+      if (!mark || !target) return { why: 'You cannot do that now.' };
+      return said(setMark(view, view.roster, me.id, target.id, mark.spell, true));
+    }
     case 'grapple':
     case 'shove':
     case 'trip': {

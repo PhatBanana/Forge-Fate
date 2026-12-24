@@ -165,6 +165,7 @@ export interface Zone {
   /** An index into the zone palette, so two spells read apart at a glance. */
   tint: number;
   effect?: ZoneEffect;
+  guardians?: { by: string; edition: '2014' | '2024'; spared: string[]; hit?: Record<string, string> };
 }
 
 /**
@@ -605,6 +606,13 @@ export function hydrateZones(parsed: unknown): Zone[] | undefined {
         Number.isFinite(zone.tint)
       );
     })
-    .map((zone) => ({ ...zone, effect: hydrateEffect(zone.effect) }));
+    .map((zone) => {
+      const bound = zone.guardians;
+      const guardians = bound && typeof bound.by === 'string' &&
+        (bound.edition === '2014' || bound.edition === '2024') && Array.isArray(bound.spared)
+        ? { ...bound, spared: bound.spared.filter((id) => typeof id === 'string') }
+        : undefined;
+      return { ...zone, effect: hydrateEffect(zone.effect), guardians };
+    });
   return zones.length ? zones : undefined;
 }

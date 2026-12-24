@@ -27,6 +27,7 @@ export interface CastWay {
   level: number;
   /** How many creatures it is pointed at - or rays loosed, or darts. */
   picks: number;
+  sculpt?: number;
 }
 
 /** §176: the ground a spell covers, for the ones that are put on the map. */
@@ -50,6 +51,7 @@ export interface SpellOption {
   area?: GroundOption;
   /** §180: how close, in feet, the others have to be to the first one picked. */
   near?: number;
+  guardians?: true;
 }
 
 /** §180: something in the pack that is drunk. */
@@ -70,6 +72,7 @@ export const DEEDS = [
   'innate', 'rage', 'keep-rage',
   // §185: added to a hit already made.
   'smite', 'smite-prone', 'drain',
+  'move-mark',
 ] as const;
 export type Deed = (typeof DEEDS)[number];
 
@@ -110,7 +113,7 @@ export type Act =
   | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[] }
   /** §176: `at` is where it goes and `toward` which way it points, each left
       out where the shape has no such choice. */
-  | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square }
+  | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square; spared?: string[] }
   | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
   | { type: 'use'; itemId: string; target: string }
   | { type: 'end' };
@@ -152,7 +155,7 @@ function isAct(v: unknown): v is Act {
     case 'cast':
       return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0;
     case 'place':
-      return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare);
+      return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare) && orNone(v.spared, isIds);
     case 'deed':
       return isDeed(v.deed) && orNone(v.target, isId);
     case 'use':
@@ -175,7 +178,8 @@ const isWay = (v: unknown): v is CastWay =>
   isSlot(v.slot) &&
   Number.isInteger(v.level) &&
   Number.isInteger(v.picks) &&
-  (v.picks as number) > 0;
+  (v.picks as number) > 0 &&
+  orNone(v.sculpt, (n) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 10);
 
 const isGround = (v: unknown): v is GroundOption =>
   isObject(v) &&
@@ -196,7 +200,8 @@ const isSpell = (v: unknown): v is SpellOption =>
   v.ways.every(isWay) &&
   isIds(v.targets) &&
   orNone(v.area, isGround) &&
-  orNone(v.near, Number.isFinite);
+  orNone(v.near, Number.isFinite) &&
+  orNone(v.guardians, (g) => g === true);
 
 const isItem = (v: unknown): v is ItemOption =>
   isObject(v) && isId(v.id) && isText(v.label) && Number.isInteger(v.count) && isIds(v.targets);

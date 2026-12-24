@@ -71,6 +71,7 @@ export function CommandMenu({
   onStandUp,
   onReleaseGrapple,
   onHit,
+  onMoveMark,
   onHide,
   foesBeside = [],
   silenced,
@@ -119,6 +120,7 @@ export function CommandMenu({
   onStandUp?: { feet: number; act: () => void };
   /** §185: what a hit just made lets them add, which takes no action. */
   onHit?: { label: string; act: () => void }[];
+  onMoveMark?: { label: string; act: () => void };
   /** Offered only while they are holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /** Roll Stealth and hide, through the battlefield's own machinery. The
@@ -492,6 +494,11 @@ export function CommandMenu({
             </button>
           ))}
         </div>
+      )}
+      {slot === 'bonus' && onMoveMark && (
+        <button className="hud-act" type="button" onClick={() => { onMoveMark.act(); done(); }}>
+          {onMoveMark.label}
+        </button>
       )}
       {sub === null && (
         <>

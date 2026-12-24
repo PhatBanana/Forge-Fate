@@ -37,6 +37,7 @@ import type { MoveConditions, Mover } from './movement';
 export interface WalkOverlays {
   blocked?: Set<string>;
   difficult?: Set<string>;
+  slowed?: Set<string>;
   avoid?: Set<string>;
 }
 
@@ -96,7 +97,7 @@ function entryCost(
     conditions.climbing = true;
   }
 
-  return squareCost(conditions, walker ?? {});
+  return squareCost(conditions, walker ?? {}) * (overlays?.slowed?.has(key) ? 2 : 1);
 }
 
 const STEPS = [

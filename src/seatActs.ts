@@ -32,6 +32,8 @@ import type { Casting } from './fightSpells';
 import { mayTarget, strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { isKnownTo } from './playersView';
+import { movingMark } from './fightMarks';
+import { placeGuardians } from './fightGuardians';
 
 /**
  * §173: a player's turn, on the DM's side.
@@ -98,6 +100,8 @@ function picksOf({ effect, area }: Casting): number | null {
   switch (effect.kind) {
     case 'strikes':
       return effect.strikes.length;
+    case 'mark':
+      return 1;
     case 'sure':
       return effect.times;
     case 'heal':
@@ -121,6 +125,7 @@ function spellOption(
   let area: GroundOption | null = null;
   let near: number | undefined;
   let unaimed = false;
+  let guardians: true | undefined;
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, play, spell, level);
@@ -130,12 +135,13 @@ function spellOption(
     near = casting.near;
     kind = casting.effect.kind;
     area = groundFor(casting, spell);
-    return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks }];
+    if (casting.guardians) guardians = true;
+    return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
   });
   if (!ways.length) return unaimed ? 'unaimed' : null;
   const mends = kind === 'heal';
-  const targets = (area ? [] : within(view, field, me, feetOf(spell)))
-    .filter((c) => (mends ? mendable(view, c) : mayTarget(view, field.visible, c)))
+  const targets = (guardians ? within(view, field, me, Infinity) : area ? [] : within(view, field, me, feetOf(spell)))
+    .filter((c) => guardians ? c.id !== me.id : kind === 'mark' ? c.id !== me.id && hpNowOf(view, c) > 0 : mends ? mendable(view, c) : mayTarget(view, field.visible, c))
     .map((c) => c.id);
   return {
     id: spell.id,
@@ -147,6 +153,7 @@ function spellOption(
     // "Each you choose" is as many as there are.
     ways: ways.map((w) => (Number.isFinite(w.picks) ? w : { ...w, picks: Math.max(1, targets.length) })),
     ...(area ? { area } : {}),
+    ...(guardians ? { guardians } : {}),
     ...(near ? { near } : {}),
     targets,
   };
@@ -200,6 +207,11 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
     else spells.push(option);
   }
   const does = deedsFor(view, field, me, ctx, left, maySwing(play.turn));
+  const mark = movingMark(view, view.roster, me);
+  if (mark) does.deeds.push({
+    id: 'move-mark', label: `Move ${mark.spell}`, bonus: true,
+    targets: within(view, field, me, 90).filter((c) => c.id !== me.id && c.id !== mark.on && hpNowOf(view, c) > 0).map((c) => c.id),
+  });
   blocked.push(...does.blocked);
   return {
     ...turn,
@@ -334,8 +346,10 @@ export function takeAct(
   let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
 
   if (effect.kind === 'strikes') {
+    let empowered = false;
     effect.strikes.forEach((strike, i) => {
-      roster = strikesInto(now(view, roster), field, roster, who, [strike], targets[i], { tell }, rng);
+      const ray = empowered ? { ...strike, evocationBonus: undefined } : strike;
+      roster = strikesInto(now(view, roster), field, roster, who, [ray], targets[i], { tell, onEvocation: () => { empowered = true; } }, rng);
     });
     return { roster, lines, toward };
   }
@@ -343,7 +357,9 @@ export function takeAct(
   const land = (ids: string[], what: typeof effect) => {
     roster = arrive(now(view, roster), roster, { by: who, label: spell.name, effect: what, spell: true, coverAt, tell }, ids, rng);
   };
-  if (effect.kind === 'sure') for (const id of targetIds) land([id], { ...effect, times: 1 });
+  if (effect.kind === 'sure') targetIds.forEach((id, i) =>
+    land([id], { ...effect, rolls: i ? effect.laterRolls ?? effect.rolls : effect.rolls, times: 1 }),
+  );
   else land(targetIds, effect);
   return { roster, lines, toward };
 }
@@ -393,14 +409,26 @@ function layGround(
 
   const who = { name: combatantName(me, view.roster), id: me.id };
   const spell = spellOf(ctx, option.id);
-  const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
+  const casting = castingOf(ctx, entry.play, spell, way.level)!;
+  const { effect } = casting;
   if (effect.kind !== 'save') return { why: 'You cannot do that now.' };
   const caught = caughtIn(field.sight, area, placed, me.id, view.encounter.combatants).filter((c) =>
     c.kind === 'monster' ? c.hp > 0 : mendable(view, c),
   );
   const seen = new Set(caught.filter((c) => isKnownTo(c, field.visible)).map((c) => c.id));
+  const spared = act.spared ?? [];
+  // Sculpt Spells is for the others in it, never the caster.
+  const eligible = casting.guardians ? new Set(option.targets) : new Set([...seen].filter((id) => id !== me.id));
+  if ((!casting.guardians && spared.length > (casting.sculpt ?? 0)) ||
+      new Set(spared).size !== spared.length || spared.some((id) => !eligible.has(id))) {
+    return { why: 'You cannot spare those targets.' };
+  }
   const lines: string[] = [];
   const paid = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
+  if (casting.guardians) return {
+    roster: placeGuardians(paid, me.id, casting, spared),
+    lines: [`${who.name} casts ${spell.name}.`],
+  };
   const roster = arrive(
     now(view, paid),
     paid,
@@ -408,6 +436,7 @@ function layGround(
       by: who,
       label: spell.name,
       effect,
+      spared,
       spell: true,
       coverAt: (at) => lineOfSight(field.sight, placed.at, at).cover,
       // Said the same whether it caught nobody or somebody they cannot see.

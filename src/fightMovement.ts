@@ -11,6 +11,7 @@ import { emptyPlay, movementLeft } from './play';
 import { conditionsOf, exhaustionOf, heldBy, hpNowOf, hpOf, rulesetOf, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import type { Combatant } from './encounter';
+import { guardsAgainst } from './guardianGround';
 
 /**
  * §112: how far somebody can get, and what the ground charges them.
@@ -132,6 +133,7 @@ export interface ZoneOverlays {
   difficult: Set<string>;
   difficultFor: (side: 'party' | 'monsters') => Set<string>;
   hazard: Set<string>;
+  slowedFor: (id: string) => Set<string>;
 }
 
 /**
@@ -147,6 +149,7 @@ const zoneOverlays = (zones: Zone[] | undefined): ZoneOverlays => ({
   difficultFor: (side) =>
     zoneSquareKeys(zones, (z) => Boolean(z.effect?.difficult) && zoneReaches(z, side)),
   hazard: zoneSquareKeys(zones, bitesOnEnter),
+  slowedFor: (id) => slowedBy(zones, id),
 });
 
 /**
@@ -170,7 +173,7 @@ function walkFor(
     sight,
     c.at,
     Infinity,
-    { blocked: overlays.blocked, difficult: overlays.difficultFor(sideOf(c.kind)) },
+    { blocked: overlays.blocked, difficult: overlays.difficultFor(sideOf(c.kind)), slowed: overlays.slowedFor(c.id) },
     walkerOf(view, c),
   );
 }
@@ -197,6 +200,7 @@ function safeWalkFor(
     {
       blocked: overlays.blocked,
       difficult: overlays.difficultFor(sideOf(c.kind)),
+      slowed: overlays.slowedFor(c.id),
       avoid: overlays.hazard,
     },
     walkerOf(view, c),
@@ -251,6 +255,10 @@ export function groundFor(
   const overlays = zoneOverlays(zones);
   return { blocked: overlays.blocked, difficult: overlays.difficultFor(side) };
 }
+
+/** §202: Spirit Guardians halves the speed of whoever it was not told to spare. */
+export const slowedBy = (zones: Zone[] | undefined, id: string): Set<string> =>
+  zoneSquareKeys(zones, (z) => z.label === 'Spirit Guardians' && guardsAgainst(z, id));
 
 /** The price to a square - the unburned route when the budget allows it,
     the short one otherwise - and which walk that price came from. */
