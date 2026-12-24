@@ -7,16 +7,21 @@ import {
   nothingUnsaid,
   noteUnsaid,
   pairedWires,
+  publicCall,
   relayWire,
   resay,
   seatApply,
   slimRoster,
   tableSession,
+  withoutNotes,
 } from './sync';
 import type { SessionEvents, SessionWorld, TableMessage } from './sync';
+import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
+import { addCharacter, emptyEncounter, nextTurn } from './encounter';
 import { fighter, rosterOf, wizard } from './test/factories';
-import { hpNow } from './play';
+import { emptyTurn, hpNow } from './play';
+import type { TurnState } from './play';
 import { deriveBuild } from './engine/character';
 import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
@@ -83,6 +88,30 @@ describe('the host', () => {
     expect(hpNow(applied.roster!.entries[0].play, max)).toBe(3);
     // Everyone else is untouched.
     expect(applied.roster!.entries[1].play).toBe(roster.entries[1].play);
+  });
+
+  it('§186: lets a seat spend its turn in a fight, and never win it back', () => {
+    const roster = rosterOf(fighter());
+    const fight = nextTurn(addCharacter(emptyEncounter(), 'c0', { initiative: 10 })).encounter;
+    const spent = { ...roster.entries[0].play, turn: { ...emptyTurn(), action: true, moved: 20, stance: 'dodge' as const } };
+    const running = updateEncounter(updatePlay(roster, 'c0', spent), fight);
+    const after = (turn: TurnState, on = running) =>
+      hostApply({ kind: 'play', rosterId: 'c0', play: { ...spent, currentHp: 3, turn } }, on, []).roster!.entries[0].play;
+
+    // A refund, new feet and a free Dash all come to nothing. The wound lands.
+    expect(after({ ...emptyTurn(), dashes: 2 })).toMatchObject({ currentHp: 3, turn: spent.turn });
+    // What is paid for counts, once.
+    expect(after({ ...spent.turn, bonusAction: true, dashes: 5 }).turn).toMatchObject({ bonusAction: true, dashes: 1 });
+    // Out of a fight there is no turn to guard.
+    expect(after(emptyTurn(), updatePlay(roster, 'c0', spent)).turn).toEqual(emptyTurn());
+  });
+
+  it('§186: asks for a save without the number, and keeps the notes at home', () => {
+    expect(publicCall({ ask: 'save', ability: 'dex', dc: 15 })).toEqual({ ask: 'save', ability: 'dex' });
+    expect(publicCall({ ask: 'skill', skillId: 'stealth' })).toEqual({ ask: 'skill', skillId: 'stealth' });
+    expect(publicCall(null)).toBeNull();
+    const sent = withoutNotes(rosterOf({ ...fighter(), notes: 'secretly the heir' }));
+    expect(JSON.stringify(sent)).not.toContain('heir');
   });
 
   it('never takes dictation about state - it is the truth source', () => {
@@ -517,6 +546,30 @@ describe('the table session (§103)', () => {
     whole session exists to keep.
   */
   describe('the check-call (§141)', () => {
+    it('§186: never puts the DC on the wire, called or asked for again', () => {
+      const [hostWire, seatWire] = pairedWires();
+      const heard: string[] = [];
+      seatWire.onMessage((message) => heard.push(JSON.stringify(message)));
+      const secret = rosterOf({ ...fighter(), notes: 'secretly the heir' });
+      const host = tableSession(
+        room,
+        worldOf({
+          call: () => ({ ask: 'save', ability: 'dex', dc: 15 }),
+          view: () => ({ ...sharedView, roster: secret }),
+        }),
+        recorder().events,
+        hostWire,
+      )!;
+      host.setRole('host');
+      host.announce('call');
+      host.announce('state');
+      seatWire.send({ kind: 'hello' });
+      expect(heard.filter((m) => m.includes('"kind":"call"')).length).toBeGreaterThan(1);
+      expect(heard.filter((m) => m.includes('"kind":"state"')).length).toBeGreaterThan(1);
+      expect(heard.join()).not.toMatch(/"dc"|heir/);
+      host.close();
+    });
+
     it('carries the DM’s question to a seat', () => {
       const [hostWire, seatWire] = pairedWires();
       let asked: CheckCall = null;

@@ -24,6 +24,11 @@ describe('§186: what a fight is framed on', () => {
     expect(fightGround({ dungeon, tokens: [wren, token('ogre', 'monster', 40, 30), token('g', 'monster', 14, 4, true)] })).toEqual(near);
   });
 
+  it('has whoever is up in it, however far off', () => {
+    const ogre = { ...token('ogre', 'monster', 40, 30), active: true };
+    expect(fightGround({ dungeon, tokens: [wren, ogre] })).toEqual({ x0: 1, y0: 1, x1: 42, y1: 32 });
+  });
+
   it('is the monsters where no character is placed, and nothing on an empty map', () => {
     expect(fightGround({ dungeon, tokens: [token('ogre', 'monster', 40, 30)] })).toEqual({ x0: 35, y0: 25, x1: 45, y1: 35 });
     expect(fightGround({ dungeon, tokens: [] })).toBeNull();

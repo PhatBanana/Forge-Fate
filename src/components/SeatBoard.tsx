@@ -66,7 +66,6 @@ export function SeatBoard({
   linkUp,
   onStep,
   onAct,
-  feet,
   refusal,
   talk,
 }: {
@@ -81,8 +80,6 @@ export function SeatBoard({
   onStep?: (ask: StepAsk) => void;
   /** §173: ask to attack, cast or end the turn. */
   onAct?: (ask: ActAsk) => void;
-  /** Movement they have left this turn. */
-  feet?: number;
   refusal: { why: string } | null;
   /** §172: absent where there is no table to point at. */
   talk?: TableTalkHandle;
@@ -167,6 +164,20 @@ export function SeatBoard({
     if (!turnKey || !window.matchMedia?.('(max-width: 1099px)').matches) return;
     if (document.activeElement?.matches('input, textarea, select')) return;
     boardBox.current?.scrollIntoView({ block: 'start' });
+  }, [turnKey]);
+
+  /* What the page leaves clear under it is as tall as it is, not a guess. */
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = dock.current;
+    if (!el || !turnKey || typeof ResizeObserver === 'undefined') return;
+    const seat = el.closest<HTMLElement>('.seat');
+    const watch = new ResizeObserver(() => seat?.style.setProperty('--dock', `${el.offsetHeight}px`));
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      seat?.style.removeProperty('--dock');
+    };
   }, [turnKey]);
 
   // Arrived, or moved by the DM: either way the question is over.
@@ -429,7 +440,7 @@ export function SeatBoard({
           </span>
         )}
       </div>
-      <div className={`seat-dock${turn ? ' is-up' : ''}`}>
+      <div ref={dock} className={`seat-dock${turn ? ' is-up' : ''}`}>
       <p className="seat-board-say" role="status">
         {note ?? hint}
       </p>
@@ -449,7 +460,7 @@ export function SeatBoard({
         names={Object.fromEntries(board.tokens.map((t) => [t.id, t.title]))}
         inside={inside}
         onAimAt={aimAt}
-        feet={feet}
+        feet={turn?.feet}
       />
       </div>
     </Panel>

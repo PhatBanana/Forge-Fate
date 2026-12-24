@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TableTab } from './TableTab';
 import { activeEncounter, updateEncounter } from '../storage';
@@ -13,7 +13,8 @@ import { hitChance } from '../engine/dpr';
 import { fighter, rosterOf, wizard } from '../test/factories';
 import type { Monster } from '../data/monsters';
 import { hydrateMonster } from '../bestiary';
-import { addCharacter, currentCombatant, emptyEncounter, startEncounter } from '../encounter';
+import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, placeCombatant, startEncounter } from '../encounter';
+import { fixtureMonster } from '../test/fight';
 import type { Affliction } from '../encounter';
 import {
   activeCampaign,
@@ -2022,6 +2023,30 @@ describe('the pointer’s loop', () => {
     expect(document.querySelectorAll('.dmap-token.monster').length).toBe(1);
   });
 
+  it('§186: the camera does not go to a monster nobody can see', async () => {
+    const wall = Object.fromEntries(Array.from({ length: 36 }, (_, y) => [`20,${y}`, 'wall' as const]));
+    const start = party();
+    const look = () => mapEl().getAttribute('viewBox');
+    for (const fog of [false, true]) {
+      let enc = addCharacter(emptyEncounter(), start.entries[0].id, { initiative: 30 });
+      enc = addMonster(enc, fixtureMonster('ogre'), { rng: () => 0 });
+      const [hero, ogre] = enc.combatants;
+      enc = placeCombatant(placeCombatant(enc, hero.id, { x: 5, y: 5 }), ogre.id, { x: 42, y: 30 });
+      const view = setup({
+        ...start,
+        encounter: { ...nextTurn(enc).encounter, mapRooms: 0, fog, terrain: wall },
+      });
+      const before = look();
+      fireEvent.keyDown(window, { key: ' ' });
+      expect(currentCombatant(view.encounter)!.id).toBe(ogre.id);
+      await act(async () => {});
+      // In plain sight the board goes to whoever is up. In the fog it stays.
+      if (fog) expect(look()).toBe(before);
+      else expect(look()).not.toBe(before);
+      cleanup();
+    }
+  });
+
   it('wakes a dormant monster the moment the party sees it', async () => {
     const user = userEvent.setup();
     const start = party();
@@ -2508,6 +2533,8 @@ describe('the pointer’s loop', () => {
     // squares east - the tactical camera keeps the whole pointer contract.
     fireEvent.pointerDown(iso(), clientAt({ x: 10, y: 10 }));
     expect(view.encounter.combatants[0].at).toEqual({ x: 10, y: 10 });
+    // §186: the first of them down is what the board closes in on.
+    fireEvent.keyDown(window, { key: '0' });
     await user.click(
       within(document.querySelector('.pcard .cmd-menu') as HTMLElement).getByRole('button', {
         name: /^Move/,

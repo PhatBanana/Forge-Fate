@@ -229,7 +229,7 @@ export function TableTalk({
 }
 
 /** One roll, tumbling, and then its total. */
-function RollCard({ roll, onClose }: { roll: TableRoll; onClose: () => void }) {
+function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; onClose: () => void }) {
   const still = useReducedMotion();
   const [settled, setSettled] = useState(still);
   useEffect(() => {
@@ -248,7 +248,8 @@ function RollCard({ roll, onClose }: { roll: TableRoll; onClose: () => void }) {
         {roll.secret && <i> in secret</i>}
       </p>
       <DiceTumble roll={roll} still={still} />
-      <p className="talk-total" role="status">
+      {/* An open log says it already. */}
+      <p className="talk-total" role={aloud ? 'status' : undefined}>
         {settled && (
           <>
             <b>{roll.total}</b>
@@ -276,7 +277,7 @@ export function TalkOverlay({ talk }: { talk: TableTalkHandle }) {
   const shown = roll && (talk.side === 'dm' || !roll.secret) ? roll : null;
   return (
     <div className="talk-over">
-      {shown && <RollCard key={shown.id} roll={shown} onClose={dismissRoll} />}
+      {shown && <RollCard key={shown.id} roll={shown} aloud={talk.side === 'dm' || talk.unread > 0} onClose={dismissRoll} />}
       {notice && showsLine(notice, talk.side, talk.me) && (
         // In a seat an open log reads it out itself; this is the sighted copy.
         <p

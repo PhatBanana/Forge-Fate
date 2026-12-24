@@ -6,7 +6,7 @@ import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
 import { defaultRng, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
-import { consumeItem, quantityOf } from './engine/items';
+import { consumeItem, isDrink, quantityOf } from './engine/items';
 import { heal, setTurnSlot } from './play';
 import { combatantName } from './hitPoints';
 import { maxHpOf } from './fightFacts';
@@ -19,7 +19,6 @@ import type { FightView } from './fightFacts';
  * the catalogue because they are used up like one, and what they do is not
  * something to press a button for.
  */
-const isDrink = (itemId: string) => itemId.startsWith('potion-');
 
 /** An action in 2014 and a bonus action in 2024, whoever drinks it. */
 const slotOf = (ctx: BuildContext) => (ctx.build.ruleset === '2024' ? 'bonusAction' : 'action');

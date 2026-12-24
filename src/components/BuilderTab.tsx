@@ -8,7 +8,7 @@ import { CLASSES_BY_ID, classesFor, subclassLevelFor, subclassName, subclassSour
 import { featById, featsFor } from '../data/feats';
 import { RACES_BY_ID, raceLineages } from '../data/races';
 import { BACKGROUNDS_BY_ID, backgroundsFor } from '../data/backgrounds';
-import { SECTION_LABEL, SECTIONS, openChoicesBySection, sectionSummary, rowFor, waitingChoices } from './sections';
+import { SECTION_LABEL, SECTIONS, fieldFor, openChoicesBySection, rowFor, sectionSummary, waitingChoices } from './sections';
 import { PendingBand } from './PendingBand';
 import { GuidedFlow, LevelUpReport, RankedOption, ReviewFindings } from './GuidedFlow';
 import { guidedStepsFor } from './flowSteps';
@@ -243,9 +243,10 @@ export function BuilderTab({
     const to =
       view === 'flow'
         ? document.querySelector('.flow-step')
-        : (document.querySelector(`[data-choice="${at}"]`) ?? document.getElementById(`section-${at}`));
+        : (document.querySelector(`[data-choice="${at}"], [data-field="${at}"]`) ??
+          document.getElementById(`section-${at}`));
     to?.scrollIntoView?.({ block: 'start' });
-    to?.querySelector<HTMLElement>('.crow-toggle, h2')?.focus({ preventScroll: true });
+    to?.querySelector<HTMLElement>(at && fieldFor(at) ? 'input, select, button' : '.crow-toggle, h2')?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump]);
   const [openWhy, setOpenWhy] = useState<Record<string, boolean>>({});
@@ -424,9 +425,9 @@ export function BuilderTab({
     setJump((n) => n + 1);
   };
   const nextRow = () => {
-    // By place rather than by choice: skills and languages are one row.
-    const places = waitingChoices(ctx).map((c) => ({ section: c.section, row: rowFor(c.id) }));
-    const name = (p: (typeof places)[number]) => p.row ?? p.section;
+    // By place rather than by choice: skills and expertise are one row.
+    const places = waitingChoices(ctx).map((c) => ({ section: c.section, row: rowFor(c.id), field: fieldFor(c.id) }));
+    const name = (p: (typeof places)[number]) => p.row ?? p.field ?? p.section;
     const names = [...new Set(places.map(name))];
     if (!names.length) return;
     const next = names[(names.indexOf(lastPlace.current ?? '') + 1) % names.length];
@@ -782,7 +783,7 @@ export function BuilderTab({
           rather than only in HISTORY.
         */}
         <Panel title="Character">
-          <label className="field">
+          <label className="field" data-field="name">
             <span>Name</span>
             <input
               type="text"
@@ -865,6 +866,7 @@ export function BuilderTab({
 
           {build.ruleset === '2014' && <FlexibleAsiPickers build={build} ctx={ctx} onChange={patch} />}
 
+          <div data-field="background">
           <Select
             label="Background"
             value={build.backgroundId ?? ''}
@@ -885,6 +887,7 @@ export function BuilderTab({
               ...backgrounds.map((b) => ({ value: b.id, label: b.name })),
             ]}
           />
+          </div>
           {background && (
             <p className="note">
               <SourceTag source={background.source} />
@@ -892,7 +895,9 @@ export function BuilderTab({
             </p>
           )}
           {build.ruleset === '2024' && background?.abilities && (
-            <BackgroundAsiPickers build={build} background={background} onChange={patch} />
+            <div data-field="background-asi">
+              <BackgroundAsiPickers build={build} background={background} onChange={patch} />
+            </div>
           )}
 
           <p className="note">{ctx.race.note}</p>
@@ -936,6 +941,7 @@ export function BuilderTab({
                   </label>
                 </div>
                 {entry.level >= subclassLevelFor(klass, build.ruleset) && (
+                  <div data-field={`subclass:${klass.id}`}>
                   <Select
                     label="Subclass"
                     value={entry.subclassId ?? ''}
@@ -948,6 +954,7 @@ export function BuilderTab({
                       })),
                     ]}
                   />
+                  </div>
                 )}
                 {subclass && (
                   <p className="subclass-note">
@@ -3124,7 +3131,7 @@ function MasteryPicker({
     });
 
   return (
-    <>
+    <div data-field="masteries">
       <div className="field-label" style={{ marginTop: 14, marginBottom: 4 }}>
         Weapon mastery — {open > 0 ? `${open} to choose` : 'all chosen'}
       </div>
@@ -3146,7 +3153,7 @@ function MasteryPicker({
           <span className="src">{suggestion.summary}</span>
         </div>
       ))}
-    </>
+    </div>
   );
 }
 

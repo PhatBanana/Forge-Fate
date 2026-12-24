@@ -510,6 +510,9 @@ MapCoreProps & TopDownExtraProps) {
         <pattern id="dmap-grid" width={CELL} height={CELL} patternUnits="userSpaceOnUse">
           <path d={`M ${CELL} 0 L 0 0 0 ${CELL}`} fill="none" className="dmap-grid" />
         </pattern>
+        <pattern id="dmap-grid-floor" width={CELL} height={CELL} patternUnits="userSpaceOnUse">
+          <path d={`M ${CELL} 0 L 0 0 0 ${CELL}`} fill="none" className="dmap-grid is-floor" />
+        </pattern>
         {/* §150: the wall hatch. Per-drawing id, because two maps can be on
             one page and an id is a document-wide name. */}
         <pattern
@@ -574,6 +577,17 @@ MapCoreProps & TopDownExtraProps) {
               width={room.w * CELL}
               height={room.h * CELL}
             />
+            {/* §186: a room is somewhere feet are counted, so its squares show. */}
+            {!art && (
+              <rect
+                x={room.x * CELL}
+                y={room.y * CELL}
+                width={room.w * CELL}
+                height={room.h * CELL}
+                fill="url(#dmap-grid-floor)"
+                pointerEvents="none"
+              />
+            )}
             {/* The number a DM says out loud, so it has to survive printing at
                 whatever size the page ends up. */}
             <text

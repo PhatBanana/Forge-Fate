@@ -10888,7 +10888,7 @@ body:has(.hud-aim-row) .btl-tail {
   }
 
   .seat:has(.seat-dock.is-up) {
-    padding-bottom: 55dvh;
+    padding-bottom: var(--dock, 55dvh);
   }
 
   /* A keyboard leaves no room for both, and what is being typed comes first. */
@@ -10913,8 +10913,10 @@ body:has(.hud-aim-row) .btl-tail {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    /* Room for the ring on a chosen one, which the clip would cut. */
-    padding: 2px;
+    /* Room for the ring on a chosen one, which the clip would cut, and for the
+       end of the row to clear the fade that says there is more of it. */
+    padding: 2px 30px 2px 2px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
   }
 
   .seat-dock.is-up .seat-turn-hit {
@@ -10936,6 +10938,44 @@ body:has(.hud-aim-row) .btl-tail {
   .seat-dock.is-up .hint {
     margin: 0;
     font-size: 12px;
+  }
+}
+
+/* A phone on its side has width to spare and no height: the turn goes beside
+   the map rather than over it. */
+@media (max-width: 1099px) and (max-height: 500px) and (orientation: landscape) {
+  .seat-dock.is-up {
+    left: 52vw;
+    max-height: 100dvh;
+    border-left: 1px solid var(--border);
+  }
+
+  .seat:has(.seat-dock.is-up) {
+    padding-bottom: 0;
+  }
+
+  .seat:has(.seat-dock.is-up) .seat-board,
+  .seat:has(.seat-dock.is-up) .seat-board-bar {
+    max-width: calc(52vw - 48px);
+  }
+}
+
+.seat-turn:focus {
+  outline: none;
+}
+
+.dmap-grid.is-floor {
+  stroke: var(--ink);
+  opacity: 0.2;
+}
+
+/* The bar of a battle on an upright tablet: whole words that slide, rather than
+   the first two letters of each. */
+@media (max-width: 1099px) {
+  .btl-cmd {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+    letter-spacing: 0.02em;
   }
 }
 
@@ -10978,9 +11018,13 @@ body:has(.hud-aim-row) .btl-tail {
     flex: none;
   }
 
+  /* Hung from the bar, not the button: that is as wide as the screen is. */
+  .gbar {
+    position: relative;
+  }
+
   .gbar-more {
     display: block;
-    position: relative;
   }
 
   .gbar-more-btn,
@@ -10996,7 +11040,7 @@ body:has(.hud-aim-row) .btl-tail {
   .gbar-more.is-open .gbar-more-body {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    right: 12px;
     z-index: 30;
     display: flex;
     flex-wrap: wrap;

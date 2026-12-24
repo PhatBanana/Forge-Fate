@@ -45,6 +45,18 @@ function setup(build: Build = fighter(), initial: PlayState = emptyPlay()) {
 
 const vitals = () => document.querySelector('.pcard-vitals') as HTMLElement;
 
+it('§186: in a player’s hand a spent action stays spent', async () => {
+  const onPlayChange = vi.fn();
+  const play = { ...emptyPlay(), turn: { ...emptyPlay().turn, action: true } };
+  render(<PlayCard ctx={deriveBuild(fighter())} play={play} onPlayChange={onPlayChange} spendOnly speed={0} />);
+  const turn = within(screen.getByRole('group', { name: 'This turn' }));
+  expect(turn.getByRole('button', { name: 'Action' })).toBeDisabled();
+  expect(turn.queryByRole('button', { name: 'New turn' })).toBeNull();
+  await userEvent.click(turn.getByRole('button', { name: 'Reaction' }));
+  expect(onPlayChange.mock.lastCall![0].turn).toMatchObject({ action: true, reaction: true });
+  expect(within(vitals()).getByText('Speed').parentElement).toHaveTextContent(/0\/\d+/);
+});
+
 describe('what it shows', () => {
   it('leads with the three numbers the next attack roll needs', () => {
     const view = setup();

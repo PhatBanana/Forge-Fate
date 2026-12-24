@@ -63,6 +63,9 @@ export const quantityOf = (carried: CarriedItem) => Math.max(1, carried.quantity
  * unchanged when there is nothing at that index, so a stale click cannot
  * corrupt an inventory.
  */
+/** What is drunk. The oils and the glue are called potions too, and are not. */
+export const isDrink = (itemId: string): boolean => itemId.startsWith('potion-');
+
 export function consumeItem(items: CarriedItem[], index: number): CarriedItem[] {
   const carried = items[index];
   if (!carried) return items;

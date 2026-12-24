@@ -10,9 +10,10 @@ const NEAR = 12;
 /**
  * §186: the ground a fight is on, as squares of the storey being looked at.
  *
- * The party, the rooms they stand in and whatever living thing is within sixty
- * feet of them. Not every monster on the map: a dungeon stocked from end to end
- * would frame as the whole dungeon, which is the view this is an answer to.
+ * The party, the rooms they stand in, whatever living thing is within sixty
+ * feet of them and whoever is up, however far off. Not every monster on the
+ * map: a dungeon stocked from end to end would frame as the whole dungeon,
+ * which is the view this is an answer to.
  * Read off what is being drawn, so a room or a monster the screen is not showing
  * cannot be given away by where the camera points.
  */
@@ -20,7 +21,7 @@ export function fightGround({ tokens = [], dungeon }: Pick<MapCoreProps, 'tokens
   const party = tokens.filter((t) => t.kind === 'character');
   const foes = tokens.filter((t) => t.kind !== 'character' && !t.down);
   const near = party.length
-    ? foes.filter((f) => party.some((p) => Math.max(Math.abs(p.at.x - f.at.x), Math.abs(p.at.y - f.at.y)) <= NEAR))
+    ? foes.filter((f) => f.active || party.some((p) => Math.max(Math.abs(p.at.x - f.at.x), Math.abs(p.at.y - f.at.y)) <= NEAR))
     : foes;
   const on = [...party, ...near].map((t) => t.at);
   if (!on.length) return null;

@@ -1,6 +1,8 @@
 import type { Roster } from './storage';
 import { updatePlay } from './storage';
-import type { PlayState } from './play';
+import type { PlayState, TurnState } from './play';
+import { activeEncounter } from './storage';
+import { isRunning } from './encounter';
 import { INTENT_KINDS, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
@@ -168,6 +170,45 @@ export function pairedWires(): [TableWire, TableWire] {
 }
 
 /**
+ * §186: a turn as a seat may leave it. Spending is a player's own bookkeeping;
+ * getting it back is the DM's. A Dash or a stance counts only when this same
+ * write paid for it, and everything else about the turn stays as the host has it.
+ */
+export function spentTurn(held: TurnState, asked: TurnState): TurnState {
+  const paid = (asked.action && !held.action) || (asked.bonusAction && !held.bonusAction);
+  return {
+    ...held,
+    action: held.action || asked.action,
+    bonusAction: held.bonusAction || asked.bonusAction,
+    reaction: held.reaction || asked.reaction,
+    moved: Math.max(held.moved, asked.moved),
+    ...((held.spellCast || asked.spellCast) && { spellCast: true }),
+    ...((held.bonusSpellCast || asked.bonusSpellCast) && { bonusSpellCast: true }),
+    ...(paid && {
+      dashes: Math.max(held.dashes, Math.min(asked.dashes, held.dashes + 1)),
+      ...(asked.stance && { stance: asked.stance }),
+      ...(asked.disengaged && { disengaged: true as const }),
+      ...(asked.helping && { helping: asked.helping }),
+      ...(asked.pressed && { pressed: true as const }),
+    }),
+  };
+}
+
+function seatPlay(roster: Roster, rosterId: string, play: PlayState): PlayState {
+  const encounter = activeEncounter(roster);
+  const held = roster.entries.find((e) => e.id === rosterId)?.play;
+  const fighting =
+    isRunning(encounter) &&
+    encounter.combatants.some((c) => c.kind === 'character' && c.rosterId === rosterId);
+  return fighting && held ? { ...play, turn: spentTurn(held.turn, play.turn) } : play;
+}
+
+/** §186: the question without the number to beat, which is the DM's to know. */
+export function publicCall(call: CheckCall): CheckCall {
+  return call?.ask === 'save' ? { ask: 'save', ability: call.ability } : call;
+}
+
+/**
  * What the host does with a message: apply the operation, ignore what only
  * a host may say. Returns only what changed; `hello` changes nothing here -
  * the caller answers it by broadcasting, which is plumbing, not semantics.
@@ -189,7 +230,7 @@ export function hostApply(
     case 'play':
       // The one slice a seat owns. Everything else about the roster stays
       // the host's; a seat cannot rename a character over this wire.
-      return { roster: updatePlay(roster, message.rosterId, message.play) };
+      return { roster: updatePlay(roster, message.rosterId, seatPlay(roster, message.rosterId, message.play)) };
     /* §162: a roll is a line in the fight's log - and, before the fight
        starts, an initiative in the order. */
     case 'roll':
@@ -347,6 +388,15 @@ export function slimRoster(roster: Roster): Roster {
       const { portrait: _face, ...details } = entry.build.details;
       return { ...entry, build: { ...entry.build, details } };
     }),
+  };
+}
+
+/** §186: every phone is sent the whole party, so what somebody wrote for
+    themselves about a character stays on the DM's device. */
+export function withoutNotes(roster: Roster): Roster {
+  return {
+    ...roster,
+    entries: roster.entries.map((entry) => ({ ...entry, build: { ...entry.build, notes: '' } })),
   };
 }
 
@@ -722,7 +772,7 @@ export function tableSession(
     if (view) {
       const state = {
         kind: 'state' as const,
-        roster: slimRoster(relay ? view.roster : world.roster()),
+        roster: slimRoster(relay ? withoutNotes(view.roster) : world.roster()),
         board: view.board,
       };
       line.send(state);
@@ -737,7 +787,7 @@ export function tableSession(
     if (kind === 'state') sayState();
     if (kind === 'plans') line.send({ kind: 'plans', plans: world.plans() });
     if (kind === 'seats') line.send({ kind: 'seats', seats: world.seats() });
-    if (kind === 'call') line.send({ kind: 'call', call: world.call() });
+    if (kind === 'call') line.send({ kind: 'call', call: publicCall(world.call()) });
   };
 
   /* §170: a state that came while this device was on another screen. It is
@@ -766,7 +816,7 @@ export function tableSession(
         sayState();
         line.send({ kind: 'plans', plans: world.plans() });
         line.send({ kind: 'seats', seats: world.seats() });
-        line.send({ kind: 'call', call: world.call() });
+        line.send({ kind: 'call', call: publicCall(world.call()) });
       }
     } else if (role === 'seat') {
       const applied = seatApply(message);

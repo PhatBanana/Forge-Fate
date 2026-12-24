@@ -89,6 +89,8 @@ export interface SeatTurn {
   /** Names this one turn. An ask carries it back, so one that was meant for a
       turn that has gone cannot land on the next. */
   key: string;
+  /** §186: feet left, with whatever holds or slows them already in it. */
+  feet?: number;
   /** What has not been spent. */
   left: { action: boolean; bonus: boolean };
   /** Swings an Attack action already taken still has in it. */
@@ -208,6 +210,7 @@ export function readTurn(v: unknown): SeatTurn | null {
   return {
     combatantId: v.combatantId,
     key: v.key,
+    ...(Number.isFinite(v.feet) ? { feet: v.feet as number } : {}),
     left: { action: left.action === true, bonus: left.bonus === true },
     ...(Number.isInteger(v.swings) ? { swings: v.swings as number } : {}),
     ...(isText(v.held) ? { held: v.held } : {}),

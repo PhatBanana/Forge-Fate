@@ -18,7 +18,7 @@ import {
 } from '../play';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '../engine/dice';
 import type { Spell } from '../data/spells';
-import { consumeItem, isConsumable, quantityOf } from '../engine/items';
+import { consumeItem, isConsumable, isDrink, quantityOf } from '../engine/items';
 import { gearById } from '../data/gear';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
@@ -59,6 +59,8 @@ const SWINGS = new Set(['Attack', 'Shove', 'Trip', 'Grapple']);
 export function CommandMenu({
   ctx,
   play,
+  speed = ctx.speed.total,
+  spendOnly = false,
   slot,
   onAct,
   onAim,
@@ -77,6 +79,8 @@ export function CommandMenu({
 }: {
   ctx: BuildContext;
   play: PlayState;
+  speed?: number;
+  spendOnly?: boolean;
   /** Which pip opened the menu - the commands offered cost exactly it. */
   slot: 'action' | 'bonus';
   /*
@@ -279,7 +283,9 @@ export function CommandMenu({
 
   const consumables = ctx.items
     .map((resolved, index) => ({ resolved, index }))
-    .filter(({ resolved }) => isConsumable(resolved.item));
+    .filter(({ resolved }) => isConsumable(resolved.item))
+    // §180's rule, which this menu had missed: 2024 drinks with the bonus action.
+    .filter(({ resolved }) => (ctx.build.ruleset === '2024' && isDrink(resolved.item!.id) ? 'bonus' : 'action') === slot);
 
   /*
     The flasks in the ordinary pack that are weapons when thrown - acid,
@@ -423,7 +429,7 @@ export function CommandMenu({
   const swingsLeft = slot === 'action' ? (play.turn.swings ?? 0) : 0;
   const slotName = slot === 'bonus' ? 'Bonus action' : 'Action';
   const whySpent = (label: string) => {
-    if (label === 'Move') return movementLeft(play, ctx.speed.total) <= 0 ? 'No movement left' : null;
+    if (label === 'Move') return movementLeft(play, speed) <= 0 ? 'No movement left' : null;
     if (FREE.has(label) || !play.turn[slotKey] || (SWINGS.has(label) && swingsLeft > 0)) return null;
     return `${slotName} spent`;
   };
@@ -492,7 +498,7 @@ export function CommandMenu({
           {play.turn[slotKey] && (
             <p className="cmd-note">
               {slotName} spent{swingsLeft > 0 ? `, ${swingsLeft} more attack${swingsLeft > 1 ? 's' : ''}` : ''}.
-              Press its button above to give it back.
+              {!spendOnly && ' Press its button above to give it back.'}
             </p>
           )}
           {slot === 'bonus' && rage?.why && <p className="cmd-note">Rage: {rage.why}.</p>}
@@ -561,12 +567,12 @@ export function CommandMenu({
                 },
                 "Add your speed to this turn's movement. Cunning Action? Give the action back on the pip and spend the bonus instead.",
               )}
-            {slot === 'action' && (consumables.length > 0 || (throwables.length > 0 && onAim)) &&
+            {(consumables.length > 0 || (slot === 'action' && throwables.length > 0 && onAim)) &&
               item(
                 'Use an item',
                 () => setSub('item'),
                 'The consumables in the pack — and the flasks that throw',
-                consumables.length + (onAim ? throwables.length : 0),
+                consumables.length + (slot === 'action' && onAim ? throwables.length : 0),
               )}
             {slot === 'action' && onHide &&
               item(
@@ -867,7 +873,7 @@ export function CommandMenu({
               {quantityOf(resolved.carried) > 1 && <em>×{quantityOf(resolved.carried)}</em>}
             </button>
           ))}
-          {onAim &&
+          {onAim && slot === 'action' &&
             throwables.map(({ carried, gear, index }) => (
               <button
                 key={`g${index}`}

@@ -123,9 +123,28 @@ await bar.getByRole('group', { name: 'Targets' }).getByRole('button', { name: /^
 await player.screenshot({ path: 'scratchpad/run186-phone-aim.png' });
 await press(/^Attack with Longsword/);
 await player.screenshot({ path: 'scratchpad/run186-phone-hit.png' });
-say(await bar.getByRole('group', { name: 'You hit' }).getByRole('button').count() >= 2, 'phone: what the hit can add is set apart');
+const added = await bar.getByRole('group', { name: 'You hit' }).getByRole('button').count();
+if (!added && /miss/i.test(await player.locator('body').innerText())) console.log('  --  a natural 1: nothing to add this time, run it again');
+else say(added >= 2, 'phone: what the hit can add is set apart');
 say(await player.locator('.talk details').first().evaluate((d) => !d.open), 'phone: an empty chat is one line');
 await other.screenshot({ path: 'scratchpad/run186-desktop-seat.png' });
+
+// ---- what the second opinion found
+const attack = bar.getByRole('button', { name: /^Longsword/ }).first();
+await attack.focus();
+await player.keyboard.press('Enter');
+await player.waitForTimeout(400);
+say(await player.evaluate(() => !!document.activeElement.closest('.seat-turn')), 'phone: the keyboard is still in the turn after a choice');
+await bar.getByRole('button', { name: 'Never mind' }).click();
+await player.setViewportSize({ width: 844, height: 390 });
+await player.waitForTimeout(500);
+await player.locator('.seat-board').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+await player.waitForTimeout(300);
+say(apart(await box(player, '.seat-dock'), await box(player, '.seat-board')), 'phone on its side: the turn is beside the map');
+await player.screenshot({ path: 'scratchpad/run186-phone-side.png' });
+await player.setViewportSize({ width: 390, height: 844 });
+const mine = player.locator('.pcard-turn');
+say(await mine.getByRole('button', { name: 'Action', exact: true }).isDisabled() && !(await mine.getByRole('button', { name: 'New turn' }).count()), 'phone: a spent action cannot be taken back');
 
 // ---- the DM's board
 const view = await box(dm, '.btl-view');
@@ -167,6 +186,7 @@ await dm.setViewportSize({ width: 820, height: 1180 });
 await dm.getByRole('button', { name: 'Plan view' }).click();
 await dm.waitForTimeout(500);
 say(apart(await box(dm, '.dmap'), await box(dm, '.btl-right')), 'tablet: the board is above the cockpit');
+say(await dm.locator('.btl-bar .btl-cmd').evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth + 1)), 'tablet: every word on the bar is whole');
 await dm.screenshot({ path: 'scratchpad/run186-dm-tablet.png' });
 
 // ---- the Builder on a phone
@@ -176,6 +196,10 @@ await desk.waitForTimeout(800);
 await desk.screenshot({ path: 'scratchpad/run186-builder-guided.png' });
 await desk.locator('.gbar-more-btn').click();
 await desk.screenshot({ path: 'scratchpad/run186-builder-menu.png' });
+await desk.setViewportSize({ width: 320, height: 640 });
+const menu = await box(desk, '.gbar-more-body');
+say(menu.x >= 0 && menu.x + menu.width <= 320, `builder: at 320 the menu is on the screen (${Math.round(menu.x)} to ${Math.round(menu.x + menu.width)})`);
+await desk.setViewportSize({ width: 390, height: 844 });
 await desk.getByRole('button', { name: 'Dense page' }).click();
 await desk.waitForTimeout(400);
 if (await desk.locator('.gbar-more.is-open').count()) await desk.keyboard.press('Escape');

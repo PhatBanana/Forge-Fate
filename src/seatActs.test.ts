@@ -142,6 +142,13 @@ describe('what the one who is up can do', () => {
     expect(table(updatePlay(roster, 'c0', { ...play, currentHp: 0 })).turn!.held).toBe('Down');
   });
 
+  it('§186: says how far they can really go', () => {
+    const roster = fight('c0');
+    expect(table(roster).turn!.feet).toBe(30);
+    const held = updatePlay(roster, 'c0', { ...roster.entries[0].play, conditions: ['restrained'] });
+    expect(readTurn(JSON.parse(JSON.stringify(table(held).turn)))!.feet).toBe(0);
+  });
+
   it('nobody’s on a monster’s turn, or before the fight', () => {
     const theirs = fight('c0', change('Goblin', { initiative: 40 })); // first now, and turn 0 is up
     expect(table(theirs).turn).toBeNull();

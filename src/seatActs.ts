@@ -25,6 +25,7 @@ import { strikeFor } from './rage';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { now, settleAfflictions } from './fightAfflictions';
+import { movementLeftFor } from './fightMovement';
 import { silencedAt } from './fightSight';
 import { arrive } from './fightSpells';
 import type { Casting } from './fightSpells';
@@ -169,6 +170,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   const turn = {
     combatantId: me.id,
     key: turnKey(view),
+    feet: movementLeftFor(view, me),
     left,
     ...(swings ? { swings } : {}),
     attacks: [],

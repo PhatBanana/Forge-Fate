@@ -253,6 +253,16 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **Keeping the rest of it** — §177: campaigns, saved dungeons and fights,
   house rules and map pictures.
 - `[ ]` **Keeping on the Worker.** **S**. It still only forwards.
+- `[ ]` **The rest of who may write what.** **L**. In a fight a seat cannot win its turn back
+  (§186), but it still sends its whole play state: hit points, slots and conditions, and for
+  whichever character it names. Asks the DM's screen checks, as steps and attacks are, would
+  also stop an old copy undoing a wound that landed in between.
+- `[ ]` **Scenes that keep.** **L**. Several maps to a campaign, each with its placements and
+  what has been explored, and a way from one to the next.
+- `[ ]` **Shared journals and handouts.** **L**. What the party has found, quests, and people.
+- `[ ]` **Reactions from a seat.** **M**. A prompt on the phone on somebody else's turn.
+- `[ ]` **A long spell list on a phone.** **S**. It is one row that slides. It wants groups and
+  a search.
 
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 

@@ -68,6 +68,8 @@ for (const [shot, options, theme] of [
   say(/Gift of the Depths/.test(list), `${shot}: the 2024 list is offered`);
   say(!/Sculptor of Flesh|Mire the Mind/.test(list), `${shot}: what 2024 dropped is not`);
   await page.screenshot({ path: `scratchpad/run184-${shot}-invocations.png` });
+  // On a phone the views are behind the header's one button.
+  if (await more.isVisible()) await more.click();
   await page.getByRole('button', { name: /^guided$/i }).first().click();
   await page.waitForTimeout(600);
   const chips = await page.locator('body').innerText();

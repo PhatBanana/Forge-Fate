@@ -98,7 +98,8 @@ const openTalk = async () => {
   await dm.locator('.btl-cmd', { hasText: 'Talk' }).click();
   await dm.waitForTimeout(300);
 };
-const log = (page) => page.locator('.talk').getByRole('log').innerText();
+// An empty chat in a seat is folded to one line, so the hidden log is read too.
+const log = (page) => page.locator('.talk .talk-log').evaluate((el) => el.innerText || el.textContent);
 const send = async (page, text) => {
   await page.locator('.talk').getByLabel('Message').fill(text);
   await page.locator('.talk').getByRole('button', { name: 'Send' }).click();
@@ -147,6 +148,7 @@ say(!odo.frames_.some((f) => /pocket|cellar|knife/.test(f)), 'nor does the other
 await dm.context().close();
 await wren.reload({ waitUntil: 'networkidle' });
 const count = heard.length;
+if (await wren.locator('.talk details').first().evaluate((d) => !d.open)) await wren.locator('.talk summary').first().click();
 await wren.getByLabel('Whisper to the DM').check();
 await send(wren, 'Is anybody there with a knife?');
 say(/no private line to the DM yet/.test(await wren.locator('body').innerText()), 'with no DM there it is not sent, and says so');

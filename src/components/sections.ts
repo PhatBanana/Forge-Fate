@@ -276,16 +276,22 @@ export function waitingChoices(ctx: BuildContext): WaitingChoice[] {
 
 /**
  * §186: which row of the dense page answers a choice, by its `data-choice`.
- * Undefined for the ones answered by fields that are always on the page.
+ * Undefined for the ones answered by fields that are always on the page, which
+ * `fieldFor` names.
  */
 export function rowFor(id: string): string | undefined {
   if (id.startsWith('option:')) return `class-option-${id.slice('option:'.length)}`;
-  if (id === 'skills' || id === 'expertise' || id === 'languages') return 'proficiencies';
+  if (id === 'skills' || id === 'expertise') return 'proficiencies';
+  if (id === 'languages') return 'tools';
   if (id === 'cantrips' || id === 'spells' || id === 'prepared') return 'spells';
   if (id === 'loadout') return 'defenses';
   if (id === 'asi') return 'next-picks';
   return undefined;
 }
+
+/** §186: and which field answers one that has no row, by its `data-field`. */
+export const fieldFor = (id: string): string | undefined =>
+  id.startsWith('subclass:') || ['name', 'background', 'background-asi', 'masteries'].includes(id) ? id : undefined;
 
 /**
  * How many choices each section is still waiting on.

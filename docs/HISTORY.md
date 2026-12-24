@@ -10435,5 +10435,27 @@ the bubble. On a phone the desk bar is one row with the rest behind a button, an
 Builder's sections are one row that slides. The score bar is under a name rather than over
 it. Next choice goes to each waiting choice in turn.
 
+**A second model read it before it shipped, and it was right to hold it.** GPT-6.3 Astra was
+given the commit and asked for faults. Three stopped the release, two of them older than it:
+
+- *A player could take a spent action back.* A seat sent its whole play state and the DM's
+  screen took it, pips and all, so a phone could Dodge, press the pip and attack. In a fight a
+  seat's turn only goes one way now (`spentTurn`): what is spent stays spent, and a Dash or a
+  stance counts only when the same write paid for it. Hit points, slots and conditions are
+  still the player's to write.
+- *Private things crossed the relay.* The DC of a called save went out with the call, and every
+  phone was sent every character's notes. Neither is sent now. The seat says what it rolled and
+  the DM's screen says what that came to, and a player reads their own notes on their own sheet.
+- *The camera went to monsters nobody could see.* The board follows whoever is up, and in the
+  fog that centred an empty square on the exact spot. The camera, the floor and the keyboard's
+  cursor go only to somebody the board is drawing.
+
+And the rest: the fight's frame takes in whoever is up and waits for the party to be placed;
+feet left are the DM's count, so somebody restrained has none; a 2024 potion is under Bonus on
+the DM's menu as it was in the seat; a phone on its side has the turn beside the map; the
+keyboard stays in the turn when its button goes; Next choice finds languages, and each field
+that is not a row; the phone's menu fits 320 pixels; a roll is read aloud once. The plan shows
+the squares of a room, and the bar on a tablet shows whole words.
+
 Gates: `scratchpad/run186.mjs`, a phone, a DM at a desk and on a tablet, and the Builder on a
 phone.

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BuilderTab } from './BuilderTab';
 import { deriveBuild } from '../engine/character';
 import type { Build } from '../types';
 import { buildOf, fighter, warlockSorcerer } from '../test/factories';
 import { defaultDefenses } from '../engine/defense';
-import { waitingChoices } from './sections';
+import { fieldFor, rowFor, waitingChoices } from './sections';
 import { recommendExpertise, recommendSkills } from '../engine/skillValue';
 import { emptyPlay } from '../play';
 
@@ -447,6 +447,28 @@ describe('what is still waiting', () => {
     expect(places.size).toBeGreaterThan(2);
     // Twelve presses over fewer places than that has come back to the first.
     expect(seen.lastIndexOf(seen[places.size - 1])).toBeGreaterThan(places.size - 1);
+  });
+
+  it('§186: has a place on the page for every question it can ask', () => {
+    const asked = new Set<string>();
+    for (const build of [
+      { ...fighter(5), name: '', raceId: 'half-elf' },
+      { ...fighter(5), name: '', ruleset: '2024' as const, backgroundId: 'soldier', masteryIds: [] },
+      { ...fighter(5), backgroundId: undefined, backgroundAsi: { mode: '2+1' as const, picks: [] }, classes: [{ classId: 'wizard' as const, level: 5 }] },
+    ]) {
+      setup(build);
+      for (const { id, section } of waitingChoices(deriveBuild(build))) {
+        const [row, field] = [rowFor(id), fieldFor(id)];
+        const at = row ? `[data-choice="${row}"]` : field ? `[data-field="${field}"]` : `#section-${section}`;
+        expect(document.querySelector(at), `${id} at ${at}`).not.toBeNull();
+        asked.add(id);
+      }
+      cleanup();
+    }
+    for (const id of ['name', 'background', 'masteries']) expect([...asked]).toContain(id);
+    // Languages are picked in a row of their own, not beside the skills.
+    setup(fighter(5));
+    expect(document.querySelector(`[data-choice="${rowFor('languages')}"]`)).toHaveTextContent(/languages/i);
   });
 
   it('totals the same choices it lists', () => {

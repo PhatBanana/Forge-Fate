@@ -1460,7 +1460,7 @@ export function TableTab({
     the board follows whoever is up on its own (see `useMapCamera`).
   */
   const fightKey = isRunning(encounter)
-    ? `${view}/${view === 'tactical' ? facing : 0}/${storeyWanted}/${encounter.mapSeed}`
+    ? `${view}/${view === 'tactical' ? facing : 0}/${storeyWanted}/${encounter.mapSeed}/${encounter.combatants.some((c) => c.kind === 'character' && c.at)}`
     : null;
   useEffect(() => {
     if (fightKey !== null) fitFight();
@@ -1468,11 +1468,15 @@ export function TableTab({
   }, [fightKey]);
   /* §178: the board shows one storey, and goes to whoever is up or picked. */
   const storey = Math.min(storeyWanted, (dungeon.storeys ?? 1) - 1);
-  const follow = (at: Square | undefined) => {
+  /* Only to somebody the board is drawing. Going to a monster in the fog would
+     tell a table that shares this screen where it is. */
+  const drawnAt = (c: Combatant | null | undefined) => tokens.find((t) => t.id === c?.id)?.at;
+  const follow = (c: Combatant | null) => {
+    const at = drawnAt(c);
     if (at && storeyOf(at) !== storey) goStorey(storeyOf(at));
   };
   const whereToStart = (): Square =>
-    [active?.at, selected?.at].find((at) => at && storeyOf(at) === storey) ?? {
+    [drawnAt(active), drawnAt(selected)].find((at) => at && storeyOf(at) === storey) ?? {
       x: storey * STOREY + Math.floor(dungeon.width / 2),
       y: Math.floor(dungeon.height / 2),
     };
@@ -1484,8 +1488,8 @@ export function TableTab({
     (selectedId ? encounter.combatants.find((c) => c.id === selectedId) : null) ?? active;
 
   /* eslint-disable react-hooks/exhaustive-deps */
-  useEffect(() => follow(selected?.at), [selected?.id, selected?.at && storeyOf(selected.at)]);
-  useEffect(() => follow(active?.at), [active?.id, active?.at && storeyOf(active.at)]);
+  useEffect(() => follow(selected), [selected?.id, selected?.at && storeyOf(selected.at)]);
+  useEffect(() => follow(active), [active?.id, active?.at && storeyOf(active.at)]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
   /* Resolved in the order they were opened, and quietly dropping any whose
@@ -4257,7 +4261,9 @@ export function TableTab({
         : isRunning(encounter) && tool?.kind === 'walk' && selected?.id === active?.id
           ? 'Click a lit tile to move — amber needs a Dash, Esc puts the walk down'
           : isRunning(encounter) && selected && selected.id === active?.id
-            ? 'Choose Move in the cockpit to walk — clicking a monster attacks'
+            ? selected.kind === 'monster'
+              ? 'Run it plays this turn — or choose Move or Attack in the cockpit'
+              : 'Choose Move in the cockpit to walk — clicking a monster attacks'
             : null;
 
   /* The FFT height readout: steps and feet at the cursor. */
@@ -4998,7 +5004,7 @@ export function TableTab({
             // off the visible edge of a zoomed-in board and having the camera
             // stay behind is the one way to lose a cursor entirely, and the
             // machinery to prevent it was already here.
-            focus: boardAt ?? (isRunning(encounter) ? (active?.at ?? null) : null),
+            focus: boardAt ?? (isRunning(encounter) ? (drawnAt(active) ?? null) : null),
           };
           const shown = onStorey(mapProps, storey);
           drawn.current = shown;
@@ -6216,6 +6222,7 @@ export function TableTab({
     <PlayCard
       ctx={derived.get(selectedEntry.id)!.ctx}
       play={selectedEntry.play}
+      speed={speedOf(selected)}
       // The cockpit's box stands open like the monster rail's - one glance
       // answers "what can they do", no pip press first.
       standing

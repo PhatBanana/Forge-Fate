@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { SeatTurnHand } from './useSeatTurn';
 import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told } from '../seatTurn';
 
@@ -44,6 +45,18 @@ export function SeatTurn({
   feet?: number;
 }) {
   const { turn, option, spell, deed, item, way, limit, each, picks, ending, area, placed, wants } = hand;
+  /* §186: the button that was pressed goes when the next question comes up, and
+     a keyboard left on nothing starts again from the top of the page. */
+  const box = useRef<HTMLElement>(null);
+  const asked = ending ? 'end' : (option?.id ?? '');
+  const was = useRef(asked);
+  useEffect(() => {
+    if (was.current === asked) return;
+    was.current = asked;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const next = box.current?.querySelector<HTMLElement>('.seat-turn-list button:enabled, .seat-turn-go button:enabled');
+    (next ?? box.current)?.focus({ preventScroll: true });
+  }, [asked]);
   // The board's names have a friend's hit points after them.
   const called = (ids: string[]) => [...new Set(ids)].map((id) => names[id]?.split(' — ')[0] ?? 'them').join(', ');
   const outcome = told && (
@@ -70,7 +83,7 @@ export function SeatTurn({
 
   if (ending) {
     return (
-      <section className="seat-turn" aria-label="Your turn">
+      <section ref={box} tabIndex={-1} className="seat-turn" aria-label="Your turn">
         {outcome}
         <p className="seat-turn-ask">End your turn?</p>
         <div className="seat-turn-go">
@@ -83,7 +96,7 @@ export function SeatTurn({
 
   if (option) {
     return (
-      <section className="seat-turn" aria-label="Your turn">
+      <section ref={box} tabIndex={-1} className="seat-turn" aria-label="Your turn">
         <p className="seat-turn-ask">
           <b>{option.label}</b> —{' '}
           {area
@@ -171,7 +184,7 @@ export function SeatTurn({
   const added = turn.deeds.filter((one) => ADDED.has(one.id));
   const others = turn.deeds.filter((one) => !ADDED.has(one.id));
   return (
-    <section className="seat-turn" aria-label="Your turn">
+    <section ref={box} tabIndex={-1} className="seat-turn" aria-label="Your turn">
       {outcome}
       <div className="seat-turn-top">
       <p className="seat-turn-ask">

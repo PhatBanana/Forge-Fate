@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CommandMenu } from './ActionTray';
 import { deriveBuild } from '../engine/character';
@@ -242,6 +242,18 @@ describe('the pack', () => {
     expect(view.play.rolls[0].working).toMatch(/healed/);
     // Using an item is the Use an Item action.
     expect(view.play.turn.action).toBe(true);
+  });
+
+  it('§186: is a bonus action in 2024, as it is from a seat', async () => {
+    const user = userEvent.setup();
+    const build = { ...withPotion(), ruleset: '2024' as const };
+    setup(build);
+    expect(screen.queryByRole('button', { name: /use an item/i })).toBeNull();
+    cleanup();
+    const view = setup(build, { ...emptyPlay(), currentHp: 1 }, 'bonus');
+    await user.click(screen.getByRole('button', { name: /use an item/i }));
+    await user.click(screen.getByRole('button', { name: /potion of healing/i }));
+    expect(view.play.turn).toMatchObject({ action: false, bonusAction: true });
   });
 });
 

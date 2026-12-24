@@ -68,9 +68,15 @@ export function PlayCard({
   foesBeside,
   silenced,
   standing,
+  speed = ctx.speed.total,
+  spendOnly = false,
 }: {
   ctx: BuildContext;
   play: PlayState;
+  /** §186: how fast they are now, where a fight can say. Held is nought. */
+  speed?: number;
+  /** §186: a player's own card in a fight. What is spent stays spent. */
+  spendOnly?: boolean;
   onPlayChange: (play: PlayState) => void;
   /** Absent when there is nowhere to pop out to. */
   onPopOut?: () => void;
@@ -120,7 +126,6 @@ export function PlayCard({
   const max = hp.max;
   const current = hp.now;
   const down = hp.down;
-  const speed = ctx.speed.total;
 
   // §128: the same two answers the sheet and the battle screen give.
   const saveAbilities = saveProficiencies(ctx);
@@ -153,7 +158,7 @@ export function PlayCard({
           <span className="k">Speed</span>
           <b>
             {movementLeft(play, speed)}
-            <span className="of">/{speed}</span>
+            <span className="of">/{ctx.speed.total}</span>
           </b>
         </div>
       </div>
@@ -168,19 +173,19 @@ export function PlayCard({
           here when the dock retired. Same title, same numbers as the vitals. */}
       <div
         className="pcard-movebar hud-move"
-        title={`${movementLeft(play, speed)} of ${speed} feet left this turn`}
+        title={`${movementLeft(play, speed)} of ${ctx.speed.total} feet left this turn`}
       >
         <span className="hud-k">Move</span>
         <span className="hud-move-bar" aria-hidden="true">
           <i
             style={{
-              width: `${speed ? Math.min(100, (movementLeft(play, speed) / speed) * 100) : 0}%`,
+              width: `${speed ? Math.min(100, (movementLeft(play, speed) / ctx.speed.total) * 100) : 0}%`,
             }}
           />
         </span>
         <b>
           {movementLeft(play, speed)}
-          <span className="of">/{speed} ft</span>
+          <span className="of">/{ctx.speed.total} ft</span>
         </b>
       </div>
 
@@ -219,9 +224,10 @@ export function PlayCard({
                 : ''
             }`}
             aria-pressed={play.turn[slot]}
+            disabled={spendOnly && play.turn[slot]}
             title={
               play.turn[slot]
-                ? 'Spent — press to give it back'
+                ? spendOnly ? 'Spent. The DM can give it back' : 'Spent — press to give it back'
                 : slot === 'reaction'
                   ? 'Press to spend'
                   : 'Press to choose what to spend it on'
@@ -241,7 +247,7 @@ export function PlayCard({
             {slot === 'bonusAction' ? 'Bonus' : slot === 'reaction' ? 'Reaction' : 'Action'}
           </button>
         ))}
-        <button
+        {!spendOnly && <button
           type="button"
           className="pcard-newturn"
           title="Everything comes back at the start of your turn, the reaction included"
@@ -255,13 +261,15 @@ export function PlayCard({
           }
         >
           New turn
-        </button>
+        </button>}
       </div>
 
       {menu && (
         <CommandMenu
           ctx={ctx}
           play={play}
+          speed={speed}
+          spendOnly={spendOnly}
           slot={menu}
           // Standalone cards (no battle wiring) still get a working menu:
           // a lone play write goes through the ordinary channel.
