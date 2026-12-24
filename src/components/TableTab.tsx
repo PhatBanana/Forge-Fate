@@ -38,7 +38,7 @@ import { randomSeed } from '../engine/dungeon';
 import { applyDungeon, beginDelve, loadDungeons } from '../dungeons';
 import { loadEncounters, loadIntoPlay, saveEncounters } from '../encounters';
 import type { Roster } from '../storage';
-import { activeEncounter, updateEncounter, updatePlay } from '../storage';
+import { activeEncounter, newId, updateEncounter, updatePlay } from '../storage';
 import type { Combatant } from '../encounter';
 import { addLight, removeLight, setAmbientLight, toggleLightOut } from '../encounterLights';
 import {
@@ -122,7 +122,7 @@ import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
 import { TablePanel } from './TablePanel';
-import { playersView, stepsFor, whoSteps, withLandings } from '../playersView';
+import { isKnownTo, playersView, stepsFor, whoSteps, withLandings } from '../playersView';
 import { onStorey } from '../mapStorey';
 import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
 import { FloorPicker } from './FloorPicker';
@@ -189,6 +189,8 @@ import {
 import type { StrikeContext } from '../fightStrike';
 import { takeAct, turnFor, turnKey, whoActs } from '../seatActs';
 import type { ActAsk, Told } from '../seatTurn';
+import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
+import type { HeldWalk, Question } from '../seatReactions';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
 import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
@@ -226,6 +228,7 @@ import type { ArrivingEffect, Casting } from '../fightSpells';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
+import type { TurnPlan } from '../engine/enemyTurn';
 import { threatened } from '../engine/foresight';
 import {
   chronicleLine,
@@ -374,6 +377,12 @@ type Tool =
 /** §170: whether players may walk their own tokens, and since §173 play the
     rest of their turn. On unless switched off. */
 const PLAYERS_MOVE_KEY = 'dnd-forge:players-move:v1';
+
+/** §196: what the players answered about a walk, and where to say what came of it. */
+interface Asked {
+  answers: ReadonlyMap<string, boolean>;
+  tell: (line: string) => void;
+}
 
 export function TableTab({
   roster,
@@ -955,6 +964,7 @@ export function TableTab({
     // spell undone would otherwise still be aimed, its slot given back.
     setTool(null);
     setTold(null); // §173: it has not happened any more
+    setHeld(null);
     setHistory(step.history);
     writeRoster(step.value);
     say?.(describe(step.value), { label: 'Redo', onAct: stepForward });
@@ -1163,6 +1173,46 @@ export function TableTab({
     if (next) onChange(next);
   };
 
+  /*
+    Who swings as this one walks to a square: whoever's reach it leaves, and
+    whoever was holding an attack for it. Outside the walk since §196, so that
+    the question a phone is asked and the swing that follows are one rule.
+  */
+  const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square) =>
+    provokedBy(
+      { id: self.id, at: self.at!, disengaged: isDisengaged(fight, self) },
+      to,
+      reactorsTo(enc, self),
+      seesComing(enc, self, self.at!),
+    );
+  const swingersReady = (enc: typeof encounter, self: Combatant, to: Square) =>
+    readiedFor(
+      { id: self.id, at: self.at!, disengaged: false },
+      to,
+      reactorsTo(enc, self),
+      // You cannot hold a swing for somebody you never see coming.
+      seesComing(enc, self, to),
+    );
+  const reactorsTo = (enc: typeof encounter, self: Combatant) =>
+    enc.combatants
+      .filter((c) => c.kind !== self.kind)
+      .map((c) => ({
+        id: c.id,
+        conditions: conditionsOf(c),
+        reactionSpent: reactionSpentOf(c),
+        at: c.at,
+        hp: hpOf(c)?.now ?? 0,
+        reach: meleeReach(allStrikesFor(c)),
+        readied: stanceOf(c) === 'ready',
+      }));
+  // Hiding is the other half of not being seen: a rogue who vanished walks out
+  // of reach unremarked, which is what the Hide action buys.
+  const seesComing = (enc: typeof encounter, self: Combatant, where: Square) => (watcherId: string) => {
+    if (self.hidden !== undefined) return false;
+    const watcher = enc.combatants.find((c) => c.id === watcherId);
+    return !!watcher?.at && lineOfSight(sightContext, watcher.at, where).visible;
+  };
+
   /**
    * The charged walk, composed onto the given roster and RETURNED - null when
    * the destination is refused.
@@ -1184,6 +1234,10 @@ export function TableTab({
     /* §170: a player's walk is priced from their own feet, whoever the DM
        happens to have selected. */
     { routeTo: routeChoice, budget: walkBudget }: WalkPlan = walkPlan,
+    /* §196: what the players said, on the way back from asking them. Without
+       it they may have to be asked, and nothing happens until they have been. */
+    asked?: Asked,
+    plan?: TurnPlan,
   ): Roster | null => {
     const encNow = activeEncounter(updated);
     const self = encNow.combatants.find((c) => c.id === mover.id);
@@ -1228,6 +1282,7 @@ export function TableTab({
     const cost = choice.cost;
     const needsDash = cost > walkBudget.base;
     const route = routeTo(choice.via, self.at, to) ?? [self.at, to];
+    if (!asked && askSeats(self, to, plan)) return null;
 
     /*
       The opportunity attack, taken rather than mentioned.
@@ -1242,36 +1297,20 @@ export function TableTab({
       because `appendLog` puts the newest line on top.
     */
     let afterReactions = updated;
-    for (const taker of provokedBy(
-      {
-        id: self.id,
-        at: self.at,
-        disengaged: isDisengaged(fight, self),
-      },
-      to,
-      encNow.combatants
-        .filter((c) => c.kind !== self.kind)
-        .map((c) => ({
-          id: c.id,
-          conditions: conditionsOf(c),
-          reactionSpent: reactionSpentOf(c),
-          at: c.at,
-          hp: hpOf(c)?.now ?? 0,
-          reach: meleeReach(allStrikesFor(c)),
-        })),
-      // Hiding is the other half of not being seen: a rogue who vanished
-      // walks out of reach unremarked, which is what the Hide action buys.
-      (watcherId) => {
-        if (self.hidden !== undefined) return false;
-        const watcher = encNow.combatants.find((c) => c.id === watcherId);
-        if (!watcher?.at || !self.at) return false;
-        return lineOfSight(sightContext, watcher.at, self.at).visible;
-      },
-    )) {
+    for (const taker of swingersLeft(encNow, self, to)) {
       const swinger = activeEncounter(afterReactions).combatants.find((c) => c.id === taker.id);
       if (!swinger) continue;
       const strikes = opportunitySwing(swinger);
       if (!strikes.length) continue;
+      const said = asked?.answers.get(swinger.id);
+      if (said === false) {
+        afterReactions = updateEncounter(
+          afterReactions,
+          appendLog(activeEncounter(afterReactions), `${nameOf(swinger)} lets ${nameOf(self)} go.`),
+        );
+        continue;
+      }
+      if (said) asked!.tell(`${nameOf(swinger)} swings as ${nameOf(self)} leaves.`);
       afterReactions = updateEncounter(
         afterReactions,
         appendLog(
@@ -1285,6 +1324,7 @@ export function TableTab({
         { name: nameOf(swinger), id: swinger.id },
         strikes,
         self,
+        said ? { tell: asked!.tell } : undefined,
       );
       afterReactions = spendReactionOf(afterReactions, swinger);
     }
@@ -1390,33 +1430,22 @@ export function TableTab({
     */
     const arrived = activeEncounter(next).combatants.find((c) => c.id === self.id);
     if (arrived && (hpOf(arrived)?.now ?? 0) > 0) {
-      for (const taker of readiedFor(
-        { id: self.id, at: self.at, disengaged: false },
-        to,
-        activeEncounter(next)
-          .combatants.filter((c) => c.kind !== self.kind)
-          .map((c) => ({
-            id: c.id,
-            conditions: conditionsOf(c),
-            reactionSpent: reactionSpentOf(c),
-            at: c.at,
-            hp: hpOf(c)?.now ?? 0,
-            reach: meleeReach(allStrikesFor(c)),
-            readied: stanceOf(c) === 'ready',
-          })),
-        // The same sight rule opportunity attacks use: you cannot hold a
-        // swing for somebody you never see coming.
-        (watcherId) => {
-          if (self.hidden !== undefined) return false;
-          const watcher = activeEncounter(next).combatants.find((c) => c.id === watcherId);
-          return !!watcher?.at && lineOfSight(sightContext, watcher.at, to).visible;
-        },
-      )) {
+      for (const taker of swingersReady(activeEncounter(next), self, to)) {
         const waiting = activeEncounter(next).combatants.find((c) => c.id === taker.id);
         const mover = activeEncounter(next).combatants.find((c) => c.id === self.id);
         if (!waiting || !mover || (hpOf(mover)?.now ?? 0) <= 0) continue;
         const strikes = opportunitySwing(waiting);
         if (!strikes.length) continue;
+        const said = asked?.answers.get(waiting.id);
+        if (said === false) {
+          // Nothing fired, so it is still held for whoever comes next.
+          next = updateEncounter(
+            next,
+            appendLog(activeEncounter(next), `${nameOf(waiting)} holds the readied attack.`),
+          );
+          continue;
+        }
+        if (said) asked!.tell(`${nameOf(waiting)} was ready for ${nameOf(self)}.`);
         next = updateEncounter(
           next,
           appendLog(
@@ -1425,7 +1454,7 @@ export function TableTab({
           ),
         );
         noteLunge(waiting.id, to);
-        next = strikesInto(next, { name: nameOf(waiting), id: waiting.id }, strikes, mover);
+        next = strikesInto(next, { name: nameOf(waiting), id: waiting.id }, strikes, mover, said ? { tell: asked!.tell } : undefined);
         next = spendReactionOf(next, waiting);
         next = clearReadyOf(next, waiting);
       }
@@ -2347,7 +2376,7 @@ export function TableTab({
     who: { name: string; id?: string },
     strikes: Strike[],
     targetRef: Combatant,
-    opts?: { spendAction?: boolean },
+    opts?: { spendAction?: boolean; tell?: (line: string) => void },
   ) => strikeInto(fight, strikeContext, updated, who, strikes, targetRef, opts);
 
   /** The same exchange, written. Every hand-driven attack comes through here. */
@@ -2376,12 +2405,20 @@ export function TableTab({
    * attacking from the wrong place. Better to hand it back to the DM than to
    * do half of something.
    */
-  const runPlan = () => {
-    if (!enemyPlan || !active) return;
+  const runPlan = (enemyPlan: TurnPlan, asked?: Asked) => {
+    if (!active) return;
     let updated = roster;
 
     if (enemyPlan.move) {
-      const walked = walkInto(updated, active, enemyPlan.move.to);
+      const walked = walkInto(
+        updated,
+        active,
+        enemyPlan.move.to,
+        // Its own feet, since after a question somebody else may be selected.
+        moveWalkPlanFor(fight, sightContext, active, encounter.zones),
+        asked,
+        enemyPlan,
+      );
       if (!walked) return;
       updated = walked;
     }
@@ -3551,6 +3588,69 @@ export function TableTab({
   const [playersMove, setPlayersMove] = useState(() => read(PLAYERS_MOVE_KEY) !== '0');
   /** §173: what the last act a player asked for came to. */
   const [told, setTold] = useState<Told | null>(null);
+
+  /*
+    §196: a monster's walk, held while the players it would provoke are asked.
+
+    Only somebody sitting in a chair is asked, with the DM's screen open to
+    phones and players playing their own turns. For everybody else the swing
+    takes itself, as it has since §28. The DM is asked the same thing at the
+    same time and either answer settles it, so a phone in a pocket holds
+    nothing up.
+  */
+  const [held, setHeld] = useState<HeldWalk<TurnPlan> | null>(null);
+  const holder = held && encounter.combatants.find((c) => c.id === held.moverId);
+  const openAsks =
+    held &&
+    openQuestions(held, {
+      turn: turnKey(fight),
+      at: holder?.at,
+      able: new Set(
+        holder?.at
+          ? [...swingersLeft(encounter, holder, held.to), ...swingersReady(encounter, holder, held.to)].map((c) => c.id)
+          : [],
+      ),
+    });
+  const askSeats = (self: Combatant, to: Square, plan?: TurnPlan): boolean => {
+    if (!onPlayersView || !playersMove || self.kind !== 'monster' || !self.at) return false;
+    // Pressed again while it waits: the answers already in are kept.
+    if (held && openAsks && held.moverId === self.id && keyOf(held.to) === keyOf(to)) return true;
+    const seen = isKnownTo(self, partyVisible);
+    const put = (ids: { id: string }[], when: Question['when']) =>
+      ids.flatMap(({ id }): Question[] => {
+        const c = encounter.combatants.find((one) => one.id === id);
+        const swing = c && opportunitySwing(c)[0];
+        if (c?.kind !== 'character' || !swing || !seats.some((s) => s.rosterId === c.rosterId)) return [];
+        return [{ id: newId(), rosterId: c.rosterId, combatantId: id, when, with: swing.label, ...(seen ? { who: nameOf(self) } : {}) }];
+      });
+    // One the party cannot see is not asked about: the question would tell them.
+    const questions = [
+      ...(seen ? put(swingersLeft(encounter, self, to), 'leaves') : []),
+      ...(isKnownTo({ ...self, at: to }, partyVisible) ? put(swingersReady(encounter, self, to), 'arrives') : []),
+    ];
+    if (!questions.length) return false;
+    setHeld({ turn: turnKey(fight), moverId: self.id, from: self.at, to, plan, questions });
+    return true;
+  };
+  /** Everybody has answered, so it walks. */
+  const goOn = (walk: HeldWalk<TurnPlan>, mover: Combatant) => {
+    const lines: string[] = [];
+    const asked: Asked = { answers: answersOf(walk), tell: (line) => void lines.push(line) };
+    if (walk.plan) runPlan(walk.plan, asked);
+    else {
+      const next = walkInto(roster, mover, walk.to, moveWalkPlanFor(fight, sightContext, mover, encounter.zones), asked);
+      if (next) onChange(next);
+      else say?.(`${nameOf(mover)} cannot get there any more.`);
+    }
+    if (lines.length) setTold({ id: newId(), turn: turnKey(fight), lines, asked: walk.questions.filter((q) => q.take).map((q) => q.id) });
+  };
+  useEffect(() => {
+    if (!held || openAsks?.length) return;
+    setHeld(null);
+    if (openAsks && holder) goOn(held, holder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held, roster]);
+
   const shared = useMemo(
     () =>
       onPlayersView
@@ -3565,11 +3665,12 @@ export function TableTab({
             secret,
             turn: turnFor(fight, field),
             told,
+            asks: openAsks,
           })
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, flashes, floats, lunges, walks],
+    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, flashes, floats, lunges, walks],
   );
   useEffect(() => {
     onPlayersView?.(shared);
@@ -3625,6 +3726,14 @@ export function TableTab({
   const takeTurn = (ask: ActAsk): string | undefined => {
     if (actsDone.current.has(ask.id)) return undefined;
     actsDone.current.add(ask.id);
+    if (ask.act.type === 'react') {
+      const { question, take } = ask.act;
+      if (!playersMove) return 'The DM is taking the turns just now.';
+      const why = whyNot(held, openAsks, question, ask.rosterId);
+      if (why) return why;
+      setHeld(answered(held!, question, take));
+      return undefined;
+    }
     const who = whoActs(fight, ask, playersMove);
     if ('why' in who) return who.why;
     const { act } = ask;
@@ -3737,6 +3846,7 @@ export function TableTab({
     setTool(null);
     setSelectedId(null);
     setTold(null);
+    setHeld(null);
     setSaveResults(null);
     setBoardAt(null);
     setStorey(0);
@@ -5077,6 +5187,30 @@ export function TableTab({
           <div className="hud-aim-row">
             <button type="button" className="hud-aim-banner" onClick={() => setTool(null)} title="Press to cancel">
               The way to {scenes.find((s) => s.id === tool.to)?.name}: <b>click the square it leaves from</b> — Esc cancels
+            </button>
+          </div>
+        )}
+        {/* §196: live whatever the phones are doing. The first answer settles it. */}
+        {held && !!openAsks?.length && holder && (
+          <div className="hud-ask-row" role="group" aria-label="Reactions">
+            {openAsks.map((q) => {
+              const who = nameOf(encounter.combatants.find((c) => c.id === q.combatantId)!);
+              return (
+                <div key={q.id} className="hud-ask">
+                  <span role="status">
+                    <b>{who}</b> may swing as {nameOf(holder)} {q.when === 'leaves' ? 'leaves their reach' : 'comes within reach'}. Asked on their phone too.
+                  </span>
+                  <button type="button" className="btn btn-sm btn-primary" aria-label={`${who} swings`} onClick={() => setHeld(answered(held, q.id, true))}>
+                    Swing
+                  </button>
+                  <button type="button" className="btn btn-sm" aria-label={`${who} lets it go`} onClick={() => setHeld(answered(held, q.id, false))}>
+                    Let it go
+                  </button>
+                </div>
+              );
+            })}
+            <button type="button" className="btn btn-sm" onClick={() => setHeld(null)}>
+              Call off the move
             </button>
           </div>
         )}
@@ -6594,7 +6728,7 @@ export function TableTab({
           <button
             className={`hud-advance${planActionSpent ? ' is-spent' : ''}`}
             title={planActionSpent ? 'Action spent' : undefined}
-            onClick={runPlan}
+            onClick={() => runPlan(enemyPlan)}
           >
             Run it
           </button>

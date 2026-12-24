@@ -67,7 +67,7 @@ function table(roster: Roster) {
     view,
     id,
     turn: turnFor(view, field),
-    act: (rosterId: string, act: Exclude<Act, { type: 'end' }>, rng = () => 0.7) =>
+    act: (rosterId: string, act: Exclude<Act, { type: 'end' | 'react' }>, rng = () => 0.7) =>
       takeAct(view, field, { rosterId, act }, rng),
   };
 }

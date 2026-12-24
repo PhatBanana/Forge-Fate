@@ -56,7 +56,7 @@ export function TablePanel({
             checked={playersMove}
             onChange={(e) => onPlayersMove(e.target.checked)}
           />{' '}
-          Players play their own turns — move, attack, cast and end it — and walk freely outside a fight
+          Players play their own turns — move, attack, cast, react and end it — and walk freely outside a fight
         </label>
         {!relay ? (
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
