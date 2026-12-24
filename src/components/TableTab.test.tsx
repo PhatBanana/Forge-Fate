@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TableTab } from './TableTab';
-import { activeEncounter, updateEncounter } from '../storage';
+import { activeEncounter, hydrateRoster, updateEncounter } from '../storage';
 import type { Roster } from '../storage';
 import type { Ruleset } from '../types';
 import { emptyPlay, hpNow } from '../play';
@@ -13,6 +13,7 @@ import { hitChance } from '../engine/dpr';
 import { fighter, rosterOf, wizard } from '../test/factories';
 import type { Monster } from '../data/monsters';
 import { hydrateMonster } from '../bestiary';
+import { hydrateEncounters } from '../encounters';
 import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, placeCombatant, startEncounter } from '../encounter';
 import { fixtureMonster } from '../test/fight';
 import type { Affliction } from '../encounter';
@@ -3128,6 +3129,7 @@ describe('the ground bites back', () => {
           c.kind === 'monster' && c.label === 'Goblin',
       )?.reactionSpent,
     ).toBe(true);
+    expect(goblinOf(view).actionSpent).toBeUndefined();
   });
 
   it('Disengage buys exactly what it costs: the walk goes unpunished', async () => {
@@ -3332,6 +3334,7 @@ describe('the enemy turn', () => {
     // party deployed opposite, it is the walk that happens first.
     const movedOrSwung = after.at!.x !== before.x || after.at!.y !== before.y || /vs AC/.test(log);
     expect(movedOrSwung).toBe(true);
+    expect(after.actionSpent === true).toBe(/Dashes\.|vs AC/.test(log));
     // Whatever it did, the movement it spent was charged against its budget.
     if (after.at!.x !== before.x || after.at!.y !== before.y) {
       expect(after.moved ?? 0).toBeGreaterThan(0);
@@ -4746,6 +4749,90 @@ describe('what the dungeon was hiding', () => {
  * thing. So these tests reach for the halves - a damage tick, whose hit
  * points live in `play`, and a clear, whose combatants live in the encounter.
  */
+describe('monster turn slots (§197)', () => {
+  it('leaves commands available in prep and treats absent or malformed saved slots as unspent', async () => {
+    const user = userEvent.setup();
+    const goblin = fixtureMonster('goblin');
+    const enc = addMonster(emptyEncounter(), goblin, { rng: () => 0.5 });
+    const oldSave = JSON.parse(JSON.stringify(enc));
+    oldSave.combatants[0].bonusActionSpent = 'true';
+    const [saved] = hydrateEncounters({ encounters: [{ name: 'Old fight', encounter: oldSave }] });
+    expect(goblinOf(saved).actionSpent).toBeUndefined();
+    expect(goblinOf(saved).bonusActionSpent).toBeUndefined();
+
+    const view = setup(updateEncounter(party(), enc), [goblin]);
+    await user.click(within(rowFor('Goblin')).getByRole('button', { name: /show goblin in the rail/i }));
+    const dodge = within(screen.getByRole('menu', { name: "Goblin's actions" })).getByRole('button', { name: 'Dodge' });
+    await user.click(dodge);
+    expect(dodge).not.toHaveClass('is-spent');
+    expect(goblinOf(view).actionSpent).toBeUndefined();
+  });
+
+  it('spends Nimble Escape separately, dims commands and gives both slots back on the next turn', async () => {
+    const user = userEvent.setup();
+    const goblin = fixtureMonster('goblin');
+    const enc = addMonster(emptyEncounter(), goblin, { rng: () => 0.5 });
+    const view = setup(updateEncounter(party(), enc), [goblin]);
+    await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    const menu = () => within(screen.getByRole('menu', { name: "Goblin's actions" }));
+    const button = (name: string | RegExp) => menu().getByRole('button', { name });
+    await user.click(button('Dodge'));
+    expect(goblinOf(view).actionSpent).toBe(true);
+    expect(button('Dodge')).toHaveClass('is-spent');
+    expect(button('Dodge')).toHaveAttribute('title', expect.stringMatching(/^Action spent/));
+    await user.click(button(/^Abilities/));
+    const nimble = button('Nimble Escape: Disengage');
+    expect(nimble).not.toHaveClass('is-spent');
+    await user.click(nimble);
+    expect(goblinOf(view)).toMatchObject({ bonusActionSpent: true, stance: 'disengage' });
+    expect(nimble).toBeEnabled();
+    expect(nimble).toHaveClass('is-spent');
+    expect(nimble).toHaveAttribute('title', expect.stringMatching(/^Bonus action spent/));
+    await user.click(button(/^Bonus action spent/));
+    expect(nimble).not.toHaveClass('is-spent');
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(goblinOf(view).bonusActionSpent).toBe(true);
+    const saved = hydrateRoster(JSON.parse(JSON.stringify(view.roster)))!;
+    expect(goblinOf({ encounter: activeEncounter(saved) })).toMatchObject({
+      actionSpent: true, bonusActionSpent: true,
+    });
+    await user.click(screen.getByRole('button', { name: /end turn/i }));
+    expect(goblinOf(view).actionSpent).toBeUndefined();
+    expect(goblinOf(view).bonusActionSpent).toBeUndefined();
+  });
+
+  it('charges only the first swing of a split Multiattack and undoes that charge with the dice', async () => {
+    const user = userEvent.setup();
+    const bear = fixtureMonster('brown-bear');
+    const initial = party();
+    const fighterId = initial.entries[0].id;
+    let enc = addMonster(emptyEncounter(), bear, { rng: () => 0.5 });
+    enc = addCharacter(enc, fighterId, { initiative: 1 });
+    const view = setup(updateEncounter(initial, nextTurn(enc).encounter), [bear]);
+    const menu = () => within(screen.getByRole('menu', { name: "Brown Bear's actions" }));
+    await user.click(menu().getByRole('button', { name: /^Attack/ }));
+    const multiattack = menu().getByRole('button', { name: /^Multiattack/ });
+    const aim = () => within(document.querySelector('.hud-aim-row') as HTMLElement);
+    const strike = () => user.click(aim().getByRole('button', { name: new RegExp(initial.entries[0].build.name) }));
+    await user.click(multiattack);
+    expect(goblinOf(view).actionSpent).toBeUndefined();
+    await user.click(aim().getByRole('button', { name: 'One swing at a time' }));
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await strike();
+    expect(goblinOf(view).actionSpent).toBe(true);
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(goblinOf(view).actionSpent).toBeUndefined();
+
+    await user.click(multiattack);
+    await user.click(aim().getByRole('button', { name: 'One swing at a time' }));
+    await strike();
+    await user.click(menu().getByRole('button', { name: /^Action spent/ }));
+    expect(multiattack).not.toHaveClass('is-spent');
+    await strike();
+    expect(goblinOf(view).actionSpent).toBeUndefined();
+  });
+});
+
 describe('undo (§84)', () => {
   it('has nothing to undo on an untouched screen', () => {
     setup(party());

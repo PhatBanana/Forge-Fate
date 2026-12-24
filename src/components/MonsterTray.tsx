@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Monster, MonsterAbility } from '../data/monsters';
 import { parseUsage } from '../data/monsters';
 import type { MonsterCombatant } from '../encounter';
-import { rechargeReady, usesLeft } from '../monsterInstance';
+import { rechargeReady, usesLeft, type MonsterTurnSlot } from '../monsterInstance';
 import { defaultRng, rollDie } from '../engine/dice';
 import { routinesFor, strikeOf } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
@@ -24,8 +24,8 @@ import type { Casting } from '../fightSpells';
  * burst - is resolved the way a spell is since §166; the rest are announced,
  * and the group-saves panel is where those answers land.
  *
- * The one-click commands (Dash, Dodge, Disengage, Help) write the log line;
- * nothing polices a monster's economy, as ever - the log is the record.
+ * The one-click commands (Dash, Dodge, Disengage, Help) write the log line.
+ * A spent slot dims its commands and keeps them pressable.
  * Hide rolls the stat block's real Stealth through the battlefield.
  */
 
@@ -53,15 +53,17 @@ export function MonsterCommandMenu({
   onReleaseGrapple,
   onStance,
   moveSpent = false,
+  running,
+  onRefund,
 }: {
   monster: Monster;
   combatant: MonsterCombatant;
   /** Start aiming these strikes; the next click on a combatant resolves them. */
-  onAim: (strikes: Strike[]) => void;
+  onAim: (strikes: Strike[], slot: MonsterTurnSlot, ability?: MonsterAbility) => void;
   /** Resolve a breath or a burst: the save and dice are the stat block's. */
   onCast?: (casting: Casting) => void;
-  /** A limited ability was used: count it and say so. */
-  onUse: (ability: MonsterAbility, note: string) => void;
+  /** An ability was used: count it and say so. */
+  onUse: (ability: MonsterAbility, note: string, slot: MonsterTurnSlot) => void;
   /** A recharge die came up; flip the ability back on (or log the miss). */
   onRecharge: (ability: MonsterAbility, ready: boolean, rolled: number) => void;
   /** Write a line to the fight's log: "takes the Dodge action." */
@@ -69,10 +71,11 @@ export function MonsterCommandMenu({
   /** Arm move mode on the battlefield - walking is the monster's own
       per-turn budget, so this logs nothing and spends nothing. */
   onMove?: () => void;
-  /** §186: its feet are used up. The only thing on this menu that is counted. */
   moveSpent?: boolean;
+  running: boolean;
+  onRefund: (slot: MonsterTurnSlot) => void;
   /** Roll Stealth and hide, through the battlefield's own machinery. */
-  onHide?: () => void;
+  onHide?: (slot: MonsterTurnSlot) => void;
   /** Arm a shove or a grapple; the next click on a combatant resolves the contest. */
   onGrab?: (mode: GrabMode) => void;
   /** Offered only while this monster is held: the action that gets it out. */
@@ -84,16 +87,33 @@ export function MonsterCommandMenu({
    * before §28: both are rules the app now enforces, so both have to be
    * recorded rather than narrated.
    */
-  onStance?: (stance: 'disengage' | 'dodge' | 'ready') => void;
+  onStance?: (stance: 'disengage' | 'dodge' | 'ready', slot?: MonsterTurnSlot) => void;
 }) {
   const [sub, setSub] = useState<null | 'attack' | 'abilities'>(null);
 
   const routines = routinesFor(monster);
-  const strikes = monster.actions.filter((a) => strikeOf(a) !== null);
-  // 2024's bonus actions sit here with the rest of what is said out loud.
-  const announced = [...monster.actions, ...(monster.bonusActions ?? [])].filter(
-    (a) => strikeOf(a) === null && !a.multiattack?.length,
-  );
+  const bonus = monster.bonusActions ?? [];
+  const nimble = [...monster.traits, ...bonus].some((a) => a.name === 'Nimble Escape');
+  // The older blocks list their spells in traits. Casting from that list is a DM call.
+  const spellcasting = monster.traits.filter((a) => /^(Innate )?Spellcasting$/.test(a.name));
+  const abilities = [...monster.actions, ...spellcasting, ...bonus.filter((a) => a.name !== 'Nimble Escape')];
+  const strikes = abilities.filter((a) => strikeOf(a) !== null);
+  const announced = abilities.filter((a) => strikeOf(a) === null && !a.multiattack?.length);
+  const slotFor = (ability: MonsterAbility): MonsterTurnSlot =>
+    bonus.includes(ability) ? 'bonusActionSpent' : 'actionSpent';
+  const attackSlots = strikes.map(slotFor);
+  if (routines.length) attackSlots.push('actionSpent');
+  const abilitySlots = announced.map(slotFor);
+  if (nimble) abilitySlots.push('bonusActionSpent');
+  const sharedSlot = ([first, ...rest]: MonsterTurnSlot[]) =>
+    first && rest.every((slot) => slot === first) ? first : null;
+  const slotName = (slot: MonsterTurnSlot) => slot === 'actionSpent' ? 'Action' : 'Bonus action';
+  const whySpent = (slot?: MonsterTurnSlot) =>
+    running && slot && combatant[slot] === true ? slotName(slot) + ' spent' : undefined;
+  const availability = (className: string, hint?: string, spent?: string) => ({
+    className: className + (spent ? ' is-spent' : ''),
+    title: spent && hint ? spent + '. ' + hint : spent ?? hint,
+  });
 
   /** Whether a usage-limited ability can be used right now, and its badge. */
   const gate = (ability: MonsterAbility): { ok: boolean; badge?: string } => {
@@ -119,7 +139,7 @@ export function MonsterCommandMenu({
         : `${combatant.label} uses ${ability.name}`;
     const eruption = onCast ? saveAttackOf(ability) : null;
     if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
-    onUse(ability, note);
+    onUse(ability, note, slotFor(ability));
   };
 
   const rechargeRoll = (ability: MonsterAbility, min: number) => {
@@ -127,14 +147,19 @@ export function MonsterCommandMenu({
     onRecharge(ability, rolled >= min, rolled);
   };
 
-  const item = (label: string, onPick: () => void, hint?: string, count?: number) => {
-    const spent = label === 'Move' && moveSpent;
+  const item = (
+    label: string,
+    onPick: () => void,
+    hint?: string,
+    count?: number,
+    slot: MonsterTurnSlot | null = 'actionSpent',
+  ) => {
+    const spent = label === 'Move' && moveSpent ? 'No movement left' : whySpent(slot ?? undefined);
     return (
       <button
         key={label}
         type="button"
-        className={`cmd-item${spent ? ' is-spent' : ''}`}
-        title={spent ? 'No movement left' : hint}
+        {...availability('cmd-item', hint, spent)}
         onClick={onPick}
       >
         {label}
@@ -159,10 +184,10 @@ export function MonsterCommandMenu({
       <div className="cmd-menu" role="menu" aria-label={`${combatant.label}'s actions`}>
         <p className="cmd-note">{held}: no actions, bonus actions or reactions.</p>
         <div className="cmd-grid">
-          {walks && item('Move', () => onMove(), 'It can still walk — it cannot do anything else')}
-          {onReleaseGrapple && item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding')}
+          {walks && item('Move', () => onMove(), 'It can still walk — it cannot do anything else', undefined, null)}
+          {onReleaseGrapple && item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding', undefined, null)}
           {spent.map(({ ability, min }) =>
-            item(`${ability.name}: roll recharge`, () => rechargeRoll(ability, min), `${ability.usage} brings it back`),
+            item(`${ability.name}: roll recharge`, () => rechargeRoll(ability, min), `${ability.usage} brings it back`, undefined, null),
           )}
         </div>
       </div>
@@ -180,17 +205,34 @@ export function MonsterCommandMenu({
         setSub(null);
       }}
     >
+      {(['actionSpent', 'bonusActionSpent'] as const).filter((slot) => whySpent(slot)).map((slot) => (
+        <button
+          key={slot}
+          type="button"
+          className="hud-pip is-spent"
+          title={`Give the ${slotName(slot).toLowerCase()} back`}
+          onClick={() => onRefund(slot)}
+        >
+          {whySpent(slot)} · Give back
+        </button>
+      ))}
       {sub === null && (
         <div className="cmd-grid">
           {onMove &&
-            item('Move', () => onMove(), 'Walk the lit tiles — movement is its own budget')}
+            item('Move', () => onMove(), 'Walk the lit tiles — movement is its own budget', undefined, null)}
           {(strikes.length > 0 || routines.length > 0) &&
-            item('Attack', () => setSub('attack'), 'The stat block, aimable', strikes.length + routines.length)}
-          {announced.length > 0 &&
-            item('Abilities', () => setSub('abilities'), 'Saves and everything announced', announced.length)}
+            item(
+              'Attack', () => setSub('attack'), 'The stat block, aimable',
+              strikes.length + routines.length, sharedSlot(attackSlots),
+            )}
+          {(announced.length > 0 || nimble) &&
+            item(
+              'Abilities', () => setSub('abilities'), 'Saves and everything announced',
+              announced.length + Number(nimble), sharedSlot(abilitySlots),
+            )}
           {onLog &&
             item('Dash', () => onLog('Dashes.'), "The map's amber tier charges the feet; this says it out loud")}
-          {onHide && item('Hide', () => onHide(), 'Roll the stat block Stealth and vanish from the fog')}
+          {onHide && item('Hide', () => onHide('actionSpent'), 'Roll the stat block Stealth and vanish from the fog')}
           {onGrab &&
             item(
               'Shove',
@@ -212,7 +254,7 @@ export function MonsterCommandMenu({
               'Its Athletics or Acrobatics, whichever is better, against the grappler’s Athletics',
             )}
           {onReleaseGrapple &&
-            item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing')}
+            item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
           {onStance &&
             item(
               'Disengage',
@@ -243,16 +285,15 @@ export function MonsterCommandMenu({
             <button
               key={routine.map((s) => s.label).join()}
               type="button"
-              className="hud-act"
-              title={`The whole routine: ${routine.map((s) => s.label).join(', ')} — then click a target`}
-              onClick={() => onAim(routine)}
+              {...availability('hud-act', `The whole routine: ${routine.map((s) => s.label).join(', ')} — then click a target`, whySpent('actionSpent'))}
+              onClick={() => onAim(routine, 'actionSpent')}
             >
               Multiattack
               {routines.length > 1 && `: ${[...new Set(routine.map((s) => s.label))].join(' + ')}`}{' '}
               <em>{routine.length}</em>
             </button>
           ))}
-          {monster.actions.map((ability) => {
+          {strikes.map((ability) => {
             const strike = strikeOf(ability);
             if (!strike) return null;
             const { ok, badge } = gate(ability);
@@ -260,13 +301,9 @@ export function MonsterCommandMenu({
               <button
                 key={ability.name}
                 type="button"
-                className="hud-act"
+                {...availability('hud-act', ok ? `Aim ${ability.name}, then click a target` : `${ability.name} is spent`, whySpent(slotFor(ability)))}
                 disabled={!ok}
-                title={ok ? `Aim ${ability.name}, then click a target` : `${ability.name} is spent`}
-                onClick={() => {
-                  onAim([strike]);
-                  if (parseUsage(ability.usage)) use(ability);
-                }}
+                onClick={() => onAim([strike], slotFor(ability), ability)}
               >
                 {ability.name} {ability.toHit !== undefined ? `+${ability.toHit}` : ''}
                 {badge && <em>{badge}</em>}
@@ -281,6 +318,14 @@ export function MonsterCommandMenu({
 
       {sub === 'abilities' && (
         <div className="cmd-sub">
+          {nimble && onStance && item(
+            'Nimble Escape: Disengage', () => onStance('disengage', 'bonusActionSpent'),
+            'Disengage as a bonus action', undefined, 'bonusActionSpent',
+          )}
+          {nimble && onHide && item(
+            'Nimble Escape: Hide', () => onHide('bonusActionSpent'),
+            'Hide as a bonus action', undefined, 'bonusActionSpent',
+          )}
           {announced.map((ability) => {
             const usage = parseUsage(ability.usage);
             const { ok, badge } = gate(ability);
@@ -301,9 +346,8 @@ export function MonsterCommandMenu({
               <button
                 key={ability.name}
                 type="button"
-                className="hud-act"
+                {...availability('hud-act', ability.desc, whySpent(slotFor(ability)))}
                 disabled={!ok}
-                title={ability.desc}
                 onClick={() => use(ability)}
               >
                 {ability.name}

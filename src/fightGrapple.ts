@@ -1,5 +1,5 @@
 import { appendLog, placeCombatant } from './encounter';
-import { setHidden, toggleMonsterCondition, setConditionSource } from './monsterInstance';
+import { setHidden, toggleMonsterCondition, setConditionSource, setMonsterTurnSlot } from './monsterInstance';
 import type { Combatant, EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -167,6 +167,8 @@ export function resolveGrab(
       const entry = updated.entries.find((e) => e.id === shover.rosterId);
       const each = attacksPerAction(view.buildOf(shover.rosterId)?.features ?? []);
       if (entry) updated = updatePlay(updated, entry.id, takeSwing(entry.play, each));
+    } else {
+      updated = updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), shover.id, 'actionSpent'));
     }
     return { roster: updated, events, said: `${name} ${said}` };
   };
@@ -352,11 +354,11 @@ export function escapeGrapple(
         : `${combatantName(c, roster)} struggles against ${combatantName(grappler, roster)} — ${roll}: still held.`,
     ),
   );
-  if (c.kind === 'character') {
-    const entry = updated.entries.find((e) => e.id === c.rosterId);
-    if (entry) updated = updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true));
+  if (c.kind === 'monster') {
+    return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));
   }
-  return updated;
+  const entry = updated.entries.find((e) => e.id === c.rosterId);
+  return entry ? updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true)) : updated;
 }
 
 /**

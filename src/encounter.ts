@@ -114,6 +114,9 @@ export interface MonsterCombatant {
   legendarySpent?: number;
   /** Feet of movement spent this turn. Reset when its turn begins. */
   moved?: number;
+  /** §197: turn slots on the DM's side of the fight. */
+  actionSpent?: boolean;
+  bonusActionSpent?: boolean;
   /**
    * Its one reaction, spent. The monster side of the table had legendary
    * actions, recharges and movement and no reaction at all until §28 made
@@ -752,8 +755,15 @@ export function startEncounter(encounter: EncounterState): EncounterState {
     // A new fight has not paid out yet, whatever the last one did.
     paidOut: undefined,
     combatants: encounter.combatants.map((c) =>
-      c.kind === 'monster' && (c.moved || c.reactionSpent || c.stance)
-        ? { ...c, moved: 0, reactionSpent: undefined, stance: undefined }
+      c.kind === 'monster' && (c.moved || c.actionSpent || c.bonusActionSpent || c.reactionSpent || c.stance)
+        ? {
+            ...c,
+            moved: 0,
+            actionSpent: undefined,
+            bonusActionSpent: undefined,
+            reactionSpent: undefined,
+            stance: undefined,
+          }
         : c,
     ),
   };
@@ -761,14 +771,14 @@ export function startEncounter(encounter: EncounterState): EncounterState {
 
 /** What a monster gets back when its turn comes round. */
 export function refreshMonster(encounter: EncounterState, began: Combatant | null): EncounterState {
-  // Legendary actions, movement, the reaction and the stance all refresh at
+  // Legendary actions, movement, turn slots, the reaction and the stance all refresh at
   // the start of the creature's own turn - the same moment a character's
   // action economy comes back, handled the same way: by the thing that knows
   // a turn began. The reaction in particular: it comes back when your turn
   // *starts*, not when the turn you spent it on ends.
   if (
     began?.kind !== 'monster' ||
-    !(began.legendarySpent || began.moved || began.reactionSpent || began.stance)
+    !(began.legendarySpent || began.moved || began.actionSpent || began.bonusActionSpent || began.reactionSpent || began.stance)
   ) {
     return encounter;
   }
@@ -776,7 +786,15 @@ export function refreshMonster(encounter: EncounterState, began: Combatant | nul
     ...encounter,
     combatants: encounter.combatants.map((c) =>
       c.id === began.id
-        ? { ...c, legendarySpent: 0, moved: 0, reactionSpent: undefined, stance: undefined }
+        ? {
+            ...c,
+            legendarySpent: 0,
+            moved: 0,
+            actionSpent: undefined,
+            bonusActionSpent: undefined,
+            reactionSpent: undefined,
+            stance: undefined,
+          }
         : c,
     ),
   };

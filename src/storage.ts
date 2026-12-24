@@ -1,3 +1,4 @@
+import { hydrateMonsterTurn } from './monsterInstance';
 import { emptyDetails } from './types';
 import type { Build, Loadout, WeaponStyle } from './types';
 import { emptyPlay } from './play';
@@ -209,7 +210,9 @@ function hydrateEncounter(
   */
   const present = new Set(combatants.map((c) => c.id));
   const cleaned = combatants.map((c) => {
-    if (c.kind !== 'monster' || !c.conditionSources) return c;
+    if (c.kind !== 'monster') return c;
+    c = hydrateMonsterTurn(c);
+    if (!c.conditionSources) return c;
     const kept = Object.fromEntries(
       Object.entries(c.conditionSources).filter(([, sourceId]) => present.has(sourceId)),
     );

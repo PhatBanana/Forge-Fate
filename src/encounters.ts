@@ -1,3 +1,4 @@
+import { hydrateMonsterTurn } from './monsterInstance';
 import type { EncounterState } from './encounter';
 import { emptyEncounter } from './encounter';
 import { hydrateElevation, hydrateTerrain } from './terrain';
@@ -65,6 +66,7 @@ function hydrateSaved(parsed: unknown): SavedEncounter | null {
     encounter: {
       ...emptyEncounter(),
       ...raw.encounter,
+      combatants: raw.encounter.combatants.map((c) => c?.kind === 'monster' ? hydrateMonsterTurn(c) : c),
       terrain: hydrateTerrain(raw.encounter.terrain),
       elevation: hydrateElevation(raw.encounter.elevation),
       zones: hydrateZones(raw.encounter.zones),

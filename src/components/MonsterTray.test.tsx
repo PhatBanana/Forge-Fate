@@ -15,6 +15,7 @@ const menu = (conditions: string[], more: Partial<MonsterCombatant> = {}, id = '
       monster={monster} combatant={{ ...combatant, conditions, ...more }}
       onAim={vi.fn()} onUse={vi.fn()} onRecharge={vi.fn()} onLog={vi.fn()} onMove={vi.fn()}
       onHide={vi.fn()} onGrab={vi.fn()} onStance={vi.fn()} onEscapeGrapple={vi.fn()}
+      running={false} onRefund={vi.fn()}
     />,
   );
   return screen.queryAllByRole('button').map((b) => b.textContent);
