@@ -92,8 +92,8 @@ export function chairsAt(relay: RelayConfig): Chairs {
  *
  * A phone learns it from the DM's own link, or else from the first DM it
  * hears, and then takes a DM's word from no other device until the player says
- * the DM has moved. An empty name is an app too old to give one, and cannot be
- * told from any other such app, so it is not remembered.
+ * the DM has moved. An empty name is an app too old to give one. It is listened
+ * to while nobody is known, and remembered only when the player has said yes.
  */
 export interface KnownDm {
   who(): string | undefined;
@@ -114,7 +114,7 @@ export function dmAt(relay: RelayConfig): KnownDm {
     who: () => tables.find(here)?.dm,
     follow: (dm) => {
       const others = tables.filter((one) => !here(one));
-      tables = (dm ? [{ ...relay, dm }, ...others] : others).slice(0, MOST_TABLES);
+      tables = [{ ...relay, dm }, ...others].slice(0, MOST_TABLES);
       write(DM_KEY, JSON.stringify(tables));
     },
   };

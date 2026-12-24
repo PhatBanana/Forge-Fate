@@ -504,6 +504,8 @@ export default function App() {
   const dmRef = useRef<KnownDm | null>(null);
   const [otherDm, setOtherDm] = useState<string | null>(null);
   const notDm = useRef(new Set<string>());
+  /** The one just left, whose screen may still be open. Not asked about for a moment. */
+  const leftDm = useRef<{ name?: string; at: number }>({ at: 0 });
   const [ownName, setOwnName] = useState<string>();
   const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
   /* §175: the picture under the map, cut to what the party has found. */
@@ -606,8 +608,9 @@ export default function App() {
     chairsRef.current = relay && chairsAt(relay);
     setChairAsks([]);
     dmRef.current = relay && dmAt(relay);
+    const door = tableFromLocation();
     const invited = takeDmFromLocation();
-    if (invited) dmRef.current?.follow(invited);
+    if (invited && relay && door?.url === relay.url && door.room === relay.room) dmRef.current?.follow(invited);
     setOtherDm(null);
     notDm.current.clear();
     setOwnName(undefined);
@@ -666,6 +669,8 @@ export default function App() {
         // One question at a time, and none after three noes: new names are free.
         onOtherDm: (name) => {
           if (notDm.current.has(name) || notDm.current.size >= 3) return;
+          const left = leftDm.current;
+          if (name === left.name && Date.now() - left.at < 30_000) return;
           setOtherDm((asked) => asked ?? name);
         },
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
@@ -976,6 +981,8 @@ export default function App() {
     if (tokenFromLocation()) strip();
 
     const onHashChange = () => {
+      // §203: an invitation pasted into an open app is read as it is at the door.
+      if (tableFromLocation()) return void flush().then(() => location.reload());
       if (!tokenFromLocation()) return;
       setShare(readShare());
       setSetup(null);
@@ -1687,10 +1694,9 @@ export default function App() {
       {tab === 'seat' && otherDm !== null && (
         <DmAsk
           onAnswer={(moved) => {
-            const was = dmRef.current?.who();
             setOtherDm(null);
-            notDm.current.add(moved && was ? was : otherDm);
-            if (!moved) return;
+            if (!moved) return void notDm.current.add(otherDm);
+            leftDm.current = { name: dmRef.current?.who(), at: Date.now() };
             dmRef.current?.follow(otherDm);
             // Nothing the last one said belongs to this one, its key least of all.
             setBoard(null);

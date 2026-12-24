@@ -90,7 +90,7 @@ const stranger = async (me) => {
   socket.onmessage = (event) => socket.heard.push(String(event.data));
   await new Promise((done) => (socket.onopen = done));
   await wait(300);
-  return { heard: socket.heard, close: () => socket.close(), says: async (message) => { socket.send(JSON.stringify(message)); await wait(400); } };
+  return { heard: socket.heard, raw: (text) => socket.send(text), close: () => socket.close(), says: async (message) => { socket.send(JSON.stringify(message)); await wait(400); } };
 };
 const secret = (letter) => letter.repeat(22);
 const lie = (name) => ({ kind: 'state', roster: { activeId: 'z', entries: [{ ...wren, build: { ...wren.build, name, details: {} } }], encounter: { ...encounter, combatants: [] } } });
@@ -103,6 +103,9 @@ say(/&dm=[a-f0-9]{24}$/.test(link), 'the link says whose table it is');
 
 // ---- a stranger who is there before the phone is
 const early = await stranger(secret('e'));
+early.raw('');
+await wait(500);
+say(await dm.getByLabel('Seat link for Wren').inputValue() === link, 'and a stranger cannot put their own name on it');
 const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { 'dnd-forge:theme:v1': 'dark' });
 await phone.goto('about:blank');
 await phone.goto(link.replace(/^https?:\/\/[^/]+/, BASE), { waitUntil: 'networkidle' });
@@ -158,6 +161,20 @@ await phone.waitForTimeout(1200);
 say(await asked(phone).count() === 0, 'and it holds through a reload');
 await phone.screenshot({ path: 'scratchpad/run203-followed.png' });
 
+// ---- and back again, a while later
+await phone.clock.install();
+await second.goto('about:blank');
+await dm.goto(BASE, { waitUntil: 'networkidle' });
+await dm.getByRole('button', { name: /run a battle|resume the fight/i }).first().click();
+await phone.clock.fastForward(40_000);
+await dm.reload({ waitUntil: 'networkidle' });
+await dm.getByRole('button', { name: /run a battle|resume the fight/i }).first().click();
+await dm.waitForTimeout(1500);
+say(await asked(phone).count() === 1, 'back to the first computer: the player is asked again');
+await phone.getByRole('button', { name: 'Yes, follow it' }).click();
+await phone.waitForTimeout(800);
+say(await asked(phone).count() === 0, 'and yes takes them there');
+
 // ---- a phone that typed the code goes by the first DM it hears
 const typed = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { 'dnd-forge:theme:v1': 'light', 'dnd-forge:relay:v1': relay });
 await typed.getByRole('button', { name: /take a seat/i }).first().click();
@@ -165,6 +182,9 @@ await typed.waitForTimeout(800);
 await early.says(lie('Nobody'));
 say(await typed.getByText('Nobody').count() === 0, 'typed code: the DM was there first');
 await typed.screenshot({ path: 'scratchpad/run203-asked-light.png' });
+await typed.evaluate((hash) => { location.hash = hash; }, link.slice(link.indexOf('#')));
+await typed.waitForTimeout(2500);
+say(await typed.getByText('The fight has not started.').count() > 0 && !/dm=/.test(typed.url()), 'a link pasted into the open app is taken up');
 
 const errors = [dm, second, phone, typed].flatMap((p) => p.errors);
 say(errors.length === 0, `no console errors ${errors.slice(0, 3).join(' | ')}`);

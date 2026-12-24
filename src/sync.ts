@@ -626,6 +626,7 @@ export function relayWire(
     joined.searchParams.set('room', config.room);
     joined.searchParams.set('me', me);
     socket = new WebSocket(joined.toString());
+    let first = true;
     socket.onopen = () => {
       attempt = 0;
       onStatus?.(true);
@@ -635,8 +636,12 @@ export function relayWire(
     socket.onmessage = (event: MessageEvent) => {
       if (typeof event.data !== 'string') return;
       const { from, text } = unwrap(me, event.data);
-      if (from !== undefined && !text) {
-        named = from; // the relay's own greeting
+      /* The relay's own greeting is the first thing on a socket. Later on, a
+         frame with nothing in it is somebody else's, sent to pass for one. */
+      const greeting = first;
+      first = false;
+      if (greeting && from !== undefined && !text) {
+        named = from;
         names?.mine(from);
       }
       if (!text || text.length > MAX_FRAME) return;

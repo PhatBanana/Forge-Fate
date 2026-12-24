@@ -131,9 +131,16 @@ describe('the DM a phone knows', () => {
     one.dm.follow('tablet');
     expect(one.hears('laptop', state)).toEqual([]);
     expect(one.hears('tablet', state)).toEqual(['state']);
-    // One with no name is let speak, and gives way to one that has it.
+    // One with no name can be chosen, and the last one does not take over.
     one.dm.follow('');
+    expect(one.hears('laptop', state)).toEqual([]);
     expect(one.hears('', state)).toEqual(['state']);
+  });
+
+  it('gives way to one with a name, when it has none and nobody chose it', () => {
+    const one = phone();
+    expect(one.hears('', state)).toEqual(['state']);
+    expect(one.dm.who()).toBeUndefined();
     expect(one.hears('laptop', state)).toEqual(['state']);
     expect(one.hears('', state)).toEqual([]);
   });
@@ -154,6 +161,9 @@ describe('the DM a phone knows', () => {
   });
 
   it('is told what the relay calls it', () => {
-    expect(phone('host').greeted('laptop')).toEqual(['named laptop']);
+    const one = phone('host');
+    expect(one.greeted('laptop')).toEqual(['named laptop']);
+    // An empty frame from anybody reaches it looking the same.
+    expect(one.greeted('stranger')).toEqual([]);
   });
 });

@@ -10929,15 +10929,22 @@ not known to be a player's, so a message added later is guarded without anybody 
 **It learns the name from the DM's link.** The relay tells each device its own name, and the seat
 links and the QR code carry the DM's. The phone takes it out of its address bar once it has it, since
 a reload would otherwise undo whatever the player has said since. A phone that typed the room code
-goes by the first DM it hears once it is at the table.
+goes by the first DM it hears once it is at the table. A link pasted into an open app is read as if
+the page had just opened.
+
+A relay greets a device with a frame that has nothing in it, and passes on an empty frame from anybody
+looking just the same. The review found that a stranger could so have put their own name on the DM's
+invitations. Only the first frame on a line is a greeting now.
 
 **When another device speaks as the DM, the player is asked**: has your DM changed devices? Yes
 follows it, drops the last one's map, chat, journal and key, and says again the marks that were never
-answered. No is not asked again of that device, and after three the questions stop until the page is
+answered. If the last one speaks again after half a minute, that is asked too, so a wrong yes can be
+taken back. No is not asked again of that device, and after three the questions stop until the page is
 opened again, because a stranger can have as many names as they like.
 
 **Old copies.** A relay that has not been updated gives no names, and any DM is believed, as before.
-A DM on an older app has no name: phones listen to it as long as they know no other.
+A DM on an older app has no name: phones listen to it as long as they know no other, or once
+the player says to.
 
 **What it still does not do.** With a typed code, a stranger who is there before the DM is believed
 first, and the question is then about the real one. The DM's link or QR settles it. The question
