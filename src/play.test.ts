@@ -549,6 +549,17 @@ describe('class resources', () => {
       expect(resourceLeft(rested, RAGE, 3)).toBe(2);
     });
 
+    it('gives back only as many uses as the entry says (§168)', () => {
+      const one = [{ key: RAGE, uses: 1 }];
+      const play = spendResource(emptyPlay(), RAGE, 3, 3);
+      expect(resourceLeft(shortRest(play, one), RAGE, 3)).toBe(1);
+      expect(resourceLeft(shortRest(shortRest(play, one), one), RAGE, 3)).toBe(2);
+      // Never past full, and a full one leaves nothing behind to look spent.
+      const last = shortRest(spendResource(emptyPlay(), RAGE, 3), one);
+      expect(isFresh(last, MAX)).toBe(true);
+      expect(isFresh(shortRest(emptyPlay(), one), MAX)).toBe(true);
+    });
+
     it('gives a long rest back everything, whatever its own recharge', () => {
       let play = spendResource(emptyPlay(), RAGE, 3, 3);
       play = spendResource(play, KI, 11, 11);

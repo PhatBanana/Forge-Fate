@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { resourcesOf, restoredOn, sheetOf } from './sheet';
-import { deriveBuild } from './engine/character';
-import { damage, emptyPlay, setTempHp, spendHitDie, spendPact, spendResource, spendSlot } from './play';
+import { deriveBuild, emptyBuild } from './engine/character';
+import { damage, emptyPlay, longRest, setTempHp, shortRest, spendHitDie, spendPact, spendResource, spendSlot } from './play';
+import type { PlayState } from './play';
 import { fighter, warlockSorcerer, wizard } from './test/factories';
 
 /*
@@ -119,6 +120,19 @@ describe('restoredOn', () => {
     const encounter = restoredOn(ctx, 'encounter');
     // Everything an encounter restores, a short rest restores too.
     for (const key of encounter) expect(short).toContain(key);
+  });
+
+  it('tracks a 2024 Wild Shape, one use back on a short rest and all on a long (§168)', () => {
+    const ctx = deriveBuild({
+      ...emptyBuild(), ruleset: '2024', classes: [{ classId: 'druid', level: 6 }],
+    });
+    const left = (play: PlayState) => sheetOf(ctx, play).resources
+      .find((r) => r.held.key === 'druid:wild-shape')!.left;
+    const spent = spendResource(emptyPlay(), 'druid:wild-shape', 3, 3);
+    expect(left(emptyPlay())).toBe(3);
+    expect(left(spent)).toBe(0);
+    expect(left(shortRest(spent, restoredOn(ctx, 'short')))).toBe(1);
+    expect(left(longRest(spent, { druid: 6 }))).toBe(3);
   });
 
   it('restores nothing on an encounter for a character with only long-rest resources', () => {

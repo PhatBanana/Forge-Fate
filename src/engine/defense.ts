@@ -152,7 +152,10 @@ function unarmoredOptions(
     });
   }
   if (subIds.has('draconic')) {
-    options.push({ source: 'Draconic Resilience', base: 13, allowsShield: true });
+    // 13 + Dexterity in 2014, 10 + Dexterity + Charisma in 2024 (§168).
+    options.push(ruleset === '2024'
+      ? { source: 'Draconic Resilience', base: 10, extra: 'cha', allowsShield: true }
+      : { source: 'Draconic Resilience', base: 13, allowsShield: true });
   }
   if (race.id === 'lizardfolk') {
     options.push({ source: 'Natural Armor (Lizardfolk)', base: 13, allowsShield: true });
@@ -384,6 +387,11 @@ export function computeSpeed(
     lines.push({ label: 'Fast Movement (Barbarian 5)', value: 10 });
   }
 
+  // Roving: +10 at Ranger 6, 2024 only, and the same heavy armor rule (§168).
+  if (build.ruleset === '2024' && levelIn('ranger') >= 6 && ac.category !== 'heavy') {
+    lines.push({ label: 'Roving (Ranger 6)', value: 10 });
+  }
+
   // Unarmored Movement: no armor, no shield, and it climbs with Monk level.
   const monk = levelIn('monk');
   if (monk >= 2 && ac.category === 'none' && !build.defenses.shield) {
@@ -502,7 +510,7 @@ export function computeHp(
     lines.push({ label: `Dwarven Toughness (+1 × ${totalLevel} levels)`, value: totalLevel });
   }
   const sorcerer = slices.find(
-    (s) => s.subclass?.id === 'draconic' && s.entry.level >= s.subclass.level,
+    (s) => s.subclass?.id === 'draconic' && s.entry.level >= subclassLevelFor(s.klass, build.ruleset),
   );
   if (sorcerer) {
     lines.push({

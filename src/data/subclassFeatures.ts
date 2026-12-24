@@ -959,10 +959,10 @@ export const SUBCLASS_FEATURES: Record<string, ClassFeature[]> = {
  */
 export const SUBCLASS_FEATURES_2024: Record<string, ClassFeature[]> = {
   berserker: [
-    f(3, 'Frenzy', 'Reckless Attack while raging adds a die of extra damage, growing with your level. No exhaustion any more.'),
+    f(3, 'Frenzy', 'Reckless Attack while raging adds d6s equal to your Rage damage bonus to your first hit. No exhaustion any more.'),
     f(6, 'Mindless Rage', 'Immune to charmed and frightened while raging, and raging ends either condition already on you.'),
     f(10, 'Retaliation', 'A reaction attack against anyone who damages you within 5 feet.'),
-    f(14, 'Intimidating Presence', 'A bonus action to frighten everyone in a 30-foot cone; usable again on a short rest.'),
+    f(14, 'Intimidating Presence', 'A bonus action to frighten the creatures you choose within 30 feet, once per long rest or again for a use of Rage.'),
   ],
   lore: [
     f(3, 'Bonus Proficiencies', 'Three skills of your choice.'),
@@ -982,7 +982,7 @@ export const SUBCLASS_FEATURES_2024: Record<string, ClassFeature[]> = {
     f(3, "Land's Aid", 'Spend a Wild Shape use for damage in a 10-foot sphere and healing to one creature in it.'),
     f(6, 'Natural Recovery', 'Cast one circle spell free once a day, and recover slots on a short rest.'),
     f(10, "Nature's Ward", 'Immune to poison, and resistant to a damage type set by your chosen land.'),
-    f(14, "Nature's Sanctuary", 'Spend a Wild Shape use for a 15-foot cube of spectral growth that restrains your enemies.'),
+    f(14, "Nature's Sanctuary", 'Spend a Wild Shape use for a 15-foot cube of spectral growth that gives you and your allies half cover, and allies your Nature\'s Ward resistance.'),
   ],
   champion: [
     f(3, 'Improved Critical', 'You score a critical hit on a 19 or 20.'),
@@ -993,24 +993,24 @@ export const SUBCLASS_FEATURES_2024: Record<string, ClassFeature[]> = {
     f(18, 'Survivor', 'Advantage on death saves, and healing every turn you are below half.'),
   ],
   'open-hand': [
-    f(3, 'Open Hand Technique', 'Flurry of Blows also knocks prone, pushes 15 feet, or denies reactions.'),
-    f(6, 'Wholeness of Body', 'A bonus action to heal your Martial Arts die plus your Wisdom, on a proficiency-bonus budget.'),
+    f(3, 'Open Hand Technique', 'Flurry of Blows also knocks prone, pushes 15 feet, or denies opportunity attacks.'),
+    f(6, 'Wholeness of Body', 'A bonus action to heal your Martial Arts die plus your Wisdom, as many times a day as your Wisdom modifier.'),
     f(11, 'Fleet Step', 'Any other bonus action also gives you Step of the Wind.'),
-    f(17, 'Quivering Palm', 'Set up vibrations you can end for 10d12 damage, or death on a failed save.'),
+    f(17, 'Quivering Palm', 'Spend 4 Focus Points to set up vibrations you can end for 10d12 force damage, half on a successful save.'),
   ],
   devotion: [
     f(3, 'Oath of Devotion Spells', 'Protection from evil and good, shield of faith, and the rest, always prepared.'),
     f(3, 'Sacred Weapon', 'Channel Divinity to add your Charisma to attack rolls with a weapon, and make it shed light.'),
     f(7, 'Aura of Devotion', 'You and your allies in the aura are immune to being charmed.'),
     f(15, 'Smite of Protection', 'Divine Smite gives you and your allies in the aura half cover.'),
-    f(20, 'Holy Nimbus', 'A bonus action for radiant damage each turn, advantage on saves against spells, and bright light.'),
+    f(20, 'Holy Nimbus', 'A bonus action for radiant damage to enemies in your aura, advantage on saves against fiends and undead, and sunlight.'),
   ],
   hunter: [
     f(3, "Hunter's Lore", "Hunter's Mark reveals the target's immunities, resistances and vulnerabilities."),
     f(3, "Hunter's Prey", 'Colossus Slayer or Horde Breaker, re-chosen on a rest.'),
     f(7, 'Defensive Tactics', 'Escape the Horde or Multiattack Defense, re-chosen on a rest.'),
     f(11, "Superior Hunter's Prey", "Hunter's Mark damage also hits a second creature near the target."),
-    f(15, "Superior Hunter's Defense", 'A reaction for resistance to that damage and everything else until your next turn.'),
+    f(15, "Superior Hunter's Defense", 'A reaction for resistance to that damage and any more of its type until the end of the turn.'),
   ],
   thief: [
     f(3, 'Fast Hands', 'A bonus action for Sleight of Hand, thieves’ tools, or the Utilize action.'),
@@ -1020,17 +1020,17 @@ export const SUBCLASS_FEATURES_2024: Record<string, ClassFeature[]> = {
     f(17, "Thief's Reflexes", 'Two turns in the first round of combat.'),
   ],
   draconic: [
-    f(3, 'Draconic Resilience', '+3 hit points and +1 per level after, and 13 + Dexterity armor class unarmoured.'),
+    f(3, 'Draconic Resilience', '+3 hit points and +1 per level after, and 10 + Dexterity + Charisma armor class unarmoured.'),
     f(3, 'Draconic Spells', 'Always-prepared spells from your bloodline, growing with your level.'),
     f(6, 'Elemental Affinity', 'Add your Charisma to one damage roll of your chosen type, and resist that type.'),
-    f(14, 'Dragon Wings', 'A bonus action for a flying speed equal to your walking speed, for an hour.'),
+    f(14, 'Dragon Wings', 'A bonus action for a 60-foot flying speed for an hour, once per long rest or again for 3 sorcery points.'),
     f(18, 'Dragon Companion', 'Summon Dragon without its material component, and free once a day.'),
   ],
   fiend: [
     f(3, "Dark One's Blessing", 'Temporary hit points whenever you drop an enemy to 0.'),
     f(3, 'Fiend Spells', 'Burning hands, command, scorching ray and the rest, always prepared.'),
-    f(6, "Dark One's Own Luck", 'Add a d10 to an ability check or save, on a proficiency-bonus budget.'),
-    f(10, 'Fiendish Resilience', 'Resistance to one damage type of your choice, re-chosen on a rest.'),
+    f(6, "Dark One's Own Luck", 'Add a d10 to an ability check or save, as many times a day as your Charisma modifier.'),
+    f(10, 'Fiendish Resilience', 'Resistance to one damage type of your choice except force, re-chosen on a rest.'),
     f(14, 'Hurl Through Hell', 'Send a target through the Lower Planes for 8d10 psychic damage.'),
   ],
   evocation: [

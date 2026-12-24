@@ -1,5 +1,6 @@
 import type { BuildContext } from './engine/character';
 import { heldResources, restoredKeys } from './engine/resources';
+import type { ShortRestReturn } from './engine/resources';
 import type { HeldResource } from './engine/resources';
 import { ammunitionCarried } from './engine/inventory';
 import type { AmmoStack } from './engine/inventory';
@@ -162,6 +163,9 @@ export function resourcesOf(ctx: BuildContext): HeldResource[] {
  * one character, and the list has to be derived identically or a Warlock's
  * pact slots come back at one table and not the other. It is one call now.
  */
-export function restoredOn(ctx: BuildContext, moment: 'encounter' | 'short'): string[] {
-  return restoredKeys(resourcesOf(ctx), moment);
+export function restoredOn(ctx: BuildContext, moment: 'encounter'): string[];
+export function restoredOn(ctx: BuildContext, moment: 'short'): ShortRestReturn[];
+export function restoredOn(ctx: BuildContext, moment: 'encounter' | 'short'): ShortRestReturn[] {
+  const held = resourcesOf(ctx);
+  return moment === 'short' ? restoredKeys(held, moment) : restoredKeys(held, moment);
 }

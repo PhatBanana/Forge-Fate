@@ -611,6 +611,23 @@ describe('class options', () => {
       baseScores: { str: 15, dex: 14, con: 14, int: 10, wis: 10, cha: 8 },
     });
 
+  it('lets a 2024 Warlock drop a pact an older save kept as a Pact Boon (§168)', async () => {
+    setup(buildOf({
+      ruleset: '2024',
+      raceId: 'human-2024',
+      classes: [{ classId: 'warlock', level: 5 }],
+      pactBoon: 'pact-of-the-blade',
+    }));
+    await goTo(/^skills/i);
+    await openRow(/^eldritch invocations/i);
+    const pact = () => cards().find((c) => c.textContent?.includes('Pact of the Blade'));
+    expect(within(optionsPanel()).getByRole('button', { name: /^eldritch invocations/i }))
+      .toHaveTextContent('1 of 5 chosen');
+    await userEvent.click(within(pact()!).getByRole('button', { name: /remove|clear|drop|taken/i }));
+    expect(within(optionsPanel()).getByRole('button', { name: /^eldritch invocations/i }))
+      .toHaveTextContent('0 of 5 chosen');
+  });
+
   /**
    * The regression: a Battle Master picking a fighting style and three
    * maneuvers was shown sixteen ranked cards for two decisions.

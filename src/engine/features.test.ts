@@ -42,9 +42,10 @@ describe('the feature table', () => {
   });
 
   it('respects a feature\'s ruleset', () => {
-    // Favored Enemy was cut in 2024; Brutal Strike is new there.
-    expect(classFeaturesAt('ranger', 5, '2014').map((f) => f.name)).toContain('Favored Enemy');
-    expect(classFeaturesAt('ranger', 5, '2024').map((f) => f.name)).not.toContain('Favored Enemy');
+    // Primeval Awareness was cut in 2024; Brutal Strike is new there. This used
+    // to say Favored Enemy, which SRD 5.2 keeps at 1st with a new rule (§168).
+    expect(classFeaturesAt('ranger', 5, '2014').map((f) => f.name)).toContain('Primeval Awareness');
+    expect(classFeaturesAt('ranger', 5, '2024').map((f) => f.name)).not.toContain('Primeval Awareness');
     expect(classFeaturesAt('barbarian', 9, '2024').map((f) => f.name)).toContain('Brutal Strike');
     expect(classFeaturesAt('barbarian', 9, '2014').map((f) => f.name)).not.toContain('Brutal Strike');
   });
@@ -112,6 +113,21 @@ describe('feature tags and counts', () => {
     expect(hasFeatureTag(at('fighter', 6, 'champion').features, 'half-proficiency')).toBe(false);
     expect(hasFeatureTag(at('rogue', 11).features, 'reliable-talent')).toBe(true);
     expect(hasFeatureTag(at('rogue', 10).features, 'reliable-talent')).toBe(false);
+  });
+
+  it('grants them at the 2024 levels under 2024 (§168)', () => {
+    const in2024 = (classId: ClassId, level: number) => at(classId, level, undefined, '2024').features;
+    // Reliable Talent moved from 11 to 7.
+    expect(hasFeatureTag(in2024('rogue', 6), 'reliable-talent')).toBe(false);
+    expect(hasFeatureTag(in2024('rogue', 7), 'reliable-talent')).toBe(true);
+    // Bard Expertise moved from 3 and 10 to 2 and 9, and a Wizard has one.
+    expect([1, 2, 8, 9].map((l) => featureCount(in2024('bard', l), 'expertise'))).toEqual([0, 2, 2, 4]);
+    expect([1, 2].map((l) => featureCount(in2024('wizard', l), 'expertise'))).toEqual([0, 1]);
+    // Metamagic starts at 2 and grows by two, not one.
+    expect([1, 2, 10, 17].map((l) => optionSlots(in2024('sorcerer', l), 'metamagic')))
+      .toEqual([0, 2, 4, 6]);
+    // Pact Boon is not a feature any more.
+    expect(optionSlots(in2024('warlock', 20), 'pact-boon')).toBe(0);
   });
 
   it('counts the option slots a class has unlocked', () => {

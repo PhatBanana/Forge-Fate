@@ -170,6 +170,46 @@ describe('scoring options', () => {
   });
 });
 
+/**
+ * §168. SRD 5.2 prints the pacts among the Eldritch Invocations, so in 2024 one
+ * costs an invocation slot and there is no Pact Boon to choose.
+ */
+describe('the 2024 pacts', () => {
+  const invocations = (ctx: ReturnType<typeof deriveBuild>) =>
+    optionGroups(ctx).find((g) => g.kind === 'invocation')!;
+
+  it('are invocations, from level 1', () => {
+    const first = warlock(1, { ruleset: '2024' });
+    expect(optionGroups(first).some((g) => g.kind === 'pact-boon')).toBe(false);
+    expect(invocations(first).slots).toBe(1);
+    expect(invocations(first).suggestions.map((s) => s.id)).toContain('pact-of-the-blade');
+    // 2014 keeps them on their own list.
+    expect(optionsFor('invocation', '2014').map((o) => o.id)).not.toContain('pact-of-the-blade');
+  });
+
+  it('use a slot and open the invocations that need them', () => {
+    const ctx = warlock(5, { ruleset: '2024', classOptionIds: ['pact-of-the-blade'] });
+    expect(invocations(ctx).open).toBe(4);
+    expect(scoreOption(optionById('thirsting-blade')!, ctx).eligible).toBe(true);
+    expect(reconcileClassOptions(ctx.build, ctx).changes).toEqual([]);
+  });
+
+  it('still count when an older save has one as a Pact Boon', () => {
+    const ctx = warlock(5, {
+      ruleset: '2024', pactBoon: 'pact-of-the-blade', classOptionIds: ['thirsting-blade'],
+    });
+    expect(invocations(ctx).chosen).toEqual(['pact-of-the-blade', 'thirsting-blade']);
+    expect(reconcileClassOptions(ctx.build, ctx).changes).toEqual([]);
+  });
+
+  it('are dropped as invocations when the character goes back to 2014', () => {
+    const b = warlock(5, { ruleset: '2014', classOptionIds: ['pact-of-the-blade'] });
+    const result = reconcileClassOptions(b.build, b);
+    expect(result.build.classOptionIds).toEqual([]);
+    expect(result.changes.join(' ')).toContain('Pact Boon in this ruleset');
+  });
+});
+
 describe('reconciling options after a change', () => {
   it('drops an invocation whose pact boon changed', () => {
     const b = build({
