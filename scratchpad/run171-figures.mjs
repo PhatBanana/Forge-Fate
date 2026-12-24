@@ -1,7 +1,7 @@
 /*
-  §171. Looking at the miniatures, which no unit test can do: every class
-  and family on a disc, from the tactical angle, up close, from behind and
-  from about as far off as the board is ever played.
+  §171. Looking at the miniatures, which no unit test can do: every class,
+  family and monster shape on a disc, from the tactical angle, up close, from
+  behind and from about as far off as the board is ever played.
 
     CHROME="C:/Program Files/Google/Chrome/Application/chrome.exe" \
       node scratchpad/run171-figures.mjs [shot,names]
@@ -33,6 +33,9 @@ const shots = [
   ['back', { set: 'all', cols: 7, down: 40, yaw: 180 }, 1800, 1200],
   ['far', { set: 'all', cols: 7, down: 55 }, 800, 560],
   ['sizes', { set: 'sizes', cols: 4, down: 45 }, 1500, 1200],
+  /* every monster shape, five pages of them */
+  ...[0, 1, 2, 3, 4].map((page) => [`shapes-${page + 1}`, { set: 'shapes', page, cols: 5, down: 48 }, 1500, 1150]),
+  ...[0, 1, 2, 3, 4].map((page) => [`turned-${page + 1}`, { set: 'shapes', page, cols: 5, down: 30, yaw: 55 }, 1500, 1150]),
 ];
 
 const only = process.argv[2]?.split(',');
