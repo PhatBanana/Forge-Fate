@@ -310,6 +310,7 @@ export function DungeonMap({
   focus = null,
   authoring = false,
   sprung = [],
+  ways = [],
   art,
   pings,
   pointing,
@@ -648,6 +649,20 @@ MapCoreProps & TopDownExtraProps) {
               </g>
             );
           })}
+
+        {/* §190: a frame on the floor with an arrow out of it. The shape says
+            it, not the colour, and the DM's says where to. */}
+        {ways.map(({ at, label }) => (
+          <g
+            key={`w${at.x},${at.y}`}
+            className="dmap-way"
+            transform={`translate(${at.x * CELL} ${at.y * CELL}) scale(${CELL})`}
+          >
+            <rect x={0.08} y={0.08} width={0.84} height={0.84} rx={0.12} />
+            <path d="M.26 .5H.7M.52 .3 .72 .5 .52 .7" />
+            <title>{label ? `Way to ${label}` : 'A way out'}</title>
+          </g>
+        ))}
 
         {/*
           Height first, terrain over it, tokens over both. Elevation is a wash on

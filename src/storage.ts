@@ -6,6 +6,8 @@ import { emptyEncounter, hydrateAfflictions, removeCombatant } from './encounter
 import type { EncounterState } from './encounter';
 import { hydrateScenes } from './scenes';
 import type { Scene } from './scenes';
+import { hydrateWays } from './ways';
+import type { Way } from './ways';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { hydrateArt } from './mapArt';
 import { hydrateLayout } from './engine/dungeon';
@@ -64,6 +66,8 @@ export interface Roster {
   /** §189: every map this table has, and which of them is the one above. */
   scenes?: Scene[];
   sceneId?: string;
+  /** §190: the ways from one of them to another. */
+  ways?: Way[];
 }
 
 /** How the damage numbers are presented, not facts about the character. */
@@ -274,13 +278,16 @@ export function hydrateRoster(parsed: unknown): Roster | null {
     .filter((e): e is RosterEntry => e !== null);
   if (!entries.length) return null;
   const activeId = entries.some((e) => e.id === raw?.activeId) ? raw!.activeId : entries[0].id;
+  const held = hydrateScenes(raw, (one) => hydrateEncounter(one, entries));
+  const ways = hydrateWays(raw?.ways, held.scenes);
   return {
     entries,
     activeId,
     // Absent before encounters existed, and hydrated rather than trusted:
     // a saved fight can name a character who has since been deleted.
     encounter: hydrateEncounter(raw?.encounter, entries),
-    ...hydrateScenes(raw, (one) => hydrateEncounter(one, entries)),
+    ...held,
+    ...(ways && { ways }),
   };
 }
 

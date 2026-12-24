@@ -72,7 +72,9 @@ export function renameScene(roster: Roster, id: string, name: string): Roster {
 /** The one on the table stays: that is what Clear is for. */
 export function removeScene(roster: Roster, id: string): Roster {
   const { scenes, here } = scenesOf(roster);
-  return id === here ? roster : withScenes(roster, scenes.filter((s) => s.id !== id), here);
+  if (id === here) return roster;
+  const ways = roster.ways?.filter((way) => way.ends.every((end) => end.scene !== id));
+  return withScenes({ ...roster, ...(ways && { ways }) }, scenes.filter((s) => s.id !== id), here);
 }
 
 const spotsOf = (gone: Traveller[]): Record<string, Spot> =>
@@ -140,9 +142,10 @@ export function leaveScene(roster: Roster): { roster: Roster; gone: Traveller[] 
  * Put this map to one side and that one on the table, with whoever is coming.
  *
  * They stand where they stood last time, if nothing has taken the square since.
- * Somebody who has not been here has no square, and the battle seats them.
+ * Somebody who has not been here has no square, and the battle seats them. So
+ * it does with everybody who came in by a way (§190): they are at the end of it.
  */
-export function enterScene(roster: Roster, id: string, coming: Traveller[] = []): Roster {
+export function enterScene(roster: Roster, id: string, coming: Traveller[] = [], byWay = false): Roster {
   const { scenes, here } = scenesOf(roster);
   const next = scenes.find((s) => s.id === id);
   if (!next?.encounter || id === here) return roster;
@@ -152,7 +155,7 @@ export function enterScene(roster: Roster, id: string, coming: Traveller[] = [])
   for (const { rosterId, lights, ...from } of coming) {
     if (encounter.combatants.some((c) => c.kind === 'character' && c.rosterId === rosterId)) continue;
     const spot = next.stood?.[rosterId];
-    const at = spot?.at;
+    const at = byWay ? undefined : spot?.at;
     const free = at && !encounter.combatants.some((c) => c.at && c.at.x === at.x && c.at.y === at.y);
     const seat = `c${encounter.nextSeq}`;
     encounter = addCharacter(encounter, rosterId);

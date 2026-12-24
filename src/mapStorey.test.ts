@@ -19,6 +19,7 @@ const props: MapCoreProps = {
   terrain: { '2,2': 'pillar', '1005,5': 'water' },
   elevation: { '1006,6': 2 },
   sprung: ['2,3', '1004,5'],
+  ways: [{ at: { x: 2, y: 2 }, label: 'Out' }, { at: { x: 1003, y: 6 }, label: 'Up' }],
   tokens: [
     token('a', 3),
     token('b', 1005, { walk: { seq: 1, route: [{ x: 3, y: 4 }, { x: 4, y: 4 }, { x: 1004, y: 4 }, { x: 1005, y: 4 }] }, lunge: { seq: 1, toward: { x: 4, y: 4 } } }),
@@ -44,6 +45,7 @@ describe('one storey as a map', () => {
     expect(shown.terrain).toEqual({ '5,5': 'water', '4,4': 'stairs' });
     expect(shown.elevation).toEqual({ '6,6': 2 });
     expect(shown.sprung).toEqual(['4,5']);
+    expect(shown.ways).toEqual([{ at: { x: 3, y: 6 }, label: 'Up' }]);
     expect(shown.zones).toEqual([]);
     expect(shown.sight).toEqual([]);
     expect(shown.reach).toEqual([{ at: { x: 4, y: 4 }, dash: true }]);

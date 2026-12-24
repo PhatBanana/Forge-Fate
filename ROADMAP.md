@@ -263,8 +263,8 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
   one in the turn at the bottom of the screen is used up as it should be.
 - `[x]` **Scenes that keep** — §189: several maps to a table, each left as it was, a fight half
   way through included, and the party taken from one to another.
-- `[ ]` **Ways out on the map.** **M**. A stair or a door marked as leading to another scene, so
-  the party leaves by it and arrives at the other end of it.
+- `[x]` **Ways out on the map** — §190: a square that leads to another scene, for the party to
+  leave by and come back by.
 - `[ ]` **Shared journals and handouts.** **L**. What the party has found, quests, and people.
 - `[ ]` **Reactions from a seat.** **M**. A prompt on the phone on somebody else's turn.
 - `[ ]` **A long spell list on a phone.** **S**. It is one row that slides. It wants groups and

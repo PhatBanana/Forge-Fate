@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { ConfirmButton, Panel } from './shared';
 import { isRunning } from '../encounter';
 import type { EncounterState } from '../encounter';
+import { placeName } from '../engine/storeys';
 import type { Scene } from '../scenes';
+import type { WayHere } from '../ways';
 import type { SavedDungeon } from '../dungeons';
 import type { SavedEncounter } from '../encounters';
 
@@ -32,6 +34,9 @@ export function ScenesPanel({
   encounter,
   dungeons,
   fights,
+  ways,
+  onWay,
+  onRemoveWay,
   onGo,
   onAdd,
   onRename,
@@ -43,6 +48,10 @@ export function ScenesPanel({
   encounter: EncounterState;
   dungeons: SavedDungeon[];
   fights: SavedEncounter[];
+  /** §190: the ways out of the map on the table. */
+  ways: WayHere[];
+  onWay: (to: string, wayId?: string) => void;
+  onRemoveWay: (id: string) => void;
   onGo: (id: string, withParty: boolean) => void;
   onAdd: (name: string, from: SceneFrom) => void;
   onRename: (id: string, name: string) => void;
@@ -96,6 +105,14 @@ export function ScenesPanel({
                 <button className="btn btn-sm btn-primary" aria-label={`Go to ${scene.name}`} onClick={() => onGo(scene.id, bring)}>
                   Go
                 </button>
+                <button
+                  className="btn btn-sm"
+                  aria-label={`Put a way to ${scene.name} on this map`}
+                  title="Then click the square on this map it leaves from: a stair, a door, the edge of the road"
+                  onClick={() => onWay(scene.id)}
+                >
+                  Way there
+                </button>
                 <ConfirmButton
                   label="Delete"
                   confirmLabel="Really delete"
@@ -112,6 +129,27 @@ export function ScenesPanel({
           <input type="checkbox" checked={bring} onChange={(e) => setBring(e.target.checked)} />
           <span>The party comes along</span>
         </label>
+      )}
+      {ways.length > 0 && (
+        <ul className="scene-ways" aria-label="Ways out of this map">
+          {ways.map(({ id, to, at }) => (
+            <li key={id}>
+              <span>
+                Way to <b>{to.name}</b>: {at ? placeName(at) : 'not on this map yet'}
+              </span>
+              <button
+                className="btn btn-sm"
+                aria-label={`${at ? 'Move' : 'Place'} the way to ${to.name}`}
+                onClick={() => onWay(to.id, id)}
+              >
+                {at ? 'Move' : 'Place'}
+              </button>
+              <button className="btn btn-sm" aria-label={`Remove the way to ${to.name}`} onClick={() => onRemoveWay(id)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       <form
         className="row scene-new"

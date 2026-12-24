@@ -26,10 +26,11 @@ import {
 import type { Zone, ZoneEffect, ZoneShape } from '../zones';
 import { simulate } from '../engine/simulate';
 import { makeRng } from '../engine/dungeon';
-import { planDeployment } from '../engine/deploy';
+import { planDeployment, squaresBeside } from '../engine/deploy';
 import { addScene, enterScene, leaveScene, removeScene, renameScene, scenesOf } from '../scenes';
 import { ScenesPanel } from './ScenesPanel';
 import type { SceneFrom } from './ScenesPanel';
+import { addWay, placeWay, removeWay, waysHere } from '../ways';
 import { randomSeed } from '../engine/dungeon';
 import { applyDungeon, beginDelve, loadDungeons } from '../dungeons';
 import { loadEncounters, loadIntoPlay, saveEncounters } from '../encounters';
@@ -339,6 +340,8 @@ type Tool =
   | { kind: 'light'; lightKind: string }
   /** The mark brush: each click toggles a marked square. */
   | { kind: 'mark' }
+  /** §190: a way to another scene, waiting for its square on this one. */
+  | { kind: 'way'; to: string; id?: string }
   /** The walk: clicks spend feet, and only the active combatant's. */
   | { kind: 'walk' }
   /** A spell on the ground: what it is, waiting for where. */
@@ -673,7 +676,7 @@ export function TableTab({
      the map memos it plans against are the delve's map, not the old one. */
   const [delveDeploying, setDelveDeploying] = useState(false);
   /** §189: a scene has just been gone to, and these still need a square. */
-  const [arriving, setArriving] = useState<'party' | 'everybody' | null>(null);
+  const [arriving, setArriving] = useState<{ who: 'party' | 'everybody'; by?: string } | null>(null);
   /*
     §92: queued plans - what a player wants to do when their turn comes,
     composed while somebody else's turn runs. Ephemeral BY DESIGN, and the
@@ -980,6 +983,16 @@ export function TableTab({
   }, [authored, dungeon]);
   const art = useMemo(() => artOf(encounter.mapArt), [encounter.mapArt]);
 
+  const { scenes, here } = scenesOf(roster);
+  const ways = waysHere(roster);
+  /** §190: somebody of the party standing at a way out, and which. */
+  const leaving = ways
+    .map((way) => ({
+      way,
+      who: encounter.combatants.find((c) => c.kind === 'character' && c.at && way.at && keyOf(c.at) === keyOf(way.at))!,
+    }))
+    .find(({ who }) => who);
+
   const paintAt = (at: Square) => {
     /*
       §89: the mark tool ahead of everything - like the light, it is a tool
@@ -996,6 +1009,16 @@ export function TableTab({
           objective: { ...current, squares: toggleMark(current.squares, at) },
         });
       }
+      return;
+    }
+    // Stays in hand when the square will not do, so the next click can.
+    if (tool?.kind === 'way') {
+      if (!walkable(sightContext, at)) return say?.('Nobody could stand there.');
+      if (ways.some((way) => way.id !== tool.id && way.at && keyOf(way.at) === keyOf(at))) {
+        return say?.('There is a way out there already.');
+      }
+      setTool(null);
+      commit(tool.id ? placeWay(roster, tool.id, at) : addWay(roster, tool.to, at));
       return;
     }
     // A light being placed claims the click first: it is the simplest tool
@@ -2675,6 +2698,8 @@ export function TableTab({
    */
   const leadsTo = (at: Square): string | null => {
     const ends = stairsFrom(dungeon.flights, at).map((end) => storeyOf(end) + 1);
+    const way = ways.find((one) => one.at && keyOf(one.at) === keyOf(at) && (!partyVisible || encounter.explored?.includes(keyOf(at)) || partyVisible.has(keyOf(at))));
+    if (way) return `the way to ${way.to.name}`;
     return ends.length ? `stairs to floor ${ends.sort().join(' and floor ')}` : null;
   };
   const cursorSays = ((): string => {
@@ -3577,17 +3602,28 @@ export function TableTab({
     it the map's law - walkable, and not already stood on - and folds every
     placement into one write.
   */
-  const seatPlan = (everybody = true) => {
+  const seatPlan = (everybody = true, beside?: Square) => {
     const occupied = new Set(
       encounter.combatants.filter((c) => c.at).map((c) => keyOf(c.at!)),
     );
     const placeless = encounter.combatants.filter((c) => !c.at);
-    const plan = planDeployment(
+    const party = placeless.filter((c) => c.kind === 'character').map((c) => c.id);
+    // §190: round the end of the way they came by, and the rest as ever.
+    const near = new Map<string, Square>();
+    if (beside) {
+      const ends = ways.flatMap((way) => (way.at ? [keyOf(way.at)] : []));
+      squaresBeside(sightContext, beside, new Set([...occupied, ...ends]))
+        .slice(0, party.length)
+        .forEach((at, i) => near.set(party[i], at));
+      for (const at of [beside, ...near.values()]) occupied.add(keyOf(at));
+    }
+    const rest = planDeployment(
       dungeon,
       (at) => walkable(sightContext, at) && !occupied.has(keyOf(at)),
-      placeless.filter((c) => c.kind === 'character').map((c) => c.id),
+      party.filter((id) => !near.has(id)),
       everybody ? placeless.filter((c) => c.kind === 'monster').map((c) => c.id) : [],
     );
+    const plan = new Map([...near, ...rest]);
     let next = encounter;
     for (const [id, at] of plan) next = placeCombatant(next, id, at);
     return { plan, next };
@@ -3625,15 +3661,21 @@ export function TableTab({
    * other leaving goes by. A plan or a chosen target names somebody on the map
    * being left, and on the next one the same id is somebody else.
    */
-  const moveTo = (from: Roster, id: string, withParty: boolean): Roster => {
+  const moveTo = (from: Roster, id: string, withParty: boolean, byWay: boolean): Roster => {
     if (!withParty) return enterScene(from, id);
     const { roster: left, gone } = leaveScene(from);
-    return enterScene(settleAfflictions(fight, from, left, defaultRng), id, gone);
+    return enterScene(settleAfflictions(fight, from, left, defaultRng), id, gone, byWay);
   };
-  const goToScene = (from: Roster, id: string, withParty: boolean, change = (at: typeof encounter) => at) => {
+  const goToScene = (
+    from: Roster,
+    id: string,
+    withParty: boolean,
+    change = (at: typeof encounter) => at,
+    by?: string,
+  ) => {
     const scene = scenesOf(from).scenes.find((s) => s.id === id);
     if (!scene) return;
-    const next = moveTo(from, id, withParty);
+    const next = moveTo(from, id, withParty, !!by);
     commit(updateEncounter(next, change(activeEncounter(next))));
     setPlans([]);
     setTool(null);
@@ -3643,7 +3685,7 @@ export function TableTab({
     setBoardAt(null);
     setStorey(0);
     setCamera(WHOLE_MAP); // a fight in progress closes in on itself
-    setArriving(scene.fresh ? 'everybody' : 'party');
+    setArriving({ who: scene.fresh ? 'everybody' : 'party', by });
     say?.(`${scene.name} is on the table.`);
   };
   /** Bare ground under the light this table is playing by. */
@@ -3669,8 +3711,18 @@ export function TableTab({
   useEffect(() => {
     if (!arriving) return;
     setArriving(null);
-    const { plan, next } = seatPlan(arriving === 'everybody');
-    if (plan.size) writeRoster(updateEncounter(roster, next));
+    const everybody = arriving.who === 'everybody';
+    const way = ways.find((one) => one.id === arriving.by);
+    // Nobody has said where a new way comes out, so it is where a deployment
+    // would have put the first of them, and is there to go back by.
+    const first = encounter.combatants.find((c) => c.kind === 'character' && !c.at);
+    const end = way && (way.at ?? (first && seatPlan(false).plan.get(first.id)));
+    const { plan, next } = seatPlan(everybody, end);
+    if (end) setStorey(storeyOf(end));
+    if (plan.size) {
+      const seated = updateEncounter(roster, next);
+      writeRoster(way && end && !way.at ? placeWay(seated, way.id, end) : seated);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arriving]);
 
@@ -4934,6 +4986,29 @@ export function TableTab({
             </button>
           </div>
         )}
+        {tool?.kind === 'way' && (
+          <div className="hud-aim-row">
+            <button type="button" className="hud-aim-banner" onClick={() => setTool(null)} title="Press to cancel">
+              The way to {scenes.find((s) => s.id === tool.to)?.name}: <b>click the square it leaves from</b> — Esc cancels
+            </button>
+          </div>
+        )}
+        {/* §190: asked, never done for them. One of the party on the stairs is
+            not the party gone down them, and the DM is who can tell. */}
+        {(!tool || tool.kind === 'walk') && leaving && (
+          <div className="hud-aim-row" role="status">
+            <span className="hud-aim-banner">
+              {nameOf(leaving.who)} is at the way to <b>{leaving.way.to.name}</b>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => goToScene(roster, leaving.way.to.id, true, undefined, leaving.way.id)}
+            >
+              Take the party through
+            </button>
+          </div>
+        )}
         {(() => {
           /* One props object, two cameras: the flat map that prints and
              paints, and the 3D board. Same tokens, same washes, same
@@ -4948,6 +5023,7 @@ export function TableTab({
                sprung means. Armed ones are not, and `authoring` stays off:
                this is the table's map, not the workshop's. */
             sprung: encounter.sprung,
+            ways: ways.flatMap(({ at, to }) => (at ? [{ at, label: to.name }] : [])),
             // While aiming, each targetable token carries its odds - the
             // same number the chip shows, floated over the head X-COM puts
             // it on.
@@ -5022,7 +5098,7 @@ export function TableTab({
             cursor:
               pointer.cursor ??
               boardAt ??
-              (tool?.kind === 'zone' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
+              (tool?.kind === 'zone' || tool?.kind === 'way' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
             note: rulerNote,
             noteAt: measuring?.to ?? null,
             ruler: measuring ? { points: measuring.points } : null,
@@ -5246,7 +5322,6 @@ export function TableTab({
       </div>
   );
 
-  const { scenes, here } = scenesOf(roster);
   const scenesPanel = (
     <ScenesPanel
       scenes={scenes}
@@ -5254,10 +5329,22 @@ export function TableTab({
       encounter={encounter}
       dungeons={dungeonLibrary}
       fights={library}
+      ways={ways}
+      onWay={(to, id) => {
+        setTool({ kind: 'way', to, id });
+        setDrawer(null); // it lies over the squares this is about to need
+      }}
+      onRemoveWay={(id) => {
+        setTool(drop('way'));
+        commit(removeWay(roster, id));
+      }}
       onGo={(id, withParty) => goToScene(roster, id, withParty)}
       onAdd={addSceneFrom}
       onRename={(id, name) => commit(renameScene(roster, id, name))}
-      onRemove={(id) => commit(removeScene(roster, id))}
+      onRemove={(id) => {
+        setTool(drop('way'));
+        commit(removeScene(roster, id));
+      }}
     />
   );
 
@@ -6767,6 +6854,7 @@ export function TableTab({
         else if (tool?.kind === 'grab') setGrab(null);
         else if (tool?.kind === 'light') setPlacingLight(null);
         else if (tool?.kind === 'mark') setPlacingMark(false);
+        else if (tool?.kind === 'way') setTool(null);
         else if (tool?.kind === 'walk') setMoveArmed(false);
         else if (tool?.kind === 'zone') setPlacing(null);
         else if (saveResults) setSaveResults(null);

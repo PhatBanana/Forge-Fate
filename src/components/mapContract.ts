@@ -41,6 +41,8 @@ export interface MapCoreProps {
   /** §81: traps already set off, by square key, drawn for everyone -
       that is what being sprung means, in every projection. */
   sprung?: string[];
+  /** §190: ways out to another scene. Only the DM's are named. */
+  ways?: { at: Square; label?: string }[];
   tokens?: Token[];
   /** What the DM painted onto squares. See `terrain.ts`. */
   terrain?: TerrainMap;

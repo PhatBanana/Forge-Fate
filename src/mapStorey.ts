@@ -116,6 +116,7 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
       return pieces.length ? pieces.map((p) => ({ ...p, x: p.x - storey * STOREY })) : undefined;
     }),
     sprung: props.sprung?.map((key) => localKey(key, storey)).filter((key) => key !== null),
+    ways: props.ways?.filter((way) => is(way.at)).map((way) => ({ ...way, at: onto(way.at, 0) })),
     tokens: props.tokens?.filter((t) => is(t.at)).map(token),
     sight: pairs(props.sight),
     intents: pairs(props.intents),

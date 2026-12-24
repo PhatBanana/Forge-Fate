@@ -99,6 +99,8 @@ const REACH = tintOf(0x58b7e8, 0.32);
 const DASH = tintOf(0xe7b24a, 0.26);
 const ZONES = [tintOf(0xe0452f, 0.4), tintOf(0x3fae52, 0.4), tintOf(0x4b83e0, 0.4), tintOf(0xa35bd0, 0.4)];
 /** Ground found before and not in sight now. */
+/** §190: the same blue the plan draws a way out in. */
+const WAY = 0x3f93c9;
 const KNOWN = new Color(0.36, 0.37, 0.44);
 const GLOOM = {
   dim: new Color(0.6, 0.62, 0.78),
@@ -239,6 +241,7 @@ export class World {
       this.changed('elevation', JSON.stringify(props.elevation)),
       this.changed('known', fog && [...fog.explored].join(' ')),
       this.changed('sprung', props.sprung?.join(' ')),
+      this.changed('ways', props.ways?.map((way) => keyOf(way.at)).join(' ')),
       this.changed('seen', fog && [...fog.visible].join(' ')),
       this.changed('gloom', JSON.stringify(props.gloom)),
     ].includes(true);
@@ -448,6 +451,26 @@ export class World {
         bar.rotation.y = turn;
         this.land.add(bar);
       }
+    }
+
+    // §190: a way out, the plan's frame and arrow laid on the floor.
+    for (const { at } of props.ways ?? []) {
+      if (fog && !fog.explored.has(keyOf(at))) continue;
+      const sign = new Group();
+      const lay = (name: string, make: () => BufferGeometry, x: number, z: number, turn = 0) => {
+        const mesh = new Mesh(this.solid(name, make), this.flat(WAY, 1));
+        mesh.position.set(x, 0, z);
+        mesh.rotation.y = turn;
+        sign.add(mesh);
+      };
+      for (const side of [-0.42, 0.42]) {
+        lay('waySide', () => new BoxGeometry(0.92, 0.05, 0.08), 0, side);
+        lay('waySide', () => new BoxGeometry(0.92, 0.05, 0.08), side, 0, Math.PI / 2);
+        lay('wayBarb', () => new BoxGeometry(0.32, 0.05, 0.09), 0.13, side / 4, (Math.sign(side) * Math.PI) / 4);
+      }
+      lay('wayShaft', () => new BoxGeometry(0.44, 0.05, 0.09), 0, 0);
+      sign.position.set(at.x + 0.5, ground.floorAt(at) + 0.03, at.y + 0.5);
+      this.land.add(sign);
     }
   }
 

@@ -276,6 +276,7 @@ export function SeatBoard({
     terrain: board.terrain,
     elevation: board.elevation,
     sprung: board.sprung,
+    ways: board.ways?.map((at) => ({ at })),
     gloom: board.gloom,
     zones:
       area && placed
@@ -349,6 +350,8 @@ export function SeatBoard({
                     : 'Tap somebody lit, or a name below.'
               : chosen
               ? 'Tap the square again, or press the button.'
+              : board.ways?.some((at) => keyOf(at) === here)
+              ? 'You are at a way out. The DM takes the party through.'
               : running
                 ? 'Tap a lit square to move there.'
                 : 'Tap anywhere you have been to walk there.';

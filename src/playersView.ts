@@ -14,6 +14,7 @@ import { eyesOf } from './fightSight';
 import { currentCombatant, isRunning, sortCombatants } from './encounter';
 import type { Combatant, EncounterState, Square } from './encounter';
 import type { Roster } from './storage';
+import { waysHere } from './ways';
 import { hydrateElevation, hydrateTerrain, keyOf } from './terrain';
 import type { ElevationMap, TerrainMap } from './terrain';
 import { zoneSquares } from './zones';
@@ -51,6 +52,8 @@ export interface PlayersBoard {
   terrain: TerrainMap;
   elevation: ElevationMap;
   sprung: string[];
+  /** §190: ways out they have found. Where one goes is the DM's to say. */
+  ways?: Square[];
   gloom: Record<string, Exclude<LightLevel, 'bright'>>;
   zones: MapZone[];
   tokens: Token[];
@@ -376,6 +379,10 @@ export function playersView({
     if ((!known || known.has(key)) && !secret?.has(key)) found.add(key);
   }
 
+  const ways = waysHere(roster).flatMap(({ at }) =>
+    at && (!known || known.has(keyOf(at))) && !secret?.has(keyOf(at)) ? [{ x: at.x, y: at.y }] : [],
+  );
+
   const active = currentCombatant(encounter);
   const walker = moves && active?.kind === 'character' && active.at ? active : null;
 
@@ -390,6 +397,7 @@ export function playersView({
       terrain: only(encounter.terrain, known),
       elevation: only(encounter.elevation, known),
       sprung: (encounter.sprung ?? []).filter((key) => !known || known.has(key)),
+      ...(ways.length && { ways }),
       gloom: only(gloom, known),
       zones: (encounter.zones ?? []).flatMap((zone) => {
         const squares = zoneSquares(zone).filter((at) => !visible || visible.has(keyOf(at)));
@@ -501,6 +509,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     terrain: hydrateTerrain(raw.terrain) ?? {},
     elevation: hydrateElevation(raw.elevation) ?? {},
     sprung: listOf(raw.sprung, isText),
+    ways: listOf(raw.ways, isSquare),
     gloom: Object.fromEntries(
       Object.entries(isObject(raw.gloom) ? raw.gloom : {}).filter(([, level]) =>
         ['dim', 'dark', 'magical-dark'].includes(level as string),

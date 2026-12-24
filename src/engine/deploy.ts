@@ -1,3 +1,6 @@
+import { walkMap } from './path';
+import { walkable } from './sight';
+import type { SightContext } from './sight';
 import { storeyOf } from './storeys';
 import type { Dungeon, Room } from './dungeon';
 
@@ -170,4 +173,20 @@ export function planDeployment(
   }
 
   return placed;
+}
+
+/**
+ * §190: squares to stand on around the end of a way, nearest on foot first. Never
+ * the end itself, or any other: standing on one is how somebody says they are
+ * leaving, and nobody arrives meaning to go straight back.
+ */
+export function squaresBeside(ctx: SightContext, at: Square, taken: ReadonlySet<string>): Square[] {
+  return [...walkMap(ctx, at, Infinity).cost]
+    .sort(([, a], [, b]) => a - b)
+    .filter(([key]) => !taken.has(key))
+    .map(([key]) => {
+      const [x, y] = key.split(',').map(Number);
+      return { x, y };
+    })
+    .filter((square) => walkable(ctx, square));
 }

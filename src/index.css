@@ -5174,6 +5174,19 @@ dl.detail-list {
   stroke-dasharray: none;
 }
 
+/* §190: a way out to another scene. */
+.dmap-way {
+  fill: none;
+  stroke: #3f93c9;
+  stroke-width: 0.09;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dmap-way rect {
+  fill: rgba(63, 147, 201, 0.22);
+}
+
 /* §81: the DM's own list of what the party has not found yet, in the Field
    drawer. Dashed, like the hidden rooms it is about. */
 .btl-secrets {
@@ -11007,6 +11020,26 @@ body:has(.hud-aim-row) .btl-tail {
   padding: 0 4px;
   font-size: 12px;
   color: var(--text-dim);
+}
+
+.scene-ways {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.scene-ways li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.scene-ways li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .scene-here {

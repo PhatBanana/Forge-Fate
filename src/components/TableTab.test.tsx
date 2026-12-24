@@ -25,6 +25,7 @@ import {
 } from '../campaign';
 import type { MonsterCombatant } from '../encounter';
 import { DEFAULT_SEED, MAP_SIZES, generateDungeon } from '../engine/dungeon';
+import { waysHere } from '../ways';
 import { setWebGlProbeForTests } from '../engine/gl/context';
 
 /**
@@ -588,6 +589,53 @@ describe('§189: scenes', () => {
     await user.click(screen.getByRole('button', { name: 'Go to The first map' }));
     expect(view.encounter.mapSeed).toBe(home.mapSeed);
     expect(view.encounter.combatants[0].at).toEqual(home.combatants[0].at);
+  });
+
+  it('§190: leaves by a way out and arrives at the other end of it', async () => {
+    const clickSquare = (x: number, y: number) => {
+      boxMap();
+      fireEvent.pointerDown(mapEl(), { clientX: (x + 0.5) * 10, clientY: (y + 0.5) * 10 });
+    };
+    const stand = (at: { x: number; y: number }) =>
+      act(() => view.onChange(updateEncounter(view.roster, placeCombatant(view.encounter, view.encounter.combatants[0].id, at))));
+    const user = userEvent.setup();
+    const view = setup(party());
+    await open(user, 'Party');
+    await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
+    await open(user, 'Field');
+    await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
+    await user.type(screen.getByLabelText('Name of the new scene'), 'The cellar{Enter}');
+    const home = view.encounter;
+    const { x, y } = home.combatants[0].at!;
+
+    // In rock it stays in hand; on the floor it is put down.
+    await user.click(screen.getByRole('button', { name: 'Put a way to The cellar on this map' }));
+    await act(async () => {});
+    clickSquare(0, 0);
+    expect(view.roster.ways).toBeUndefined();
+    clickSquare(x + 1, y);
+    expect(waysHere(view.roster)[0].at).toEqual({ x: x + 1, y });
+    expect(screen.queryByRole('button', { name: 'Take the party through' })).toBeNull();
+
+    stand({ x: x + 1, y });
+    const before = view.encounter;
+    await user.click(screen.getByRole('button', { name: 'Take the party through' }));
+    expect(view.encounter.mapSeed).not.toBe(home.mapSeed);
+    // The way back is where they came in, and they are beside it, not on it.
+    const back = waysHere(view.roster)[0];
+    const near = (at: { x: number; y: number }, to: { x: number; y: number }) => Math.max(Math.abs(at.x - to.x), Math.abs(at.y - to.y));
+    expect(back.to.name).toBe('The first map');
+    expect(near(view.encounter.combatants[0].at!, back.at!)).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Take the party through' })).toBeNull();
+
+    // And one undo is the whole of it.
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(view.encounter).toEqual(before);
+    await user.click(screen.getByRole('button', { name: 'Take the party through' }));
+    stand(back.at!);
+    await user.click(screen.getByRole('button', { name: 'Take the party through' }));
+    expect(view.encounter.mapSeed).toBe(home.mapSeed);
+    expect(near(view.encounter.combatants[0].at!, { x: x + 1, y })).toBe(1);
   });
 });
 

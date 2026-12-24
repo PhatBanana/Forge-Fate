@@ -10553,3 +10553,33 @@ lays the map over the only one when it has not. Taking the last token off a map 
 map away as well. It does not now.
 
 Gates: `scratchpad/run189.mjs`, a DM with two maps and a phone that hears of one at a time.
+
+## 190. Ways out
+
+Scenes (§189) were changed from a list. A party that walked down the cellar stairs stood on them
+while the DM opened a drawer, and came back up in the middle of the hall, where they had been
+standing an hour ago.
+
+**A way is one thing with two ends** (`ways.ts`), a square on each of two maps. "Way there" beside
+a scene in the Field drawer, then a click on the square it leaves from. Only the near end has to be
+said: the far one is where the party first comes in, and it is there to go back by. The DM can move
+either.
+
+**The DM is asked.** When one of the party stands on it the board says who and where to, with a
+button that takes everybody. It does nothing by itself, because one of them on the stairs is not
+all of them gone down. They arrive beside the other end, nearest first and never through a wall,
+and not on it, so nobody is asked to go straight back. One undo is the whole of it.
+
+It is kept on the roster beside the scenes and not on either map. Two markers that named each other
+could disagree, and a saved fight would have carried the name of a scene the next table has not
+got. An end remembers which ground it was put on, so a map that is replaced has no stair hanging
+over the new one, and an undo that brings the map back brings the stair.
+
+**A phone sees the way and not where it goes.** It is sent the squares they have found and nothing
+else, and a player standing on one is told that the DM takes them through. A secret way is one the
+DM puts down when it is found.
+
+The party still goes together. Some going and some staying would be two maps in play at once, and
+there is one table.
+
+Gates: `scratchpad/run190.mjs`, down and up again with a phone watching.

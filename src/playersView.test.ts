@@ -10,6 +10,7 @@ import { seen } from './engine/furniture';
 import { lightingOf, partyVisible } from './fightSight';
 import { fixtureMonster, viewOf } from './test/fight';
 import { addScene } from './scenes';
+import { addWay } from './ways';
 import { fighter, rosterOf, wizard } from './test/factories';
 import {
   boardDungeon,
@@ -210,6 +211,18 @@ describe('the place, as far as it is known', () => {
   it('shows a sprung trap, without the DM’s words for it', () => {
     const { board } = share(fight((e) => ({ ...e, sprung: ['5,5'] })));
     expect(board.layout.traps).toEqual([{ x: 5, y: 5, note: undefined }].map(({ x, y }) => ({ x, y })));
+  });
+
+  it('§190: shows a way out they have found, and not where it goes', () => {
+    const { roster, id } = addScene(fight(), 'SECRET-CRYPT', emptyEncounter());
+    const found = addWay(addWay(addWay(roster, id, { x: 3, y: 2 }), id, { x: 22, y: 17 }), id, { x: 2, y: 21 });
+    const { board, roster: sent } = share(found);
+    expect(board.ways).toEqual([{ x: 3, y: 2 }]);
+    expect(JSON.stringify([board, sent])).not.toMatch(/SECRET-CRYPT/);
+    expect(readBoard(JSON.parse(JSON.stringify(board)))!.ways).toEqual(board.ways);
+    // The one in the vault nobody has found stays out with the fog off too.
+    const open = updateEncounter(found, { ...activeEncounter(found), fog: false });
+    expect(share(open).board.ways).toEqual([{ x: 3, y: 2 }, { x: 22, y: 17 }]);
   });
 
   it('gives each character their own eyes', () => {
