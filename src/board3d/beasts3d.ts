@@ -2330,8 +2330,8 @@ export const SHAPES: Record<string, (c: Coat) => Parts> = { ...BEASTS, ...MONSTE
  */
 export const SHAPE_WORDS: Record<string, string> = {
   /* people */
-  humanoid: 'goblin hobgoblin bugbear gnoll sahuagin',
-  soldier: 'guard guard-captain knight veteran warrior-veteran warrior-infantry',
+  humanoid: 'goblin hobgoblin bugbear gnoll sahuagin kobold grimlock',
+  soldier: 'guard guard-captain knight veteran warrior-veteran warrior-infantry half-dragon',
   brigand: 'bandit bandit-captain assassin spy scout thug tough pirate pirate-captain vampire-familiar',
   caster: 'acolyte priest priest-acolyte mage archmage druid cultist cult-fanatic cultist-fanatic',
   brute: 'berserker gladiator tribal-warrior',
