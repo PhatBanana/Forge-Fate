@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Board miniatures</title>
+    <style>
+      html, body { margin: 0; background: #20242c; overflow: hidden; }
+      canvas { display: block; }
+      span {
+        position: fixed; transform: translate(-50%, 0); pointer-events: none;
+        font: 12px system-ui, sans-serif; color: #c8cedb; white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Every miniature on a disc, for looking at. Served by vite from the
+      project root:  npx vite --port 4311
+      then /scratchpad/figures.html?set=heroes&down=50&yaw=0
+
+      set    heroes | beasts | all | sizes
+      only   comma separated class ids or families, instead of a set
+      cols   columns in the grid
+      down   camera angle below the horizon, degrees
+      yaw    turn every figure, degrees (180 shows their backs)
+    -->
+    <script type="module">
+      import * as THREE from 'three';
+      import { beastFigure, figureHeight, heroFigure } from '/src/board3d/figures.ts';
+      import { FAMILIES, beastArtOf } from '/src/engine/beasts.ts';
+
+      const query = new URLSearchParams(location.search);
+      const set = query.get('set') ?? 'all';
+      const down = Number(query.get('down') ?? 50);
+      const yaw = (Number(query.get('yaw') ?? 0) * Math.PI) / 180;
+
+      const CLASSES = [
+        'artificer', 'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger',
+        'rogue', 'sorcerer', 'warlock', 'wizard', 'reckoner', 'harrier', 'marshal', 'adept', 'commoner',
+      ];
+      /* A monster people meet for each family, so the colours are real ones. */
+      const SAMPLE = {
+        humanoid: ['goblin', 'humanoid', 'Small'],
+        beast: ['wolf', 'beast', 'Medium'],
+        dragon: ['adult-red-dragon', 'dragon', 'Huge'],
+        undead: ['skeleton', 'undead', 'Medium'],
+        giant: ['hill-giant', 'giant', 'Huge'],
+        fiend: ['balor', 'fiend', 'Huge'],
+        celestial: ['deva', 'celestial', 'Medium'],
+        fey: ['dryad', 'fey', 'Medium'],
+        elemental: ['fire-elemental', 'elemental', 'Large'],
+        construct: ['iron-golem', 'construct', 'Large'],
+        plant: ['treant', 'plant', 'Huge'],
+        ooze: ['ochre-jelly', 'ooze', 'Large'],
+        aberration: ['aboleth', 'aberration', 'Large'],
+        swarm: ['swarm-of-rats', 'swarm of Tiny beasts', 'Medium'],
+        monstrosity: ['owlbear', 'monstrosity', 'Large'],
+      };
+      const art = (family, size) => {
+        const [id, type, real] = SAMPLE[family];
+        return beastArtOf({ id, type, size: size ?? real });
+      };
+
+      const hero = (id) => ({ name: id, geometry: heroFigure(id), scale: 1 });
+      const beast = (family, size = 'Medium') => {
+        const a = art(family, size);
+        return { name: family, geometry: beastFigure(a), scale: a.scale };
+      };
+
+      let figures;
+      const only = query.get('only');
+      if (only) figures = only.split(',').map((name) => (FAMILIES.includes(name) ? beast(name) : hero(name)));
+      else if (set === 'heroes') figures = CLASSES.map(hero);
+      else if (set === 'beasts') figures = FAMILIES.map((f) => beast(f));
+      else if (set === 'sizes') figures = [hero('fighter'), ...FAMILIES.map((f) => beast(f, SAMPLE[f][2]))];
+      else figures = [...CLASSES.map(hero), ...FAMILIES.map((f) => beast(f))];
+
+      const cols = Number(query.get('cols') ?? 6);
+      const gap = set === 'sizes' && !only ? 3 : 1.45;
+      /* a low camera needs deeper rows, or the front one hides the back */
+      const deep = down < 40 ? gap * 2.2 : gap * 1.1;
+      const rows = Math.ceil(figures.length / cols);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.shadowMap.enabled = true;
+      document.body.append(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x20242c);
+      scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a3d30, 1.6));
+      const sun = new THREE.DirectionalLight(0xfff0d8, 2.0);
+      sun.position.set(4, 9, 6);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(4096, 4096);
+      sun.shadow.bias = -0.0005;
+      sun.shadow.normalBias = 0.01;
+      const reach = Math.max(cols, rows) * gap * 1.2;
+      Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far: 50 });
+      scene.add(sun);
+
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x565b63 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.07;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const disc = new THREE.MeshLambertMaterial({ color: 0x2c2f36 });
+      const labels = [];
+      let worst = 0;
+      figures.forEach((figure, i) => {
+        const x = ((i % cols) - (cols - 1) / 2) * gap;
+        const z = (Math.floor(i / cols) - (rows - 1) / 2) * deep;
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * figure.scale, 0.44 * figure.scale, 0.07, 32), disc);
+        base.position.set(x, -0.035, z);
+        base.receiveShadow = true;
+        const mesh = new THREE.Mesh(figure.geometry, paint);
+        mesh.position.set(x, 0, z);
+        mesh.rotation.y = yaw;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(base, mesh);
+        const span = document.createElement('span');
+        const triangles = figure.geometry.getAttribute('position').count / 3;
+        worst = Math.max(worst, triangles);
+        span.textContent = `${figure.name} ${triangles}`;
+        document.body.append(span);
+        labels.push({ span, at: new THREE.Vector3(x, 0, z + 0.5 * figure.scale), top: figureHeight(figure.geometry) });
+      });
+
+      /* Far off with a narrow lens, much as a tactical camera sits, fitted
+         to whatever the grid turned out to be. */
+      const camera = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, 0.1, 400);
+      const pitch = (down * Math.PI) / 180;
+      const tall = Math.max(...labels.map((l) => l.top));
+      const target = new THREE.Vector3(0, tall * 0.35, 0.1);
+      const halfW = (cols * gap) / 2 + (cols > 3 ? 1 : 0.15);
+      const halfH = (rows * deep * Math.sin(pitch) + tall * Math.cos(pitch)) / 2 + 0.2;
+      const tan = Math.tan((camera.fov * Math.PI) / 360);
+      /* the near row is magnified, more so in a big grid seen from low down */
+      const distance = Math.max(halfH / tan, halfW / (tan * camera.aspect)) * (cols > 4 && down < 45 ? 1.18 : 1);
+      camera.position.set(0, target.y + Math.sin(pitch) * distance, target.z + Math.cos(pitch) * distance);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+
+      renderer.render(scene, camera);
+      for (const { span, at } of labels) {
+        const p = at.clone().project(camera);
+        span.style.left = `${((p.x + 1) / 2) * innerWidth}px`;
+        span.style.top = `${((1 - p.y) / 2) * innerHeight}px`;
+      }
+      console.log(`figures ${figures.length}, most triangles ${worst}`);
+      window.__ready = true;
+    </script>
+  </body>
+</html>
