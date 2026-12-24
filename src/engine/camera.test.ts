@@ -25,7 +25,7 @@ import { toUserSpace } from './letterbox';
 
 // The flat map: 48 x 36 squares of 14, origin at zero.
 const flat: Frame = { x0: 0, y0: 0, w: 672, h: 504 };
-// The isometric map reserves headroom above the drawing for tall terrain, so
+// A drawing whose origin is not nought, which the camera must not assume, so
 // its origin is negative on y. Rotating it changes every one of these numbers.
 const iso: Frame = { x0: 0, y0: -40, w: 600, h: 400 };
 
@@ -34,7 +34,7 @@ describe('scale 1 is the identity', () => {
     expect(viewBoxFor(WHOLE_MAP, flat)).toEqual({ x: 0, y: 0, width: 672, height: 504 });
   });
 
-  it("gives the isometric map back its negative origin", () => {
+  it("gives the offset frame back its negative origin", () => {
     expect(viewBoxFor(WHOLE_MAP, iso)).toEqual({ x: 0, y: -40, width: 600, height: 400 });
   });
 
@@ -182,7 +182,7 @@ describe('zoom keeps the anchor under the cursor', () => {
     expect(view.y + view.height).toBeCloseTo(flat.h, 6);
   });
 
-  it('works on the isometric frame too, negative origin and all', () => {
+  it('works on an offset frame too, negative origin and all', () => {
     const isoBox = { left: 0, top: 0, width: 600, height: 400 };
     const from: Camera = { cx: 0.5, cy: 0.5, scale: 2 };
     const before = toUserSpace(isoBox, viewBoxFor(from, iso), 300, 200)!;
@@ -210,7 +210,7 @@ describe('zoom keeps the anchor under the cursor', () => {
 describe('a normalised centre survives a frame change', () => {
   /*
     Why the camera is stored as a fraction rather than a coordinate. Switching
-    between the flat and isometric views, or turning the isometric one a
+    to a map of another size or shape, or turning it a
     quarter, changes the frame's width, height and origin together. The middle
     of the board should stay the middle of the board through all of it.
   */
@@ -218,8 +218,8 @@ describe('a normalised centre survives a frame change', () => {
 
   it.each([
     ['flat', flat],
-    ['isometric', iso],
-    ['isometric, rotated', rotated],
+    ['offset', iso],
+    ['offset, rotated', rotated],
   ])('centres on the middle of the %s frame', (_name, frame) => {
     const view = viewBoxFor({ cx: 0.5, cy: 0.5, scale: 2 }, frame);
     expect(view.x + view.width / 2).toBeCloseTo(frame.x0 + frame.w / 2, 10);

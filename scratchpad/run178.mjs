@@ -151,11 +151,6 @@ await dm.screenshot({ path: 'scratchpad/run178-dm-above.png' });
 await dm.keyboard.press('PageDown');
 await dm.waitForTimeout(400);
 say((await dmFloors.nth(0).getAttribute('aria-pressed')) === 'true', 'DM: Page Down goes back to the first');
-await dm.getByRole('button', { name: 'Tactical view' }).click();
-await dm.waitForTimeout(1200);
-await dm.keyboard.press('PageUp');
-await dm.waitForTimeout(1200);
-await dm.screenshot({ path: 'scratchpad/run178-dm-tactical.png' });
 for (const [who, page] of [['DM', dm], ['phone', player]]) {
   say(page.errors.length === 0, `${who}: no console errors ${page.errors.slice(0, 2).join(' | ')}`);
 }

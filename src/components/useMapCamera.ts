@@ -5,12 +5,8 @@ import type { Camera, Frame } from '../engine/camera';
 import type { ViewBox } from '../engine/letterbox';
 
 /**
- * The gestures that move a map's camera, wired once for both maps.
- *
- * `DungeonMap` and `IsoMap` draw completely differently but handle a pointer
- * identically - the same paint stroke, the same token drag, the same
- * hover-per-square. The camera is the same again, so it lives here rather than
- * being written twice and drifting, which is the mistake §32.1 was about.
+ * The gestures that move the plan's camera. The 3D board has its own, in
+ * `Board3D`.
  *
  * ## Which button does what, and why
  *
@@ -66,10 +62,8 @@ export interface MapCamera {
 
 export function useMapCamera(
   /*
-    Any element with a box: the SVG maps pass their <svg>, and §66's GL view
-    passes its <canvas>. Everything used here - getBoundingClientRect, wheel
-    listeners, pointer capture - is Element surface, so the hook was already
-    renderer-agnostic in behavior; this type finally says so.
+    Any element with a box. Everything used here - getBoundingClientRect,
+    wheel listeners, pointer capture - is Element surface.
   */
   svg: RefObject<Element | null>,
   frame: Frame,

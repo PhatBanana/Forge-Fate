@@ -10,7 +10,7 @@ import type { MapCoreProps } from './components/mapContract';
 /**
  * §178: one storey of a map, as a map.
  *
- * The plan, the tactical view and the 3D board each draw one grid that starts
+ * The plan and the 3D board each draw one grid that starts
  * at nought, and none of them has heard of storeys. This hands them the one
  * being looked at, slid back to nought, and slides every square they answer
  * with out again.
@@ -101,7 +101,7 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
   return {
     ...props,
     dungeon: dungeonOn(dungeon, storey),
-    // The stairs are drawn as painted stairs are, by all three views.
+    // The stairs are drawn as painted stairs are, by both views.
     terrain: kept(terrain, `${storey}/${flights.map(keyOf).join(' ')}`, () => {
       const cut = keyed(terrain, storey);
       for (const f of flights) {

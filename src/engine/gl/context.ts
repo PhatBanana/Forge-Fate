@@ -57,7 +57,7 @@ export function acquireContext(canvas: HTMLCanvasElement): AcquiredContext | nul
 let probed: boolean | null = null;
 
 /**
- * Whether this environment can run the GL view at all. Cached: the answer
+ * Whether this environment can run the 3D board at all. Cached: the answer
  * cannot change within a session, and the probe costs a context.
  */
 export function canUseWebGl(): boolean {

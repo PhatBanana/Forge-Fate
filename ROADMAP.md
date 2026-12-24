@@ -324,27 +324,10 @@ both halves.
   none gives you a second reaction, none rewards standing still. Sized against
   the published catalogue's own spread by `forge/feats.test.ts`.
 
-### 5. The look — `[x]` **§66 shipped the PS1 renderer**
+### 5. The look — `[x]` **two views: the plan, and the 3D board**
 
-- `[x]` **The PS1 tactical renderer** (§66). The Tactical view draws through
-  a hand-rolled WebGL renderer - low-poly prisms, billboard-sprite pawns,
-  a ~240-row internal frame upscaled nearest-neighbour, vertex snapping,
-  Bayer dither and an RGB555 crush - with the SVG board kept as the
-  automatic fallback and the user-facing **Classic look** toggle. No new
-  dependencies; the whole renderer cost the lazy TableTab chunk ~23 kB.
-  Full account in `docs/HISTORY.md` §66.
-- `[x]` **Class sprites with stances** (§67). Seventeen classes - the four
-  originals included - as authored pixel art *data*: four shared base poses
-  (at ease, battle, sneak, down) composed with ten prop overlays and a
-  palette per class, so the set reads as one family. The pose follows the
-  facts the rules already track (on the floor, hiding, mid-fight, at ease);
-  a recorded portrait outranks the sprite, and monsters keep their cards.
-  Full account in `docs/HISTORY.md` §67.
-- `[x]` **The tactical hit test and WALL_STEPS.** **S**. Fixed in §80:
-  `squareAtPoint` iterates the heights things are *drawn* at, so a click on
-  a wall's painted cap answers as the wall in both renderers at once. The
-  §66.1 pin that reproduced the quirk by name was replaced, as it asked to
-  be, with tests of the correct behavior.
+- `[x]` **The retro Tactical view** (§66, §67, §80) — taken out in §187. The 3D board
+  (§171) does its job, and every change to the map was being made three times.
 
 ### 6. The networked table — `[~]` **the spine is built; what is open is what makes it a product**
 

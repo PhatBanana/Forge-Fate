@@ -238,7 +238,6 @@ import { cameraOn, fightGround } from '../fightFrame';
 import type { Camera } from '../engine/camera';
 import { DungeonMap } from './DungeonMap';
 import type { Token } from './DungeonMap';
-import { GlIsoMap } from './GlIsoMap';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
 import { read, write } from '../persist';
@@ -510,15 +509,13 @@ export function TableTab({
       the question "who can the archer hit", not for all the time. */
   const [showSight, setShowSight] = useState(false);
   /*
-    Which camera. The top-down map is the truth - it prints - and the
-    tactical view is the same battlefield through FFT's lens. The brushes
-    live in the Dungeons tab now; Play only looks at the ground.
+    Which camera. The top-down map is the truth - it prints - and the 3D
+    board is the same battlefield stood up. The brushes live in the
+    Dungeons tab now; Play only looks at the ground.
   */
-  const [view, setViewState] = useState<'map' | 'tactical' | '3d'>(() =>
+  const [view, setViewState] = useState<'map' | '3d'>(() =>
     read('dnd-forge:table-view:v1') === '3d' && canUseWebGl() ? '3d' : 'map',
   );
-  /* §171: only the 3D board is remembered. The plan is where a table starts,
-     and the tactical view is a look you take. */
   const setView = (next: typeof view) => {
     setViewState(next);
     write('dnd-forge:table-view:v1', next);
@@ -536,27 +533,8 @@ export function TableTab({
   const [showDanger, setShowDanger] = useState(false);
   const [showIntents, setShowIntents] = useState(false);
   /*
-    §66: whether the tactical view draws as the PS1 renderer or the classic
-    SVG. A *look* preference rather than session state, so unlike the camera
-    and the view it persists - somebody who prefers the vector board should
-    not have to say so every fight. GlIsoMap owns the fallback for browsers
-    without WebGL; this is only the user's own choice.
-  */
-  const [classicLook, setClassicLook] = useState(
-    () => read('dnd-forge:tactical-classic:v1') === '1',
-  );
-  const chooseLook = (classic: boolean) => {
-    setClassicLook(classic);
-    write('dnd-forge:tactical-classic:v1', classic ? '1' : '0');
-  };
-  /** The tactical camera's facing, quarter turns - FFT's L1/R1. */
-  const [facing, setFacing] = useState(0);
-  /*
     Where the camera is looking, as a fraction of whichever map is drawn.
-    Normalised precisely so it survives the two things that would otherwise
-    throw it away: switching between the flat and tactical projections, which
-    have unrelated coordinate systems, and a quarter turn, which changes the
-    isometric drawing's width, height and origin together.
+    Normalised, so a map of another size keeps it.
 
     Not persisted. A fight reopened starts looking at the whole board, which
     is what it did before the camera existed and is the honest default -
@@ -576,7 +554,7 @@ export function TableTab({
     if (!drawn.current) return;
     const ground = fightGround(drawn.current);
     if (view === '3d') lens.current?.fit(ground ?? undefined);
-    else setCamera(cameraOn(ground, drawn.current, view === 'tactical', facing));
+    else setCamera(cameraOn(ground, drawn.current));
   };
   const pan = (right: number, down: number) => {
     if (view === '3d') lens.current?.pan(right, -down);
@@ -1384,7 +1362,7 @@ export function TableTab({
       }
     }
 
-    // §69: the walk is committed - the GL view marches the sprite down the
+    // §69: the walk is committed - the 3D board marches the sprite down the
     // route it actually took, and drags the held body along in a flat glide.
     noteWalk(self.id, route);
     if (dragged?.at && draggedTo) noteWalk(dragged.id, [dragged.at, draggedTo], true);
@@ -1454,13 +1432,13 @@ export function TableTab({
   const order = sortCombatants(encounter.combatants);
   const active = currentCombatant(encounter);
   /*
-    §186: a fight opens on the fight. Again on another view, facing or floor,
+    §186: a fight opens on the fight. Again on another view or floor,
     since none of them share a drawing and a camera aimed in one points at
     nothing in particular in the next. In between it is the DM's to move, and
     the board follows whoever is up on its own (see `useMapCamera`).
   */
   const fightKey = isRunning(encounter)
-    ? `${view}/${view === 'tactical' ? facing : 0}/${storeyWanted}/${encounter.mapSeed}/${encounter.combatants.some((c) => c.kind === 'character' && c.at)}`
+    ? `${view}/${storeyWanted}/${encounter.mapSeed}/${encounter.combatants.some((c) => c.kind === 'character' && c.at)}`
     : null;
   useEffect(() => {
     if (fightKey !== null) fitFight();
@@ -3370,7 +3348,7 @@ export function TableTab({
           short: id.slice(0, 3).toUpperCase(),
           name: CONDITIONS_BY_ID[id]?.name ?? id,
         })),
-        // The face goes on the standee's card in the tactical view (§37).
+        // The face goes on the miniature's base in 3D.
         // The same portrait the timeline tile already shows, from the same
         // place - a character's face should be the same face everywhere.
         portrait:
@@ -3378,7 +3356,7 @@ export function TableTab({
             ? roster.entries.find((e) => e.id === c.rosterId)?.build.details.portrait
             : undefined,
         /*
-          §67: which class sprite the PS1 view stands up, and in what pose.
+          §67: which class sprite the 3D board stands up, and in what pose.
           Characters only - a monster has no class, and its card carries its
           face or initials as before. The pose is read off the same facts the
           rules already track: on the floor, hiding, mid-fight, or at ease.
@@ -4883,11 +4861,11 @@ export function TableTab({
         )}
         {(() => {
           /* One props object, two cameras: the flat map that prints and
-             paints, and the tactical view through FFT's lens. Same tokens,
-             same washes, same handlers - only the projection differs.
+             paints, and the 3D board. Same tokens, same washes, same
+             handlers.
              §104: typed against the shared contract, because a JSX spread
              from an untyped literal deletes props without a word - which
-             is how sprung traps went invisible in the Tactical view. */
+             is how sprung traps once went missing from one view. */
           const mapProps: MapCoreProps = {
             dungeon,
             art,
@@ -5009,11 +4987,7 @@ export function TableTab({
           const shown = onStorey(mapProps, storey);
           drawn.current = shown;
           if (view === '3d') return <Board3D {...shown} lens={lens} strokes={tool?.kind === 'mark'} />;
-          return view === 'tactical' ? (
-            <GlIsoMap {...shown} orientation={facing} classic={classicLook} />
-          ) : (
-            <DungeonMap {...shown} />
-          );
+          return <DungeonMap {...shown} />;
         })()}
         {/* §79: the one-line reminder stays on the glass; the full list
             moved into the Keys dialog, which a keyboard and a finger can
@@ -5060,16 +5034,6 @@ export function TableTab({
             onClick={() => setView('map')}
           >
             Plan
-          </button>
-          <button
-            type="button"
-            className={view === 'tactical' ? 'is-on' : ''}
-            aria-pressed={view === 'tactical'}
-            aria-label="Tactical view"
-            title="Isometric, the way Tactics draws a battlefield"
-            onClick={() => setView('tactical')}
-          >
-            Tactical
           </button>
           {canUseWebGl() && (
             <button
@@ -5134,39 +5098,6 @@ export function TableTab({
             </button>
           </div>
         )}
-        {/* Only where facing means something. The flat map has none. */}
-        {view === 'tactical' && (
-          <div className="seg">
-            <button
-              type="button"
-              aria-label="Rotate the camera"
-              title="Rotate a quarter turn — Q and E do the same"
-              onClick={() => setFacing((f) => (f + 1) % 4)}
-            >
-              Rotate ⟳
-            </button>
-            {/* §66. Offered only where it changes anything: a browser
-                without WebGL is already classic, and a toggle that could
-                not toggle would be a lie. */}
-            {canUseWebGl() && (
-              <button
-                type="button"
-                aria-label="Classic look"
-                aria-pressed={classicLook}
-                className={classicLook ? 'is-on' : ''}
-                /* §79 said this was the keyboard-friendly map, because it
-                   was: the canvas could not be driven without a mouse.
-                   §85's cursor works in both views, so the claim narrows
-                   to the half that is still true - the canvas cannot name
-                   its tokens to a reader, and it cannot print. */
-                title="The vector board instead of the PS1 renderer — the screen-reader-friendly map, and the view that prints"
-                onClick={() => chooseLook(!classicLook)}
-              >
-                Classic
-              </button>
-            )}
-          </div>
-        )}
         {/*
           §88: the two futures, beside the camera because they answer the
           same question the view toggle does - how the table is looking at
@@ -5218,7 +5149,7 @@ export function TableTab({
                 { keys: '+ / −', does: 'Zoom in and out' },
                   { keys: '0', does: 'Fit the whole map' },
                   { keys: 'F', does: 'Close in on the fight' },
-                { keys: 'Q / E', does: 'Rotate the tactical view a quarter turn' },
+                { keys: 'Q / E', does: 'Turn the 3D board' },
                 { keys: '?', does: 'Open this list' },
               ]}
             />
@@ -6860,15 +6791,11 @@ export function TableTab({
         case 'd':
           pan(STEP, 0);
           break;
-        // Q and E give the keyboard what only the Field drawer's Rotate button
-        // could do before, and they are the pair Tactics puts rotation on.
-        // The flat map has no facing, so there they do nothing.
+        // Q and E turn the 3D board. The plan has no facing.
         case 'q':
-          if (view === 'tactical') setFacing((f) => (f + 3) % 4);
           lens.current?.turn(-Math.PI / 4);
           break;
         case 'e':
-          if (view === 'tactical') setFacing((f) => (f + 1) % 4);
           lens.current?.turn(Math.PI / 4);
           break;
         case '0':

@@ -1,6 +1,5 @@
 import { WHOLE_MAP, frameOn } from './engine/camera';
 import type { Camera } from './engine/camera';
-import { isoProjection } from './engine/iso';
 import type { Bounds } from './engine/orbit';
 import type { MapCoreProps } from './components/mapContract';
 
@@ -38,21 +37,12 @@ export function fightGround({ tokens = [], dungeon }: Pick<MapCoreProps, 'tokens
   };
 }
 
-/** The flat or the tactical camera, looking at that ground. */
+/** The plan's camera, looking at that ground. */
 export function cameraOn(
   ground: Bounds | null,
-  { dungeon, elevation = {}, terrain = {} }: Pick<MapCoreProps, 'dungeon' | 'elevation' | 'terrain'>,
-  tactical: boolean,
-  facing: number,
+  { dungeon }: Pick<MapCoreProps, 'dungeon'>,
 ): Camera {
   if (!ground) return WHOLE_MAP;
   const { x0, y0, x1, y1 } = ground;
-  if (!tactical) {
-    const whole = { x0: 0, y0: 0, w: dungeon.width, h: dungeon.height };
-    return frameOn(whole, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
-  }
-  const { frame, centreOf } = isoProjection(dungeon, elevation, terrain, facing);
-  // The four corners: a rectangle of squares is a diamond in this view.
-  const corners = [x0, x1 - 1].flatMap((x) => [y0, y1 - 1].map((y) => centreOf({ x, y })));
-  return frameOn(frame, corners);
+  return frameOn({ x0: 0, y0: 0, w: dungeon.width, h: dungeon.height }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
 }

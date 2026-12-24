@@ -30,7 +30,7 @@ export interface Box {
 }
 
 export interface ViewBox {
-  /** Origin in user units - IsoMap's y is negative, for headroom. */
+  /** Origin in user units - may be negative. */
   x: number;
   y: number;
   width: number;

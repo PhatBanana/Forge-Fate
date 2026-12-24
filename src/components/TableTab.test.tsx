@@ -26,7 +26,6 @@ import {
 import type { MonsterCombatant } from '../encounter';
 import { DEFAULT_SEED, MAP_SIZES, generateDungeon } from '../engine/dungeon';
 import { setWebGlProbeForTests } from '../engine/gl/context';
-import { read } from '../persist';
 
 /**
  * The DM's screen.
@@ -2407,186 +2406,6 @@ describe('the pointer’s loop', () => {
     expect(document.querySelector('.hud-hint')?.textContent).toMatch(/catches 2 creatures/);
   });
 
-  it('stands its tokens up as pawns rather than laying them down as discs', async () => {
-    /*
-      §37. The tactical view exists because height is in the data and a flat
-      wash could not show it - and a disc lying on a board of standing blocks
-      was the last thing still pretending the board was flat. A standee is a
-      shadow on the ground, a wedge base sitting in it, and a card standing
-      out of the base.
-
-      Asserted through the DOM rather than by eye because the *states* matter
-      as much as the shape: the flat map writes every one of them on a
-      `circle`, and the card has to carry the same meanings or a bloodied
-      monster silently stops looking bloodied in one view only.
-    */
-    const user = userEvent.setup();
-    const view = setup({ ...party(), encounter: { ...emptyEncounter(), mapRooms: 0 } });
-    const name = view.roster.entries[0].build.name;
-    await open(user, 'Party');
-    await user.click(screen.getByRole('button', { name }));
-    await open(user, 'Field');
-    await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
-    await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-
-    const pawn = document.querySelector('.isomap .iso-token') as SVGGElement;
-    expect(pawn).toBeTruthy();
-    // The three parts, and no disc left behind.
-    expect(pawn.querySelector('.iso-shadow')).toBeTruthy();
-    expect(pawn.querySelector('.iso-pawn-base')).toBeTruthy();
-    expect(pawn.querySelector('.iso-pawn-card rect')).toBeTruthy();
-    expect(pawn.querySelector(':scope > circle')).toBeNull();
-
-    // The card stands *above* the ground it is on: everything from the base
-    // up is negative y, which is what makes it a pawn rather than a tile.
-    const card = pawn.querySelector('.iso-pawn-card rect') as SVGRectElement;
-    expect(Number(card.getAttribute('y'))).toBeLessThan(0);
-
-    // And it still answers to everything a token answered to before.
-    expect(pawn.getAttribute('data-at')).toBe(
-      `${view.encounter.combatants[0].at!.x},${view.encounter.combatants[0].at!.y}`,
-    );
-    expect(pawn.classList.contains('character')).toBe(true);
-  });
-
-  it('puts a face on the card when the character has one', async () => {
-    // §7 gave characters portraits and only the sheet and the timeline ever
-    // showed them. A standee is a piece of cardboard with a picture on it -
-    // that is the whole idea - so the same portrait goes on the card, and the
-    // initials are the fallback rather than the rule.
-    const user = userEvent.setup();
-    const start = party();
-    const view = setup({
-      ...start,
-      entries: start.entries.map((e, i) =>
-        i === 0
-          ? {
-              ...e,
-              build: {
-                ...e.build,
-                details: { ...e.build.details, portrait: 'data:image/png;base64,iVBORw0KGgo=' },
-              },
-            }
-          : e,
-      ),
-      encounter: { ...emptyEncounter(), mapRooms: 0 },
-    });
-    await open(user, 'Party');
-    await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
-    await open(user, 'Field');
-    await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
-    await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-
-    const image = document.querySelector('.isomap .iso-pawn-card image');
-    expect(image).toBeTruthy();
-    expect(image!.getAttribute('href')).toMatch(/^data:image\/png/);
-    // The picture replaces the initials rather than sitting behind them.
-    expect(document.querySelector('.isomap .iso-pawn-card text')).toBeNull();
-  });
-
-  it('moves through the tactical camera exactly as through the flat map', async () => {
-    /*
-      The isometric view keeps the whole pointer contract, so the same
-      click-to-move assertions hold: select, click a diamond, the combatant
-      moves and their movement is charged. The click point is computed from
-      the rendered polygon itself - the DOM says where each diamond is, and
-      the viewBox says how that maps to the screen.
-    */
-    const user = userEvent.setup();
-    const start = party();
-    const view = setup({
-      ...start,
-      encounter: { ...emptyEncounter(), mapRooms: 0, elevation: { '14,10': 2 } },
-    });
-    const name = view.roster.entries[0].build.name;
-    await open(user, 'Party');
-    await user.click(screen.getByRole('button', { name }));
-    await user.click(screen.getByRole('button', { name: /start the fight/i }));
-    await user.click(within(rowFor(name)).getByRole('button', { name: /show .* in the rail/i }));
-    await open(user, 'Field');
-    await user.click(screen.getByRole('button', { name: /tactical view/i }));
-
-    const iso = () => document.querySelector('.isomap') as SVGSVGElement;
-    expect(iso()).toBeTruthy();
-    expect(document.querySelectorAll('.isomap .iso-top').length).toBeGreaterThan(100);
-
-    /*
-      The stubbed box is the drawing's own shape at half size. Shape, because
-      that is what the page gives it - the stage sizes a map to its aspect so
-      it never letterboxes - and a box of some other shape would be testing
-      `toUserSpace`, which has its own tests. Half size, so the scaling is
-      exercised rather than being an identity that would hide a factor.
-    */
-    const vb = iso().getAttribute('viewBox')!.split(' ').map(Number);
-    const [bw, bh] = [vb[2] / 2, vb[3] / 2];
-    iso().getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: bw, height: bh, right: bw, bottom: bh, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    const clientAt = (at: { x: number; y: number }) => {
-      const poly = document.querySelector(`.isomap .iso-top[data-at="${at.x},${at.y}"]`)!;
-      const pts = poly.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number));
-      const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length;
-      const cy = pts.reduce((n, p) => n + p[1], 0) / pts.length;
-      return { clientX: ((cx - vb[0]) / vb[2]) * bw, clientY: ((cy - vb[1]) / vb[3]) * bh };
-    };
-
-    // Place the fighter pre-fight (free), then arm Move and walk them two
-    // squares east - the tactical camera keeps the whole pointer contract.
-    fireEvent.pointerDown(iso(), clientAt({ x: 10, y: 10 }));
-    expect(view.encounter.combatants[0].at).toEqual({ x: 10, y: 10 });
-    // §186: the first of them down is what the board closes in on.
-    fireEvent.keyDown(window, { key: '0' });
-    await user.click(
-      within(document.querySelector('.pcard .cmd-menu') as HTMLElement).getByRole('button', {
-        name: /^Move/,
-      }),
-    );
-    fireEvent.pointerDown(iso(), clientAt({ x: 12, y: 10 }));
-    expect(view.encounter.combatants[0].at).toEqual({ x: 12, y: 10 });
-    expect(view.roster.entries[0].play.turn.moved).toBe(10);
-
-    // The raised tile draws lifted; clicking where it is DRAWN still lands on
-    // it, because the inverse tries the taller candidate first.
-    fireEvent.pointerDown(iso(), clientAt({ x: 14, y: 10 }));
-    expect(view.encounter.combatants[0].at).toEqual({ x: 14, y: 10 });
-  });
-
-  it('rotates the camera and the pointer still lands where it looks', async () => {
-    /*
-      A quarter turn permutes the projection; the inverse must permute back,
-      or every click after rotating would land a mirrored square away. Same
-      method as the un-rotated test: the click point comes from the rendered
-      polygon itself, so if the drawing and the inverse ever disagree, the
-      combatant lands somewhere else and this fails.
-    */
-    const user = userEvent.setup();
-    const start = party();
-    const view = setup({ ...start, encounter: { ...emptyEncounter(), mapRooms: 0 } });
-    const name = view.roster.entries[0].build.name;
-    await open(user, 'Party');
-    await user.click(screen.getByRole('button', { name }));
-    await user.click(screen.getByRole('button', { name: /start the fight/i }));
-    await user.click(within(rowFor(name)).getByRole('button', { name: /show .* in the rail/i }));
-    await open(user, 'Field');
-    await user.click(screen.getByRole('button', { name: /tactical view/i }));
-    await user.click(screen.getByRole('button', { name: /rotate the camera/i }));
-
-    const iso = () => document.querySelector('.isomap') as SVGSVGElement;
-    const vb = iso().getAttribute('viewBox')!.split(' ').map(Number);
-    const [bw, bh] = [vb[2] / 2, vb[3] / 2];
-    iso().getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: bw, height: bh, right: bw, bottom: bh, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    const clientAt = (at: { x: number; y: number }) => {
-      const poly = document.querySelector(`.isomap .iso-top[data-at="${at.x},${at.y}"]`)!;
-      const pts = poly.getAttribute('points')!.split(' ').map((p) => p.split(',').map(Number));
-      const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length;
-      const cy = pts.reduce((n, p) => n + p[1], 0) / pts.length;
-      return { clientX: ((cx - vb[0]) / vb[2]) * bw, clientY: ((cy - vb[1]) / vb[3]) * bh };
-    };
-
-    fireEvent.pointerDown(iso(), clientAt({ x: 20, y: 15 }));
-    expect(view.encounter.combatants[0].at).toEqual({ x: 20, y: 15 });
-  });
-
   it('shows a spell’s footprint at the cursor before any click', async () => {
     const user = userEvent.setup();
     setup(party());
@@ -2759,97 +2578,17 @@ describe('the pointer’s loop', () => {
       await user.keyboard('{Escape}');
 
       const plan = screen.getByRole('button', { name: 'Plan view' });
-      const tactical = screen.getByRole('button', { name: 'Tactical view' });
       expect(plan).toHaveAttribute('aria-pressed', 'true');
-      expect(document.querySelector('.isomap')).toBeNull();
-
-      await user.click(tactical);
-      expect(screen.getByRole('button', { name: 'Tactical view' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      expect(document.querySelector('.isomap')).toBeTruthy();
-
-      await user.click(screen.getByRole('button', { name: 'Plan view' }));
-      expect(document.querySelector('.isomap')).toBeNull();
-    });
-
-    it('offers the Classic look only where WebGL gives it something to be classic about', async () => {
-      /*
-        §66. In jsdom there is no WebGL, so the toggle must be absent - a
-        control that could not change anything would be a lie, and this
-        absence is also what every pre-§66 test in this file silently relies
-        on. Forcing the probe makes it appear, in the tactical view only.
-      */
-      const user = userEvent.setup();
-      const view = setup(party());
-      await open(user, 'Party');
-      await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
-      await user.keyboard('{Escape}');
-      await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-      expect(screen.queryByRole('button', { name: 'Classic look' })).toBeNull();
-
+      // Nothing here can draw in 3D, so it is not offered.
+      expect(screen.queryByRole('button', { name: '3D view' })).toBeNull();
       setWebGlProbeForTests(true);
-      cleanup();
       try {
-        const forced = setup(party());
-        await open(user, 'Party');
-        await user.click(
-          screen.getByRole('button', { name: forced.roster.entries[0].build.name }),
-        );
-        await user.keyboard('{Escape}');
-        expect(screen.queryByRole('button', { name: 'Classic look' })).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-        expect(screen.getByRole('button', { name: 'Classic look' })).toBeInTheDocument();
+        cleanup();
+        setup(party());
+        expect(screen.getByRole('button', { name: '3D view' })).toHaveAttribute('aria-pressed', 'false');
       } finally {
         setWebGlProbeForTests(null);
       }
-    });
-
-    it('remembers the Classic choice across sessions', async () => {
-      /*
-        A look preference, not session state - unlike the camera and the view
-        it persists, through the same store the theme uses. jsdom cannot
-        actually run the GL path (createRenderer returns null and GlIsoMap
-        falls back to the SVG either way), so what this presses is the half
-        jsdom can see: the button's state and the persisted key.
-      */
-      setWebGlProbeForTests(true);
-      try {
-        const user = userEvent.setup();
-        const view = setup(party());
-        await open(user, 'Party');
-        await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
-        await user.keyboard('{Escape}');
-        await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-
-        const classic = screen.getByRole('button', { name: 'Classic look' });
-        expect(classic).toHaveAttribute('aria-pressed', 'false');
-        await user.click(classic);
-        expect(screen.getByRole('button', { name: 'Classic look' })).toHaveAttribute(
-          'aria-pressed',
-          'true',
-        );
-        expect(read('dnd-forge:tactical-classic:v1')).toBe('1');
-        // And the SVG board is what Classic shows.
-        expect(document.querySelector('.isomap')).toBeTruthy();
-        expect(document.querySelector('canvas.glmap')).toBeNull();
-      } finally {
-        setWebGlProbeForTests(null);
-      }
-    });
-
-    it('offers Rotate only where facing means something', async () => {
-      const user = userEvent.setup();
-      const view = setup(party());
-      await open(user, 'Party');
-      await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
-      await user.keyboard('{Escape}');
-
-      // The flat map has no facing, so the button is not there to be pressed.
-      expect(screen.queryByRole('button', { name: 'Rotate the camera' })).toBeNull();
-      await user.click(screen.getByRole('button', { name: 'Tactical view' }));
-      expect(screen.getByRole('button', { name: 'Rotate the camera' })).toBeInTheDocument();
     });
 
     it('gives the mouse the same three controls, since keys are hard to find', async () => {
@@ -2894,53 +2633,6 @@ describe('the pointer’s loop', () => {
       expect(screen.getByRole('button', { name: 'Zoom in' })).toBeDisabled();
     });
 
-    it('turns the tactical view with Q and E, and does nothing on the flat map', async () => {
-      const user = userEvent.setup();
-      await openMap(user);
-      // The flat map has no facing: E must not disturb it.
-      const flat = vb();
-      fireEvent.keyDown(window, { key: 'e' });
-      expect(vb()).toBe(flat);
-
-      await user.click(screen.getByRole('button', { name: /tactical view/i }));
-      /*
-        Asserted against where a square is *drawn*, not the viewBox. The
-        isometric frame of a rectangular board is symmetric - its width is
-        `(gw + gh) * HW` either way round - so a quarter turn leaves the
-        viewBox identical while moving every tile in the drawing. Reading the
-        rendered polygon is the only honest probe.
-      */
-      // Any drawn tile will do, but it has to be one that exists - a generated
-      // map only draws ground, so square 0,0 is usually rock.
-      const someTile = document.querySelector('.isomap .iso-top')!.getAttribute('data-at');
-      const corner = () =>
-        document.querySelector(`.isomap .iso-top[data-at="${someTile}"]`)!.getAttribute('points');
-      const facing0 = corner();
-      fireEvent.keyDown(window, { key: 'e' });
-      expect(corner()).not.toBe(facing0);
-      fireEvent.keyDown(window, { key: 'q' });
-      expect(corner()).toBe(facing0);
-    });
-
-    it('keeps the zoom through a quarter turn instead of snapping back', async () => {
-      /*
-        The camera is stored as a fraction of the frame, so it survives a
-        rotation rather than being thrown away with the old coordinates. That
-        a *fraction* survives a frame whose width and height genuinely change
-        is asserted in `engine/camera.test.ts`, against three different
-        frames - this board's isometric frame happens to be symmetric, so it
-        could not show that on its own.
-      */
-      const user = userEvent.setup();
-      await openMap(user);
-      await user.click(screen.getByRole('button', { name: /tactical view/i }));
-      fireEvent.keyDown(window, { key: '+' });
-      const zoomed = (document.querySelector('.isomap') as SVGSVGElement).getAttribute('viewBox')!;
-      fireEvent.keyDown(window, { key: 'e' });
-      expect((document.querySelector('.isomap') as SVGSVGElement).getAttribute('viewBox')).toBe(
-        zoomed,
-      );
-    });
   });
 
   it('marks the bloodied on their strip tile', async () => {

@@ -7,7 +7,7 @@ import type { Bounds } from '../engine/orbit';
 import type { Orbit } from '../engine/orbit';
 import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
-import { GlIsoMap } from './GlIsoMap';
+import { DungeonMap } from './DungeonMap';
 import type { MapCoreProps } from './mapContract';
 import { boardSummary } from './boardSummary';
 import { useReducedMotion } from './useReducedMotion';
@@ -32,7 +32,7 @@ import { useTheme } from './useTheme';
  * ## Falling back
  *
  * No WebGL, a lost context or a 3D library that would not load all end in the
- * tactical view, which has its own fallback under it.
+ * plan.
  */
 
 /** What the screen's own buttons and keys can ask of the camera. */
@@ -52,14 +52,12 @@ interface Board3DProps extends MapCoreProps {
   /** §175: the workshop's view, and the end of a stroke, for its tools. */
   authoring?: boolean;
   onPaintEnd?: () => void;
-  /** Only for the fallback, which can face four ways. */
-  orientation?: number;
 }
 
 export function Board3D(props: Board3DProps) {
   const [dead, setDead] = useState(false);
   const onDead = useCallback(() => setDead(true), []);
-  if (dead || !canUseWebGl()) return <GlIsoMap {...props} />;
+  if (dead || !canUseWebGl()) return <DungeonMap {...props} />;
   return <Stage {...props} onDead={onDead} />;
 }
 

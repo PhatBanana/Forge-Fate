@@ -175,7 +175,7 @@ await dm.keyboard.press('Escape');
 await endTurn();
 await dm.waitForTimeout(500);
 await dm.screenshot({ path: 'scratchpad/run186-dm-monster.png' });
-for (const v of ['Tactical view', '3D view']) {
+for (const v of ['3D view']) {
   const b = dm.getByRole('button', { name: v });
   if (!(await b.count())) continue;
   await b.click();

@@ -68,7 +68,7 @@ describe('a box taller than the drawing', () => {
 
 describe('a viewBox that does not start at the origin', () => {
   /*
-    The isometric map's does not: it reserves headroom above the drawing for
+    Another drawing's need not: it reserves headroom above the drawing for
     tall terrain, so its origin is `(0, -pad)`. Both axes are exercised here
     anyway - the helper should not care which one is offset.
   */
@@ -101,7 +101,7 @@ describe('the attribute and the maths read the same rectangle', () => {
     expect(viewBoxAttr(grid)).toBe('0 0 672 504');
   });
 
-  it('carries a negative origin through, which the isometric map has', () => {
+  it('carries a negative origin through, which a drawing may have', () => {
     expect(viewBoxAttr({ x: 0, y: -40, width: 600, height: 400 })).toBe('0 -40 600 400');
   });
 

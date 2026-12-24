@@ -10459,3 +10459,22 @@ the squares of a room, and the bar on a tablet shows whole words.
 
 Gates: `scratchpad/run186.mjs`, a phone, a DM at a desk and on a tablet, and the Builder on a
 phone.
+
+## 187. Two views, not three
+
+The Tactical view is gone: the PS1 renderer of §66, its pixel sprites, and the vector board under
+it that was its fallback and its Classic look. It was the only way to see height until §171 built
+a real 3D board, and since then it has been a third place for every change to the map to be made,
+tested and photographed. The plan and the 3D board are what is left.
+
+Where 3D cannot run - no WebGL, a lost context, a library that would not load - the board is the
+plan now. A table that had Tactical open comes back to the plan. Q and E still turn the 3D board.
+
+Three things were shared and moved rather than went: which squares are ground at all
+(`engine/ground.ts`, with §148's rule that ground nobody has found is never built), the small
+difference in shade between squares, and the test of whether a browser can draw in 3D.
+
+About seven thousand lines, a quarter of them tests of the thing itself. Earlier sections describe
+it as it was and are left alone.
+
+Gates: `scratchpad/run178.mjs` and `run186.mjs`, which no longer look for it.

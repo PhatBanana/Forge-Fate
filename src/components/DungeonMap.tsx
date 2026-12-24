@@ -59,11 +59,10 @@ export interface Token {
       not grab-hand - which is how the player knows before committing. */
   targetable?: boolean;
   /** The character's face, if they have one. The flat map ignores it - a
-      14px disc has no room - but the tactical view stands the token up as a
-      cardboard pawn and puts the portrait on the card (§37). */
+      14px disc has no room - but the 3D board puts it on the miniature. */
   portrait?: string;
   /**
-   * §67: which class sprite the PS1 view stands up for this token, and in
+   * §67: which class sprite the 3D board stands up for this token, and in
    * what pose. Characters only - monsters keep their cards. Both maps other
    * than the GL one ignore these, and a recorded `portrait` outranks the
    * sprite: somebody's own art beats the house silhouette.
@@ -75,9 +74,8 @@ export interface Token {
    * only - a character has a class sprite and a face.
    *
    * `monsterId` rather than the combatant's own id because it is the *kind*
-   * that has a look: five goblins are one silhouette in one colour, and the
-   * tactical view rasterizes them once. Both maps read this; they part
-   * company on how much of it they use.
+   * that has a look: five goblins are one silhouette in one colour. Both maps
+   * read this; they part company on how much of it they use.
    */
   beast?: BeastArt & { monsterId: string };
   /**
@@ -87,7 +85,7 @@ export interface Token {
    */
   lunge?: { seq: number; toward: Square };
   /**
-   * §69: bumped when this token walks, with the route it took - the GL view
+   * §69: bumped when this token walks, with the route it took - the 3D board
    * marches the sprite along it, tile by tile, instead of teleporting.
    * `slide` marks forced movement (a shove, being dragged): the body glides
    * flat instead of hopping. The SVG views ignore it.
@@ -237,7 +235,7 @@ function TerrainGlyph({
  * a triangle in two different greens at two different sizes, which is
  * everything a DM needs at a glance and nothing that argues with the page.
  *
- * The full silhouettes live in the tactical view, where there is room for
+ * The full figures live on the 3D board, where there is room for
  * them. Here, `{sides, turn, star}` is enough to give fifteen families
  * fifteen readable outlines, and an ooze is a circle because an ooze has no
  * corners.
@@ -691,7 +689,7 @@ MapCoreProps & TopDownExtraProps) {
           className={`dmap-reach ${dash ? 'is-dash' : ''}`}
           /* Named, so a probe can ask where this square was drawn and click
              exactly there - the check that catches a camera the hit test does
-             not share. The tactical view names its tiles for the same reason. */
+             not share. */
           data-at={`${at.x},${at.y}`}
           x={at.x * CELL}
           y={at.y * CELL}

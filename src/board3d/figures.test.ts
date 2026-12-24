@@ -10,11 +10,11 @@ import monsters2014 from '../data/srd/srd-2014-monsters.json';
 import monsters2024 from '../data/srd/srd-2024-monsters.json';
 import { beastArtOf, FAMILIES, scaleOf } from '../engine/beasts';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
-import { CLASS_ART } from '../engine/gl/pixelart';
+import { CLASSES as ALL } from '../data/classes';
 import { SHAPE_WORDS, shapeFor, SHAPES } from './beasts3d';
 import { beastFigure, figureHeight, heroFigure } from './figures';
 
-const CLASSES = Object.keys(CLASS_ART);
+const CLASSES = ALL.map((c) => c.id);
 /** How far from its centre a body may reach: dragons have wings. */
 const reach = (family?: BeastFamily) => (family === 'dragon' ? 0.8 : 0.55);
 

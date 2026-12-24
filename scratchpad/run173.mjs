@@ -140,8 +140,8 @@ for (const [device, options, theme, me, name] of [
     await shot('darts');
     await press(/^Cast Magic Missile/);
     say((await told()).split('\n').filter((l) => /takes \d+/.test(l)).length === 3, `desktop: three darts land - ${(await told()).replace(/\n/g, ' / ')}`);
-    await player.getByRole('button', { name: 'Tactical' }).click();
-    await player.waitForTimeout(700);
+    await player.getByRole('button', { name: '3D', exact: true }).click();
+    await player.waitForTimeout(2000);
   }
   await shot('told');
 

@@ -135,8 +135,8 @@ for (const [device, options, theme] of [
   await player.waitForTimeout(700);
   say(/You can move on your turn/.test(await words()), `${device}: then they wait`);
   if (device === 'desktop') {
-    await player.getByRole('button', { name: 'Tactical' }).click();
-    await player.waitForTimeout(700);
+    await player.getByRole('button', { name: '3D', exact: true }).click();
+    await player.waitForTimeout(2000);
   }
   await player.screenshot({ path: `scratchpad/run170-${device}-wait.png` });
   await dm.screenshot({ path: `scratchpad/run170-${device}-dm.png` });

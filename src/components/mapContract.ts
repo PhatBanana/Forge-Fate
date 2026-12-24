@@ -6,20 +6,14 @@ import type { Camera } from '../engine/camera';
 import type { ArtPiece } from '../mapArt';
 
 /**
- * §104: the map's whole contract, one named interface for all three
- * renderers - the top-down SVG (`DungeonMap`), the isometric SVG
- * (`IsoMap`) and the WebGL view (`GlIsoMap`).
+ * §104: the map's whole contract, one named interface for both renderers -
+ * the plan (`DungeonMap`) and the 3D board (`Board3D`).
  *
- * §66 named the tactical half of this (`IsoMapProps`) precisely so "a
- * prop added to one renderer can't silently never reach the other" - and
- * then the top-down map's props stayed an anonymous inline type, and the
- * battle screen spread one untyped literal into all three. A JSX spread
- * from a variable gets no excess-property check, so when §81 gave the
- * top-down map `sprung`, nothing said the tactical view never learned
- * the word: sprung traps were simply invisible through FFT's lens. This
- * module is the fix as a seam: the shared core is one interface, each
- * projection declares its own extras, and the caller's literal is typed
- * - so the next dropped prop is a compile error, not a quiet absence.
+ * The battle screen spreads one literal into whichever is up, and a JSX
+ * spread from a variable gets no excess-property check. The shared core is
+ * one interface, each renderer declares its own extras, and the caller's
+ * literal is typed, so a prop one of them never learned is a compile error
+ * rather than something quietly missing from the board.
  */
 
 export interface MapZone {
@@ -51,7 +45,7 @@ export interface MapCoreProps {
   /** What the DM painted onto squares. See `terrain.ts`. */
   terrain?: TerrainMap;
   /** §175: a picture under the grid, whole or in pieces. The plan and the 3D
-      board draw it; the tactical view is pixel tiles and keeps its own floor. */
+      board draw it. */
   art?: ArtPiece[];
   /** Z per square, in steps. Level 0 is the floor and is not stored. */
   elevation?: ElevationMap;
@@ -103,12 +97,6 @@ export interface MapCoreProps {
   pointing?: boolean;
   /** §172: point at a square. An Alt+click calls it too, armed or not. */
   onPoint?: (at: Square) => void;
-}
-
-/** The isometric projections' extras - the SVG and GL tactical views. */
-export interface IsoExtraProps {
-  /** Which way the camera faces: 0-3, a quarter turn each - FFT's L1/R1. */
-  orientation?: number;
 }
 
 /** The top-down projection's extras - the one that prints and paints. */

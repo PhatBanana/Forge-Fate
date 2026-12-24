@@ -18,26 +18,20 @@ import type { Box, ViewBox } from './letterbox';
  * somewhere else and nothing would say so.
  *
  * Expressed in the viewBox instead, `toUserSpace` needs no change at all - it
- * already takes an arbitrary `ViewBox`, because IsoMap's origin was never
- * zero. The camera is simply the viewBox becoming state.
+ * already takes an arbitrary `ViewBox`, whatever its origin. The camera is simply the viewBox becoming state.
  *
  * ## Stored normalised, and why
  *
  * `{cx, cy}` is the *centre* of the view as a fraction of the drawing, not a
- * corner in user units. The two maps have entirely different coordinate
- * systems - the flat one is grid pixels, the isometric one is a diamond
- * projection with a negative origin - and rotating the isometric camera
- * changes its width, height, `minX` and `pad` together. A fraction survives
- * all of that: the middle of the board stays the middle of the board through
- * a view switch and a quarter turn, where a coordinate would land somewhere
- * arbitrary.
+ * corner in user units. Maps come in several sizes, and a fraction survives
+ * the change: the middle of the board stays the middle of the board, where a
+ * coordinate would land somewhere arbitrary.
  *
  * ## The invariant that protects forty tests
  *
  * **At `scale: 1` the viewBox is exactly the frame.** `vw` equals `w`, the
- * clamp range collapses to a single point, and the result is `0 0 w h` for the
- * flat map and `0 -pad w h` for the isometric one - byte for byte what they
- * rendered before this file existed.
+ * clamp range collapses to a single point, and the result is `0 0 w h`, byte for
+ * byte what the map rendered before this file existed.
  *
  * That matters beyond tidiness: about forty tests stub the map's bounding box
  * and compute clicks as raw client coordinates against it. They are testing
@@ -61,8 +55,7 @@ export interface Camera {
 /**
  * The whole drawing, in its own units - what the camera moves around inside.
  *
- * The flat map's is `{0, 0, w, h}`; the isometric map's y origin is `-pad`,
- * the headroom it reserves above the drawing for tall terrain.
+ * The plan's is `{0, 0, w, h}`.
  */
 export interface Frame {
   x0: number;

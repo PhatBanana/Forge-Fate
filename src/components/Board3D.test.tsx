@@ -23,7 +23,7 @@ vi.mock('../engine/gl/context', async (real) => ({
   ...(await real<typeof import('../engine/gl/context')>()),
   canUseWebGl: () => stage.webgl,
 }));
-vi.mock('./GlIsoMap', () => ({ GlIsoMap: () => <p>the tactical view</p> }));
+vi.mock('./DungeonMap', () => ({ DungeonMap: () => <p>the plan</p> }));
 vi.mock('../board3d/world', () => ({
   World: class {
     ground = { cells: [{ x: 0, y: 0 }, { x: 19, y: 14 }] };
@@ -180,14 +180,14 @@ describe('the 3D board', () => {
     expect(lens.current).toBeNull();
   });
 
-  it('gives way to the tactical view without WebGL, or when it cannot start', async () => {
+  it('gives way to the plan without WebGL, or when it cannot start', async () => {
     stage.webgl = false;
     const { unmount } = render(<Board3D dungeon={dungeon} />);
-    expect(screen.getByText('the tactical view')).toBeInTheDocument();
+    expect(screen.getByText('the plan')).toBeInTheDocument();
     unmount();
     stage.webgl = true;
     stage.breaks = true;
     render(<Board3D dungeon={dungeon} />);
-    expect(await screen.findByText('the tactical view')).toBeInTheDocument();
+    expect(await screen.findByText('the plan')).toBeInTheDocument();
   });
 });

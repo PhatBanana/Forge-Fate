@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from './shared';
 import { DungeonMap } from './DungeonMap';
-import { GlIsoMap } from './GlIsoMap';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
 import { read, write } from '../persist';
 import type { MapCoreProps } from './mapContract';
-import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera, frameOn } from '../engine/camera';
-import { isoProjection } from '../engine/iso';
+import { MAX_SCALE, WHOLE_MAP, clampCamera, frameOn } from '../engine/camera';
 import type { Camera } from '../engine/camera';
 import { MAP_SIZES } from '../engine/dungeon';
 import { placeName, squaresOf, storeyOf, STOREY } from '../engine/storeys';
@@ -28,8 +26,8 @@ import { knownSquare } from '../tableTalk';
 import { usePointer } from './usePointer';
 import type { TableTalkHandle } from './useTableTalk';
 
-type View = 'map' | 'tactical' | '3d';
-const VIEWS: [View, string][] = [['map', 'Plan'], ['tactical', 'Tactical'], ['3d', '3D']];
+type View = 'map' | '3d';
+const VIEWS: [View, string][] = [['map', 'Plan'], ['3d', '3D']];
 /** §171: a seat that likes the 3D board gets it back next time. */
 const VIEW_KEY = 'dnd-forge:seat-view:v1';
 
@@ -88,7 +86,6 @@ export function SeatBoard({
     read(VIEW_KEY) === '3d' && canUseWebGl() ? '3d' : 'map',
   );
   const lens = useRef<Lens | null>(null);
-  const [facing, setFacing] = useState(0);
   const [mine, setMine] = useState(true);
   const [chosen, setChosen] = useState<Square | null>(null);
   const [asking, setAsking] = useState(false);
@@ -204,18 +201,11 @@ export function SeatBoard({
     return () => clearTimeout(patience.current);
   }, [asking]);
 
-  /* The two views do not share a drawing, so a camera aimed in one points at
-     nothing in particular in the other. Turning the board is the same. */
-  const look = (next: View, turn = facing) => {
+  const look = (next: View) => {
     setView(next);
-    setFacing(turn);
     write(VIEW_KEY, next);
-    // It has a camera of its own.
-    if (next === '3d') return;
-    if (next === 'map') return setCamera(framing(known(storey), width, height));
-    const { dungeon: floor, elevation = {}, terrain = {}, focus } = shown;
-    const proj = isoProjection(floor, elevation, terrain, turn);
-    setCamera(focus ? centreOn({ ...WHOLE_MAP, scale: 2 }, proj.frame, proj.centreOf(focus)) : WHOLE_MAP);
+    // The 3D board has a camera of its own.
+    if (next === 'map') setCamera(framing(known(storey), width, height));
   };
 
   const zoomBy = (by: number) => {
@@ -365,8 +355,6 @@ export function SeatBoard({
       <div className="seat-board" ref={boardBox}>
         {view === '3d' ? (
           <Board3D {...shown} lens={lens} />
-        ) : view === 'tactical' ? (
-          <GlIsoMap {...shown} orientation={facing} />
         ) : (
           <DungeonMap {...shown} />
         )}
@@ -403,11 +391,11 @@ export function SeatBoard({
           >
             +
           </button>
-          {view !== 'map' && (
+          {view === '3d' && (
             <button
               type="button"
               aria-label="Rotate the camera"
-              onClick={() => (view === '3d' ? lens.current?.turn(Math.PI / 4) : look('tactical', (facing + 1) % 4))}
+              onClick={() => lens.current?.turn(Math.PI / 4)}
             >
               ⟳
             </button>

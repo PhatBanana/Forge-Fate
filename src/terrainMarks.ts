@@ -3,9 +3,8 @@ import type { TerrainKind } from './terrain';
 /**
  * §175: how the building kit is drawn on a flat map.
  *
- * One path per kind, in a box from -5 to 5 with nought in the middle, so the
- * plan, the classic tactical view and the retro one all draw the same table
- * from the same line. Seen from above, the way a plan is. The 3D board builds
+ * One path per kind, in a box from -5 to 5 with nought in the middle. Seen
+ * from above, the way a plan is. The 3D board builds
  * the real thing instead (`board3d/furniture.ts`).
  */
 export interface TerrainMark {

@@ -1,5 +1,7 @@
 import { creatureOf } from '../data/monsters';
-import type { Rgb } from './gl/types';
+
+/** Channels in 0..1, the way a shader wants them. */
+export type Rgb = readonly [number, number, number];
 
 /**
  * What a monster looks like, derived rather than drawn one at a time (§149).
@@ -20,7 +22,7 @@ import type { Rgb } from './gl/types';
  *
  * ## Why this module has no pixels in it
  *
- * The flat map wants a shape and a colour; the tactical view wants those
+ * The flat map wants a shape and a colour; the 3D board wants those
  * *and* twenty rows of art. Keeping the art in `gl/beastart.ts` and the
  * derivation here is what stops the top-down map bundling fifteen sprite
  * grids it will never rasterize.

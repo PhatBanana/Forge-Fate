@@ -21,8 +21,7 @@ import {
   Color,
   SRGBColorSpace,
 } from 'three';
-import type { BeastArt } from '../engine/beasts';
-import type { Rgb } from '../engine/gl/types';
+import type { BeastArt, Rgb } from '../engine/beasts';
 import { SHAPES, shapeFor } from './beasts3d';
 import { glow, rod, ball, gem, box, lathe, plate, sheet, ring, shell, assemble, hex, SKIN, DARK, STEEL, IRON, GOLD, BRASS, LEATHER, HIDE, WOOD, CREAM, WHITE, BONE, FUR, sword, greataxe, mace, staff, javelin, humanoid, cape, beard, hair, held, tube, robe, hood, roundShield, flame } from './figureparts';
 import type { V, P, Parts } from './figureparts';

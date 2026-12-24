@@ -1,7 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import type { Dungeon } from '../engine/dungeon';
-import { groundCells } from '../engine/iso';
-import { cellJitter } from '../engine/gl/palette';
+import { groundCells } from '../engine/ground';
 import { STEP_H } from '../engine/orbit';
 import { elevationAt, keyOf } from '../terrain';
 import type { ElevationMap, TerrainKind, TerrainMap } from '../terrain';
@@ -12,10 +11,19 @@ import type { Surface } from './textures';
 /**
  * §171: the ground of the 3D board, as triangles.
  *
- * Which squares exist is `groundCells`, the same answer the tactical view
- * uses, so ground the party has not found is absent here too: not dark, not
- * behind a wall, never built.
+ * Which squares exist is `groundCells`, so ground the party has not found is
+ * absent: not dark, not behind a wall, never built.
  */
+
+/**
+ * How much lighter or darker one square is than the next, within 4%. A hash of
+ * the square and not a random, or the ground would shimmer on every rebuild.
+ */
+function cellJitter(x: number, y: number): number {
+  let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
+  h = (Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0) % 1000;
+  return 0.96 + (h / 1000) * 0.08;
+}
 
 /** A painted wall stands this far above its square. */
 export const WALL_H = 1.1;

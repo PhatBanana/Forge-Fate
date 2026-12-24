@@ -7140,7 +7140,7 @@ input.pcard-amount {
 
   Darker than dark and faintly violet - the colour does the telling, the
   opacity does the "nothing gets in". Both cameras pick this up from the one
-  rule: `DungeonMap` and `IsoMap` both write `dmap-gloom is-{level}`.
+  rule: `DungeonMap` writes `dmap-gloom is-{level}`.
 */
 .dmap-gloom.is-magical-dark {
   fill: #14061f;
@@ -7605,161 +7605,6 @@ input.pcard-amount {
     display: none !important;
   }
 
-  /* If a print is triggered from the tactical view, the flat map is the one
-     that goes on the table - the camera is a screen thing. */
-  .isomap {
-    display: none !important;
-  }
-}
-
-/* ---------------------------------------------- the tactical camera (17.3) */
-
-/* The ground, in the flat map's ink: parchment caps over darker skirts, so
-   height reads as blocks of the same paper the map is drawn on. */
-.isomap .iso-top {
-  fill: #efe8da;
-  stroke: #b5a893;
-  stroke-width: 0.5;
-}
-
-.isomap .iso-side {
-  stroke: #9c8f7b;
-  stroke-width: 0.4;
-}
-
-.isomap .iso-side.is-se {
-  fill: #cfc3ac;
-}
-
-.isomap .iso-side.is-sw {
-  fill: #bfb29a;
-}
-
-.iso-cell.is-wall .iso-top {
-  fill: #8d8172;
-}
-
-.iso-cell.is-wall .iso-side.is-se {
-  fill: #7a6f61;
-}
-
-.iso-cell.is-wall .iso-side.is-sw {
-  fill: #6b6154;
-}
-
-.iso-cell.is-water .iso-top {
-  fill: #b9cfd8;
-}
-
-.iso-cell.is-floor .iso-top {
-  fill: #f5efe2;
-}
-
-.iso-cell .iso-pillar {
-  fill: #6d6257;
-}
-
-.iso-cell .iso-tree line {
-  stroke: #6b5b43;
-  stroke-width: 1.4;
-}
-
-.iso-cell .iso-tree circle {
-  fill: #7d8f68;
-  stroke: #5f7050;
-  stroke-width: 0.6;
-}
-
-.iso-cell .iso-rock {
-  fill: #a99d8a;
-  stroke: #6d6257;
-  stroke-width: 0.5;
-}
-
-.iso-cell .iso-rubble circle {
-  fill: #8b7f6d;
-}
-
-/*
-  §37: the standing pawn.
-
-  The flat map's token is a disc and every state it can be in is written as
-  `.dmap-token ... circle` - party fill, active stroke, bloodied tint, down,
-  hiding. The tactical view's token is now a card, so this block restates that
-  same language on the card's rect rather than inventing a second palette:
-  the *rules* differ because the shape does, the *meanings* are identical.
-
-  Fixed colours, like all the map's ink, so a standee reads the same in both
-  themes and on paper.
-*/
-.iso-token .iso-shadow {
-  fill: rgba(40, 34, 26, 0.3);
-}
-
-/* The wedge the card slots into. Darker than the card, because it is the bit
-   in shadow - that difference is most of what sells "standing up". */
-.iso-token .iso-pawn-base {
-  fill: #6b5c44;
-  stroke: var(--ink);
-  stroke-width: 0.75;
-  stroke-linejoin: round;
-}
-
-.iso-token .iso-pawn-card rect {
-  fill: var(--paper);
-  stroke: var(--ink);
-  stroke-width: 1.25;
-}
-
-/* The party is filled, monsters are outlined - the same one distinction the
-   flat map makes, and it survives black and white. */
-.iso-token.character .iso-pawn-card rect {
-  fill: #c9b78e;
-}
-
-.iso-token.is-up .iso-pawn-card rect {
-  stroke: var(--ink-accent);
-  stroke-width: 2;
-}
-
-.iso-token.is-bloodied .iso-pawn-card rect {
-  fill: #a35b3a;
-}
-
-.iso-token.character.is-bloodied .iso-pawn-card rect {
-  fill: #7d4a35;
-}
-
-/* Down: the card falls over. A standee knocked flat is what a table does with
-   a dropped miniature, and it needs no legend. */
-.iso-token.is-down .iso-pawn-card {
-  transform: rotate(74deg) translate(2px, 2px);
-  transform-origin: 0 0;
-  transform-box: view-box;
-  opacity: 0.75;
-}
-
-.iso-token.is-down .iso-pawn-card rect {
-  fill: var(--paper);
-  stroke-dasharray: 2 2;
-}
-
-.iso-token.is-hiding .iso-pawn-card rect,
-.iso-token.is-hiding .iso-pawn-base {
-  stroke-dasharray: 3 2;
-}
-
-/* The portrait sits inside the card's border, so the cardboard edge still
-   reads as an edge rather than the photo running to the cut. */
-.iso-token .iso-pawn-card image {
-  pointer-events: none;
-}
-
-/* Overlay diamonds keep the flat map's classes, so the washes, the ghost,
-   the cursor and the perimeter colours carry over without a second palette.
-   Only the reach needs a nudge: polygons sit over the cap's stroke. */
-.isomap .dmap-reach {
-  opacity: 0.38;
 }
 
 /* --------------------------------------------------------- the battle screen */
@@ -7964,20 +7809,6 @@ input.pcard-amount {
   box-shadow: 0 6px 28px rgba(0, 0, 0, 0.35);
 }
 
-/*
-  §66. The PS1 renderer's canvas.
-
-  It carries `.dmap`, so the fit rules above already size it like the SVGs -
-  same aspect-ratio contract, same `--map-ratio`, which is what keeps the hit
-  test's rectangle equal to the drawing's. What is its own:
-
-  - `image-rendering: pixelated`, belt and braces under the renderer's own
-    nearest-neighbour blit, for any browser scaling of the element itself;
-  - a painted background in the renderer's void color, so the frame before
-    the first GL draw is a dark board rather than a white flash. One color
-    for both themes on purpose - it is the PS1 view's own night, not the
-    app's paper.
-*/
 /* §171: no drawing to keep the shape of, so the 3D board takes all of it. */
 .btl-stage .map-stage .board3d,
 .dgn-stage .map-stage .board3d {
@@ -7988,11 +7819,6 @@ input.pcard-amount {
   aspect-ratio: auto;
   border: 0;
   border-radius: 0;
-}
-
-.btl-stage .glmap {
-  image-rendering: pixelated;
-  background: #0d0d14;
 }
 
 /*
@@ -10414,12 +10240,10 @@ body:has(.hud-aim-row) .btl-tail {
 }
 
 /*
-  §171: the 3D board. A canvas of real pixels at any size, so the retro view's
-  crunch must not reach it. It has no shape of its own to keep, which is why
-  the seat gives it one.
+  §171: the 3D board. It has no shape of its own to keep, which is why the
+  seat gives it one.
 */
 .board3d {
-  image-rendering: auto;
   background: #0d0d14;
   outline-offset: -2px;
 }
