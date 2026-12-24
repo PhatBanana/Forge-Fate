@@ -58,6 +58,8 @@ export interface CastingSource {
   listId: ClassId;
   className: string;
   ability: Ability;
+  /** The ability's modifier, for the spells that add it to what they roll. */
+  mod: number;
   saveDc: number;
   attackBonus: number;
 }
@@ -128,6 +130,8 @@ export interface SpellcastingInput {
   mods: Record<Ability, number>;
   proficiency: number;
   subclassIds: Set<string>;
+  /** What a held focus adds to every source, §166. */
+  focus: { dc: number; attack: number };
 }
 
 /** Classes that prepare from their whole list rather than knowing a few. */
@@ -374,7 +378,7 @@ export function availableSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[]
 }
 
 export function computeSpellcasting(input: SpellcastingInput): SpellcastingResult {
-  const { build, slices, mods, proficiency } = input;
+  const { build, slices, mods, proficiency, focus } = input;
   const notes: string[] = [];
 
   const slots = computeSlots(slices, build.ruleset);
@@ -392,8 +396,9 @@ export function computeSpellcasting(input: SpellcastingInput): SpellcastingResul
       listId: slice.klass.drawsSpellsFrom ?? slice.klass.id,
       className: slice.klass.name,
       ability,
-      saveDc: 8 + proficiency + mods[ability],
-      attackBonus: proficiency + mods[ability],
+      mod: mods[ability],
+      saveDc: 8 + proficiency + mods[ability] + focus.dc,
+      attackBonus: proficiency + mods[ability] + focus.attack,
     });
   }
 

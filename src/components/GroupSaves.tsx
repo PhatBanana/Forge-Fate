@@ -14,8 +14,11 @@ export interface SaveResult {
   id: string;
   name: string;
   bonus: number;
-  total: number;
+  /** Null when they failed without a roll: nobody dodges while stunned. */
+  total: number | null;
   pass: boolean;
+  /** What tilted the roll, or stopped it. */
+  notes: string[];
 }
 
 /**
@@ -109,8 +112,15 @@ export function GroupSaves({
                   {result.pass ? 'pass' : 'FAIL'}
                 </span>
                 <span>
-                  {result.name} rolled <b>{result.total}</b> ({result.bonus >= 0 ? '+' : ''}
-                  {result.bonus})
+                  {result.total === null ? (
+                    <>{result.name} cannot roll</>
+                  ) : (
+                    <>
+                      {result.name} rolled <b>{result.total}</b> ({result.bonus >= 0 ? '+' : ''}
+                      {result.bonus})
+                    </>
+                  )}
+                  {result.notes.length > 0 && <> — {result.notes.join('; ')}</>}
                 </span>
               </li>
             ))}

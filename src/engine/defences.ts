@@ -19,7 +19,7 @@
  *   from a magic weapon. A skeleton's resistance to nonmagical bludgeoning is
  *   a fact once you know the mace is mundane.
  * - Ones it **cannot**: whether a weapon is silvered or adamantine, whether
- *   the wielder is good, whether the damage came from a spell. Those are
+ *   the wielder is good. Those are
  *   announced rather than applied, which is the register this app has used
  *   since §12 for exactly this situation - the log names the qualifier and the
  *   DM rules.
@@ -37,7 +37,7 @@ export type Qualifier =
   | 'nonmagical-not-silvered'
   /** Nonmagical *and* not adamantine. Same. */
   | 'nonmagical-not-adamantine'
-  /** "damage from spells" - the battle does not tag a strike as a spell. */
+  /** "damage from spells" - known for a spell cast here, asked otherwise. */
   | 'from-spells'
   /** "from magic weapons wielded by good creatures" - alignment is the table's. */
   | 'good-wielder';
@@ -120,6 +120,11 @@ export interface Blow {
   type: string;
   /** True when it came from a magic weapon, which the sheet does know. */
   magical?: boolean;
+  /**
+   * True when a spell dealt it. Absent is "nobody said", which is not the same
+   * as false: a patch of fire on the ground may well be a spell.
+   */
+  spell?: boolean;
 }
 
 export interface Defences {
@@ -152,6 +157,7 @@ export function verdictFor(parsed: ParsedDefence, blow: Blow): Verdict {
       // either way, so only the mundane case needs a ruling.
       return blow.magical ? 'no' : 'ask';
     case 'from-spells':
+      return blow.spell ? 'applies' : 'ask';
     case 'good-wielder':
       return 'ask';
   }

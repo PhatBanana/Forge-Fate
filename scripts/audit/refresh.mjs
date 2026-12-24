@@ -323,6 +323,7 @@ async function spells2024() {
     castingTime: r.casting_time.replace(/,.*$/, '').replace(/ \(.*$/, ''),
     components: (r.components ?? []).slice().sort(),
     material: r.material ?? null,
+    ...(r.area_of_effect ? { area: [r.area_of_effect.type, r.area_of_effect.size] } : {}),
   })));
 }
 

@@ -6928,6 +6928,28 @@ input.pcard-amount {
   opacity: 0.6;
 }
 
+/* §166: who a cast is about to land on. */
+.hud-target[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-raised));
+  opacity: 1;
+}
+
+/* A slot in the cast menu is a tag you can press to upcast with it. */
+.cmd-slot {
+  cursor: pointer;
+  background: none;
+}
+
+.cmd-slot[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cmd-slot:disabled {
+  cursor: default;
+}
+
 /* A ruling in the attacker's favour - flanked, high ground - noted in green,
    never applied for you. */
 .hud-target i.is-boon {
@@ -8133,6 +8155,14 @@ input.pcard-amount {
 .btl-tail:empty {
   background: none;
   padding: 0;
+}
+
+/* §166: the row of targets runs along the same bottom edge, and the log was
+   covering its left end - which is where it says what is being aimed. The log
+   stands above two lines of targets, and behind any more than that. */
+body:has(.hud-aim-row) .btl-tail {
+  bottom: calc(var(--hud-bottom) + 118px);
+  z-index: 3;
 }
 
 /*

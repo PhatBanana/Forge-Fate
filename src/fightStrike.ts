@@ -265,7 +265,8 @@ export function strikesInto(
     const crit = d20.natural === 20;
     const hit = d20.natural !== 1 && (crit || d20.total >= effectiveAc);
 
-    if (!hit) {
+    // Acid Arrow splashes on a miss, for half and never doubled.
+    if (!hit && !strike.halfOnMiss) {
       lines.push(
         `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: miss.`,
       );
@@ -276,7 +277,8 @@ export function strikesInto(
     for (const part of strike.damage) {
       const parsed = parseNotation(part.dice);
       if (!parsed) continue;
-      const rolled = rollDamage(parsed, crit, rng);
+      const full = rollDamage(parsed, crit, rng);
+      const rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
       /*
         Through the target's defences, per damage part - a strike that deals
         slashing and fire against something that only resists fire has to
@@ -285,7 +287,7 @@ export function strikesInto(
       */
       const through = applyDefences(
         rolled.total,
-        { type: part.type.toLowerCase(), magical: strike.magical },
+        { type: part.type.toLowerCase(), magical: strike.magical, spell: strike.spell },
         defencesOf(view, target),
       );
       dealt += through.dealt;
@@ -299,7 +301,7 @@ export function strikesInto(
     totalDamage += dealt;
     if (crit && dealt > 0) anyCrit = true;
     lines.push(
-      `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: ${crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
+      `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
     );
   }
 

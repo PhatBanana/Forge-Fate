@@ -82,6 +82,8 @@ export interface SpellDamage {
    * is still the whole casting: Scorching Ray is 6d6 in rays of 2d6.
    */
   ray?: string;
+  /** Acid Arrow alone: a miss still deals half. */
+  halfOnMiss?: boolean;
   /**
    * How the damage arrives, where it is not the ordinary save or attack roll.
    *
@@ -570,7 +572,7 @@ export const SPELLS: Spell[] = [
     concentration: false, ritual: false,
     components: { v: true, s: true },
     summary: 'Three darts that automatically hit for 1d4+1 force damage each.',
-    damage: { dice: '3d4', type: 'force', scaling: 'slot', perSlot: '1d4', flat: 3, flatPerSlot: 1, lands: 'auto' },
+    damage: { dice: '3d4', type: 'force', scaling: 'slot', perSlot: '1d4', ray: '1d4', flat: 3, flatPerSlot: 1, lands: 'auto' },
     base: 7,
     note: 'Never misses, which makes it the reliable way to drop a concentrating caster or finish something at 3 hit points.',
   },

@@ -3,6 +3,7 @@ import { SPELLS, SPELLS_BY_ID } from './spells';
 import type { CastingTime, Spell } from './spells';
 import { SPELLS_2024, spellById, spellsIn } from './spells2024';
 import { FACTS_2024 } from './spells2024Facts';
+import { areaOf } from './spellAreas';
 import { srdKey } from './srd/names';
 import facts from './srd/srd-2024-spells.json';
 import text from './srd/srd-2024-text.json';
@@ -20,6 +21,7 @@ interface SrdSpell {
   name: string; level: number; school: string; concentration: boolean; ritual: boolean;
   classes: string[]; range: string; duration: string; castingTime: string;
   components: string[]; material: string | null;
+  area?: [shape: string, feet: number];
 }
 
 const srd = (facts as unknown as { records: Record<string, SrdSpell> }).records;
@@ -111,6 +113,21 @@ describe('the 2024 spell list against SRD 5.2', () => {
       // Its opening thunder is all or nothing; the lightning two rounds later halves.
       if (spell.id === 'storm-of-vengeance') return Boolean(damage.halfOnSave) && 'halves the thunder';
       return Boolean(damage.halfOnSave) !== /half (as much|the initial) damage/.test(prose) && 'half on a save';
+    })).toEqual([]);
+  });
+
+  it('covers the ground SRD 5.2 says it covers', () => {
+    const SHAPES: Record<string, string> = { cylinder: 'sphere', emanation: 'sphere' };
+    expect(wrong(({ spell, book }) => {
+      const damage = spell.damage;
+      if (!damage || damage.lands === 'later' || damage.lands === 'table') return false;
+      // Its cube is the piece of a wall it can delete, not who it hits.
+      if (spell.id === 'disintegrate') return areaOf(spell, '2024') !== undefined && 'one creature';
+      const area = areaOf(spell, '2024');
+      if (!book.area) return area && spell.id !== 'ice-knife' ? 'no area in the srd' : false;
+      const [shape, feet] = book.area;
+      return (area?.shape !== (SHAPES[shape] ?? shape) || area.feet !== feet)
+        && `${area?.shape} ${area?.feet}, srd ${shape} ${feet}`;
     })).toEqual([]);
   });
 

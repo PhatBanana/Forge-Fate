@@ -24,6 +24,8 @@ import type { Build } from '../types';
 import { CommandMenu } from './ActionTray';
 import { DamageField } from './shared';
 import type { GrabMode } from '../engine/grapple';
+import type { Strike } from '../engine/strikes';
+import type { Casting } from '../fightSpells';
 
 /**
  * A character in a 320px column.
@@ -53,6 +55,7 @@ export function PlayCard({
   onPlayChange,
   onPopOut,
   onAim,
+  onCast,
   onAct,
   onMoveCommand,
   onGrab,
@@ -70,7 +73,9 @@ export function PlayCard({
   onPopOut?: () => void;
   /** Battle wiring, present when this card is the fight's cockpit: the
       command menu opens from the pips and acts through these. */
-  onAim?: (strikes: { label: string; toHit: number; damage: { dice: string; type: string }[] }[]) => void;
+  onAim?: (strikes: Strike[]) => void;
+  /** A spell that has something to resolve, waiting for who it lands on. */
+  onCast?: (casting: Casting) => void;
   /** One composed write for whatever a command touches - play, build, the
       fight's log - because two writes from one gesture clobber each other. */
   onAct?: (act: { play?: PlayState; build?: Build; log?: string }) => void;
@@ -256,6 +261,7 @@ export function PlayCard({
           // a lone play write goes through the ordinary channel.
           onAct={onAct ?? (({ play: next }) => next && onPlayChange(next))}
           onAim={onAim}
+          onCast={onCast}
           onMoveCommand={onMoveCommand}
           onGrab={onGrab}
           onEscapeGrapple={onEscapeGrapple}

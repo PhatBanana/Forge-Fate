@@ -45,6 +45,7 @@ src/
     spells.ts           344 spells, with the damage the calculator reads
     spells2024.ts       357 spells: that table with SRD 5.2 laid over it.
                         spells2024Facts.ts is the generated part
+    spellAreas.ts       the ground each spell covers, per edition
     feats.ts            75 feats for 2014, 71 for 2024, with prerequisites,
                         scoring rules and per-ruleset overrides
     backgrounds.ts      13 backgrounds for 2014, 16 for 2024
@@ -63,6 +64,8 @@ src/
     defense.ts          armor class and hit points, with breakdowns
     attacks.ts          what you are holding, and the attack line
     dpr.ts              damage per round, the AC curve, the break-even point
+    spellEffects.ts     what a casting rolls: strikes, a save, a hit or healing
+    saveAttack.ts       a breath weapon, read off a stat block's prose
     recommend.ts        feat scoring, ASI valuation, the plan to 20
     proficiency.ts      skills, expertise, passives, pick attribution
     spellcasting.ts     slots including the multiclass rule, known and prepared
@@ -76,6 +79,11 @@ src/
   play.ts               hit points, slots, resources, rests, the action
                         economy, user-made counters and the roll log
   encounter.ts          the fight: turn order, rounds, monster instances
+  fightStrike.ts        a roll to hit, resolved
+  fightSpells.ts        a save, a sure hit or healing, resolved
+  fightSaves.ts         one saving throw, for spells, zones and group saves
+  fightDamage.ts        damage onto whoever took it, and what that sets off
+  fightZones.ts         ground that bites
   workspace.ts          rail widths and collapse, remembered per surface
   share.ts · undo.ts · theme.ts · serviceWorker.ts
   import/dndbeyond.ts   D&D Beyond character parsing

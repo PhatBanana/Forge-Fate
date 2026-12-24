@@ -1,0 +1,150 @@
+import { appendLog } from './encounter';
+import { damageMonster } from './monsterInstance';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import { heal } from './play';
+import { defaultRng, parseNotation, rollNotation } from './engine/dice';
+import type { Rng } from './engine/dice';
+import { applyDefences } from './engine/defences';
+import type { SpellEffect, SpellRoll } from './engine/spellEffects';
+import type { SpellArea } from './data/spellAreas';
+import { combatantName } from './hitPoints';
+import { defencesOf, maxHpOf } from './fightFacts';
+import type { FightView } from './fightFacts';
+import { landDamage } from './fightDamage';
+import { evades, rollSave, saveOddsFor } from './fightSaves';
+
+/**
+ * §166: a spell arriving.
+ *
+ * Until this, casting Fireball in a fight spent the slot, wrote "casts
+ * Fireball" and left the table to do the rest by hand - on a screen that had
+ * resolved every sword since §18. The dice, the DC and everybody's saves were
+ * all already in the app.
+ *
+ * A spell that rolls to hit is a strike and goes through `strikesInto`, which
+ * knows about cover, advantage and crits. This is the other three: a save, a
+ * spell that simply lands, and healing. A dragon's breath is a save as well,
+ * so it comes through here too.
+ *
+ * Damage is rolled **once** and every target faces the same number, which is
+ * the rule and not a shortcut. All of it is one write.
+ */
+
+/** Everything but the strikes, which have a resolver of their own. */
+export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>;
+
+/** A casting on its way to the battle screen, before anybody is chosen. */
+export interface Casting {
+  /** "Fireball", "Fire Breath". */
+  label: string;
+  effect: SpellEffect;
+  /** False for a breath weapon, which Magic Resistance does not answer. */
+  spell: boolean;
+  /** The ground it covers; `self` when that ground starts at the caster. */
+  area?: SpellArea & { self: boolean };
+}
+
+export interface Arrival {
+  /** Who cast it; the id is whose tally it goes on. */
+  by: { name: string; id: string };
+  label: string;
+  effect: ArrivingEffect;
+  spell: boolean;
+}
+
+const say = (roster: Roster, line: string): Roster =>
+  updateEncounter(roster, appendLog(activeEncounter(roster), line));
+
+/**
+ * Each type's share after halving, so that the shares add up to half the
+ * whole. Halving 13 fire and 14 radiant apart gives 13; half of 27 is 13 too,
+ * but 13 and 13 apart gives 12 where the table would say 13.
+ */
+export function halved(amounts: number[]): number[] {
+  let before = 0;
+  return amounts.map((n) => {
+    const share = Math.floor((before + n) / 2) - Math.floor(before / 2);
+    before += n;
+    return share;
+  });
+}
+
+const rollAll = (rolls: SpellRoll[], rng: Rng) =>
+  rolls.flatMap((roll) => {
+    const parsed = parseNotation(roll.dice);
+    return parsed ? [{ type: roll.type, amount: Math.max(0, rollNotation(parsed, rng).total) }] : [];
+  });
+
+export function arrive(
+  view: FightView,
+  roster: Roster,
+  { by, label, effect, spell }: Arrival,
+  targetIds: string[],
+  rng: Rng = defaultRng,
+): Roster {
+  const targets = targetIds.flatMap(
+    (id) => activeEncounter(roster).combatants.find((c) => c.id === id) ?? [],
+  );
+  if (!targets.length) return say(roster, `${by.name} — ${label} catches nobody.`);
+
+  if (effect.kind === 'heal') {
+    const parsed = parseNotation(effect.dice);
+    if (!parsed) return roster;
+    const amount = Math.max(0, rollNotation(parsed, rng).total);
+    const names = targets.map((c) => combatantName(c, roster)).join(', ');
+    let out = say(roster, `${by.name} — ${label}: ${amount} back to ${names}.`);
+    for (const c of targets) {
+      if (c.kind === 'monster') {
+        // Negative damage, which is how the rail's own healing works.
+        out = updateEncounter(out, damageMonster(activeEncounter(out), c.id, -amount));
+        continue;
+      }
+      const entry = out.entries.find((e) => e.id === c.rosterId);
+      if (entry) out = updatePlay(out, entry.id, heal(entry.play, amount, maxHpOf(view)(c.rosterId)));
+    }
+    return out;
+  }
+
+  const rolled = rollAll(effect.rolls, rng);
+  let out = say(
+    roster,
+    `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`,
+  );
+
+  for (const target of targets) {
+    const name = combatantName(target, out);
+    let amounts = rolled.map((r) => r.amount);
+    const notes: string[] = [];
+    let verdict = '';
+
+    if (effect.kind === 'save') {
+      const odds = saveOddsFor(view, out, target, effect.ability, spell);
+      if (!odds) continue;
+      const save = rollSave(odds, effect.ability, effect.dc, rng);
+      verdict = ` ${save.text},`;
+      const slips = effect.half && evades(view, target, effect.ability, odds);
+      if (slips) notes.push('Evasion');
+      const share = save.pass ? (effect.half && !slips ? 0.5 : 0) : slips ? 0.5 : 1;
+      if (share === 0) amounts = amounts.map(() => 0);
+      else if (share === 0.5) amounts = halved(amounts);
+    }
+
+    // Resistance comes after the save, which is the order the rules give.
+    let dealt = 0;
+    amounts.forEach((amount, i) => {
+      const through = applyDefences(
+        amount,
+        { type: rolled[i].type.toLowerCase(), magical: spell, ...(spell ? { spell } : {}) },
+        defencesOf(view, target),
+      );
+      dealt += through.dealt;
+      for (const note of through.notes) if (!notes.includes(note)) notes.push(note);
+    });
+
+    const aside = notes.length ? ` (${notes.join('; ')})` : '';
+    out = say(out, `${name} —${verdict} ${dealt > 0 ? `takes ${dealt}` : 'no damage'}${aside}.`);
+    out = landDamage(view, out, target, dealt, by.id, rng);
+  }
+  return out;
+}

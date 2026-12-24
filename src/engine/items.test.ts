@@ -232,16 +232,29 @@ describe('weapons', () => {
 });
 
 describe('spellcasting items', () => {
-  it('raises the save DC', () => {
-    const wizard = (items: CarriedItem[]) =>
-      deriveBuild({
-        ...emptyBuild(),
-        raceId: 'human',
-        classes: [{ classId: 'wizard', level: 9, subclassId: 'evocation' }],
-        baseScores: { str: 8, dex: 14, con: 14, int: 15, wis: 12, cha: 10 },
-        items,
-      });
+  const wizard = (items: CarriedItem[]) =>
+    deriveBuild({
+      ...emptyBuild(),
+      raceId: 'human',
+      classes: [{ classId: 'wizard', level: 9, subclassId: 'evocation' }],
+      baseScores: { str: 8, dex: 14, con: 14, int: 15, wis: 12, cha: 10 },
+      items,
+    });
 
+  it('gives a wand that is attack rolls only just that, everywhere it is read', () => {
+    const plain = wizard([]);
+    const armed = wizard([attuned('wand-of-the-war-mage-1')]);
+    expect(armed.spellAttack).toBe(plain.spellAttack! + 1);
+    expect(armed.spellSaveDc).toBe(plain.spellSaveDc);
+    // The number the spell list and the fight cast with, not just the strip's.
+    expect(armed.spellcasting.attackBonus).toBe(plain.spellcasting.attackBonus! + 1);
+    expect(armed.spellcasting.saveDc).toBe(plain.spellcasting.saveDc);
+    const both = wizard([attuned('amulet-of-the-devout-2')]);
+    expect(both.spellcasting.attackBonus).toBe(plain.spellcasting.attackBonus! + 2);
+    expect(both.spellcasting.saveDc).toBe(plain.spellcasting.saveDc! + 2);
+  });
+
+  it('raises the save DC', () => {
     const plain = wizard([]);
     const boosted = wizard([attuned('amulet-of-the-devout-2')]);
     expect(boosted.spellSaveDc).toBe(plain.spellSaveDc! + 2);
@@ -370,6 +383,7 @@ describe('an increase with a ceiling', () => {
       saves: 0,
       weaponBonus: 0,
       spellBonus: 0,
+      spellAttackBonus: 0,
       abilityChecks: 0,
       setAbility: {},
       abilityBonus: { int: 2 },

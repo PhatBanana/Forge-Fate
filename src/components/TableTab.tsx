@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { signed } from '../format';
 import type { CSSProperties } from 'react';
 import type { Monster } from '../data/monsters';
 import type { Ruleset } from '../types';
@@ -22,6 +21,7 @@ import {
   sideOf,
   tickZones,
   zoneReaches,
+  zoneSquareKeys,
   zoneSquares,
 } from '../zones';
 import type { Zone, ZoneEffect, ZoneShape } from '../zones';
@@ -108,7 +108,7 @@ import { TablePanel } from './TablePanel';
 import { GroupSaves } from './GroupSaves';
 import { AskTheTable } from './AskTheTable';
 import { FallenPanel } from './FallenPanel';
-import type { SaveCall } from './GroupSaves';
+import type { SaveCall, SaveResult } from './GroupSaves';
 import type { CheckCall } from '../checkCall';
 import { applyHitPoints, combatantName, hitPointsOf } from '../hitPoints';
 import {
@@ -185,7 +185,10 @@ import { PlayCard } from './PlayCard';
 import { InitiativeStrip } from './InitiativeStrip';
 import { MonsterCommandMenu } from './MonsterTray';
 import type { Strike } from './MonsterTray';
-import { routineOptions, routineReach } from '../engine/strikes';
+import { routineOptions, routineReach, strikeOfLine } from '../engine/strikes';
+import { arrive } from '../fightSpells';
+import type { ArrivingEffect, Casting } from '../fightSpells';
+import { failChanceOf, rollSave, saveOddsFor } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
 import { threatened } from '../engine/foresight';
@@ -278,7 +281,30 @@ const missingBlock = (loading: boolean) =>
  */
 type Tool =
   /** A creature is aiming; the next click on a token is the target. */
-  | { kind: 'aim'; attacker: string; attackerId?: string; strikes: Strike[] }
+  | {
+      kind: 'aim';
+      attacker: string;
+      attackerId?: string;
+      strikes: Strike[];
+      /**
+       * Each click looses one and keeps the rest in hand - Scorching Ray's
+       * rays go where the caster likes, and they may wait to see each land.
+       * A Multiattack is the other thing: one click, the whole routine.
+       */
+      oneByOne?: boolean;
+    }
+  /** A spell or a breath with its dice settled, waiting for who it lands on. */
+  | {
+      kind: 'cast';
+      caster: string;
+      casterId: string;
+      casting: Casting & { effect: ArrivingEffect };
+      /** An aimed shape's origin: the caster, or the first of two clicks. */
+      from: Square | null;
+      /** The area as put down. Null until it is, and moved by another click. */
+      placed: { at: Square; angle: number } | null;
+      chosen: string[];
+    }
   /** A grapple, a shove or a trip, waiting for whoever is within reach. */
   | { kind: 'grab'; byId: string; mode: GrabMode }
   /** A light of this kind, waiting for a square or a bearer. */
@@ -564,7 +590,9 @@ export function TableTab({
     behaviour under cover of a refactor, which is §116's lesson exactly.
   */
   const drop = (kind: Tool['kind']) => (t: Tool | null) => (t?.kind === kind ? null : t);
-  const setAim = (next: { attacker: string; attackerId?: string; strikes: Strike[] } | null) =>
+  const setAim = (
+    next: { attacker: string; attackerId?: string; strikes: Strike[]; oneByOne?: boolean } | null,
+  ) =>
     setTool(next ? { kind: 'aim', ...next } : drop('aim'));
   const setGrab = (next: { byId: string; mode: GrabMode } | null) =>
     setTool(next ? { kind: 'grab', ...next } : drop('grab'));
@@ -764,9 +792,7 @@ export function TableTab({
   const [crMin, setCrMin] = useState('');
   const [crMax, setCrMax] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
-  const [saveResults, setSaveResults] = useState<
-    { id: string; name: string; bonus: number; total: number; pass: boolean }[] | null
-  >(null);
+  const [saveResults, setSaveResults] = useState<SaveResult[] | null>(null);
 
   const encounter = activeEncounter(roster);
   /*
@@ -943,6 +969,10 @@ export function TableTab({
       was looking for. The zone, the light and the mark brush have all
       returned above; a grab falls through, as it always did.
     */
+    if (tool?.kind === 'cast') {
+      placeCast(at);
+      return;
+    }
     if (tool?.kind === 'aim') return;
     moveSelected(at);
   };
@@ -1830,6 +1860,7 @@ export function TableTab({
     if (
       !isRunning(encounter) ||
       tool?.kind === 'aim' ||
+      tool?.kind === 'cast' ||
       tool?.kind === 'zone' ||
       tool?.kind === 'walk'
     ) {
@@ -2180,8 +2211,124 @@ export function TableTab({
 
   const resolveAim = (target: Combatant) => {
     if (tool?.kind !== 'aim') return;
-    resolveStrikes({ name: tool.attacker, id: tool.attackerId }, tool.strikes, target);
-    setAim(null);
+    const [first, ...rest] = tool.strikes;
+    const now = tool.oneByOne ? [first] : tool.strikes;
+    resolveStrikes({ name: tool.attacker, id: tool.attackerId }, now, target);
+    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: rest } : null);
+  };
+
+  /**
+   * §166: a casting off either menu, put in hand.
+   *
+   * A spell that rolls to hit is an aim like any other. Everything else waits
+   * as a cast; where its ground starts at the caster it is pointed from their
+   * square already, and a burst around them needs no pointing at all.
+   */
+  const armCast = (caster: Combatant, casting: Casting) => {
+    putDownTools();
+    const { effect, area } = casting;
+    if (effect.kind === 'strikes') {
+      setAim({
+        attacker: nameOf(caster),
+        attackerId: caster.id,
+        strikes: effect.strikes,
+        oneByOne: effect.strikes.length > 1,
+      });
+      return;
+    }
+    const from = area?.self ? (caster.at ?? null) : null;
+    const around = from && area?.shape === 'sphere' ? { at: from, angle: 0 } : null;
+    setTool({
+      kind: 'cast',
+      caster: nameOf(caster),
+      casterId: caster.id,
+      casting: { ...casting, effect },
+      from,
+      placed: around,
+      chosen: around ? caughtIn(casting, caster.id, around) : [],
+    });
+  };
+
+  /** Hit points left, or a character on the floor - who a fireball still burns. */
+  const canBeHurt = (c: Combatant) => (hpOf(c)?.now ?? 0) > 0 || c.kind === 'character';
+
+  /**
+   * Who is standing in it, as a first answer the DM can edit.
+   *
+   * A shape that starts at the caster leaves them out, and a wall between
+   * somebody and where it starts keeps it off them - that is total cover. The
+   * spells that turn corners are the DM's to add to.
+   */
+  const caughtIn = (
+    { area }: Casting,
+    casterId: string,
+    { at, angle }: { at: Square; angle: number },
+  ): string[] => {
+    if (!area) return [];
+    const inside = zoneSquareKeys(
+      [{ id: 'cast', label: '', shape: area.shape, feet: area.feet, at, angle, tint: 0 }],
+      () => true,
+    );
+    return encounter.combatants
+      .filter(
+        (c) =>
+          c.at &&
+          inside.has(keyOf(c.at)) &&
+          canBeHurt(c) &&
+          !(area.self && c.id === casterId) &&
+          lineOfSight(sightContext, at, c.at).visible,
+      )
+      .map((c) => c.id);
+  };
+
+  /** Put its ground down, or move it: the click is where, or which way. */
+  const placeCast = (at: Square) => {
+    if (tool?.kind !== 'cast' || !tool.casting.area) return;
+    const { area } = tool.casting;
+    const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
+    if (aimed && (!tool.from || (tool.placed && !area.self))) {
+      setTool({ ...tool, from: at, placed: null, chosen: [] });
+      return;
+    }
+    // Pointing a cone at its own origin points it nowhere.
+    if (aimed && tool.from!.x === at.x && tool.from!.y === at.y) return;
+    const placed = aimed
+      ? { at: tool.from!, angle: Math.atan2(at.y - tool.from!.y, at.x - tool.from!.x) }
+      : { at, angle: 0 };
+    setTool({ ...tool, placed, chosen: caughtIn(tool.casting, tool.casterId, placed) });
+  };
+
+  /** How many creatures this one may be pointed at. */
+  const castLimit = (() => {
+    if (tool?.kind !== 'cast') return 0;
+    const { effect, area } = tool.casting;
+    if (effect.kind === 'heal') return effect.targets;
+    return effect.kind === 'save' && (effect.many || area) ? Infinity : 1;
+  })();
+
+  const landCast = (ids: string[]) => {
+    if (tool?.kind !== 'cast') return;
+    const { effect, label, spell } = tool.casting;
+    onChange(
+      arrive(fight, roster, { by: { name: tool.caster, id: tool.casterId }, label, effect, spell }, ids),
+    );
+    setTool(
+      effect.kind === 'sure' && effect.times > 1
+        ? { ...tool, casting: { ...tool.casting, effect: { ...effect, times: effect.times - 1 } } }
+        : null,
+    );
+  };
+
+  /** Somebody pointed at: the whole answer for one target, a tick for several. */
+  const pickForCast = (id: string) => {
+    if (tool?.kind !== 'cast' || !castTargets.some((t) => t.id === id)) return;
+    if (castLimit === 1) {
+      landCast([id]);
+      return;
+    }
+    const without = tool.chosen.filter((x) => x !== id);
+    if (without.length === tool.chosen.length && without.length >= castLimit) return;
+    setTool({ ...tool, chosen: without.length < tool.chosen.length ? without : [...without, id] });
   };
 
   /*
@@ -2362,6 +2509,10 @@ export function TableTab({
       resolveAim(combatant);
       return;
     }
+    if (tool?.kind === 'cast') {
+      pickForCast(id);
+      return;
+    }
     setSelectedId(id);
   };
 
@@ -2371,33 +2522,7 @@ export function TableTab({
     if (combatant.kind !== 'character') return [];
     const ctx = derived.get(combatant.rosterId)?.ctx;
     if (!ctx) return [];
-    return ctx.attacks
-      .filter((line) => line.hand !== 'off')
-      .map((line) => {
-        const dice = line.damage.dice;
-        return {
-          label: line.weapon.name,
-          toHit: line.toHit,
-          magical: line.magical,
-          ...(line.weapon.ammo ? { ammo: line.weapon.ammo } : {}),
-          /*
-            Reach, which the monsters have carried since §25.1 and the
-            characters never did - nothing asked until an opportunity attack
-            needed to know whether a glaive reaches the man walking away. A
-            thrown melee weapon counts as melee here on purpose: a dagger in
-            the hand is a dagger in the hand.
-          */
-          range: line.weapon.melee
-            ? { reach: line.weapon.properties.includes('reach') ? 10 : 5 }
-            : { ranged: line.weapon.range ?? { normal: 20, long: 60 } },
-          damage: [
-            {
-              dice: `${dice}${line.damage.bonus ? signed(line.damage.bonus) : ''}`,
-              type: line.damage.type,
-            },
-          ],
-        };
-      });
+    return ctx.attacks.filter((line) => line.hand !== 'off').map(strikeOfLine);
   };
 
   /*
@@ -2470,6 +2595,12 @@ export function TableTab({
       return;
     }
     const target = encounter.combatants.find((c) => c.id === id);
+    // On the map a click is a place first: a fireball is aimed at the ground
+    // the goblin stands on. Without an area there is only the goblin.
+    if (tool?.kind === 'cast' && tool.casting.area && target?.at) {
+      placeCast(target.at);
+      return;
+    }
     /*
       §137: the three that took the click before this one, named rather than
       collapsed to `!tool` - a light or the mark brush in hand does not stop
@@ -2478,6 +2609,7 @@ export function TableTab({
     if (
       target &&
       tool?.kind !== 'aim' &&
+      tool?.kind !== 'cast' &&
       tool?.kind !== 'zone' &&
       tool?.kind !== 'walk' &&
       maySwingAt(target)
@@ -2591,6 +2723,60 @@ export function TableTab({
   }, [tool, encounter.combatants, sightContext, roster.entries, partyVisible]);
 
   /**
+   * The same list for a cast: who it may land on, and what the dice think.
+   * A heal is for your own side, so it lists them first.
+   */
+  const castTargets = (() => {
+    if (tool?.kind !== 'cast') return [];
+    const { effect, spell } = tool.casting;
+    const caster = encounter.combatants.find((c) => c.id === tool.casterId);
+    const mends = effect.kind === 'heal';
+    return encounter.combatants
+      .flatMap((c) => {
+        const hp = hpOf(c);
+        if (!hp || !canBeHurt(c)) return [];
+        // Three failed saves is past what healing answers.
+        if (c.kind === 'character') {
+          const failures = roster.entries.find((e) => e.id === c.rosterId)?.play.deathSaves.failures;
+          if ((failures ?? 0) >= 3) return [];
+        }
+        // The party's fog, as an aim has it - but not over ground: a
+        // fireball burns what nobody has seen, so a caught one is listed.
+        if (
+          partyVisible &&
+          caster?.kind === 'character' &&
+          c.kind === 'monster' &&
+          (!c.at || !partyVisible.has(keyOf(c.at)) || c.hidden) &&
+          !tool.chosen.includes(c.id)
+        ) {
+          return [];
+        }
+        const odds = effect.kind === 'save' ? saveOddsFor(fight, roster, c, effect.ability, spell) : null;
+        return [
+          {
+            id: c.id,
+            name: nameOf(c),
+            foe: caster ? c.kind !== caster.kind : true,
+            hp,
+            chosen: tool.chosen.includes(c.id),
+            ...(odds && effect.kind === 'save' ? { fail: failChanceOf(odds, effect.dc) } : {}),
+            notes: odds?.notes ?? [],
+          },
+        ];
+      })
+      .sort((a, b) => (a.foe === b.foe ? 0 : a.foe === mends ? 1 : -1));
+  })();
+
+  /** `DEX save DC 15 · 8d6 fire`, for the banner. */
+  const castLine = (() => {
+    if (tool?.kind !== 'cast') return '';
+    const { effect } = tool.casting;
+    if (effect.kind === 'heal') return `${effect.dice} back`;
+    const dice = effect.rolls.map((r) => `${r.dice} ${r.type}`).join(' + ');
+    return effect.kind === 'save' ? `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${dice}` : dice;
+  })();
+
+  /**
    * The group save: everyone still standing rolls with their real bonus.
    *
    * A monster's comes from its stat block - the proficient ones from `saves`,
@@ -2609,13 +2795,12 @@ export function TableTab({
       .map((c) => {
         const hp = hpOf(c);
         if (!hp || hp.now === 0) return null;
-        const base = saveBonusFor(c, ability);
-        if (base === null) return null;
-        // The ground counts: a paladin's aura is a saving throw bonus and
-        // nothing else, and the room save is where it earns its keep.
-        const bonus = base + grantsUnder(encounter.zones, c.at, sideOf(c.kind)).saves;
-        const total = rollD20(bonus, 'normal', defaultRng).total;
-        return { id: c.id, name: nameOf(c), bonus, total, pass: total >= saveForm.dc };
+        // The ground and their conditions count. Whether it is a spell this
+        // panel was not told, so Magic Resistance is the DM's to remember.
+        const odds = saveOddsFor(fight, roster, c, ability, false);
+        if (!odds) return null;
+        const { total, pass } = rollSave(odds, ability, saveForm.dc, defaultRng);
+        return { id: c.id, name: nameOf(c), bonus: odds.bonus, total, pass, notes: odds.notes };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null);
 
@@ -2990,6 +3175,7 @@ export function TableTab({
       it would be a behaviour change riding along with a refactor.
     */
     tool?.kind !== 'zone' &&
+    tool?.kind !== 'cast' &&
     tool?.kind !== 'walk' &&
     active?.kind === 'character' &&
     !roster.entries.find((e) => e.id === active.rosterId)?.play.turn.action &&
@@ -3027,7 +3213,9 @@ export function TableTab({
         hiding: c.hidden !== undefined,
         targetable: tool?.kind === 'aim'
           ? true
-          : clickAttacks && c.kind === 'monster' && (hp?.now ?? 0) > 0,
+          : tool?.kind === 'cast'
+            ? !tool.casting.area && castTargets.some((t) => t.id === c.id)
+            : clickAttacks && c.kind === 'monster' && (hp?.now ?? 0) > 0,
         conditions: conditionIds.map((id) => ({
           short: id.slice(0, 3).toUpperCase(),
           name: CONDITIONS_BY_ID[id]?.name ?? id,
@@ -3110,7 +3298,7 @@ export function TableTab({
     one square must not move the target it meant to hit.
   */
   const onMove = (id: string, to: Square) => {
-    if (tool?.kind === 'aim') return;
+    if (tool?.kind === 'aim' || tool?.kind === 'cast') return;
     const combatant = encounter.combatants.find((c) => c.id === id);
     if (!combatant) return;
     if (!isRunning(encounter) || !combatant.at) {
@@ -3289,8 +3477,8 @@ export function TableTab({
                        says what this is rather than what pressing it does. The
                        visible name is still inside it, so the label contains
                        what a reader sees. */
-                    aria-label={tool?.kind === 'aim' ? `Target ${nameOf(combatant)}` : `Show ${nameOf(combatant)} in the rail`}
-                    title={tool?.kind === 'aim' ? `Target ${nameOf(combatant)}` : `Show ${nameOf(combatant)} in the rail`}
+                    aria-label={tool?.kind === 'aim' || tool?.kind === 'cast' ? `Target ${nameOf(combatant)}` : `Show ${nameOf(combatant)} in the rail`}
+                    title={tool?.kind === 'aim' || tool?.kind === 'cast' ? `Target ${nameOf(combatant)}` : `Show ${nameOf(combatant)} in the rail`}
                     onClick={() => choose(combatant.id)}
                   >
                     <b>{nameOf(combatant)}</b>
@@ -3679,6 +3867,30 @@ export function TableTab({
     line waits for its origin, then swings toward the cursor from there.
   */
   const ghostZone = useMemo(() => {
+    if (tool?.kind === 'cast') {
+      // A cast keeps its ground where it was put, because who is in it is on
+      // the screen beside it; before that it follows the cursor.
+      const { area } = tool.casting;
+      if (!area) return [];
+      const aimed = ZONE_SHAPES.find((z) => z.shape === area.shape)?.aimed;
+      const put =
+        tool.placed ??
+        (hover && aimed && tool.from
+          ? { at: tool.from, angle: Math.atan2(hover.y - tool.from.y, hover.x - tool.from.x) }
+          : hover && { at: hover, angle: 0 });
+      if (!put) return [];
+      const ground = { id: 'ghost', label: tool.casting.label, ...area, ...put, tint: 0 };
+      return [
+        {
+          id: 'ghost',
+          label: ground.label,
+          tint: 0,
+          origin: ground.at,
+          squares: aimed && !tool.from ? [ground.at] : zoneSquares(ground),
+          ghost: true,
+        },
+      ];
+    }
     if (tool?.kind !== 'zone' || !hover) return [];
     const { from } = tool;
     const aimed = ZONE_SHAPES.find((z) => z.shape === tool.shape)?.aimed;
@@ -3713,7 +3925,7 @@ export function TableTab({
     route exists at all, it says so instead of inventing a number.
   */
   const measuring = useMemo(() => {
-    if (tool?.kind === 'zone' || tool?.kind === 'aim' || !hover || !selected?.at || !walk)
+    if (tool?.kind === 'zone' || tool?.kind === 'aim' || tool?.kind === 'cast' || !hover || !selected?.at || !walk)
       return null;
     if (hover.x === selected.at.x && hover.y === selected.at.y) return null;
     // The ruler draws the route that would actually be walked - bending
@@ -3758,6 +3970,18 @@ export function TableTab({
     ? bestShot
       ? `Pick ${tool.attacker}'s target — best shot: ${bestShot.name}, ${Math.round(bestShot.chance * 100)}%`
       : `Click ${tool.attacker}'s target — Esc cancels`
+    : tool?.kind === 'cast'
+      ? tool.casting.area && !tool.placed
+        ? tool.casting.area.self && tool.from
+          ? `Click to point ${tool.casting.label}`
+          : `Click where ${tool.casting.label} ${
+              ZONE_SHAPES.find((s) => s.shape === tool.casting.area!.shape)?.aimed && !tool.from
+                ? 'starts, then point it'
+                : 'lands'
+            }`
+        : castLimit === 1
+          ? `Pick who ${tool.casting.label} lands on — Esc cancels`
+          : `${tool.casting.label} on ${tool.chosen.length} — add or drop anybody below, then resolve`
     : tool?.kind === 'zone' && ZONE_SHAPES.find((s) => s.shape === tool.shape)?.aimed && !tool.from
       ? 'Click the origin square, then point the shape'
       : tool?.kind === 'zone'
@@ -4225,8 +4449,24 @@ export function TableTab({
               onClick={() => setAim(null)}
               title="Press to cancel"
             >
-              Aiming: <b>{tool.strikes.map((s) => s.label).join(', ')}</b> — Esc cancels
+              Aiming:{' '}
+              <b>
+                {tool.oneByOne
+                  ? `${tool.strikes[0].label} ×${tool.strikes.length}`
+                  : tool.strikes.map((s) => s.label).join(', ')}
+              </b>{' '}
+              — Esc cancels
             </button>
+            {tool.oneByOne && tool.strikes.length > 1 && (
+              <button
+                type="button"
+                className="hud-target"
+                title="The next target takes all of them"
+                onClick={() => setTool({ ...tool, oneByOne: false })}
+              >
+                All {tool.strikes.length} at one
+              </button>
+            )}
             {aimTargets.map((t) => (
               <button
                 key={t.id}
@@ -4253,6 +4493,61 @@ export function TableTab({
                 {t.high > 0 && <i className="is-boon">high ground</i>}
               </button>
             ))}
+          </div>
+        )}
+        {/* §166: a cast, on the same bar - who it lands on, what each of them
+            is likely to roll, and one press to resolve it. */}
+        {tool?.kind === 'cast' && (
+          <div className="hud-aim-row">
+            <button
+              type="button"
+              className="hud-aim-banner"
+              onClick={() => setTool(null)}
+              title="Press to cancel. The slot stays spent; Undo gives it back"
+            >
+              <b>
+                {tool.casting.label}
+                {tool.casting.effect.kind === 'sure' && tool.casting.effect.times > 1
+                  ? ` ×${tool.casting.effect.times}`
+                  : ''}
+              </b>{' '}
+              · {castLine} — Esc cancels
+            </button>
+            {castTargets.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`hud-target ${t.foe === (tool.casting.effect.kind === 'heal') ? 'is-friend' : ''}`}
+                aria-pressed={castLimit > 1 ? t.chosen : undefined}
+                title={
+                  t.fail === undefined
+                    ? `${t.name} — ${t.hp.now} of ${t.hp.max} hit points`
+                    : `${t.name} — ${Math.round(t.fail * 100)}% to fail the save${
+                        t.notes.length ? ` (${t.notes.join('; ')})` : ''
+                      }`
+                }
+                onClick={() => pickForCast(t.id)}
+              >
+                <b>{t.name}</b>
+                {t.fail === undefined ? (
+                  <span className="hud-exp">
+                    {t.hp.now}/{t.hp.max}
+                  </span>
+                ) : (
+                  <span className="hud-odds">{Math.round(t.fail * 100)}% fail</span>
+                )}
+              </button>
+            ))}
+            {castLimit > 1 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!tool.chosen.length}
+                onClick={() => landCast(tool.chosen)}
+              >
+                Resolve on {tool.chosen.length}
+              </button>
+            )}
           </div>
         )}
         {/*
@@ -4367,7 +4662,9 @@ export function TableTab({
                over the pointer's when it is down, because it is the one that
                had to be summoned - a hover is where the mouse happens to be,
                and a board cursor is where somebody put it. */
-            cursor: boardAt ?? (tool?.kind === 'zone' ? hover : null),
+            cursor:
+              boardAt ??
+              (tool?.kind === 'zone' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
             note: rulerNote,
             noteAt: measuring?.to ?? null,
             ruler: measuring ? { points: measuring.points } : null,
@@ -5557,6 +5854,7 @@ export function TableTab({
         putDownTools();
         setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });
       }}
+      onCast={(casting) => armCast(selected, casting)}
       onMoveCommand={
         !isRunning(encounter) || selected.id === active?.id
           ? () => {
@@ -5722,6 +6020,7 @@ export function TableTab({
             putDownTools();
             setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });
           }}
+          onCast={(casting) => armCast(selected, casting)}
           onMove={
             !isRunning(encounter) || selected.id === active?.id
               ? () => {
@@ -6051,6 +6350,7 @@ export function TableTab({
           return;
         }
         if (tool?.kind === 'aim') setAim(null);
+        else if (tool?.kind === 'cast') setTool(null);
         else if (tool?.kind === 'grab') setGrab(null);
         else if (tool?.kind === 'light') setPlacingLight(null);
         else if (tool?.kind === 'mark') setPlacingMark(false);

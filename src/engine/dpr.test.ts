@@ -26,6 +26,25 @@ function build(overrides: Partial<Build> = {}): Build {
 const close = (actual: number, expected: number, tolerance = 0.05) =>
   expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
 
+describe('Agonizing Blast', () => {
+  it('adds Charisma to every beam the forecast fires', () => {
+    // §166: the app has told Warlocks to take this since the options panel
+    // existed, and the forecast never counted it.
+    const warlock = (classOptionIds: string[]) =>
+      deriveBuild(build({
+        classes: [{ classId: 'warlock', level: 5 }],
+        baseScores: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 16 },
+        spellIds: ['eldritch-blast'],
+        weapons: { magicBonus: {} },
+        classOptionIds,
+      }));
+    const plain = warlock([]);
+    const taken = warlock(['agonizing-blast']);
+    const chance = hitChance(plain.spellAttack!, typicalAcFor(5));
+    close(taken.dpr.sustained - plain.dpr.sustained, 2 * chance * plain.mods.cha);
+  });
+});
+
 describe('the dice maths', () => {
   it('averages dice', () => {
     expect(averageDice(1, 6)).toBe(3.5);

@@ -1767,8 +1767,8 @@ function GlancePanel({ ctx }: { ctx: BuildContext }) {
           lines={[
             { label: 'Proficiency bonus', value: ctx.proficiency },
             { label: `${ABILITY_NAMES[ability]} modifier`, value: ctx.mods[ability] },
-            ...(ctx.itemEffects.spellBonus
-              ? [{ label: 'Magic focus', value: ctx.itemEffects.spellBonus }]
+            ...(ctx.itemEffects.spellAttackBonus
+              ? [{ label: 'Magic focus', value: ctx.itemEffects.spellAttackBonus }]
               : []),
           ]}
           total={ctx.spellAttack}

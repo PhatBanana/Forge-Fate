@@ -23,6 +23,13 @@ import { consumeItem, isConsumable, quantityOf } from '../engine/items';
 import { gearById } from '../data/gear';
 import type { GrabMode } from '../engine/grapple';
 import { castingBlocks, handsOf } from '../engine/components';
+import { sourceForSpell } from '../engine/spellcasting';
+import { effectOf, rayBonus } from '../engine/spellEffects';
+import { discipleOfLife } from '../engine/healing';
+import { strikeOfLine } from '../engine/strikes';
+import type { Strike } from '../engine/strikes';
+import { areaOf, fromCaster } from '../data/spellAreas';
+import type { Casting } from '../fightSpells';
 
 /**
  * The command menu: what an action can be spent on, the way the old RPGs
@@ -51,6 +58,7 @@ export function CommandMenu({
   slot,
   onAct,
   onAim,
+  onCast,
   onMoveCommand,
   onGrab,
   onEscapeGrapple,
@@ -74,7 +82,13 @@ export function CommandMenu({
   */
   onAct: (act: { play?: PlayState; build?: Build; log?: string }) => void;
   /** Aim these strikes; the shot chips take over from there. */
-  onAim?: (strikes: { label: string; toHit: number; damage: { dice: string; type: string }[] }[]) => void;
+  onAim?: (strikes: Strike[]) => void;
+  /**
+   * Resolve this casting: the owner asks who it lands on. Absent on a card
+   * with no battlefield behind it, where a cast spends and says so and the
+   * table does the rest - as every cast did until §166.
+   */
+  onCast?: (casting: Casting) => void;
   /** Arm move mode - walking is its own budget, so this spends no pip. */
   onMoveCommand?: () => void;
   /**
@@ -115,6 +129,12 @@ export function CommandMenu({
   const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item'>(null);
   /** The last thing rolled, shown in the submenu beside the buttons. */
   const [lastRoll, setLastRoll] = useState<string | null>(null);
+  /**
+   * The slot asked for, when somebody wants to upcast. Null takes the cheapest
+   * that will do, which is all this menu ever did before §166 - harmless while
+   * a casting was a sentence in the log, and not once it rolled dice.
+   */
+  const [castWith, setCastWith] = useState<number | 'pact' | null>(null);
 
   const slotKey = slot === 'bonus' ? 'bonusAction' : 'action';
 
@@ -122,6 +142,7 @@ export function CommandMenu({
       (A standing owner's onClose is inert - the box stays, reset.) */
   const done = () => {
     setSub(null);
+    setCastWith(null);
     onClose();
   };
 
@@ -220,18 +241,45 @@ export function CommandMenu({
   };
   const blocksFor = (spell: Spell) => castingBlocks(spell, casterHands);
 
-  /** The cheapest way to pay for a spell, or null when nothing can. */
+  /**
+   * How a spell gets paid for, or null when nothing can: the cheapest slot
+   * that carries it, or the one asked for where it is big enough.
+   */
   const slotFor = (spell: Spell): { kind: 'slot'; level: number } | { kind: 'pact' } | null => {
     if (spell.level === 0) return null;
-    for (let level = spell.level; level <= sheet.slots.length; level++) {
+    const pact =
+      casting.pact && casting.pact.level >= spell.level && play.pactSpent < casting.pact.count;
+    if (castWith === 'pact' && pact) return { kind: 'pact' };
+    const least = Math.max(spell.level, typeof castWith === 'number' ? castWith : 0);
+    for (let level = least; level <= sheet.slots.length; level++) {
       if ((sheet.slots[level - 1]?.left ?? 0) > 0) {
         return { kind: 'slot', level };
       }
     }
-    if (casting.pact && casting.pact.level >= spell.level && play.pactSpent < casting.pact.count) {
-      return { kind: 'pact' };
-    }
-    return null;
+    return pact ? { kind: 'pact' } : null;
+  };
+
+  /** What this casting does to somebody, when the battle can resolve it. */
+  const resolves = (spell: Spell, slotLevel: number): Casting | null => {
+    const { source } = sourceForSpell(spell, casting.sources, ctx.build.spellSources?.[spell.id]);
+    const castingMod = source?.mod ?? 0;
+    const effect = effectOf(spell, {
+      slotLevel,
+      characterLevel: ctx.totalLevel,
+      castingMod,
+      perRay: rayBonus(spell, ctx.build.classOptionIds, castingMod),
+      toHit: source?.attackBonus ?? null,
+      saveDc: source?.saveDc ?? null,
+      healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
+    });
+    if (!effect) return null;
+    const area = areaOf(spell, ctx.build.ruleset);
+    return {
+      label: spell.name,
+      effect,
+      spell: true,
+      ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
+    };
   };
 
   /**
@@ -263,13 +311,16 @@ export function CommandMenu({
     if (!maySpend(play, spell)) return;
     let next = play;
     let cost = 'no slot';
+    let slotLevel = spell.level;
     if (spell.level > 0) {
       const pay = slotFor(spell);
       if (!pay) return;
       if (pay.kind === 'pact') {
         next = spendPact(next, casting.pact?.count ?? 0);
+        slotLevel = casting.pact?.level ?? spell.level;
         cost = `pact slot`;
       } else {
+        slotLevel = pay.level;
         next = spendSlot(next, pay.level, sheet.slots[pay.level - 1]?.fromTable ?? 0);
         cost =
           pay.level > spell.level ? `level ${pay.level} slot, upcast` : `level ${pay.level} slot`;
@@ -294,6 +345,9 @@ export function CommandMenu({
     }
 
     setLastRoll(`Cast ${spell.name}`);
+    // Arms a tool and writes nothing, so it cannot collide with the write below.
+    const casts = onCast ? resolves(spell, slotLevel) : null;
+    if (casts) onCast?.(casts);
     onAct({
       play: recordRoll(next, { kind: 'check', label: `Cast ${spell.name}`, total: 0, working: note }),
       log: `casts ${spell.name} (${note}).`,
@@ -628,19 +682,7 @@ export function CommandMenu({
                   className="hud-act hud-act-sub"
                   title={`Aim the ${line.weapon.name} at somebody — the app compares the roll to their armor class and applies the damage`}
                   onClick={() => {
-                    const dice = line.damage.dice;
-                    onAim([
-                      {
-                        label: line.weapon.name,
-                        toHit: line.toHit,
-                        damage: [
-                          {
-                            dice: `${dice}${line.damage.bonus ? signed(line.damage.bonus) : ''}`,
-                            type: line.damage.type,
-                          },
-                        ],
-                      },
-                    ]);
+                    onAim([strikeOfLine(line)]);
                     // Aiming is taking the Attack action, same as rolling.
                     onAct({
                       play: setTurnSlot(play, line.hand === 'off' ? 'bonusAction' : 'action', true),
@@ -666,14 +708,29 @@ export function CommandMenu({
             {casting.saveDc !== null && <span>DC {casting.saveDc}</span>}
             {casting.attackBonus !== null && <span> · {signed(casting.attackBonus)} to hit</span>}
             {slotSummary.map((s) => (
-              <span key={s.level} className={`tag ${s.left === 0 ? 'is-spent' : ''}`}>
+              <button
+                key={s.level}
+                type="button"
+                className={`tag cmd-slot ${s.left === 0 ? 'is-spent' : ''}`}
+                disabled={s.left === 0}
+                aria-pressed={castWith === s.level}
+                title={`Cast with a level ${s.level} slot, for any spell it can carry`}
+                onClick={() => setCastWith(castWith === s.level ? null : s.level)}
+              >
                 L{s.level} {s.left}/{s.total}
-              </span>
+              </button>
             ))}
             {casting.pact && (
-              <span className={`tag ${play.pactSpent >= casting.pact.count ? 'is-spent' : ''}`}>
+              <button
+                type="button"
+                className={`tag cmd-slot ${play.pactSpent >= casting.pact.count ? 'is-spent' : ''}`}
+                disabled={play.pactSpent >= casting.pact.count}
+                aria-pressed={castWith === 'pact'}
+                title={`Cast with a pact slot, at level ${casting.pact.level}`}
+                onClick={() => setCastWith(castWith === 'pact' ? null : 'pact')}
+              >
                 Pact {Math.max(0, casting.pact.count - play.pactSpent)}/{casting.pact.count}
-              </span>
+              </button>
             )}
           </p>
           <div className="hud-spell-list">

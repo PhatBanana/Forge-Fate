@@ -1,0 +1,71 @@
+import type { MonsterAbility } from '../data/monsters';
+import type { SpellArea } from '../data/spellAreas';
+import type { Ability } from '../types';
+import type { SpellEffect } from './spellEffects';
+
+/**
+ * A dragon's breath, as something the fight can resolve. §166.
+ *
+ * The stat blocks carry the save and the dice as data and the shape only in
+ * prose, the same split `strikes.ts` found for reach. So the shape is read out
+ * of the sentence, and so is the one thing the data gets wrong: a save listed
+ * beside dice does not mean the save is against the dice. A Behir's Swallow
+ * lists 6d6 acid that arrives on its *next* turn, and a Sea Hag's Death Glare
+ * deals damage only to whoever it did not simply drop. Both read as "save or
+ * take 6d6" in the data and neither is. `onSuccess` is not trusted either: it
+ * says "none" for an Adult Red Dragon's breath, whose sentence says half.
+ */
+
+export interface SaveAttack {
+  effect: Extract<SpellEffect, { kind: 'save' }>;
+  /** Absent where the prose names a target rather than ground. */
+  area?: SpellArea & { self: boolean };
+}
+
+/** The damage follows from the failed save in the same breath. */
+const AT_ONCE = [
+  /Failure: \d+ \(/, // 5.2
+  /saving throw[^.]*(?:, taking|or take) \d+ \(/, // 5.1
+  /On a failure, a target takes \d+ \(/, // 5.1's Water Elemental
+];
+
+/** The ground it covers, or null for one creature, or for a shape unread. */
+function groundOf(desc: string): SaveAttack['area'] | null {
+  const find = (pattern: RegExp) => Number(pattern.exec(desc)?.[1] ?? 0);
+
+  const cone = find(/(\d+)-foot[- ]cone/i);
+  if (cone) return { shape: 'cone', feet: cone, self: true };
+  const line =
+    find(/(\d+)-foot(?:-long)?(?:, \d+-foot-?\s?wide)? line/i) ||
+    find(/line(?: of \w+)? that is (\d+) ft\. long/i);
+  if (line) return { shape: 'line', feet: line, self: true };
+  // Before the burst around it: a thrown bolt also says how far "of it" it goes.
+  const ball = find(/(\d+)-foot[- ]radius/i) || find(/within (\d+) (?:ft\.|feet) of that point/i);
+  if (ball) return { shape: 'sphere', feet: ball, self: false };
+  const around =
+    find(/(\d+)-foot Emanation/i) || find(/within (\d+) (?:ft\.|feet) of /i);
+  if (around) return { shape: 'sphere', feet: around, self: true };
+  const cube = find(/(\d+)-foot Cube/i);
+  return cube ? { shape: 'cube', feet: cube, self: false } : null;
+}
+
+/** Null when it is not one, or when its damage is not the save's to give. */
+export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
+  const { save, damage, desc = '' } = ability;
+  if (!save || !damage?.length || ability.toHit !== undefined) return null;
+  if (!AT_ONCE.some((pattern) => pattern.test(desc))) return null;
+
+  const many = /\beach (?:\w+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
+  const area = many ? groundOf(desc) : null;
+  return {
+    effect: {
+      kind: 'save',
+      ability: save.ability as Ability,
+      dc: save.dc,
+      half: /half as much damage|Success: Half damage/i.test(desc),
+      rolls: damage,
+      many,
+    },
+    ...(area ? { area } : {}),
+  };
+}

@@ -8,7 +8,7 @@ import { hasFeatureTag } from './features';
 import type { HeldFeature } from './features';
 import type { ClassSlice } from './character';
 import type { ItemEffects } from './items';
-import { averageRoll, damageRolls } from './spellEffects';
+import { averageRoll, damageRolls, rayBonus } from './spellEffects';
 import { sourceForSpell } from './spellcasting';
 import type { CastingSource } from './spellcasting';
 
@@ -866,7 +866,7 @@ function castingFor(
   // not. Same resolution the sheet uses, so the curve and the page agree.
   const { source } = sourceForSpell(spell, sources, input.build.spellSources?.[spell.id]);
   const attack = source?.attackBonus ?? null;
-  return { saveDc: source?.saveDc ?? null, attack, mod: modOf(attack) };
+  return { saveDc: source?.saveDc ?? null, attack, mod: source?.mod ?? 0 };
 }
 
 function spellDamageAt(
@@ -890,6 +890,7 @@ function spellDamageAt(
     slotLevel,
     characterLevel: input.totalLevel,
     castingMod: casting.mod,
+    perRay: rayBonus(spell, input.build.classOptionIds, casting.mod),
   });
   const dice = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice.replace(/[+-]\d+$/, '')), 0);
   const all = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice), 0);

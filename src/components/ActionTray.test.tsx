@@ -32,6 +32,7 @@ function setup(
   const onLog = vi.fn();
   const onClose = vi.fn();
   const onAim = vi.fn();
+  const onCast = vi.fn();
 
   const props = () => ({
     ctx: deriveBuild(current),
@@ -39,6 +40,7 @@ function setup(
     slot,
     onAct,
     onAim,
+    onCast,
     onClose,
     ...extra,
   });
@@ -58,6 +60,7 @@ function setup(
     onLog,
     onClose,
     onAim,
+    onCast,
     get play() {
       return play;
     },
@@ -157,6 +160,35 @@ describe('spells', () => {
     expect(slotsLeft(view.play, 3, thirdLevel)).toBe(thirdLevel - 1);
     expect(view.play.rolls[0].label).toBe('Cast Fireball');
     expect(view.onClose).toHaveBeenCalled();
+  });
+
+  it('hands the battle what the casting does, at the slot it was paid with', async () => {
+    const user = userEvent.setup();
+    const view = setup(prepared());
+    await user.click(screen.getByRole('button', { name: /cast a spell/i }));
+    await user.click(screen.getByRole('button', { name: /fireball/i }));
+    expect(view.onCast).toHaveBeenLastCalledWith({
+      label: 'Fireball',
+      spell: true,
+      area: { shape: 'sphere', feet: 20, self: false },
+      effect: {
+        kind: 'save', ability: 'dex', dc: view.ctx.spellcasting.saveDc, half: true, many: true,
+        rolls: [{ dice: '8d6', type: 'fire' }],
+      },
+    });
+  });
+
+  it('upcasts with the slot that was asked for', async () => {
+    const user = userEvent.setup();
+    const view = setup(prepared());
+    const fifth = view.ctx.spellcasting.bySpellLevel[4];
+    await user.click(screen.getByRole('button', { name: /cast a spell/i }));
+    await user.click(screen.getByRole('button', { name: /^L5 / }));
+    await user.click(screen.getByRole('button', { name: /fireball/i }));
+    expect(slotsLeft(view.play, 5, fifth)).toBe(fifth - 1);
+    expect(slotsLeft(view.play, 3, 3)).toBe(3);
+    expect(view.onCast.mock.lastCall![0].effect.rolls).toEqual([{ dice: '10d6', type: 'fire' }]);
+    expect(view.onLog).toHaveBeenCalledWith(expect.stringMatching(/level 5 slot, upcast/));
   });
 
   it('refuses a spell nothing can pay for, and says why on the button', async () => {

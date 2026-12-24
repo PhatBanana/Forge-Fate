@@ -1,0 +1,123 @@
+import type { Combatant } from './encounter';
+import { activeEncounter } from './storage';
+import type { Roster } from './storage';
+import type { Ability } from './types';
+import { rollD20 } from './engine/dice';
+import type { D20Mode, Rng } from './engine/dice';
+import { exhaustionEffect } from './engine/exhaustion';
+import { grantsUnder, sideOf } from './zones';
+import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
+import type { FightView } from './fightFacts';
+
+/**
+ * §166: a saving throw, asked once.
+ *
+ * Three places rolled one - ground that bites, the DM's group save, and now a
+ * spell - and each added up the bonus and threw a straight die. So a stunned
+ * ogre dodged Fireballs, and Magic Resistance was a line of prose on
+ * thirty-odd stat blocks that no roll had ever read. This is the one place
+ * that knows what stands behind a save, the way `advantage.ts` is for attacks.
+ *
+ * Not here: cover against a Dexterity save, which needs to know where the
+ * effect came from and two of the three callers cannot say.
+ */
+
+export interface SaveOdds {
+  bonus: number;
+  mode: D20Mode;
+  /** It fails without a roll: nobody dodges while paralyzed. */
+  fails: boolean;
+  /** What tilted it, for the log. Empty for a plain roll. */
+  notes: string[];
+}
+
+const HELPLESS = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
+
+/** Every named trait on them, from the stat block or from the species. */
+function traitsOf(view: FightView, c: Combatant): string[] {
+  if (c.kind === 'monster') return (view.monsterById(c.monsterId)?.traits ?? []).map((t) => t.name);
+  return (view.buildOf(c.rosterId)?.race.traits ?? []).map((t) => t.name);
+}
+
+/** Null when there is no record to roll from, as `saveBonusFor` has it. */
+export function saveOddsFor(
+  view: FightView,
+  roster: Roster,
+  c: Combatant,
+  ability: Ability,
+  /** Whether a spell asks for it, which is what Magic Resistance answers. */
+  spell: boolean,
+): SaveOdds | null {
+  const base = saveBonusFor(view, c, ability);
+  if (base === null) return null;
+
+  const conditions = conditionsOf(view, c);
+  const traits = traitsOf(view, c);
+  const tired = exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c));
+  const physical = ability === 'str' || ability === 'dex';
+  // Somebody at 0 hit points is unconscious whether or not anyone ticked it.
+  const helpless =
+    HELPLESS.find((id) => conditions.includes(id)) ??
+    (hpNowIn(view, roster, c) <= 0 ? 'unconscious' : undefined);
+
+  const up: string[] = [];
+  const down: string[] = [];
+  if (spell && traits.some((t) => /^(Greater )?Magic Resistance/.test(t))) up.push('Magic Resistance');
+  // 2014's works against magic alone; 2024's against everything.
+  const cunning = traits.find((t) => /^Gnom(e|ish) Cunning/.test(t));
+  if (cunning && !physical && ability !== 'con' && (spell || cunning.startsWith('Gnomish'))) up.push(cunning);
+  if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
+  if (ability === 'dex' && conditions.includes('restrained')) down.push('restrained');
+  if (tired.disadvantage) down.push('exhausted');
+
+  const mode: D20Mode =
+    up.length && !down.length ? 'advantage' : down.length && !up.length ? 'disadvantage' : 'normal';
+  const fails = physical && helpless !== undefined;
+  return {
+    bonus:
+      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty,
+    mode,
+    fails,
+    notes: fails
+      ? [helpless!]
+      : [
+          ...(up.length ? [`advantage: ${up.join(', ')}`] : []),
+          ...(down.length ? [`disadvantage: ${down.join(', ')}`] : []),
+        ],
+  };
+}
+
+export interface SaveResult {
+  /** Null when it failed without a roll. */
+  total: number | null;
+  pass: boolean;
+  /** `DEX save 12 vs DC 15: FAIL`, with what tilted it. */
+  text: string;
+}
+
+export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng): SaveResult {
+  const why = odds.notes.length ? ` (${odds.notes.join('; ')})` : '';
+  const name = `${ability.toUpperCase()} save`;
+  if (odds.fails) return { total: null, pass: false, text: `${name} vs DC ${dc}${why}: FAIL` };
+  const total = rollD20(odds.bonus, odds.mode, rng).total;
+  const pass = total >= dc;
+  return { total, pass, text: `${name} ${total} vs DC ${dc}${why}: ${pass ? 'pass' : 'FAIL'}` };
+}
+
+/** How likely they are to fail, for the number under the crosshair. */
+export function failChanceOf(odds: SaveOdds, dc: number): number {
+  if (odds.fails) return 1;
+  const fail = Math.min(1, Math.max(0, (dc - odds.bonus - 1) / 20));
+  if (odds.mode === 'advantage') return fail * fail;
+  return odds.mode === 'disadvantage' ? 1 - (1 - fail) * (1 - fail) : fail;
+}
+
+/**
+ * Evasion: nothing on a passed Dexterity save for half, and half on a failed
+ * one. Not while helpless - an unconscious Rogue is not evading anything.
+ */
+export function evades(view: FightView, c: Combatant, ability: Ability, odds: SaveOdds): boolean {
+  if (ability !== 'dex' || odds.fails) return false;
+  if (c.kind === 'monster') return traitsOf(view, c).includes('Evasion');
+  return (view.buildOf(c.rosterId)?.features ?? []).some((f) => f.name === 'Evasion');
+}

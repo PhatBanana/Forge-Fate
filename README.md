@@ -248,8 +248,14 @@ the mid-field rock, and the same rock still hides whoever crouches behind it.
 **Areas of effect.** Place a sphere, cube, cone or line on the map — a wall of
 fire, a cloudkill — with a label and a duration in rounds. It stays where it
 was cast while everyone moves, burns a round down each time the top of the
-order comes back, and lists who is standing in it. What it does to them stays
-the table's business.
+order comes back, and lists who is standing in it.
+
+**Spells land.** Cast one from the battle menu and the app resolves it. Fireball
+puts its circle under your pointer and picks whoever it catches, walls included;
+you add or drop anybody, then it rolls the damage once and a save for each. Rays
+and beams are aimed one at a time, healing lands on whoever you pick, and a slot
+tag beside a spell casts it from that slot. A dragon's breath weapon works the
+same way. Conditions a spell causes are still yours to apply.
 
 **Simulate the fight.** Beyond the expected-value forecast, run the encounter
 a thousand times: monster dice rolled for real through the app's dice engine,
@@ -437,8 +443,8 @@ is written from the books, and the app says which is which.
   reproducing the table is not something this project can do.
 - **The fight enforces what it can measure, and rules on nothing else.** The
   action economy, the movement budget, opportunity attacks, cover, the
-  conditions that stop you moving, concentration checks and spell components
-  are run rather than mentioned — the screen will not let you spend an action
+  conditions that stop you moving, saving throws, concentration checks and
+  spell components are run rather than mentioned — the screen will not let you spend an action
   twice. What it will not do is judge a *description*: whether what you just
   narrated needed an action, or a bonus action, or nothing at all, is the
   table's call and stays one.

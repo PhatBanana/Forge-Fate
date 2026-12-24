@@ -62,7 +62,7 @@ export interface HealingInput {
  * biggest multiplier on healing in the game and it applies per creature, which
  * is why a Life Cleric's Mass Cure Wounds is so far ahead of anyone else's.
  */
-function discipleOfLife(subclassIds: Set<string>, slotLevel: number): number {
+export function discipleOfLife(subclassIds: Set<string>, slotLevel: number): number {
   return subclassIds.has('life') && slotLevel >= 1 ? 2 + slotLevel : 0;
 }
 

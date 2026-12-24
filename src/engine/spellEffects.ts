@@ -1,5 +1,7 @@
+import type { Ability } from '../types';
 import type { Spell, SpellDamage } from '../data/spells';
 import { averageDice, cantripMultiplier, parseDice } from './dpr';
+import type { Strike, StrikeRange } from './strikes';
 
 /**
  * What a spell's dice come to, for one particular casting. §165, §166.
@@ -23,7 +25,18 @@ export interface CastAt {
   characterLevel: number;
   /** The casting ability's modifier, for the few spells that add it. */
   castingMod: number;
+  /** Added to every ray, which is what Agonizing Blast does. */
+  perRay?: number;
 }
+
+/**
+ * What the character adds to each ray of this spell.
+ *
+ * One invocation and one spell. The 2024 version may name another cantrip, and
+ * the app does not record which, so it is read as the one everybody names.
+ */
+export const rayBonus = (spell: Spell, classOptionIds: string[], castingMod: number): number =>
+  spell.id === 'eldritch-blast' && classOptionIds.includes('agonizing-blast') ? castingMod : 0;
 
 const above = (spell: Spell, at: CastAt) =>
   Math.max(0, (at.slotLevel ?? spell.level) - spell.level);
@@ -45,6 +58,10 @@ const plus = (dice: string, flat: number) =>
 export const landsAs = (damage: SpellDamage): 'attack' | 'save' | 'auto' | 'later' | 'table' =>
   damage.lands ?? (damage.save ? 'save' : 'attack');
 
+/** How many rays, beams or darts a roll of this many dice is made of. */
+const raysIn = (dice: string, ray: string | undefined): number =>
+  ray ? parseDice(dice).count / parseDice(ray).count : 1;
+
 /** Everything one casting rolls against one target, one entry per damage type. */
 export function damageRolls(spell: Spell, at: CastAt): SpellRoll[] {
   const damage = spell.damage;
@@ -61,7 +78,8 @@ export function damageRolls(spell: Spell, at: CastAt): SpellRoll[] {
   const flat =
     (damage.flat ?? 0) +
     (damage.flatPerSlot ?? 0) * levels +
-    (damage.addsModifier ? at.castingMod : 0);
+    (damage.addsModifier ? at.castingMod : 0) +
+    (at.perRay ?? 0) * raysIn(dice, damage.ray);
 
   return [
     { dice: plus(dice, flat), type: damage.type },
@@ -70,6 +88,97 @@ export function damageRolls(spell: Spell, at: CastAt): SpellRoll[] {
       type: part.type,
     })),
   ];
+}
+
+/** Everything a caster brings to a casting that has to be resolved. */
+export interface Cast extends CastAt {
+  toHit: number | null;
+  saveDc: number | null;
+  /** Added to what each creature regains: a Life Cleric's Disciple of Life. */
+  healBonus?: number;
+}
+
+/**
+ * What a casting does at the moment it is cast, in terms the fight can roll.
+ *
+ * `many` is whether it can touch more than one creature. A spell that touches
+ * one is finished by one click on them; the others need a list and a button.
+ */
+export type SpellEffect =
+  | { kind: 'strikes'; strikes: Strike[] }
+  | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean }
+  /** It simply lands, `times` times, each at a creature of the caster's choice. */
+  | { kind: 'sure'; rolls: SpellRoll[]; times: number }
+  | { kind: 'heal'; dice: string; targets: number };
+
+/** "120 feet" and "Touch", as the reach an attack has. */
+function reachOf(range: string): StrikeRange | undefined {
+  const feet = /^(\d+) feet/.exec(range);
+  if (feet) return { ranged: { normal: Number(feet[1]), long: Number(feet[1]) } };
+  return /^(Touch|Self)/.test(range) ? { reach: 5 } : undefined;
+}
+
+/**
+ * The casting as something to resolve, or null when there is nothing to: the
+ * spell does no damage, or does it later, or needs a table this app has not
+ * got. Null is an ordinary answer and most of the list gives it.
+ */
+export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
+  const { healing, damage } = spell;
+  if (healing) {
+    const levels = above(spell, cast);
+    const flat =
+      (healing.flat ?? 0) +
+      (healing.perSlotFlat ?? 0) * levels +
+      (healing.addsModifier ? cast.castingMod : 0) +
+      (cast.healBonus ?? 0);
+    return {
+      kind: 'heal',
+      dice: healing.dice ? plus(grow(healing.dice, healing.perSlot, levels), flat) : `${flat}`,
+      targets: healing.targets ?? 1,
+    };
+  }
+  if (!damage) return null;
+
+  const rolls = damageRolls(spell, cast);
+  const lands = landsAs(damage);
+  if (lands === 'later' || lands === 'table') return null;
+
+  if (lands === 'save') {
+    if (cast.saveDc === null) return null;
+    return {
+      kind: 'save',
+      ability: damage.save!,
+      dc: cast.saveDc,
+      half: damage.halfOnSave ?? false,
+      rolls,
+      many: (damage.targets ?? 1) > 1,
+    };
+  }
+
+  /*
+    One ray's share. The dice divide evenly because they were multiplied up
+    from one ray to begin with, and so does the flat part.
+  */
+  const [whole, flat = '0'] = rolls[0].dice.split(/(?=[+-])/);
+  const times = raysIn(whole, damage.ray);
+  const each: SpellRoll[] = damage.ray
+    ? [{ dice: plus(damage.ray, Number(flat) / times), type: rolls[0].type }]
+    : rolls;
+  if (lands === 'auto') return { kind: 'sure', rolls: each, times };
+
+  if (cast.toHit === null) return null;
+  const range = reachOf(spell.range);
+  const strike: Strike = {
+    label: spell.name,
+    toHit: cast.toHit,
+    damage: each,
+    magical: true,
+    spell: true,
+    ...(damage.halfOnMiss ? { halfOnMiss: true } : {}),
+    ...(range ? { range } : {}),
+  };
+  return { kind: 'strikes', strikes: Array.from({ length: times }, () => strike) };
 }
 
 /** The average of a roll written the way this module writes them. */

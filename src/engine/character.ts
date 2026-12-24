@@ -361,7 +361,14 @@ export function deriveBuild(build: Build): BuildContext {
   // The stat that drives attack rolls and save DCs. For a weapon build that is
   // whatever the weapon style uses; for a caster it is the casting ability.
   const subclassIds = new Set(slices.map((s) => s.subclass?.id).filter(Boolean) as string[]);
-  const spellcasting = computeSpellcasting({ build, slices, mods, proficiency, subclassIds });
+  const spellcasting = computeSpellcasting({
+    build,
+    slices,
+    mods,
+    proficiency,
+    subclassIds,
+    focus: { dc: items.effects.spellBonus, attack: items.effects.spellAttackBonus },
+  });
 
   // The attack style and loadout the feat rules read come from what this
   // character is holding, rather than from two fields they filled in.
@@ -482,7 +489,9 @@ export function deriveBuild(build: Build): BuildContext {
     spellSaveDc: castingAbility
       ? 8 + proficiency + mods[castingAbility] + items.effects.spellBonus
       : null,
-    spellAttack: castingAbility ? proficiency + mods[castingAbility] : null,
+    spellAttack: castingAbility
+      ? proficiency + mods[castingAbility] + items.effects.spellAttackBonus
+      : null,
     asiSlotsReached: asiSlotsReached(build),
     asiSlotsSpent: build.featIds.length + build.asiPicks.length,
     // Variant Human, Custom Lineage, a 2024 background and the 2024 Human's

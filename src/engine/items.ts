@@ -98,7 +98,10 @@ export interface ItemEffects {
   ac: number;
   saves: number;
   weaponBonus: number;
+  /** Added to spell save DCs. */
   spellBonus: number;
+  /** Added to spell attack rolls, which more items raise than raise the DC. */
+  spellAttackBonus: number;
   abilityChecks: number;
   /** Scores an item sets outright, highest wins. */
   setAbility: Partial<Record<Ability, number>>;
@@ -133,6 +136,7 @@ function emptyEffects(): ItemEffects {
     saves: 0,
     weaponBonus: 0,
     spellBonus: 0,
+    spellAttackBonus: 0,
     abilityChecks: 0,
     setAbility: {},
     abilityBonus: {},
@@ -255,7 +259,12 @@ function applyEffect(into: ItemEffects, effect: ItemEffect, name: string): void 
   }
   if (effect.spellBonus) {
     into.spellBonus = Math.max(into.spellBonus, effect.spellBonus);
+    into.spellAttackBonus = Math.max(into.spellAttackBonus, effect.spellBonus);
     parts.push(`+${effect.spellBonus} spell attack and DC`);
+  }
+  if (effect.spellAttackBonus) {
+    into.spellAttackBonus = Math.max(into.spellAttackBonus, effect.spellAttackBonus);
+    parts.push(`+${effect.spellAttackBonus} spell attack`);
   }
   if (effect.abilityChecks) {
     into.abilityChecks += effect.abilityChecks;

@@ -1,18 +1,22 @@
-import { ENVIRONMENT, appendLog, recordDamage } from './encounter';
-import { damageMonster, setDormant } from './monsterInstance';
+import { ENVIRONMENT, appendLog } from './encounter';
+import { damageMonster } from './monsterInstance';
 import type { EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { concentrationDc, damage, heal } from './play';
-import { parseNotation, rollD20, rollNotation, defaultRng } from './engine/dice';
+import { heal } from './play';
+import { parseNotation, rollNotation, defaultRng } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
-import { combatantsIn, grantsUnder, sideOf } from './zones';
+import { combatantsIn } from './zones';
 import { placeZone } from './surfaces';
 import type { Zone } from './zones';
 import { combatantName } from './hitPoints';
-import { defencesOf, hpIn, hpNowIn, maxHpOf, saveBonusFor } from './fightFacts';
+import { defencesOf, hpIn, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
+import { landDamage } from './fightDamage';
+import { rollSave, saveOddsFor } from './fightSaves';
+import type { SaveOdds } from './fightSaves';
+import type { Ability } from './types';
 
 /**
  * §113: ground that bites, ground that mends, and what happens when you
@@ -42,6 +46,9 @@ import type { FightView } from './fightFacts';
  * which is a behaviour change wearing a cleanup's clothes. Recorded
  * here rather than done.
  */
+
+/** A creature whose stat block is gone still rolls, with nothing to add. */
+const PLAIN: SaveOdds = { bonus: 0, mode: 'normal', fails: false, notes: [] };
 
 /**
  * A zone bites: rolled, defended, saved against, logged and applied -
@@ -77,74 +84,29 @@ export function biteZone(
   let dealt = through.dealt;
   let saveNote = through.notes.length ? ` (${through.notes.join('; ')})` : '';
   if (effect.save) {
-    const bonus =
-      (saveBonusFor(view, combatant, effect.save.ability as 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha') ??
-        0) + grantsUnder(encNow.zones, combatant.at, sideOf(combatant.kind)).saves;
-    const total = rollD20(bonus, 'normal', rng).total;
-    const pass = total >= effect.save.dc;
+    const ability = effect.save.ability as Ability;
+    // Whether the ground is a spell is not something the ground can say, so
+    // Magic Resistance is left to the table here.
+    const odds = saveOddsFor(view, roster, combatant, ability, false) ?? PLAIN;
+    const save = rollSave(odds, ability, effect.save.dc, rng);
     // Halving the post-defence figure, not the raw roll: resistance and a
     // successful save both apply, and each halves what is left.
-    if (pass) dealt = effect.save.half ? Math.floor(dealt / 2) : 0;
-    saveNote += ` — ${effect.save.ability.toUpperCase()} save ${total} vs DC ${effect.save.dc}: ${pass ? 'pass' : 'FAIL'}`;
+    if (save.pass) dealt = effect.save.half ? Math.floor(dealt / 2) : 0;
+    saveNote += ` — ${save.text}`;
   }
 
   const name = combatantName(combatant, roster);
-  let enc = appendLog(
+  const enc = appendLog(
     encNow,
     `${name} ${how} ${zone.label}${saveNote}${dealt > 0 ? `, ${dealt} ${effect.damage.type}.` : ', no damage.'}`,
   );
-  if (dealt <= 0) return updateEncounter(roster, enc);
-
-  // §132: the roster this write is building, not the render's - so a
-  // creature already hurt earlier in the same composed write is bitten
-  // against what it has left rather than what it started the frame on.
-  const hpBefore = hpNowIn(view, roster, combatant);
   /*
     The zone's damage scores in the debrief, credited to the room rather
     than to nobody (§133). It is tallied whether or not a fight is running,
     which is the point: a party that walks into a wall of fire during setup
     took that damage, and the recap should say where it went.
   */
-  enc = recordDamage(enc, {
-    by: ENVIRONMENT,
-    to: combatant.id,
-    amount: Math.min(dealt, hpBefore),
-    downed: hpBefore > 0 && hpBefore - dealt <= 0,
-  });
-  if (combatant.kind === 'monster') {
-    if (combatant.dormant) {
-      enc = appendLog(setDormant(enc, combatant.id, false), `${combatant.label} activates!`);
-    }
-    return updateEncounter(roster, damageMonster(enc, combatant.id, dealt));
-  }
-  let out = updateEncounter(roster, enc);
-  const entry = out.entries.find((e) => e.id === combatant.rosterId);
-  const max = maxHpOf(view)(combatant.rosterId);
-  if (entry) {
-    /*
-      The same roll the strike path makes. Ground that hurts breaks
-      concentration exactly like a sword does, and having one door roll it
-      and the other only mention it would be the worse kind of inconsistency.
-    */
-    let play = damage(entry.play, dealt, max);
-    if (entry.play.concentratingOn) {
-      const dc = concentrationDc(dealt);
-      const roll = rollD20(saveBonusFor(view, combatant, 'con') ?? 0, 'normal', rng).total;
-      const held = roll >= dc;
-      out = updateEncounter(
-        out,
-        appendLog(
-          activeEncounter(out),
-          `${name} — CON save ${roll} vs DC ${dc} to hold ${entry.play.concentratingOn}: ${
-            held ? 'holds' : 'LOST'
-          }.`,
-        ),
-      );
-      if (!held) play = { ...play, concentratingOn: undefined };
-    }
-    out = updatePlay(out, entry.id, play);
-  }
-  return out;
+  return landDamage(view, updateEncounter(roster, enc), combatant, dealt, ENVIRONMENT, rng);
 }
 
 /**

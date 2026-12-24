@@ -84,8 +84,10 @@ export interface ItemEffect {
   saves?: number;
   /** Attack and damage with the weapon this is. */
   weaponBonus?: number;
-  /** Spell attack rolls and save DC, from a rod, staff or holy symbol. */
+  /** Spell attack rolls and save DC, from a rod or holy symbol. */
   spellBonus?: number;
+  /** Spell attack rolls alone, which is all a Wand of the War Mage gives. */
+  spellAttackBonus?: number;
   /** Ability checks, which is a different thing from saves. */
   abilityChecks?: number;
   /**
@@ -371,7 +373,7 @@ export const MAGIC_ITEMS: MagicItem[] = [
     rarity: 'uncommon',
     attunement: true,
     summary: '+1 to spell attack rolls, and you ignore half cover.',
-    effect: { spellBonus: 1 },
+    effect: { spellAttackBonus: 1 },
     note: 'Attack rolls only - unlike an Amulet of the Devout, it does not raise your save DC.',
   },
 
@@ -545,11 +547,11 @@ export const MAGIC_ITEMS: MagicItem[] = [
   m('staff-of-fire', 'Staff of Fire', 'staff', 'very-rare', true, 'Resistance to fire, plus burning hands, fireball and wall of fire.'),
   m('staff-of-frost', 'Staff of Frost', 'staff', 'very-rare', true, 'Resistance to cold, plus cone of cold, fog cloud, ice storm and wall of ice.'),
   m('staff-of-healing', 'Staff of Healing', 'staff', 'rare', true, 'Cure wounds, lesser restoration and mass cure wounds, on ten charges.'),
-  m('staff-of-power', 'Staff of Power', 'staff', 'very-rare', true, '+2 quarterstaff, +2 to armor class, saving throws and spell attacks, and a wall of spells on charges.', { effect: { weaponBonus: 2, ac: 2, saves: 2, spellBonus: 2 }, slot: 'weapon' }),
+  m('staff-of-power', 'Staff of Power', 'staff', 'very-rare', true, '+2 quarterstaff, +2 to armor class, saving throws and spell attacks, and a wall of spells on charges.', { effect: { weaponBonus: 2, ac: 2, saves: 2, spellAttackBonus: 2 }, slot: 'weapon' }),
   m('staff-of-striking', 'Staff of Striking', 'staff', 'very-rare', true, '+3 quarterstaff that can spend charges for up to 3d6 extra force damage.', { effect: { weaponBonus: 3 }, slot: 'weapon' }),
   m('staff-of-swarming-insects', 'Staff of Swarming Insects', 'staff', 'very-rare', true, 'Giant insect and insect plague, and a swarm that blinds anything next to you.'),
   m('staff-of-the-adder', 'Staff of the Adder', 'staff', 'uncommon', true, 'The head becomes a poisonous snake you can attack with.'),
-  m('staff-of-the-magi', 'Staff of the Magi', 'staff', 'legendary', true, '+2 quarterstaff, +2 to spell attacks, absorbs spells aimed at you, and casts almost everything.', { effect: { weaponBonus: 2, spellBonus: 2 }, slot: 'weapon', note: 'The single most powerful item a Wizard can hold.' }),
+  m('staff-of-the-magi', 'Staff of the Magi', 'staff', 'legendary', true, '+2 quarterstaff, +2 to spell attacks, absorbs spells aimed at you, and casts almost everything.', { effect: { weaponBonus: 2, spellAttackBonus: 2 }, slot: 'weapon', note: 'The single most powerful item a Wizard can hold.' }),
   m('staff-of-the-python', 'Staff of the Python', 'staff', 'very-rare', true, 'It becomes a giant constrictor snake that fights for you.'),
   m('staff-of-the-woodlands', 'Staff of the Woodlands', 'staff', 'rare', true, '+2 quarterstaff, druid spells, and it can grow into a tree.', { effect: { weaponBonus: 2 }, slot: 'weapon' }),
   m('staff-of-thunder-and-lightning', 'Staff of Thunder and Lightning', 'staff', 'very-rare', true, '+2 quarterstaff with lightning, thunder and a thunderclap on charges.', { effect: { weaponBonus: 2 }, slot: 'weapon' }),
@@ -566,8 +568,8 @@ export const MAGIC_ITEMS: MagicItem[] = [
   m('wand-of-paralysis', 'Wand of Paralysis', 'wand', 'rare', true, 'Paralyse a creature for a minute on a failed save.'),
   m('wand-of-polymorph', 'Wand of Polymorph', 'wand', 'very-rare', true, 'Polymorph, on seven charges.'),
   m('wand-of-secrets', 'Wand of Secrets', 'wand', 'uncommon', false, 'Points at hidden doors and traps within 30 feet.'),
-  m('wand-of-the-war-mage-2', 'Wand of the War Mage +2', 'wand', 'rare', true, '+2 to spell attack rolls, and you ignore half cover.', { effect: { spellBonus: 2 }, note: 'Attack rolls only - it does not raise your save DC.' }),
-  m('wand-of-the-war-mage-3', 'Wand of the War Mage +3', 'wand', 'very-rare', true, '+3 to spell attack rolls, and you ignore half cover.', { effect: { spellBonus: 3 }, note: 'Attack rolls only - it does not raise your save DC.' }),
+  m('wand-of-the-war-mage-2', 'Wand of the War Mage +2', 'wand', 'rare', true, '+2 to spell attack rolls, and you ignore half cover.', { effect: { spellAttackBonus: 2 }, note: 'Attack rolls only - it does not raise your save DC.' }),
+  m('wand-of-the-war-mage-3', 'Wand of the War Mage +3', 'wand', 'very-rare', true, '+3 to spell attack rolls, and you ignore half cover.', { effect: { spellAttackBonus: 3 }, note: 'Attack rolls only - it does not raise your save DC.' }),
   m('wand-of-web', 'Wand of Web', 'wand', 'uncommon', true, 'Web, on seven charges.'),
   m('wand-of-wonder', 'Wand of Wonder', 'wand', 'rare', true, 'A random effect from a long table. Occasionally what you wanted.'),
 
@@ -780,9 +782,9 @@ export const MAGIC_ITEMS: MagicItem[] = [
   m('slippers-of-spider-climbing', 'Slippers of Spider Climbing', 'wondrous', 'uncommon', true, 'Walk on walls and ceilings with your hands free, at a climbing speed equal to your walking speed.', { effect: { move: { climb: 'walk' } } }),
   m('sphere-of-annihilation', 'Sphere of Annihilation', 'wondrous', 'legendary', false, 'A two-foot hole in reality that destroys what it touches.'),
   m('stone-of-controlling-earth-elementals', 'Stone of Controlling Earth Elementals', 'wondrous', 'rare', false, 'Summon an earth elemental, once a day.'),
-  m('talisman-of-pure-good', 'Talisman of Pure Good', 'wondrous', 'legendary', true, '+2 to spell attack rolls, and it destroys an evil creature outright on seven charges.', { effect: { spellBonus: 2 } }),
+  m('talisman-of-pure-good', 'Talisman of Pure Good', 'wondrous', 'legendary', true, '+2 to spell attack rolls, and it destroys an evil creature outright on seven charges.', { effect: { spellAttackBonus: 2 } }),
   m('talisman-of-the-sphere', 'Talisman of the Sphere', 'wondrous', 'legendary', true, 'Double your Intelligence modifier when controlling a sphere of annihilation.'),
-  m('talisman-of-ultimate-evil', 'Talisman of Ultimate Evil', 'wondrous', 'legendary', true, '+2 to spell attack rolls, and it destroys a good creature outright on six charges.', { effect: { spellBonus: 2 } }),
+  m('talisman-of-ultimate-evil', 'Talisman of Ultimate Evil', 'wondrous', 'legendary', true, '+2 to spell attack rolls, and it destroys a good creature outright on six charges.', { effect: { spellAttackBonus: 2 } }),
   m('tome-of-clear-thought', 'Tome of Clear Thought', 'wondrous', 'very-rare', false, 'Six days of study raise your Intelligence by 2, and its maximum with it.', { note: 'A permanent change, so record it by raising the score itself.' }),
   m('tome-of-leadership-and-influence', 'Tome of Leadership and Influence', 'wondrous', 'very-rare', false, 'Six days of study raise your Charisma by 2, and its maximum with it.', { note: 'A permanent change, so record it by raising the score itself.' }),
   m('tome-of-understanding', 'Tome of Understanding', 'wondrous', 'very-rare', false, 'Six days of study raise your Wisdom by 2, and its maximum with it.', { note: 'A permanent change, so record it by raising the score itself.' }),

@@ -9689,3 +9689,45 @@ roll by using the kept *face* as a list index, so it usually found nothing and
 fell back to the first die, kept or not. Under advantage a dropped 1 was an
 automatic miss; under disadvantage a dropped 20 was a critical hit. The new
 tests fail against the old line.
+
+## 166. Spells that land
+
+Casting Fireball in a fight spent the slot, wrote "casts Fireball" in the log
+and left the table to do the rest by hand, on a screen that had resolved every
+sword since §18. The dice, the DC and everybody's saves were already in the app.
+
+**Casting is now a tool in hand.** A spell that rolls to hit goes through the
+strike resolver, one ray or beam at a time or all at one target. A spell with an
+area puts its shape under the pointer; a click places it, whoever it catches is
+picked, and anybody can be added or dropped before it resolves. Walls stop it.
+Damage is rolled once for everybody, half on a passed save where the spell says
+so, through resistances, onto hit points and into concentration checks. Healing
+lands the same way. A slot tag beside a spell casts it from that slot. It is all
+one write, so one undo takes it back.
+
+**A breath weapon is the same thing.** `saveAttack.ts` reads a monster's area
+and save off its stat block, and refuses anything conditional or delayed, such as
+Swallow, rather than half-doing it. Whether a passed save takes half comes from
+the prose: the API's own `onSuccess` field is wrong for some of them, the 2014
+Adult Red Dragon's among them.
+
+**One saving throw.** Ground that bites, the group save and now a spell each need
+one, and the first two added a bonus to a straight die. So a stunned ogre dodged,
+and Magic Resistance was prose no roll had ever read. `fightSaves.ts` answers
+for all three: helpless creatures fail Strength and Dexterity saves, and restraint,
+dodging, exhaustion, Magic Resistance and Gnome Cunning tilt the die.
+
+**What reading for it turned up:**
+
+- A +N spell focus never raised spell attacks, and its DC did not reach the
+  battle menu. The wands that help attack rolls only were raising the DC instead.
+- Agonizing Blast was missing from the damage forecast.
+- The menu's "vs…" button dropped a weapon's magical flag, its ammunition and its
+  range on the way to the resolver.
+- The log covered the left end of the target row, which is where it says what is
+  being aimed. It had been doing that to weapon attacks too.
+
+**Not done**, and listed in the roadmap: a failed save does not apply its
+condition, and cover does not help a Dexterity save.
+
+Gates: `scratchpad/run166.mjs`, both themes.

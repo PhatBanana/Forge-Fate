@@ -359,3 +359,26 @@ describe('two dice, and only one of them counts', () => {
     expect(log).not.toMatch(/CRIT/);
   });
 });
+
+describe('a spell that rolls to hit', () => {
+  const bolt = (over: Partial<Strike> = {}): Strike => ({
+    label: 'Acid Arrow', toHit: 5, damage: [{ dice: '2d6', type: 'acid' }], magical: true, spell: true, ...over,
+  });
+
+  it('splashes for half on a miss, and only when it says so', () => {
+    const roster = table();
+    const v = viewOf(roster);
+    // A 2 to hit, then sixes on the damage.
+    const script = () => {
+      let i = 0;
+      return () => (i++ === 0 ? 1.5 / 20 : 0.999999);
+    };
+    const fire = (strike: Strike) =>
+      strikesInto(v, ctx(), roster, { name: 'Wren', id: charOf(v, 'c0').id }, [strike], monsterOf(v), undefined, script());
+    const before = hpOfMonster(roster);
+    expect(hpOfMonster(fire(bolt()))).toBe(before);
+    const splashed = fire(bolt({ halfOnMiss: true }));
+    expect(hpOfMonster(splashed)).toBe(before - 6);
+    expect(activeEncounter(splashed).log?.[0].text).toMatch(/miss, but still 6 acid/);
+  });
+});

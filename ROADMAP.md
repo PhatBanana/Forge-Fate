@@ -181,6 +181,20 @@ checked in the code, not recalled.
   feed carries, so the 2024 numbers are unverified; what is verified there is
   that difficult terrain is unchanged and that all four remain ordinary
   movement.
+- `[~]` **Spells and breath weapons resolve** — §166. What a casting still
+  leaves to the table:
+  - **Conditions on a failed save.** **M**. Hold Person rolls no save at all, and
+    a spell that damages *and* knocks prone does only the damage. The spell table
+    does not record which condition, so that comes first.
+  - **Cover on Dexterity saves.** **S**. The strike resolver already measures it;
+    a placed area has an origin to measure from, a group save does not.
+  - **Zones and group saves do not know a spell from a trap**, so Magic Resistance
+    is not applied there, and a zone does not ask about Evasion. **S**.
+  - **Damage that arrives later** (Hex, Spirit Guardians) is logged as cast and
+    not rolled.
+  - **Sculpt Spells, Empowered Evocation** and a monster's *legendary* save
+    attacks are not in it. Nor is which cantrip a 2024 Agonizing Blast was taken
+    for, which the build does not record.
 - `[–]` **Four rules ruled out on purpose** — mounted and underwater combat,
   chases, and massive damage. Listed once, under **Decisions on record**;
   they count toward "every line is a recorded decision" rather than toward

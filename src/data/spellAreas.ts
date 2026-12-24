@@ -1,0 +1,73 @@
+import type { Ruleset } from '../types';
+import type { ZoneShape } from '../zones';
+import type { Spell } from './spells';
+
+/**
+ * The ground a spell covers at the moment it is cast. §166.
+ *
+ * Only the spells that hurt somebody on casting are here, because this exists
+ * to answer one question - who is standing in it - and a Web or a Silence is
+ * already served by the battle screen's own area tool.
+ *
+ * Cylinders and emanations are written as spheres: seen from above, which is
+ * how the map sees everything, they are the same squares. A spell whose shape
+ * the grid cannot draw honestly is left out and its targets are picked by
+ * hand: Fire Storm is ten cubes placed anywhere, Tsunami is a wall that moves.
+ *
+ * Audited against SRD 5.2 in `spells2024.test.ts`.
+ */
+
+export interface SpellArea {
+  shape: ZoneShape;
+  /** Radius for a sphere, edge for a cube, length for a cone or line. */
+  feet: number;
+}
+
+const sphere = (feet: number): SpellArea => ({ shape: 'sphere', feet });
+const cube = (feet: number): SpellArea => ({ shape: 'cube', feet });
+const cone = (feet: number): SpellArea => ({ shape: 'cone', feet });
+const line = (feet: number): SpellArea => ({ shape: 'line', feet });
+
+const AREAS: Record<string, SpellArea> = {
+  'burning-hands': cone(15),
+  thunderwave: cube(15),
+  shatter: sphere(10),
+  'call-lightning': sphere(5),
+  fireball: sphere(20),
+  'lightning-bolt': line(100),
+  'wind-wall': line(50),
+  'conjure-barrage': cone(60),
+  'ice-storm': sphere(20),
+  'wall-of-fire': line(60),
+  'cone-of-cold': cone(60),
+  'conjure-volley': sphere(40),
+  'flame-strike': sphere(10),
+  'insect-plague': sphere(20),
+  'circle-of-death': sphere(60),
+  'otilukes-freezing-sphere': sphere(60),
+  sunbeam: line(60),
+  'wall-of-thorns': line(60),
+  whirlwind: sphere(10),
+  'incendiary-cloud': sphere(20),
+  sunburst: sphere(60),
+  'meteor-swarm': sphere(40),
+};
+
+/** Spells that cover ground on casting in 2024 and did not before. */
+const AREAS_2024: Record<string, SpellArea> = {
+  'acid-splash': sphere(5),
+  'ice-knife': sphere(5),
+  moonbeam: sphere(5),
+  'evards-black-tentacles': cube(20),
+  'vitriolic-sphere': sphere(20),
+  cloudkill: sphere(20),
+  'blade-barrier': line(100),
+  'conjure-celestial': sphere(10),
+  weird: sphere(30),
+};
+
+export const areaOf = (spell: Spell, ruleset: Ruleset): SpellArea | undefined =>
+  AREAS[spell.id] ?? (ruleset === '2024' ? AREAS_2024[spell.id] : undefined);
+
+/** Whether the area starts at the caster, as a cone of fire from the hands does. */
+export const fromCaster = (spell: Spell): boolean => spell.range.startsWith('Self');

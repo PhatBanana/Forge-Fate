@@ -1,4 +1,6 @@
 import type { Monster, MonsterAbility } from '../data/monsters';
+import { signed } from '../format';
+import type { Attack } from './attacks';
 
 /**
  * A monster's attacks, in a shape something other than a button can read.
@@ -41,6 +43,10 @@ export interface Strike {
    * in prose this app does not parse.
    */
   magical?: boolean;
+  /** True for a spell attack, which some defences are written against. */
+  spell?: boolean;
+  /** A miss still deals half, as Acid Arrow's does. */
+  halfOnMiss?: boolean;
   /**
    * The gear id of the ammunition this consumes, when it consumes any.
    *
@@ -116,6 +122,36 @@ export function rangeOf(desc: string): StrikeRange | null {
 
   return out.reach === undefined && out.ranged === undefined ? null : out;
 }
+
+/**
+ * A character's attack line as a strike.
+ *
+ * One function since §166. The battle's click-to-attack built this in full and
+ * the command menu's "vs…" built a shorter one beside it, which forgot the
+ * weapon was magical and never took the arrow out of the quiver.
+ */
+export const strikeOfLine = (line: Attack): Strike => ({
+  label: line.weapon.name,
+  toHit: line.toHit,
+  magical: line.magical,
+  ...(line.weapon.ammo ? { ammo: line.weapon.ammo } : {}),
+  /*
+    Reach, which the monsters have carried since §25.1 and the characters
+    never did - nothing asked until an opportunity attack needed to know
+    whether a glaive reaches the man walking away. A thrown melee weapon
+    counts as melee here on purpose: a dagger in the hand is a dagger in the
+    hand.
+  */
+  range: line.weapon.melee
+    ? { reach: line.weapon.properties.includes('reach') ? 10 : 5 }
+    : { ranged: line.weapon.range ?? { normal: 20, long: 60 } },
+  damage: [
+    {
+      dice: `${line.damage.dice}${line.damage.bonus ? signed(line.damage.bonus) : ''}`,
+      type: line.damage.type,
+    },
+  ],
+});
 
 /** An ability as a strike, or null when it is not an attack at all. */
 export function strikeOf(ability: MonsterAbility): Strike | null {

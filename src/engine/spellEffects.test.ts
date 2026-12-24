@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { spellById } from '../data/spells2024';
+import { spellById, spellsIn } from '../data/spells2024';
 import type { Ruleset } from '../types';
-import { averageRoll, damageRolls, describeDamage, describeHealing, landsAs } from './spellEffects';
+import { parseNotation } from './dice';
+import { averageRoll, damageRolls, describeDamage, describeHealing, effectOf, landsAs, rayBonus } from './spellEffects';
+import type { Cast } from './spellEffects';
 
 const rolls = (id: string, ruleset: Ruleset, slotLevel?: number, characterLevel = 5, castingMod = 4) =>
   damageRolls(spellById(id, ruleset)!, { slotLevel, characterLevel, castingMod })
@@ -56,5 +58,72 @@ describe('what a card says', () => {
   it('says how much a healing spell heals, and how many', () => {
     expect(describeHealing(spellById('cure-wounds', '2024')!)).toBe('2d8 + modifier');
     expect(describeHealing(spellById('mass-healing-word', '2014')!)).toBe('1d4 + modifier, up to 6 creatures');
+  });
+});
+
+describe('a casting the fight can resolve', () => {
+  const cast = (id: string, ruleset: Ruleset, over: Partial<Cast> = {}) =>
+    effectOf(spellById(id, ruleset)!, { characterLevel: 5, castingMod: 4, toHit: 7, saveDc: 15, ...over });
+
+  it('looses each ray as an attack of its own', () => {
+    const rays = cast('scorching-ray', '2014', { slotLevel: 3 });
+    expect(rays).toMatchObject({ kind: 'strikes' });
+    if (rays?.kind !== 'strikes') return;
+    expect(rays.strikes).toHaveLength(4);
+    expect(rays.strikes[0]).toMatchObject({
+      label: 'Scorching Ray', toHit: 7, spell: true, magical: true,
+      damage: [{ dice: '2d6', type: 'fire' }], range: { ranged: { normal: 120, long: 120 } },
+    });
+  });
+
+  it('puts Agonizing Blast on every beam', () => {
+    const blast = spellById('eldritch-blast', '2014')!;
+    expect(rayBonus(blast, ['agonizing-blast'], 4)).toBe(4);
+    expect(rayBonus(blast, [], 4)).toBe(0);
+    expect(rayBonus(spellById('fire-bolt', '2014')!, ['agonizing-blast'], 4)).toBe(0);
+    const beams = cast('eldritch-blast', '2014', { characterLevel: 11, perRay: 4 });
+    expect(beams?.kind === 'strikes' && beams.strikes.map((s) => s.damage[0].dice)).toEqual(['1d10+4', '1d10+4', '1d10+4']);
+  });
+
+  it('sends Magic Missile as darts that land', () => {
+    expect(cast('magic-missile', '2014', { slotLevel: 2 })).toEqual({
+      kind: 'sure', times: 4, rolls: [{ dice: '1d4+1', type: 'force' }],
+    });
+  });
+
+  it('calls for the save, once, whatever it catches', () => {
+    expect(cast('fireball', '2014', { slotLevel: 4 })).toEqual({
+      kind: 'save', ability: 'dex', dc: 15, half: true, many: true, rolls: [{ dice: '9d6', type: 'fire' }],
+    });
+    expect(cast('blight', '2014')).toMatchObject({ many: false });
+  });
+
+  it('heals with everything that adds to it', () => {
+    expect(cast('cure-wounds', '2024', { slotLevel: 2, healBonus: 4 })).toEqual({ kind: 'heal', dice: '4d8+8', targets: 1 });
+    expect(cast('heal', '2014', { slotLevel: 7 })).toEqual({ kind: 'heal', dice: '80', targets: 1 });
+    expect(cast('mass-healing-word', '2014')).toMatchObject({ targets: 6 });
+  });
+
+  it('has nothing to resolve for a spell that waits, or does no harm', () => {
+    for (const id of ['hex', 'spirit-guardians', 'prismatic-spray', 'bless', 'shield']) {
+      expect(cast(id, '2014'), id).toBeNull();
+    }
+  });
+
+  it('writes dice the fight can read, for every spell in both editions', () => {
+    for (const ruleset of ['2014', '2024'] as const) {
+      for (const spell of spellsIn(ruleset)) {
+        for (const slotLevel of [spell.level, 9]) {
+          const effect = effectOf(spell, { slotLevel, characterLevel: 17, castingMod: 5, toHit: 11, saveDc: 19 });
+          if (!effect) continue;
+          const dice =
+            effect.kind === 'heal' ? [effect.dice]
+              : effect.kind === 'strikes' ? effect.strikes.flatMap((s) => s.damage.map((d) => d.dice))
+                : effect.rolls.map((r) => r.dice);
+          for (const d of dice) expect(parseNotation(d), `${ruleset} ${spell.name}: ${d}`).not.toBeNull();
+          if (effect.kind === 'strikes') expect(Number.isInteger(effect.strikes.length), spell.name).toBe(true);
+        }
+      }
+    }
   });
 });

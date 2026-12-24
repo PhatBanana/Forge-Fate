@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import type { Monster, MonsterAbility } from '../data/monsters';
+import { parseNotation } from './dice';
+import { saveAttackOf } from './saveAttack';
+import m2014 from '../data/srd/srd-2014-monsters.json';
+import m2024 from '../data/srd/srd-2024-monsters.json';
+
+const all = [m2014, m2024].flatMap((f) => (f as unknown as { records: Monster[] }).records);
+const named = (monster: string, ability: string, from = all): MonsterAbility => {
+  const m = from.find((x) => x.name === monster && x.actions.some((a) => a.name === ability))!;
+  return m.actions.find((a) => a.name === ability)!;
+};
+const old = (m2014 as unknown as { records: Monster[] }).records;
+const now = (m2024 as unknown as { records: Monster[] }).records;
+
+describe('a save attack read off the stat block', () => {
+  it('reads the cone, the line and the burst each edition writes', () => {
+    expect(saveAttackOf(named('Adult Red Dragon', 'Fire Breath', old))).toMatchObject({
+      effect: { ability: 'dex', dc: 21, half: true, many: true, rolls: [{ dice: '18d6', type: 'fire' }] },
+      area: { shape: 'cone', feet: 60, self: true },
+    });
+    expect(saveAttackOf(named('Adult Red Dragon', 'Fire Breath', now))?.area).toEqual({ shape: 'cone', feet: 60, self: true });
+    expect(saveAttackOf(named('Adult Black Dragon', 'Acid Breath', old))?.area).toMatchObject({ shape: 'line', feet: 60 });
+    expect(saveAttackOf(named('Young Bronze Dragon', 'Lightning Breath', now))?.area).toMatchObject({ shape: 'line', feet: 60 });
+    expect(saveAttackOf(named('Ankheg', 'Acid Spray', old))?.area).toMatchObject({ shape: 'line', feet: 30 });
+    expect(saveAttackOf(named('Storm Giant', 'Lightning Strike', old))?.area).toEqual({ shape: 'sphere', feet: 10, self: false });
+  });
+
+  it('takes one creature as one creature', () => {
+    const bash = saveAttackOf(named('Gladiator', 'Shield Bash', now))!;
+    expect(bash.effect.many).toBe(false);
+    expect(bash.area).toBeUndefined();
+  });
+
+  it('refuses damage that comes later, or only to some', () => {
+    for (const [monster, ability] of [
+      ['Behir', 'Swallow'], ['Vrock', 'Spores'], ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
+    ]) {
+      const found = now.find((m) => m.name === monster)!;
+      const from = [...found.actions, ...(found.bonusActions ?? []), ...(found.legendary ?? [])];
+      expect(saveAttackOf(from.find((a) => a.name === ability)!), ability).toBeNull();
+    }
+  });
+
+  it('finds the ground under every cone, line, sphere and emanation in the bestiary', () => {
+    const missed: string[] = [];
+    for (const m of all) {
+      for (const a of [...m.actions, ...(m.bonusActions ?? []), ...(m.legendary ?? [])]) {
+        const read = saveAttackOf(a);
+        if (!read) continue;
+        for (const roll of read.effect.rolls) expect(parseNotation(roll.dice), `${m.name} ${a.name}`).not.toBeNull();
+        if (/\b(cone|line|sphere|emanation|radius|cube)\b/i.test(a.desc) && read.effect.many && !read.area) {
+          missed.push(`${m.name}: ${a.name} - ${a.desc.slice(0, 160)}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+});

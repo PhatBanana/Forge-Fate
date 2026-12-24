@@ -97,6 +97,8 @@ describe('whether an entry bites', () => {
 
   it('always asks about alignment and about spells', () => {
     expect(verdictFor(parseDefence('damage from spells'), { type: 'fire' })).toBe('ask');
+    // A spell cast from the battle screen says that it is one.
+    expect(verdictFor(parseDefence('damage from spells'), { type: 'fire', spell: true })).toBe('applies');
     expect(
       verdictFor(parseDefence('piercing from magic weapons wielded by good creatures'), {
         type: 'piercing',

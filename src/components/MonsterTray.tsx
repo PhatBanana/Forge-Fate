@@ -7,6 +7,8 @@ import { defaultRng, rollDie } from '../engine/dice';
 import { routinesFor, strikeOf } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
+import { saveAttackOf } from '../engine/saveAttack';
+import type { Casting } from '../fightSpells';
 
 /**
  * The monster's command menu - the stat block behind Attack / Abilities,
@@ -17,9 +19,9 @@ import type { GrabMode } from '../engine/grapple';
  * Multiattack as the whole routine, recharge dice rolled on request,
  * per-day uses counted on the *instance* - Goblin A's breath being spent
  * says nothing about Goblin B's. Attacks resolve through the same
- * aim-and-chips flow the characters use. Save-based abilities are announced
- * rather than resolved - "DC 21 DEX, 18d6 fire" is the call a DM reads out,
- * and the group-saves panel is where the answers land.
+ * aim-and-chips flow the characters use. A save for damage - a breath, a
+ * burst - is resolved the way a spell is since §166; the rest are announced,
+ * and the group-saves panel is where those answers land.
  *
  * The one-click commands (Dash, Dodge, Disengage, Help) write the log line;
  * nothing polices a monster's economy, as ever - the log is the record.
@@ -39,6 +41,7 @@ export function MonsterCommandMenu({
   monster,
   combatant,
   onAim,
+  onCast,
   onUse,
   onRecharge,
   onLog,
@@ -53,6 +56,8 @@ export function MonsterCommandMenu({
   combatant: MonsterCombatant;
   /** Start aiming these strikes; the next click on a combatant resolves them. */
   onAim: (strikes: Strike[]) => void;
+  /** Resolve a breath or a burst: the save and dice are the stat block's. */
+  onCast?: (casting: Casting) => void;
   /** A limited ability was used: count it and say so. */
   onUse: (ability: MonsterAbility, note: string) => void;
   /** A recharge die came up; flip the ability back on (or log the miss). */
@@ -108,6 +113,8 @@ export function MonsterCommandMenu({
               : ''
           }`
         : `${combatant.label} uses ${ability.name}`;
+    const eruption = onCast ? saveAttackOf(ability) : null;
+    if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
     onUse(ability, note);
   };
 

@@ -38,7 +38,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    5
+   ]
   },
   "aid": {
    "name": "Aid",
@@ -81,7 +85,11 @@
     "S",
     "V"
    ],
-   "material": "a bell and silver wire"
+   "material": "a bell and silver wire",
+   "area": [
+    "cube",
+    20
+   ]
   },
   "alter self": {
    "name": "Alter Self",
@@ -218,7 +226,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "emanation",
+    10
+   ]
   },
   "antimagic field": {
    "name": "Antimagic Field",
@@ -238,7 +250,11 @@
     "S",
     "V"
    ],
-   "material": "iron filings"
+   "material": "iron filings",
+   "area": [
+    "emanation",
+    10
+   ]
   },
   "antipathy sympathy": {
    "name": "Antipathy/Sympathy",
@@ -416,7 +432,11 @@
    "components": [
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "emanation",
+    30
+   ]
   },
   "awaken": {
    "name": "Awaken",
@@ -579,7 +599,11 @@
     "S",
     "V"
    ],
-   "material": "a tentacle"
+   "material": "a tentacle",
+   "area": [
+    "cube",
+    20
+   ]
   },
   "blade barrier": {
    "name": "Blade Barrier",
@@ -597,7 +621,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "line",
+    100
+   ]
   },
   "bless": {
    "name": "Bless",
@@ -714,7 +742,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cone",
+    15
+   ]
   },
   "call lightning": {
    "name": "Call Lightning",
@@ -732,7 +764,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    5
+   ]
   },
   "calm emotions": {
    "name": "Calm Emotions",
@@ -751,7 +787,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "chain lightning": {
    "name": "Chain Lightning",
@@ -876,7 +916,11 @@
     "S",
     "V"
    ],
-   "material": "the powder of a crushed black pearl worth 500+ GP"
+   "material": "the powder of a crushed black pearl worth 500+ GP",
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "clairvoyance": {
    "name": "Clairvoyance",
@@ -936,7 +980,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "color spray": {
    "name": "Color Spray",
@@ -957,7 +1005,11 @@
     "S",
     "V"
    ],
-   "material": "a pinch of colorful sand"
+   "material": "a pinch of colorful sand",
+   "area": [
+    "cone",
+    15
+   ]
   },
   "command": {
    "name": "Command",
@@ -1075,7 +1127,11 @@
     "S",
     "V"
    ],
-   "material": "a small crystal or glass cone"
+   "material": "a small crystal or glass cone",
+   "area": [
+    "cone",
+    60
+   ]
   },
   "confusion": {
    "name": "Confusion",
@@ -1097,7 +1153,11 @@
     "S",
     "V"
    ],
-   "material": "three nut shells"
+   "material": "three nut shells",
+   "area": [
+    "sphere",
+    10
+   ]
   },
   "conjure animals": {
    "name": "Conjure Animals",
@@ -1134,7 +1194,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cylinder",
+    10
+   ]
   },
   "conjure elemental": {
    "name": "Conjure Elemental",
@@ -1190,7 +1254,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "emanation",
+    15
+   ]
   },
   "conjure woodland beings": {
    "name": "Conjure Woodland Beings",
@@ -1209,7 +1277,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "emanation",
+    10
+   ]
   },
   "contact other plane": {
    "name": "Contact Other Plane",
@@ -1307,7 +1379,11 @@
     "S",
     "V"
    ],
-   "material": "a mixture of water and dust"
+   "material": "a mixture of water and dust",
+   "area": [
+    "cube",
+    100
+   ]
   },
   "control weather": {
    "name": "Control Weather",
@@ -1386,7 +1462,11 @@
     "S",
     "V"
    ],
-   "material": "a mix of water and sand"
+   "material": "a mix of water and sand",
+   "area": [
+    "cube",
+    30
+   ]
   },
   "create undead": {
    "name": "Create Undead",
@@ -1490,7 +1570,11 @@
     "M",
     "V"
    ],
-   "material": "bat fur and a piece of coal"
+   "material": "bat fur and a piece of coal",
+   "area": [
+    "sphere",
+    15
+   ]
   },
   "darkvision": {
    "name": "Darkvision",
@@ -1534,7 +1618,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "death ward": {
    "name": "Death Ward",
@@ -1573,7 +1661,11 @@
     "S",
     "V"
    ],
-   "material": "a ball of bat guano and sulfur"
+   "material": "a ball of bat guano and sulfur",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "demiplane": {
    "name": "Demiplane",
@@ -1611,7 +1703,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    30
+   ]
   },
   "detect magic": {
    "name": "Detect Magic",
@@ -1636,7 +1732,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    30
+   ]
   },
   "detect poison and disease": {
    "name": "Detect Poison and Disease",
@@ -1658,7 +1758,11 @@
     "S",
     "V"
    ],
-   "material": "a yew leaf"
+   "material": "a yew leaf",
+   "area": [
+    "sphere",
+    30
+   ]
   },
   "detect thoughts": {
    "name": "Detect Thoughts",
@@ -1739,7 +1843,11 @@
     "S",
     "V"
    ],
-   "material": "a lodestone and dust"
+   "material": "a lodestone and dust",
+   "area": [
+    "cube",
+    10
+   ]
   },
   "dispel evil and good": {
    "name": "Dispel Evil and Good",
@@ -1955,7 +2063,11 @@
     "S",
     "V"
    ],
-   "material": "a hot pepper"
+   "material": "a hot pepper",
+   "area": [
+    "cone",
+    15
+   ]
   },
   "dream": {
    "name": "Dream",
@@ -2015,7 +2127,11 @@
     "S",
     "V"
    ],
-   "material": "a fractured rock"
+   "material": "a fractured rock",
+   "area": [
+    "sphere",
+    100
+   ]
   },
   "eldritch blast": {
    "name": "Eldritch Blast",
@@ -2135,7 +2251,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cube",
+    20
+   ]
   },
   "enthrall": {
    "name": "Enthrall",
@@ -2253,7 +2373,11 @@
    "components": [
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cube",
+    20
+   ]
   },
   "faithful hound": {
    "name": "Faithful Hound",
@@ -2314,7 +2438,11 @@
     "S",
     "V"
    ],
-   "material": "a white feather"
+   "material": "a white feather",
+   "area": [
+    "cone",
+    30
+   ]
   },
   "feather fall": {
    "name": "Feather Fall",
@@ -2512,7 +2640,11 @@
     "S",
     "V"
    ],
-   "material": "a ball of bat guano and sulfur"
+   "material": "a ball of bat guano and sulfur",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "flame blade": {
    "name": "Flame Blade",
@@ -2551,7 +2683,11 @@
     "S",
     "V"
    ],
-   "material": "a pinch of sulfur"
+   "material": "a pinch of sulfur",
+   "area": [
+    "cylinder",
+    10
+   ]
   },
   "flaming sphere": {
    "name": "Flaming Sphere",
@@ -2654,7 +2790,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "forbiddance": {
    "name": "Forbiddance",
@@ -2694,7 +2834,11 @@
     "S",
     "V"
    ],
-   "material": "ruby dust worth 1,500+ GP, which the spell consumes"
+   "material": "ruby dust worth 1,500+ GP, which the spell consumes",
+   "area": [
+    "cube",
+    20
+   ]
   },
   "foresight": {
    "name": "Foresight",
@@ -2758,7 +2902,11 @@
     "S",
     "V"
    ],
-   "material": "a miniature crystal sphere"
+   "material": "a miniature crystal sphere",
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "gaseous form": {
    "name": "Gaseous Form",
@@ -2899,7 +3047,11 @@
     "S",
     "V"
    ],
-   "material": "a glass bead"
+   "material": "a glass bead",
+   "area": [
+    "emanation",
+    10
+   ]
   },
   "glyph of warding": {
    "name": "Glyph of Warding",
@@ -2920,7 +3072,11 @@
     "S",
     "V"
    ],
-   "material": "powdered diamond worth 200+ GP, which the spell consumes"
+   "material": "powdered diamond worth 200+ GP, which the spell consumes",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "goodberry": {
    "name": "Goodberry",
@@ -2960,7 +3116,11 @@
     "S",
     "V"
    ],
-   "material": "a bit of pork rind or butter"
+   "material": "a bit of pork rind or butter",
+   "area": [
+    "cube",
+    10
+   ]
   },
   "greater invisibility": {
    "name": "Greater Invisibility",
@@ -3020,7 +3180,11 @@
    "components": [
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cylinder",
+    10
+   ]
   },
   "guards and wards": {
    "name": "Guards and Wards",
@@ -3099,7 +3263,11 @@
     "S",
     "V"
    ],
-   "material": "a legume seed"
+   "material": "a legume seed",
+   "area": [
+    "line",
+    60
+   ]
   },
   "hallow": {
    "name": "Hallow",
@@ -3118,7 +3286,11 @@
     "S",
     "V"
    ],
-   "material": "incense worth 1,000+ GP, which the spell consumes"
+   "material": "incense worth 1,000+ GP, which the spell consumes",
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "hallucinatory terrain": {
    "name": "Hallucinatory Terrain",
@@ -3140,7 +3312,11 @@
     "S",
     "V"
    ],
-   "material": "a mushroom"
+   "material": "a mushroom",
+   "area": [
+    "cube",
+    150
+   ]
   },
   "harm": {
    "name": "Harm",
@@ -3399,7 +3575,11 @@
     "S",
     "V"
    ],
-   "material": "a reliquary worth 1,000+ GP"
+   "material": "a reliquary worth 1,000+ GP",
+   "area": [
+    "emanation",
+    30
+   ]
   },
   "hunter s mark": {
    "name": "Hunter's Mark",
@@ -3437,7 +3617,11 @@
     "M",
     "S"
    ],
-   "material": "a pinch of confetti"
+   "material": "a pinch of confetti",
+   "area": [
+    "cube",
+    30
+   ]
   },
   "ice knife": {
    "name": "Ice Knife",
@@ -3478,7 +3662,11 @@
     "S",
     "V"
    ],
-   "material": "a mitten"
+   "material": "a mitten",
+   "area": [
+    "cylinder",
+    20
+   ]
   },
   "identify": {
    "name": "Identify",
@@ -3558,7 +3746,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "inflict wounds": {
    "name": "Inflict Wounds",
@@ -3597,7 +3789,11 @@
     "S",
     "V"
    ],
-   "material": "a locust"
+   "material": "a locust",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "instant summons": {
    "name": "Instant Summons",
@@ -3801,7 +3997,11 @@
     "S",
     "V"
    ],
-   "material": "a bit of fur and a crystal rod"
+   "material": "a bit of fur and a crystal rod",
+   "area": [
+    "line",
+    100
+   ]
   },
   "locate animals or plants": {
    "name": "Locate Animals or Plants",
@@ -3955,7 +4155,11 @@
     "S",
     "V"
    ],
-   "material": "salt and powdered silver worth 100+ GP, which the spell consumes"
+   "material": "salt and powdered silver worth 100+ GP, which the spell consumes",
+   "area": [
+    "cylinder",
+    10
+   ]
   },
   "magic jar": {
    "name": "Magic Jar",
@@ -4096,7 +4300,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    30
+   ]
   },
   "mass heal": {
    "name": "Mass Heal",
@@ -4253,7 +4461,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    40
+   ]
   },
   "mind blank": {
    "name": "Mind Blank",
@@ -4429,7 +4641,11 @@
     "S",
     "V"
    ],
-   "material": "a moonseed leaf"
+   "material": "a moonseed leaf",
+   "area": [
+    "cylinder",
+    5
+   ]
   },
   "move earth": {
    "name": "Move Earth",
@@ -4450,7 +4666,11 @@
     "S",
     "V"
    ],
-   "material": "a miniature shovel"
+   "material": "a miniature shovel",
+   "area": [
+    "cube",
+    40
+   ]
   },
   "nondetection": {
    "name": "Nondetection",
@@ -4491,7 +4711,11 @@
     "S",
     "V"
    ],
-   "material": "ashes from burned mistletoe"
+   "material": "ashes from burned mistletoe",
+   "area": [
+    "emanation",
+    30
+   ]
   },
   "passwall": {
    "name": "Passwall",
@@ -4652,7 +4876,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    100
+   ]
   },
   "poison spray": {
    "name": "Poison Spray",
@@ -4812,7 +5040,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cone",
+    60
+   ]
   },
   "prismatic wall": {
    "name": "Prismatic Wall",
@@ -4831,7 +5063,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "line",
+    90
+   ]
   },
   "private sanctum": {
    "name": "Private Sanctum",
@@ -4850,7 +5086,11 @@
     "S",
     "V"
    ],
-   "material": "a thin sheet of lead"
+   "material": "a thin sheet of lead",
+   "area": [
+    "cube",
+    100
+   ]
   },
   "produce flame": {
    "name": "Produce Flame",
@@ -4888,7 +5128,11 @@
     "S",
     "V"
    ],
-   "material": "jade dust worth 25+ GP"
+   "material": "jade dust worth 25+ GP",
+   "area": [
+    "cube",
+    30
+   ]
   },
   "project image": {
    "name": "Project Image",
@@ -4994,7 +5238,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    5
+   ]
   },
   "raise dead": {
    "name": "Raise Dead",
@@ -5212,7 +5460,11 @@
     "S",
     "V"
    ],
-   "material": "a lodestone and iron filings"
+   "material": "a lodestone and iron filings",
+   "area": [
+    "cylinder",
+    50
+   ]
   },
   "revivify": {
    "name": "Revivify",
@@ -5490,7 +5742,11 @@
     "S",
     "V"
    ],
-   "material": "a chip of mica"
+   "material": "a chip of mica",
+   "area": [
+    "sphere",
+    10
+   ]
   },
   "shield": {
    "name": "Shield",
@@ -5604,7 +5860,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "silent image": {
    "name": "Silent Image",
@@ -5625,7 +5885,11 @@
     "S",
     "V"
    ],
-   "material": "a bit of fleece"
+   "material": "a bit of fleece",
+   "area": [
+    "cube",
+    15
+   ]
   },
   "simulacrum": {
    "name": "Simulacrum",
@@ -5665,7 +5929,11 @@
     "S",
     "V"
    ],
-   "material": "a pinch of sand or rose petals"
+   "material": "a pinch of sand or rose petals",
+   "area": [
+    "sphere",
+    5
+   ]
   },
   "sleet storm": {
    "name": "Sleet Storm",
@@ -5686,7 +5954,11 @@
     "S",
     "V"
    ],
-   "material": "a miniature umbrella"
+   "material": "a miniature umbrella",
+   "area": [
+    "cylinder",
+    20
+   ]
   },
   "slow": {
    "name": "Slow",
@@ -5707,7 +5979,11 @@
     "S",
     "V"
    ],
-   "material": "a drop of molasses"
+   "material": "a drop of molasses",
+   "area": [
+    "cube",
+    40
+   ]
   },
   "sorcerous burst": {
    "name": "Sorcerous Burst",
@@ -5806,7 +6082,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "emanation",
+    30
+   ]
   },
   "spider climb": {
    "name": "Spider Climb",
@@ -5847,7 +6127,11 @@
     "S",
     "V"
    ],
-   "material": "seven thorns"
+   "material": "seven thorns",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "spirit guardians": {
    "name": "Spirit Guardians",
@@ -5866,7 +6150,11 @@
     "S",
     "V"
    ],
-   "material": "a prayer scroll"
+   "material": "a prayer scroll",
+   "area": [
+    "emanation",
+    15
+   ]
   },
   "spiritual weapon": {
    "name": "Spiritual Weapon",
@@ -5924,7 +6212,11 @@
     "S",
     "V"
    ],
-   "material": "a rotten egg"
+   "material": "a rotten egg",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "stone shape": {
    "name": "Stone Shape",
@@ -6047,7 +6339,11 @@
     "S",
     "V"
    ],
-   "material": "a magnifying glass"
+   "material": "a magnifying glass",
+   "area": [
+    "line",
+    60
+   ]
   },
   "sunburst": {
    "name": "Sunburst",
@@ -6069,7 +6365,11 @@
     "S",
     "V"
    ],
-   "material": "a piece of sunstone"
+   "material": "a piece of sunstone",
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "symbol": {
    "name": "Symbol",
@@ -6091,7 +6391,11 @@
     "S",
     "V"
    ],
-   "material": "powdered diamond worth 1,000+ GP, which the spell consumes"
+   "material": "powdered diamond worth 1,000+ GP, which the spell consumes",
+   "area": [
+    "sphere",
+    60
+   ]
   },
   "telekinesis": {
    "name": "Telekinesis",
@@ -6208,7 +6512,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "cube",
+    15
+   ]
   },
   "time stop": {
    "name": "Time Stop",
@@ -6246,7 +6554,11 @@
     "S",
     "V"
    ],
-   "material": "a crystal bead"
+   "material": "a crystal bead",
+   "area": [
+    "emanation",
+    10
+   ]
   },
   "tongues": {
    "name": "Tongues",
@@ -6486,7 +6798,11 @@
     "S",
     "V"
    ],
-   "material": "a drop of bile"
+   "material": "a drop of bile",
+   "area": [
+    "sphere",
+    20
+   ]
   },
   "wall of fire": {
    "name": "Wall of Fire",
@@ -6507,7 +6823,11 @@
     "S",
     "V"
    ],
-   "material": "a piece of charcoal"
+   "material": "a piece of charcoal",
+   "area": [
+    "line",
+    60
+   ]
   },
   "wall of force": {
    "name": "Wall of Force",
@@ -6585,7 +6905,11 @@
     "S",
     "V"
    ],
-   "material": "a handful of thorns"
+   "material": "a handful of thorns",
+   "area": [
+    "line",
+    60
+   ]
   },
   "warding bond": {
    "name": "Warding Bond",
@@ -6669,7 +6993,11 @@
     "S",
     "V"
    ],
-   "material": "a bit of spiderweb"
+   "material": "a bit of spiderweb",
+   "area": [
+    "cube",
+    20
+   ]
   },
   "weird": {
    "name": "Weird",
@@ -6688,7 +7016,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    30
+   ]
   },
   "wind walk": {
    "name": "Wind Walk",
@@ -6727,7 +7059,11 @@
     "S",
     "V"
    ],
-   "material": "a fan and a feather"
+   "material": "a fan and a feather",
+   "area": [
+    "line",
+    50
+   ]
   },
   "wish": {
    "name": "Wish",
@@ -6782,7 +7118,11 @@
     "S",
     "V"
    ],
-   "material": null
+   "material": null,
+   "area": [
+    "sphere",
+    15
+   ]
   }
  }
 }
