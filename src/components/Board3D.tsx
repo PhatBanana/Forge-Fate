@@ -72,7 +72,7 @@ type Hold =
   | { kind: 'slide' };
 
 function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props }: Board3DProps & { onDead: () => void }) {
-  const { dungeon, tokens = [], fog, focus, onMove, onPaint, onHover, onTokenClick, onTokenOpen } = props;
+  const { dungeon, tokens = [], fog, focus, onMove, onPaint, onHover, onTokenClick, onTokenOpen, pointing, onPoint } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
   const [ready, setReady] = useState(false);
@@ -299,7 +299,13 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
     else if (e.button === 2) hold.current = { kind: 'turn' };
     else if (e.button === 0) {
       const { at, token } = under(e);
-      if (token) hold.current = { kind: 'token', id: token.id, moved: false };
+      const spot = token?.at ?? at;
+      // §172: Alt points, whatever is in hand. So does the Point button, on
+      // release, and a miniature under it is a place and not a thing to drag.
+      if (e.altKey && onPoint) {
+        if (spot) onPoint(spot);
+      } else if (pointing) hold.current = { kind: 'ground', at: spot, x: e.clientX, y: e.clientY };
+      else if (token) hold.current = { kind: 'token', id: token.id, moved: false };
       else if (strokes && onPaint && at) {
         hold.current = { kind: 'paint', last: keyOf(at) };
         onPaint(at);

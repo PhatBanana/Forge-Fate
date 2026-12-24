@@ -114,6 +114,29 @@ describe('the 3D board', () => {
     expect(onTokenClick).toHaveBeenCalledOnce();
   });
 
+  it('points with Alt, at the ground or at whoever stands on it (§172)', async () => {
+    const onPoint = vi.fn();
+    const { board, onPaint, onTokenClick } = await setUp({ onPoint });
+    stage.under = { at: { x: 5, y: 6 }, token: null };
+    fireEvent.pointerDown(board, { button: 0, altKey: true, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(board, { button: 0, altKey: true, clientX: 100, clientY: 100 });
+    stage.under = { at: { x: 3, y: 2 }, token: wren };
+    fireEvent.pointerDown(board, { button: 0, altKey: true, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(board, { button: 0, altKey: true, clientX: 100, clientY: 100 });
+    expect(onPoint.mock.calls).toEqual([[{ x: 5, y: 6 }], [{ x: 3, y: 3 }]]);
+    expect(onPaint).not.toHaveBeenCalled();
+    expect(onTokenClick).not.toHaveBeenCalled();
+  });
+
+  it('carries nobody off while the Point button is down', async () => {
+    const { board, onPaint, onMove } = await setUp({ pointing: true });
+    stage.under = { at: { x: 3, y: 2 }, token: wren };
+    fireEvent.pointerDown(board, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(board, { button: 0, clientX: 100, clientY: 100 });
+    expect(onPaint).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 3 });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
   it('never acts on the right button, or on a second finger', async () => {
     const { board, onPaint, onTokenClick } = await setUp();
     stage.under = { at: { x: 5, y: 6 }, token: null };

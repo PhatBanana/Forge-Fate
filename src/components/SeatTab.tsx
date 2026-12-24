@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Panel } from './shared';
 import { PlayCard } from './PlayCard';
 import { SeatBoard } from './SeatBoard';
+import { TableTalk } from './TableTalk';
+import type { TableTalkHandle } from './useTableTalk';
 import { PlanComposer } from './PlanComposer';
 import { ScreenSheet } from './ScreenSheet';
 import { defaultRng, rollD20 } from '../engine/dice';
@@ -73,6 +75,7 @@ export function SeatTab({
   onAct,
   refusal = null,
   say,
+  talk,
 }: {
   roster: Roster;
   plans: Intent[];
@@ -119,6 +122,8 @@ export function SeatTab({
       same-browser broadcast never goes down. */
   linkUp?: boolean;
   say?: Say;
+  /** §172: pings, chat, dice and the sound of the place. */
+  talk?: TableTalkHandle;
 }) {
   /* §96: the join block's scratch. The relay URL is remembered from the
      last table this device sat at; the code is what friends shout. */
@@ -389,7 +394,14 @@ export function SeatTab({
           onStep={onStep}
           onAct={onAct}
           refusal={refusal}
+          talk={talk}
         />
+      )}
+
+      {talk && (
+        <Panel title="Table talk">
+          <TableTalk talk={talk} linkUp={linkUp} />
+        </Panel>
       )}
 
       {/*

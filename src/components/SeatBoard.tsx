@@ -20,6 +20,9 @@ import { newId } from '../storage';
 import type { ActAsk } from '../seatTurn';
 import { SeatTurn } from './SeatTurn';
 import { useSeatTurn } from './useSeatTurn';
+import { knownSquare } from '../tableTalk';
+import { usePointer } from './usePointer';
+import type { TableTalkHandle } from './useTableTalk';
 
 type View = 'map' | 'tactical' | '3d';
 const VIEWS: [View, string][] = [['map', 'Plan'], ['tactical', 'Tactical'], ['3d', '3D']];
@@ -64,6 +67,7 @@ export function SeatBoard({
   onStep,
   onAct,
   refusal,
+  talk,
 }: {
   /** §175: the found pieces of the map's picture. */
   art?: ArtPiece[];
@@ -77,6 +81,8 @@ export function SeatBoard({
   /** §173: ask to attack, cast or end the turn. */
   onAct?: (ask: ActAsk) => void;
   refusal: { why: string } | null;
+  /** §172: absent where there is no table to point at. */
+  talk?: TableTalkHandle;
 }) {
   const [view, setView] = useState<View>(() =>
     read(VIEW_KEY) === '3d' && canUseWebGl() ? '3d' : 'map',
@@ -172,7 +178,20 @@ export function SeatBoard({
     if (asking || !inHand) return;
     setNote(id && hand.pick(id) ? null : `${inHand.label} cannot be aimed there.`);
   };
+  /* §172: the DM's screen checks this too. Saying it here saves a player
+     waiting for an answer that will not come. */
+  const pointer = usePointer(
+    talk &&
+      ((at) => {
+        if (!knownSquare(board, at)) return setNote('You do not know that ground yet.');
+        setNote(null);
+        talk.ping(at);
+      }),
+    { width, height },
+    () => token?.at,
+  );
   const choose = (at: Square) => {
+    if (pointer.armed) return pointer.point(at);
     if (asking) return;
     if (inHand) return aimAt(board.tokens.find((t) => keyOf(t.at) === keyOf(at))?.id);
     if (!canWalk) return;
@@ -205,16 +224,31 @@ export function SeatBoard({
     reach: inHand
       ? board.tokens.filter((t) => inHand.targets.includes(t.id)).map(({ at }) => ({ at }))
       : tiles,
-    cursor: inHand ? board.tokens.find((t) => t.id === hand.picks.at(-1))?.at : chosen,
+    cursor:
+      pointer.cursor ?? (inHand ? board.tokens.find((t) => t.id === hand.picks.at(-1))?.at : chosen),
     camera,
     onCamera: setCamera,
     focus: token?.at ?? null,
-    onPaint: canWalk || inHand ? choose : undefined,
+    onPaint: canWalk || inHand || pointer.armed ? choose : undefined,
+    pings: talk?.pings,
+    pointing: pointer.armed,
+    onPoint: talk && pointer.point,
     // A press on a token is the token's, and never reaches the ground under it.
-    onTokenClick: inHand ? aimAt : undefined,
+    onTokenClick: pointer.armed
+      ? (id) => {
+          const hit = board.tokens.find((t) => t.id === id);
+          if (hit) pointer.point(hit.at);
+        }
+      : inHand
+        ? aimAt
+        : undefined,
   };
 
-  const hint = !token
+  const hint = pointer.armed
+    ? pointer.cursor
+      ? `Column ${pointer.cursor.x + 1}, row ${pointer.cursor.y + 1}. Enter points there.`
+      : 'Tap a square to point at it, or use the arrow keys and Enter.'
+    : !token
     ? 'You are not on the map yet. The DM places you.'
     : token.down
       ? 'You are down.'
@@ -284,6 +318,22 @@ export function SeatBoard({
             </button>
           )}
         </span>
+        {talk && (
+          <span className="seg">
+            <button
+              type="button"
+              className={pointer.armed ? 'is-on' : ''}
+              aria-pressed={pointer.armed}
+              disabled={!linkUp}
+              onClick={() => {
+                setNote(null);
+                pointer.toggle();
+              }}
+            >
+              Point
+            </button>
+          </span>
+        )}
         {party && eyes && (
           <span className="seg" role="group" aria-label="Whose eyes">
             <button type="button" className={mine ? 'is-on' : ''} aria-pressed={mine} onClick={() => setMine(true)}>

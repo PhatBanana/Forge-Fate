@@ -136,6 +136,12 @@ const seek = async (page, x, y) => {
   await page.keyboard.press('e');
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'scratchpad/run171-e.png' });
+  const spot = await seek(page, 6, 6);
+  await page.keyboard.down('Alt');
+  await page.mouse.click(spot.x, spot.y);
+  await page.keyboard.up('Alt');
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: 'scratchpad/run171-ping.png' });
   // A look must not act: drag across the floor and nobody goes anywhere.
   const floor = await seek(page, 7, 9);
   await page.mouse.move(floor.x, floor.y);

@@ -101,6 +101,9 @@ import { SURFACE_KINDS } from '../zones';
 import type { SurfaceKind } from '../zones';
 import { deriveBuild } from '../engine/character';
 import type { MapCoreProps } from './mapContract';
+import { TableTalk } from './TableTalk';
+import { usePointer } from './usePointer';
+import type { TableTalkHandle } from './useTableTalk';
 import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
@@ -367,6 +370,7 @@ export function TableTab({
   onPlayersView,
   steps,
   onStepDone,
+  talk,
   say,
   aside,
 }: {
@@ -433,6 +437,8 @@ export function TableTab({
   /** §170: handed the fight as players may know it, every time that changes,
       and null on the way out. Absent while nobody is watching. */
   onPlayersView?: (view: PlayersView | null) => void;
+  /** §172: pings, chat, dice and ambience, the DM's end. */
+  talk?: TableTalkHandle;
   /** §170, §173: what players have asked for, oldest first. */
   steps?: (StepAsk | ActAsk)[];
   /** §170: the oldest one has been dealt with - refused, when there is a why. */
@@ -4170,7 +4176,13 @@ export function TableTab({
     return encounter.combatants.filter((c) => c.at && inGhost.has(keyOf(c.at))).length;
   })();
   const bestShot = aimTargets.find((t) => t.foe) ?? aimTargets[0];
-  const hint = tool?.kind === 'aim'
+  /* §172: the Point button. The keyboard's square starts where the eye is. */
+  const pointer = usePointer(talk?.ping, dungeon, () => boardAt ?? active?.at ?? selected?.at);
+  const hint = pointer.armed
+    ? pointer.cursor
+      ? `Column ${pointer.cursor.x + 1}, row ${pointer.cursor.y + 1}. Enter points there — Esc cancels`
+      : 'Click a square to point at it, or use the arrow keys and Enter — Esc cancels'
+    : tool?.kind === 'aim'
     ? bestShot
       ? `Pick ${tool.attacker}'s target — best shot: ${bestShot.name}, ${Math.round(bestShot.chance * 100)}%`
       : `Click ${tool.attacker}'s target — Esc cancels`
@@ -4897,6 +4909,7 @@ export function TableTab({
                had to be summoned - a hover is where the mouse happens to be,
                and a board cursor is where somebody put it. */
             cursor:
+              pointer.cursor ??
               boardAt ??
               (tool?.kind === 'zone' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
             note: rulerNote,
@@ -4911,9 +4924,17 @@ export function TableTab({
               : null,
             gloom,
             onMove,
-            onPaint: paintAt,
+            onPaint: pointer.armed ? pointer.point : paintAt,
             onHover: setHover,
-            onTokenClick: tokenClick,
+            onTokenClick: pointer.armed
+              ? (id: string) => {
+                  const hit = tokens.find((t) => t.id === id);
+                  if (hit) pointer.point(hit.at);
+                }
+              : tokenClick,
+            pings: talk?.pings,
+            pointing: pointer.armed,
+            onPoint: talk && pointer.point,
             onTokenOpen: (id: string) => popOut(id),
             camera,
             onCamera: setCamera,
@@ -5076,27 +5097,44 @@ export function TableTab({
               Intents
             </button>
           </div>
-          <div className="seg">
-            <ShortcutsHelp
-              open={keysOpen}
-              onOpen={() => setKeysOpen(true)}
-              onClose={() => setKeysOpen(false)}
-              shortcuts={[
-                { keys: 'Space or N', does: 'End the turn' },
-                // §85: first in the list under Space, because it is the one
-                // that makes the board itself reachable.
-                { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
-                { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
-                { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
-                { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
-                { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
-                { keys: 'W A S D', does: 'Pan the camera' },
-                { keys: '+ / −', does: 'Zoom in and out' },
-                { keys: '0', does: 'Fit the whole map' },
-                { keys: 'Q / E', does: 'Rotate the tactical view a quarter turn' },
-                { keys: '?', does: 'Open this list' },
-              ]}
-            />
+          {/* §172: beside Keys, so the column is no taller over the board. */}
+          <div className="hud-cam-row">
+            <div className="seg">
+              <ShortcutsHelp
+                open={keysOpen}
+                onOpen={() => setKeysOpen(true)}
+                onClose={() => setKeysOpen(false)}
+                shortcuts={[
+                  { keys: 'Space or N', does: 'End the turn' },
+                  // §85: first in the list under Space, because it is the one
+                  // that makes the board itself reachable.
+                  { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
+                  { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
+                  { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
+                  { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
+                  { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
+                  { keys: 'Alt+click', does: 'Point at a square for everybody - or press Point, then click or use the arrows and Enter' },
+                  { keys: 'W A S D', does: 'Pan the camera' },
+                  { keys: '+ / −', does: 'Zoom in and out' },
+                  { keys: '0', does: 'Fit the whole map' },
+                  { keys: 'Q / E', does: 'Rotate the tactical view a quarter turn' },
+                  { keys: '?', does: 'Open this list' },
+                ]}
+              />
+            </div>
+            {talk && (
+              <div className="seg">
+                <button
+                  type="button"
+                  className={pointer.armed ? 'is-on' : ''}
+                  aria-pressed={pointer.armed}
+                  title="Point at a square for everybody to see — Alt+click does the same"
+                  onClick={pointer.toggle}
+                >
+                  Point
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {/* §79: the one-line reminder stays on the glass; the full list
@@ -6869,6 +6907,16 @@ export function TableTab({
     group-save form lives with Areas because the room usually rolls right
     after the fireball lands on it.
   */
+  /* §172: chat, dice and the mood, in a drawer of their own. */
+  const talkPanel = talk && (
+    <TableTalk
+      talk={talk}
+      people={seats.map((seat) => ({
+        id: seat.rosterId,
+        name: roster.entries.find((e) => e.id === seat.rosterId)?.build.name || 'Unnamed',
+      }))}
+    />
+  );
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
     { id: 'field', label: 'Field', hint: 'The ground, the dungeon, fog and the camera', content: fieldPanel },
@@ -6878,7 +6926,10 @@ export function TableTab({
        to not echo a panel title it sits above. */
     { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}{forecastPanel}{libraryPanel}</> },
     { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}{debriefPanel}{fallenPanel}{logPanel}</> },
-  ] as const;
+    ...(talk
+      ? [{ id: 'talk', label: talk.unread ? `Talk (${talk.unread})` : 'Talk', hint: 'Chat, table dice and the sound of the place', content: talkPanel }]
+      : []),
+  ];
   const openDrawer = drawers.find((d) => d.id === drawer);
 
   /*

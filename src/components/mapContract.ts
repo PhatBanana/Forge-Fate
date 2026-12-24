@@ -99,6 +99,10 @@ export interface MapCoreProps {
   onCamera?: (next: Camera) => void;
   /** A square to keep in sight - whoever's turn it is. */
   focus?: Square | null;
+  /** §172: the Point button is armed - the next click points. */
+  pointing?: boolean;
+  /** §172: point at a square. An Alt+click calls it too, armed or not. */
+  onPoint?: (at: Square) => void;
 }
 
 /** The isometric projections' extras - the SVG and GL tactical views. */

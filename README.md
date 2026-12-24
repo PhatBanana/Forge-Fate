@@ -239,6 +239,10 @@ shadows, a miniature for every class and monster, and a camera you can turn, til
 and bring down to the table. Players get it on their own devices too, phones
 included. It is drawn from the same map, so nothing has to be set up twice.
 
+**Around the table.** Point at a square and everybody sees the ring. Chat, whisper,
+and roll dice that tumble on every screen, with secret rolls that stay on the DM's.
+The DM can set a sound for the place, and each player chooses whether to hear it.
+
 **A building kit.** Floors, stairs, furniture, fences, wells and trees, painted
 square by square on the plan or straight onto the 3D board. Or lay a battle map
 you already own under the grid. With the fog on, players are only sent the parts

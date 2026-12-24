@@ -243,7 +243,9 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **Attacks, spells and ending the turn from the seat** — §173.
 - `[ ]` **The rest of a turn from the seat.** **M**. Spells that need ground put
   down, Extra Attack, and Dash, Dodge, Hide and the others.
-- `[ ]` **Table feel.** **M**. Pings on the map, 3D dice, ambient sound, chat.
+- `[x]` **Table feel** — §172: pings, chat, shared dice and ambient sound.
+- `[ ]` **Whispers that are private on the wire.** **S**. The relay hands every
+  frame to everybody, so it would have to learn to address one device.
 - `[x]` **A table that keeps itself** — §174, on the Node relay.
 - `[ ]` **Keeping the rest of it.** **S**. Campaigns, saved dungeons and map
   pictures are not in the kept copy, and the Worker keeps nothing.

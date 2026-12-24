@@ -6,6 +6,7 @@ import type { Square } from '../encounter';
 import { IsoMap } from './IsoMap';
 import type { IsoMapProps } from './IsoMap';
 import { useMapCamera } from './useMapCamera';
+import { usePointCapture } from './usePointer';
 import { isoProjection } from '../engine/iso';
 import { canUseWebGl } from '../engine/gl/context';
 import { createRenderer } from '../engine/gl/renderer';
@@ -13,7 +14,7 @@ import type { Renderer } from '../engine/gl/renderer';
 import { DARK, LIGHT } from '../engine/gl/palette';
 import { TERRAIN_UVS, buildTerrain, depthRange } from '../engine/gl/scene';
 import {
-  cursorWash,
+  diamondWash,
   fogWash,
   gloomWash,
   reachWash,
@@ -68,6 +69,8 @@ export function GlIsoMap({ classic = false, ...props }: IsoMapProps & { classic?
   return <GlSurface {...props} onDead={onDead} />;
 }
 
+const PING_WASH: typeof LIGHT.cursor = [0.88, 0.3, 0.08, 0.8];
+
 function GlSurface({
   dungeon,
   tokens = [],
@@ -94,6 +97,9 @@ function GlSurface({
   camera,
   onCamera,
   focus = null,
+  pings,
+  pointing,
+  onPoint,
   onDead,
 }: IsoMapProps & { onDead: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -313,7 +319,16 @@ function GlSurface({
       zones: zoneWash(zones, proj, palette),
       gloom: gloomWash(gloom, ground, proj, palette),
       fog: fogWash(fog, ground, proj, palette),
-      cursor: cursorWash(cursor, proj, palette),
+      // §172: a pinged square is washed in the cursor's pass, in the ring's
+      // vermilion so it is not mistaken for the cursor. The latest one also
+      // gets its name, in the note's place when nothing else is being said.
+      cursor: diamondWash(
+        [
+          ...(cursor ? [{ at: cursor, color: palette.cursor }] : []),
+          ...(pings ?? []).map((ping) => ({ at: ping.at, color: PING_WASH })),
+        ],
+        proj,
+      ),
       sight: sightLines(sight, proj, palette),
       intents: intentLines(intents, proj, palette),
       rulerArc: mergeLines(
@@ -324,7 +339,9 @@ function GlSurface({
       sprites: [...glyphSprites(terrain, proj), ...sprites],
       tokenTexts: texts,
       zoneTexts: zoneLabels(zones, proj),
-      noteText: noteText(note, noteAt, view, proj),
+      noteText: note
+        ? noteText(note, noteAt, view, proj)
+        : noteText(pings?.at(-1)?.by, pings?.at(-1)?.at ?? null, view, proj),
       pawnArt,
       beastArt,
     });
@@ -365,6 +382,8 @@ function GlSurface({
       toUserSpace(canvasRef.current?.getBoundingClientRect(), view, clientX, clientY),
     );
 
+  const pointer = usePointCapture(onPoint, pointing, squareAt);
+
   /** The topmost token standing on a square - the one the SVG would have
       drawn last, and so the one a click means. */
   const tokenAt = (at: Square | null) => {
@@ -393,6 +412,7 @@ function GlSurface({
       role="img"
       aria-label={`Tactical map. ${tokens.length} on the board. The list after this canvas names them; the Classic look toggle offers the fully readable map.`}
       onContextMenu={cam.onContextMenu}
+      {...pointer}
       onPointerDown={(e) => {
         if (!dragging.current && cam.onPointerDown(e)) return;
         if (e.button !== 0) return;

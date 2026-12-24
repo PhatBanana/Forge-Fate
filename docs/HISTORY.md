@@ -9902,6 +9902,43 @@ opened.
 
 Gates: `scratchpad/run171.mjs` and `run171-figures.mjs`, both themes.
 
+## 172. Table feel
+
+A group in five houses can now see the same map. They still could not point at
+it, talk over it, hear a die land or hear where they are.
+
+**Everything goes through the DM's screen.** A seat asks to ping, to speak or to
+roll, and the host checks the ask before it says anything: known sender, sane
+lengths, a square on the board, not too many too fast. It rolls the seat's dice
+itself. The relay is unchanged and stays a plain forwarder.
+
+**Pointing.** Alt+click, or the Point button and then a tap, puts a ring on the
+square for three seconds with a name on it, in every view. The tactical one
+washes the square instead. Arrow keys and Enter work too. A player cannot point
+at ground the party has not found. The DM can, and it stays on the DM's screen,
+because sending it would show them the place.
+
+**A whisper is private on screen only.** The relay hands every frame to every
+device in the room, so the panel says exactly that. A DM's secret roll is the
+other case: it is never sent at all. A player who joins late gets the chat so
+far, without whispers or secret rolls.
+
+**Dice you can watch.** d4 to d100, drawn as real solids in SVG, with no 3D
+library. The number is decided first and the tumble only delivers it. Someone
+who asked for less motion gets the dice already at rest.
+
+**The sound of the place.** The DM picks a mood: tavern, dripping dungeon,
+forest, rain, battle drums or fire. Each device that has turned sound on makes
+it itself with WebAudio, so there are no files to fetch. It is off until
+somebody presses the button, and each device remembers its own volume.
+
+**None of it is saved.** Talk changes no store. A reloaded DM screen starts with
+an empty chat and silence.
+
+Gates: `scratchpad/run172.mjs`, a real relay, a phone and then a desktop. It
+reads the player's frames for the DM's secret roll and finds nothing. No probe
+can say whether the sounds are any good.
+
 ## 173. A turn from the seat
 
 Since §170 a player could walk. Everything else they wanted to do was still a

@@ -36,6 +36,8 @@ import { push } from './toast';
 import type { Intent, Seat } from './seats';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
+import { useTableTalk } from './components/useTableTalk';
+import { TalkOverlay } from './components/TableTalk';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import type { ActAsk } from './seatTurn';
 import type { SessionRole, TableSession } from './sync';
@@ -487,6 +489,18 @@ export default function App() {
   useEffect(() => {
     if (relay) rememberRelayUrl(relay.url);
   }, [relay]);
+  /* §172: pings, chat, dice and ambience. The DM's screen answers for the
+     table; a seat asks it. */
+  const talk = useTableTalk({
+    side: tab === 'table' ? 'dm' : tab === 'seat' ? 'seat' : null,
+    me: seatId,
+    say: (news) => sessionRef.current?.say({ kind: 'talk', talk: news }),
+    board: () => viewRef.current?.board ?? null,
+    nameOf: (rosterId) => {
+      const entry = rosterRef.current.entries.find((e) => e.id === rosterId);
+      return entry ? entry.build.name || 'Unnamed' : null;
+    },
+  });
   useEffect(() => {
     /*
       §103: the protocol policy - who answers a hello, what a rejoin
@@ -525,11 +539,15 @@ export default function App() {
         onHello: () => {
           setHeard(true);
           art.again();
+          talk.greet();
         },
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
+        onTalk: talk.receive,
         onStatus: (up) => {
           setLinkUp(up);
-          if (up) art.again(); // what was said into a dead line was not heard
+          if (!up) return;
+          art.again(); // what was said into a dead line was not heard
+          talk.greet(); // §172: the mood, after a dead spot
         },
       },
     );
@@ -537,6 +555,7 @@ export default function App() {
     setLiveRoom(null);
     setLinkUp(!relay); // a relay starts down and says when it is not
     setBoard(null); // §170: another table's map is not this one's
+    talk.reset(); // §172: nor its chat
     session?.setRole(roleOf(tabRef.current));
     if (relay) session?.announce('state');
     return () => {
@@ -1328,6 +1347,7 @@ export default function App() {
             onCall={setCall}
             answers={answers}
             onPlayersView={watched ? publish : undefined}
+            talk={talk}
             steps={steps}
             onStepDone={(ask, why) => {
               setSteps((waiting) => waiting.filter((one) => one !== ask));
@@ -1440,6 +1460,7 @@ export default function App() {
             onRoll={(roll) => sessionRef.current?.say({ kind: 'roll', roll })}
             board={board}
             art={heldPieces(heldArt, board?.art)}
+            talk={talk}
             onStep={(ask) => sessionRef.current?.say({ kind: 'step', ...ask })}
             onAct={(ask) => sessionRef.current?.say({ kind: 'act', ...ask })}
             refusal={refusal?.rosterId === seatId ? refusal : null}
@@ -1481,6 +1502,7 @@ export default function App() {
         about a saved map is not.
       */}
       <ToastHost toasts={toasts} onChange={setToasts} />
+      {(tab === 'table' || tab === 'seat') && <TalkOverlay talk={talk} />}
     </div>
   );
 }
