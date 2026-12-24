@@ -1,10 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { canonical, isRoomCode, MAX_FRAME } from './limits.mjs';
+import {
+  canonical, isRoomCode, KEEP_DAY, KEEP_HEADERS, KEEP_LIMITS, KEEP_MAX_CALLERS,
+  KEEP_MAX_PENDING, KEEP_WINDOW,
+} from './limits.mjs';
 
-const DAY = 86_400_000;
-const WINDOW = 60_000;
 const ART_FILE = /^([A-Z2-9]{6})\.[a-z0-9]{4,40}\.art$/;
 const digest = (key) => createHash('sha256').update(key).digest();
 const reply = (res, status, body) => {
@@ -59,15 +60,15 @@ async function readBody(req, limit) {
 
 export function keepHandler({
   data,
-  viewLimit = MAX_FRAME,
-  tableLimit = 12_000_000,
-  artLimit = 9_000_000,
-  maxArt = 40,
+  viewLimit = KEEP_LIMITS.viewLimit,
+  tableLimit = KEEP_LIMITS.tableLimit,
+  artLimit = KEEP_LIMITS.artLimit,
+  maxArt = KEEP_LIMITS.maxArt,
   // All rooms together. Anybody may claim a room, so the disk needs a floor.
-  artTotal = 2_000_000_000,
-  maxRooms = 100,
-  expiryDays = 90,
-  requestsPerMinute = 120,
+  artTotal = KEEP_LIMITS.artTotal,
+  maxRooms = KEEP_LIMITS.maxRooms,
+  expiryDays = KEEP_LIMITS.expiryDays,
+  requestsPerMinute = KEEP_LIMITS.requestsPerMinute,
   proxied = false,
   now = Date.now,
 }) {
@@ -91,7 +92,7 @@ export function keepHandler({
     }
     return size;
   }
-  const expired = (mtime) => now() - mtime >= expiryDays * DAY;
+  const expired = (mtime) => now() - mtime >= expiryDays * KEEP_DAY;
 
   async function load(file) {
     try {
@@ -145,7 +146,7 @@ export function keepHandler({
     return result;
   }
 
-  const cleanup = setInterval(() => void serialize(sweep).catch(() => undefined), DAY);
+  const cleanup = setInterval(() => void serialize(sweep).catch(() => undefined), KEEP_DAY);
   cleanup.unref();
   void serialize(sweep).catch(() => undefined);
 
@@ -174,20 +175,14 @@ export function keepHandler({
   }
 
   async function handle(req, res) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Max-Age', '600');
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Type', 'application/json');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
+    for (const [name, value] of Object.entries(KEEP_HEADERS)) res.setHeader(name, value);
     if (now() >= windowEnds) {
       requests.clear();
-      windowEnds = now() + WINDOW;
+      windowEnds = now() + KEEP_WINDOW;
     }
     const ip = callerOf(req, proxied);
     const count = requests.get(ip) ?? 0;
-    if (count >= requestsPerMinute || (!count && requests.size >= 10_000) || pending >= 32) {
+    if (count >= requestsPerMinute || (!count && requests.size >= KEEP_MAX_CALLERS) || pending >= KEEP_MAX_PENDING) {
       return reply(res, 429);
     }
     requests.set(ip, count + 1);

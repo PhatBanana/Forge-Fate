@@ -54,3 +54,29 @@ export const isRoomCode = (room) => typeof room === 'string' && ROOM_PATTERN.tes
     has no lower case; anything else arrived through something that touched
     it - a chat client, a QR reader, somebody retyping it. */
 export const canonical = (room) => room.trim().toUpperCase();
+
+/** §192: the same keep contract on disk and on the Worker. */
+export const KEEP_DAY = 86_400_000;
+export const KEEP_WINDOW = 60_000;
+export const KEEP_MAX_CALLERS = 10_000;
+export const KEEP_MAX_PENDING = 32;
+export const KEEP_LIMITS = {
+  viewLimit: MAX_FRAME,
+  tableLimit: 12_000_000,
+  artLimit: 9_000_000,
+  maxArt: 40,
+  artTotal: 2_000_000_000,
+  maxRooms: 100,
+  expiryDays: 90,
+  requestsPerMinute: 120,
+};
+
+export const KEEP_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '600',
+  'Cache-Control': 'no-store',
+  'Content-Type': 'application/json',
+  'X-Content-Type-Options': 'nosniff',
+};
