@@ -9731,3 +9731,38 @@ dodging, exhaustion, Magic Resistance and Gnome Cunning tilt the die.
 condition, and cover does not help a Dexterity save.
 
 Gates: `scratchpad/run166.mjs`, both themes.
+
+## 167. Conditions that spells cause
+
+Hold Person spent its slot and did nothing. No save was rolled, nobody was
+paralyzed, and the save at the end of every turn after that was the table's to
+remember. A spell that hurt *and* blinded did only the hurting.
+
+**A table of what each one does.** `spellConditions.ts` has a row per spell and
+edition: the save, the conditions, when they save again, what damage does, how
+many creatures, and who is out of its reach. SRD prose has no structure to diff,
+so the audit asks for the words each claim is made of, and that they are absent
+where the claim is.
+
+**The reason is kept, not only the condition.** The condition still goes where
+conditions live, so every rule that reads one already worked. `fightAfflictions.ts`
+keeps whose spell it was, against what DC, and what ends it. A turn's edge rolls
+the repeat save and runs the clock. After any other write, the roster before is
+compared with the roster after: the caster let go, or the creature was hurt. That
+way a hit point typed by hand wakes a sleeper too, and no door that deals damage
+had to learn about spells. Flesh to Stone counts to three; 2024's Sleep goes from
+incapacitated to unconscious; being incapacitated costs a caster their
+concentration. Taking the condition off by hand always works.
+
+**Every save, finished.** Cover now helps a Dexterity save against a spell, from
+where it bursts, and Sacred Flame ignores it. Zones and group saves can say they
+are a spell, so Magic Resistance answers them, and both know about Evasion. Traits
+that resist one condition are read from their own words: Brave, Fey Ancestry, a
+hydra's many heads. The group save now rolls a caster's concentration as every
+other source of damage did, where it had only named the DC.
+
+**On the screen.** Two young dragons both read "Young ..." in the turn order; names
+take two lines. The boxes for hit points and rounds say what they are. The
+targeting row's label was brown on black in the light theme.
+
+Gates: `scratchpad/run167.mjs`, both themes.

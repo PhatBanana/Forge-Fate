@@ -14,7 +14,7 @@ from the books" is an honest provenance and a weaker one than "verified against
 the SRD" — the audits exist because the difference turned out to matter
 fourteen times over. See **Provenance** below.
 
-The shipped history — one hundred and eighteen sections with their reasoning — lives in
+The shipped history — every numbered section with its reasoning — lives in
 **`docs/HISTORY.md`** so this file can be a plan.
 
 ---
@@ -35,8 +35,8 @@ room code, with the DM's device holding all authority.
 `main` to GitHub Pages. The data tables are diffed against the SRD 5.1 and
 5.2 APIs inside `npm test`, so drift fails a build - for twenty-three tables,
 including every spell slot, cantrip and spells-known column, both editions'
-subclass progressions and the 2014 resource columns. Two tables have no
-fixture, and item 2 says why neither is simply work.
+subclass progressions and the 2014 resource columns. Item 2 says what those
+checks cannot cover.
 
 **What is not finished.** The core 5e mechanics are close but not complete,
 and the box stays unticked until they are. See the live plan.
@@ -183,13 +183,12 @@ checked in the code, not recalled.
   movement.
 - `[~]` **Spells and breath weapons resolve** — §166. What a casting still
   leaves to the table:
-  - **Conditions on a failed save.** **M**. Hold Person rolls no save at all, and
-    a spell that damages *and* knocks prone does only the damage. The spell table
-    does not record which condition, so that comes first.
-  - **Cover on Dexterity saves.** **S**. The strike resolver already measures it;
-    a placed area has an origin to measure from, a group save does not.
-  - **Zones and group saves do not know a spell from a trap**, so Magic Resistance
-    is not applied there, and a zone does not ask about Evasion. **S**.
+  - **Conditions that are not on a failed save.** **M**. §167 did those. Still by
+    hand: a condition that rides on a hit (Ray of Sickness, a ghoul's claws), one
+    that goes by hit points (Power Word Stun, 2014's Sleep and Color Spray), one
+    that asks when you walk in (Web, Stinking Cloud), and a monster's own save
+    attacks, which know their damage and not their condition.
+  - **Fear's second save**, which comes only out of sight of the caster. **S**.
   - **Damage that arrives later** (Hex, Spirit Guardians) is logged as cast and
     not rolled.
   - **Sculpt Spells, Empowered Evocation** and a monster's *legendary* save
@@ -385,7 +384,7 @@ screen. What was worth doing, and what was not:
 
 ### 9. The fight, lifted out of the component — `[x]` **done, §110-§116**
 
-The battle screen is 7,081 lines and **half of it is not a screen**. After
+The battle screen was 7,081 lines and **half of it is not a screen**. After
 §106-§108 peeled the panels, what is left before the first panel is 3,620
 lines and 113 local helpers that are the *rules of the fight*: sight and
 light, the movement budget, pathing, strike resolution, grapple and shove,

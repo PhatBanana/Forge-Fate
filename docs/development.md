@@ -46,6 +46,7 @@ src/
     spells2024.ts       357 spells: that table with SRD 5.2 laid over it.
                         spells2024Facts.ts is the generated part
     spellAreas.ts       the ground each spell covers, per edition
+    spellConditions.ts  the condition each spell causes, and what ends it
     feats.ts            75 feats for 2014, 71 for 2024, with prerequisites,
                         scoring rules and per-ruleset overrides
     backgrounds.ts      13 backgrounds for 2014, 16 for 2024
@@ -81,6 +82,7 @@ src/
   encounter.ts          the fight: turn order, rounds, monster instances
   fightStrike.ts        a roll to hit, resolved
   fightSpells.ts        a save, a sure hit or healing, resolved
+  fightAfflictions.ts   conditions a spell is holding on somebody, and their end
   fightSaves.ts         one saving throw, for spells, zones and group saves
   fightDamage.ts        damage onto whoever took it, and what that sets off
   fightZones.ts         ground that bites

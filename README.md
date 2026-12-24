@@ -255,7 +255,9 @@ puts its circle under your pointer and picks whoever it catches, walls included;
 you add or drop anybody, then it rolls the damage once and a save for each. Rays
 and beams are aimed one at a time, healing lands on whoever you pick, and a slot
 tag beside a spell casts it from that slot. A dragon's breath weapon works the
-same way. Conditions a spell causes are still yours to apply.
+same way. A condition a spell causes goes on with the failed save, asks for the
+next save when its turn comes, and comes off when the save is made, the time runs
+out or the caster stops concentrating.
 
 **Simulate the fight.** Beyond the expected-value forecast, run the encounter
 a thousand times: monster dice rolled for real through the app's dice engine,
