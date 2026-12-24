@@ -116,8 +116,13 @@ await hurt(phone, 2);
 await hurt(dm, 7);
 await phone.screenshot({ path: 'scratchpad/run188-phone-away.png' });
 say((await wrenNow()).play.currentHp === full - 12, 'away: the DM’s wound is down, the phone’s marks are not here yet');
+// The phone gets there first: the DM's page cannot reach the relay for a while.
+await dm.context().setOffline(true);
 await startRelay();
 await phone.waitForTimeout(9000);
+say((await wrenNow()).play.currentHp === full - 12, 'back: the phone waits for the DM');
+await dm.context().setOffline(false);
+await dm.waitForTimeout(9500);
 now = await wrenNow();
 say(now.play.currentHp === full - 14, `back: both wounds count, ${now.play.currentHp} of ${full}`);
 say(now.play.slotsSpent[0] === 1 && now.play.conditions.includes('prone'), 'back: so do the slot and the condition');

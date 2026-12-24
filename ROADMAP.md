@@ -255,6 +255,8 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[ ]` **Keeping on the Worker.** **S**. It still only forwards.
 - `[x]` **The rest of who may write what** — §188: a seat sends what its player did, and the
   DM's screen makes it to the character as they stand or says why not.
+- `[ ]` **A mark made while the DM's page reloads.** **S**. The phone's own line is up, so it does
+  not know nobody is there. Wants the DM's screen to answer each one.
 - `[ ]` **Who is asking.** **M**. The relay forwards a message without saying which device sent
   it, so anybody with the room code can still name any character. Wants a word from the relay.
 - `[ ]` **A potion drunk from the seat's own card.** **S**. It heals and stays in the pack. The

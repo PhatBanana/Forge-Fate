@@ -342,12 +342,22 @@ describe('the relay wire through a dead spot (§97)', () => {
     expect(second).toBeDefined();
     second.open();
 
-    // Hello first (onOpen), then the pocket - the op stays dropped.
+    // Hello first (onOpen), and then not a word until the DM's screen speaks:
+    // §188, because a phone can be back before it is. Nor does another phone count.
+    wire.send(hurt);
+    second.onmessage?.({ data: JSON.stringify({ kind: 'hello' }) });
+    expect(saidBy(second)).toEqual([{ kind: 'hello' }]);
+    second.onmessage?.({ data: JSON.stringify({ kind: 'plans', plans: [] }) });
+    second.onmessage?.({ data: JSON.stringify({ kind: 'seats', seats: [] }) });
+    // Then the pocket, once - the op stays dropped.
     expect(saidBy(second)).toEqual([
       { kind: 'hello' },
       { kind: 'sit', seat: chair },
       hurt,
+      hurt,
     ]);
+    wire.send(hurt);
+    expect(saidBy(second)).toHaveLength(5);
     expect(status).toEqual([true, false, true]);
 
     // Said is said: a second drop re-says nothing stale.

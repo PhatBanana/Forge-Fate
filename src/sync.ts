@@ -411,6 +411,9 @@ export interface Unsaid {
 
 export const nothingUnsaid = (): Unsaid => ({ marks: [] });
 
+/** What only the DM's screen says, and says to anybody who says hello. */
+const HOST_WORDS = new Set<TableMessage['kind']>(['state', 'plans', 'seats', 'call']);
+
 /** Fold a message the wire failed to carry into the pocket - or refuse
     it, which is how the drop-not-queue rule stays a rule. */
 export function noteUnsaid(unsaid: Unsaid, message: TableMessage): Unsaid {
@@ -552,6 +555,10 @@ export function relayWire(
   let closed = false;
   let attempt = 0;
   let unsaid = nothingUnsaid();
+  /* §188: whether the DM's screen has spoken since this socket opened. A relay
+     forwards to whoever is there and keeps nothing, so after it restarts a
+     phone that is back first would say its marks to an empty room. */
+  let answered = false;
 
   const connect = () => {
     if (closed) return;
@@ -561,17 +568,20 @@ export function relayWire(
     socket.onopen = () => {
       attempt = 0;
       onStatus?.(true);
+      answered = false;
       onOpen?.();
-      // After onOpen, so a seat's hello lands before its re-said marks.
-      const held = resay(unsaid);
-      unsaid = nothingUnsaid();
-      for (const message of held) socket?.send(JSON.stringify(message));
     };
     socket.onmessage = (event: MessageEvent) => {
       if (typeof event.data !== 'string' || event.data.length > MAX_FRAME) return;
       try {
         const message: unknown = JSON.parse(event.data);
         if (!isTableMessage(message)) return;
+        if (!answered && HOST_WORDS.has(message.kind)) {
+          answered = true;
+          const held = resay(unsaid);
+          unsaid = nothingUnsaid();
+          for (const one of held) socket?.send(JSON.stringify(one));
+        }
         for (const handler of handlers) handler(message);
       } catch {
         // A frame that does not parse is not a message; the room goes on.
@@ -592,12 +602,12 @@ export function relayWire(
     send: (message) => {
       // A message while the socket is down: ops are dropped (state and
       // plans are re-broadcast whole on reconnect, hello is re-said by
-      // onOpen), and the device's own sit and marks go in the pocket.
-      if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(message));
-      } else {
-        unsaid = noteUnsaid(unsaid, message);
-      }
+      // onOpen), and the device's own sit and marks go in the pocket. So
+      // they do while nobody has answered. A chair is said now as well,
+      // since hearing it twice is no harm. A mark twice is two wounds.
+      const open = socket?.readyState === WebSocket.OPEN;
+      if (open && (answered || message.kind !== 'mark')) socket!.send(JSON.stringify(message));
+      if (!open || !answered) unsaid = noteUnsaid(unsaid, message);
     },
     onMessage: (handler) => {
       handlers.add(handler);

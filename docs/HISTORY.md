@@ -10507,6 +10507,12 @@ no longer hand back a whole character of their own making. It is in the roadmap.
 
 A phone still running the older app is told to reload rather than ignored.
 
+**A phone waits to be answered.** This was missed when §188 first went out, and lost the marks it
+was written to keep. A relay forwards to whoever is there and keeps nothing. When one restarts the
+phone and the DM's screen come back in either order, and a phone that was first said its marks to
+an empty room. It holds them now until the DM's screen has spoken. The probe passed by luck, and
+has the phone come back first on purpose.
+
 **Two faults found on the way.** No phone on a relay had been asked for a called save: the check on
 what may cross wanted the id of a skill, and a save has not got one. And with the turn pinned to
 the bottom of a phone (§186), typing a number and pressing Damage could do nothing. The turn stood
