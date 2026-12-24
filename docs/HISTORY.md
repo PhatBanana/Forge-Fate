@@ -9883,7 +9883,8 @@ over.
 **Everything is made here.** The plan was public-domain models. The ground,
 furniture and miniatures turned out to be small enough to build in code, and that
 leaves no licence to track, no downloads and an app that still works offline.
-Every class has a figure. Monsters share a set of body shapes, coloured from the
+Every class has a figure. Two thirds of the monsters have a shape of their own and
+the rest share their family's, coloured from the
 palette of their pixel sprites and sized by their size.
 
 **The camera is not React's business.** A turn is sixty small changes a second,

@@ -18,8 +18,11 @@
       project root:  npx vite --port 4311
       then /scratchpad/figures.html?set=heroes&down=50&yaw=0
 
-      set    heroes | beasts | all | sizes
-      only   comma separated class ids or families, instead of a set
+      set    heroes | beasts | all | sizes | shapes
+      only   comma separated class ids, families or monster ids, instead of a set
+      page   which page of the shapes, counting from 0
+      per    shapes to a page
+      size   draw monsters at their own size (1) rather than all Medium
       cols   columns in the grid
       down   camera angle below the horizon, degrees
       yaw    turn every figure, degrees (180 shows their backs)
@@ -27,7 +30,10 @@
     <script type="module">
       import * as THREE from 'three';
       import { beastFigure, figureHeight, heroFigure } from '/src/board3d/figures.ts';
+      import { SHAPE_WORDS, shapeFor } from '/src/board3d/beasts3d.ts';
       import { FAMILIES, beastArtOf } from '/src/engine/beasts.ts';
+      import monsters2014 from '/src/data/srd/srd-2014-monsters.json';
+      import monsters2024 from '/src/data/srd/srd-2024-monsters.json';
 
       const query = new URLSearchParams(location.search);
       const set = query.get('set') ?? 'all';
@@ -67,9 +73,36 @@
         return { name: family, geometry: beastFigure(a), scale: a.scale };
       };
 
+      /* the book, one entry to a name */
+      const BOOK = new Map();
+      for (const m of [...monsters2014.records, ...monsters2024.records]) {
+        const id = m.id.replace(/^2024:/, '');
+        if (!BOOK.has(id)) BOOK.set(id, m);
+      }
+      /* all Medium by default, so shapes are compared and none overlaps */
+      const monster = (id, name = id) => {
+        const real = BOOK.get(id);
+        const a = beastArtOf(query.get('size') ? real : { ...real, size: 'Medium' });
+        return { name, geometry: beastFigure(a, real.id), scale: a.scale };
+      };
+      /* every shape that is not a family's, shown as the first monster to use it */
+      const shapes = () =>
+        Object.entries(SHAPE_WORDS)
+          .filter(([shape]) => !FAMILIES.includes(shape))
+          .map(([shape, words]) => {
+            const first = words.split(' ').find((w) => BOOK.has(w) && shapeFor(w) === shape);
+            const id = first ?? [...BOOK.keys()].find((k) => shapeFor(k) === shape);
+            return monster(id, `${shape} (${id})`);
+          });
+
       let figures;
       const only = query.get('only');
-      if (only) figures = only.split(',').map((name) => (FAMILIES.includes(name) ? beast(name) : hero(name)));
+      if (only) figures = only.split(',').map((name) => (FAMILIES.includes(name) ? beast(name) : BOOK.has(name) ? monster(name) : hero(name)));
+      else if (set === 'shapes') {
+        const per = Number(query.get('per') ?? 20);
+        const from = Number(query.get('page') ?? 0) * per;
+        figures = shapes().slice(from, from + per);
+      }
       else if (set === 'heroes') figures = CLASSES.map(hero);
       else if (set === 'beasts') figures = FAMILIES.map((f) => beast(f));
       else if (set === 'sizes') figures = [hero('fighter'), ...FAMILIES.map((f) => beast(f, SAMPLE[f][2]))];

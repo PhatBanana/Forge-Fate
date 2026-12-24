@@ -652,7 +652,7 @@ export class World {
       const { seen } = mini;
       mini.token = token;
       mini.home = this.standing(token.at);
-      const body = token.beast ? beastFigure(token.beast) : heroFigure(token.classId);
+      const body = token.beast ? beastFigure(token.beast, token.beast.monsterId) : heroFigure(token.classId);
       if (mini.body.geometry !== body) this.fitMini(mini, body);
 
       // A miniature seen for the first time has no past to act out.

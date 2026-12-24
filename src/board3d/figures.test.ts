@@ -1,14 +1,17 @@
 /**
  * What a test can say about a miniature: it builds, it is sound geometry, it
  * stands on its base and fits it, and it is cheap enough to have a table
- * full of them. Whether it looks like a wizard is what
- * `scratchpad/run171-figures.mjs` is for.
+ * full of them. Whether it looks like a wizard, or a horse like a horse, is
+ * what `scratchpad/run171-figures.mjs` is for.
  */
 import { describe, expect, it } from 'vitest';
 import type { BufferGeometry } from 'three';
-import { FAMILIES, scaleOf } from '../engine/beasts';
+import monsters2014 from '../data/srd/srd-2014-monsters.json';
+import monsters2024 from '../data/srd/srd-2024-monsters.json';
+import { beastArtOf, FAMILIES, scaleOf } from '../engine/beasts';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
 import { CLASS_ART } from '../engine/gl/pixelart';
+import { SHAPE_WORDS, shapeFor, SHAPES } from './beasts3d';
 import { beastFigure, figureHeight, heroFigure } from './figures';
 
 const CLASSES = Object.keys(CLASS_ART);
@@ -28,6 +31,26 @@ const figures: [string, BufferGeometry, number][] = [
   ['adventurer', heroFigure(undefined), reach()],
   ...FAMILIES.map((f): [string, BufferGeometry, number] => [f, beastFigure(art(f)), reach(f)]),
 ];
+
+/** An id that asks for each shape which is not simply a family's. */
+const NAMED = Object.entries(SHAPE_WORDS)
+  .filter(([shape]) => !(FAMILIES as string[]).includes(shape))
+  .map(([shape, words]): [string, string] => [shape, words.split(' ')[0]]);
+figures.push(...NAMED.map(([shape, id]): [string, BufferGeometry, number] => [shape, beastFigure(art('beast'), id), reach()]));
+
+const BESTIARY = [...monsters2014.records, ...monsters2024.records];
+
+/** Where a geometry reaches: its lowest point, and how far from the middle. */
+function extent(geometry: BufferGeometry): { low: number; wide: number; tris: number } {
+  const position = geometry.getAttribute('position');
+  let low = Infinity;
+  let wide = 0;
+  for (let i = 0; i < position.count; i++) {
+    low = Math.min(low, position.getY(i));
+    wide = Math.max(wide, Math.hypot(position.getX(i), position.getZ(i)));
+  }
+  return { low, wide, tris: (geometry.index ? geometry.index.count : position.count) / 3 };
+}
 
 /** Enough of a geometry to tell its shape from another, colour aside. */
 function shapeOf(geometry: BufferGeometry): string {
@@ -58,20 +81,14 @@ describe('the miniatures', () => {
     });
 
     it('stands on its base and fits it', () => {
-      let low = Infinity;
-      let wide = 0;
-      for (let i = 0; i < position.count; i++) {
-        low = Math.min(low, position.getY(i));
-        wide = Math.max(wide, Math.hypot(position.getX(i), position.getZ(i)));
-      }
+      const { low, wide } = extent(geometry);
       expect(low).toBeGreaterThanOrEqual(-0.02);
       expect(low).toBeLessThanOrEqual(0.1);
       expect(wide).toBeLessThanOrEqual(radius);
     });
 
     it('stays inside the triangle budget', () => {
-      const corners = geometry.index ? geometry.index.count : position.count;
-      expect(corners / 3).toBeLessThanOrEqual(2500);
+      expect(extent(geometry).tris).toBeLessThanOrEqual(2500);
     });
   });
 
@@ -83,6 +100,59 @@ describe('the miniatures', () => {
   it('gives every family its own shape', () => {
     const shapes = FAMILIES.map((family) => shapeOf(beastFigure(art(family))));
     expect(new Set(shapes).size).toBe(shapes.length);
+  });
+
+  it('has a word for every shape, and a shape for every word', () => {
+    for (const shape of Object.keys(SHAPES)) {
+      if (!(FAMILIES as string[]).includes(shape)) expect(SHAPE_WORDS[shape], shape).toBeTruthy();
+    }
+    for (const [shape, words] of Object.entries(SHAPE_WORDS)) {
+      expect(SHAPES[shape], shape).toBeTypeOf('function');
+      for (const word of words.split(' ')) expect(shapeFor(word), word).toBe(shape);
+    }
+  });
+
+  it('gives every shape its own geometry', () => {
+    const shapes = [...FAMILIES.map((f) => beastFigure(art(f))), ...NAMED.map(([, id]) => beastFigure(art('beast'), id))].map(shapeOf);
+    expect(new Set(shapes).size).toBe(Object.keys(SHAPES).length);
+  });
+
+  it('reads an id by whole words, the longest first', () => {
+    expect(shapeFor('pirate')).toBe('brigand');
+    expect(shapeFor('2024:giant-rat')).toBe('rodent');
+    expect(shapeFor('swarm-of-rats')).toBe('swarm');
+    expect(shapeFor('vampire-bat')).toBe('bat');
+    expect(shapeFor('vampire-spawn')).toBe('vampire');
+    expect(shapeFor('minotaur-skeleton')).toBe('undead');
+    expect(shapeFor('warhorse-skeleton')).toBe('horse');
+    expect(shapeFor('wererat-human')).toBe('commoner');
+    expect(shapeFor('giant-sea-horse')).toBe('seahorse');
+    expect(shapeFor('shield-guardian')).toBeUndefined();
+    expect(shapeFor(undefined)).toBeUndefined();
+  });
+
+  it('keeps the family figure for an id it does not know', () => {
+    for (const family of FAMILIES) {
+      expect(beastFigure(art(family), 'gribbly'), family).toBe(beastFigure(art(family)));
+      /* keys every object has without being given them */
+      expect(beastFigure(art(family), 'constructor'), family).toBe(beastFigure(art(family)));
+    }
+  });
+
+  it('shares one geometry between monsters of one shape and colour', () => {
+    expect(beastFigure(art('beast'), 'warhorse')).toBe(beastFigure(art('beast'), 'riding-horse'));
+    expect(beastFigure(art('beast'), 'horse')).not.toBe(beastFigure(art('beast')));
+  });
+
+  it('fits every monster in the book to its base, at its own size', () => {
+    const wrong: string[] = [];
+    for (const monster of BESTIARY) {
+      const look = beastArtOf(monster);
+      const { low, wide, tris } = extent(beastFigure(look, monster.id));
+      const s = look.scale;
+      if (wide > reach(look.family) * s || low < -0.02 * s || low > 0.1 * s || tris > 2500) wrong.push(monster.id);
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('stands a medium hero about a square tall', () => {
