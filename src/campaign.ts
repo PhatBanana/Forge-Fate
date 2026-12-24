@@ -104,18 +104,18 @@ export const emptyCampaigns = (): CampaignFile => ({ campaigns: [] });
 export function loadCampaigns(): CampaignFile {
   try {
     const raw = read(CAMPAIGNS_KEY);
-    if (!raw) return emptyCampaigns();
-    const parsed = JSON.parse(raw) as Partial<CampaignFile>;
-    const campaigns = (parsed?.campaigns ?? [])
-      .map(hydrateCampaign)
-      .filter((c): c is Campaign => c !== null);
-    const activeId = campaigns.some((c) => c.id === parsed?.activeId)
-      ? parsed?.activeId
-      : campaigns[0]?.id;
-    return { campaigns, ...(activeId ? { activeId } : {}) };
+    return raw ? hydrateCampaigns(JSON.parse(raw)) : emptyCampaigns();
   } catch {
     return emptyCampaigns();
   }
+}
+
+export function hydrateCampaigns(raw: unknown): CampaignFile {
+  const parsed = raw as Partial<CampaignFile> | null | undefined;
+  if (!Array.isArray(parsed?.campaigns)) return emptyCampaigns();
+  const campaigns = parsed.campaigns.map(hydrateCampaign).filter((c): c is Campaign => c !== null);
+  const activeId = campaigns.some((c) => c.id === parsed.activeId) ? parsed.activeId : campaigns[0]?.id;
+  return { campaigns, ...(activeId ? { activeId } : {}) };
 }
 
 export function saveCampaigns(file: CampaignFile): void {

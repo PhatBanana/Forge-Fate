@@ -51,6 +51,6 @@ it('leaves device data alone until the DM confirms replacement', async () => {
   await user.click(await screen.findByRole('button', { name: 'Replace this device’s table' }));
   expect(restore).toHaveBeenCalledTimes(1);
   expect(restore).toHaveBeenCalledWith(
-    { url: 'wss://relay.example', room: 'AAAAAA' }, key, expect.objectContaining({ version: 1 }), 123,
+    { url: 'wss://relay.example', room: 'AAAAAA' }, key, expect.objectContaining({ version: 1 }), 123, undefined,
   );
 });

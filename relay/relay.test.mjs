@@ -294,6 +294,53 @@ describe('a relay that keeps tables', () => {
     expect((await put('AAAAAA/view', view, other)).status).toBe(200);
   });
 
+  /** §177. */
+  const jpeg = (body) => ({ src: 'data:image/jpeg;base64,' + body });
+  it('keeps pictures behind the key, across a restart, and only for a room that is kept', async () => {
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('QUJD'))).status).toBe(404);
+    expect((await put('AAAAAA/table', table)).status).toBe(200);
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('QUJD'))).status).toBe(200);
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('QUJD'), other)).status).toBe(403);
+    expect((await call('AAAAAA/art')).status).toBe(401);
+    expect((await call('AAAAAA/art/aaaa1111')).status).toBe(401);
+    expect((await get('AAAAAA/art/aaaa1111', other)).status).toBe(403);
+    await kept.close();
+    kept = startRelay({ port: 0, data });
+    expect(await (await get('AAAAAA/art')).json()).toEqual({ ids: ['aaaa1111'] });
+    expect(await (await get('AAAAAA/art/aaaa1111')).json()).toEqual(jpeg('QUJD'));
+    expect((await drop('AAAAAA/art/aaaa1111')).status).toBe(204);
+    expect((await get('AAAAAA/art/aaaa1111')).status).toBe(404);
+  });
+
+  it('takes only pictures, only so many and only so large', async () => {
+    await kept.close();
+    kept = startRelay({ port: 0, data, artLimit: 200, maxArt: 2, artTotal: 260 });
+    await put('AAAAAA/table', table);
+    for (const src of ['data:text/html;base64,QUJD', 'https://example.com/x.jpg', 'data:image/jpeg;base64,<b>', 7]) {
+      expect((await put('AAAAAA/art/aaaa1111', { src })).status).toBe(400);
+    }
+    expect((await put('AAAAAA/art/..%2fBBBB', jpeg('QUJD'))).status).toBe(404);
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('Q'.repeat(400)))).status).toBe(413);
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('QUJD'))).status).toBe(200);
+    expect((await put('AAAAAA/art/aaaa2222', jpeg('Q'.repeat(100)))).status).toBe(200);
+    expect((await put('AAAAAA/art/aaaa3333', jpeg('QUJD'))).status).toBe(507); // a third
+    expect((await put('AAAAAA/art/aaaa1111', jpeg('Q'.repeat(150)))).status).toBe(507); // all told
+  });
+
+  it('never hands one table’s pictures to the next to claim its code', async () => {
+    await put('AAAAAA/table', table);
+    await put('AAAAAA/art/aaaa1111', jpeg('QUJD'));
+    const stale = new Date(Date.now() - 91 * 86400000);
+    await utimes(pathJoin(data, 'AAAAAA.json'), stale, stale);
+    expect((await put('AAAAAA/table', table, other)).status).toBe(200);
+    expect(await (await get('AAAAAA/art', other)).json()).toEqual({ ids: [] });
+    // And they go with the private copy they belong to.
+    await put('AAAAAA/art/aaaa1111', jpeg('QUJD'), other);
+    await put('AAAAAA/view', view, other);
+    await drop('AAAAAA/table', other);
+    expect(await (await get('AAAAAA/art', other)).json()).toEqual({ ids: [] });
+  });
+
   it('serializes simultaneous claims and limits requests per peer', async () => {
     const claims = await Promise.all([put('AAAAAA/view', view), put('AAAAAA/table', table, other)]);
     expect(claims.map((response) => response.status).sort()).toEqual([200, 403]);

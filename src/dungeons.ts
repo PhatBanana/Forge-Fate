@@ -61,14 +61,15 @@ export interface SavedDungeon {
 export function loadDungeons(): SavedDungeon[] {
   try {
     const raw = read(DUNGEONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { dungeons?: unknown[] };
-    return (parsed?.dungeons ?? [])
-      .map(hydrateSaved)
-      .filter((d): d is SavedDungeon => d !== null);
+    return raw ? hydrateDungeons(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
+}
+
+export function hydrateDungeons(raw: unknown): SavedDungeon[] {
+  const list = (raw as { dungeons?: unknown } | null)?.dungeons;
+  return Array.isArray(list) ? list.map(hydrateSaved).filter((d): d is SavedDungeon => d !== null) : [];
 }
 
 export function saveDungeons(dungeons: SavedDungeon[]): void {

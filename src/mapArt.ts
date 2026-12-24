@@ -43,6 +43,7 @@ const ART_KEY = `${KEY_PREFIX}map-art:`;
 export const PIECE = 8;
 const LONG_SIDE = 4096;
 const MAX_BYTES = 8_000_000;
+const IS_JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -59,6 +60,18 @@ export function hydrateArt(raw: unknown): MapArt | undefined {
 export function artOf(art: MapArt | undefined): ArtPiece[] | undefined {
   const src = art && read(ART_KEY + art.id);
   return src ? [{ src, x: art.x, y: art.y, w: art.w, h: art.h }] : undefined;
+}
+
+/** Every picture a kept table names, wherever in it the name is written. */
+export const picturesIn = (text: string): string[] => [...new Set(text.match(/\b[0-9a-f]{20}\b/g))];
+
+export const pictureOf = (id: string): string | null => read(ART_KEY + id);
+
+/** One from the relay. It becomes the address of an image, so it may only be one. */
+export function addPicture(id: string, src: unknown): boolean {
+  if (typeof src !== 'string' || src.length > MAX_BYTES || !IS_JPEG.test(src)) return false;
+  write(ART_KEY + id, src);
+  return true;
 }
 
 /**
@@ -165,7 +178,7 @@ export const isArtCut = (raw: unknown): raw is ArtCut => {
     cut.at.every((n) => Number.isInteger(n) && n >= 0 && n < 32) &&
     typeof cut.src === 'string' &&
     // It becomes the address of an image, so it may only be an image.
-    (cut.src === '' || /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(cut.src))
+    (cut.src === '' || IS_JPEG.test(cut.src))
   );
 };
 

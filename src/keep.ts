@@ -7,6 +7,9 @@ import type { PlayersView } from './playersView';
 import { hydrateRoster } from './storage';
 import type { Roster } from './storage';
 import type { RelayConfig, TableMessage } from './sync';
+import { addPicture, pictureOf, picturesIn } from './mapArt';
+import { readShelf } from './shelf';
+import type { Shelf } from './shelf';
 
 type PlayerState = Extract<TableMessage, { kind: 'state' }>;
 const ROOM = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
@@ -55,7 +58,7 @@ export async function supportsKeep(url: string, request = fetch): Promise<boolea
 }
 
 export function keepClient(relay: RelayConfig, request = fetch) {
-  async function send(kind: 'view' | 'table', options: RequestInit = {}) {
+  async function send(kind: 'view' | 'table' | 'art' | `art/${string}`, options: RequestInit = {}) {
     const room = keepRoom(relay.room);
     if (!room) throw new Error('Enter a valid room code.');
     const response = await request(endpoint(relay.url, '/keep/' + room + '/' + kind), {
@@ -67,12 +70,19 @@ export function keepClient(relay: RelayConfig, request = fetch) {
     if (response.status === 404) throw new Error('No saved copy was found on this relay.');
     if (response.status === 413) throw new Error('This copy is larger than the relay can keep.');
     if (!response.ok) throw new Error('The relay could not keep or retrieve this copy.');
-    return response.json();
+    return response.status === 204 ? null : response.json();
   }
 
   const auth = (key: string) => ({ Authorization: 'Bearer ' + key });
-  const put = (kind: 'view' | 'table', key: string, body: string, keepalive = false) =>
+  // A picture is megabytes, and somebody's upload is slow.
+  const slow = () => ({ signal: AbortSignal.timeout(120_000) });
+  const onRelay = async (key: string): Promise<string[]> => {
+    const { ids } = await send('art', { headers: auth(key) });
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  };
+  const put = (kind: Parameters<typeof send>[0], key: string, body: string, keepalive = false, more: RequestInit = {}) =>
     send(kind, {
+      ...more,
       method: 'PUT',
       headers: { ...auth(key), 'Content-Type': 'application/json' },
       body, keepalive,
@@ -93,6 +103,41 @@ export function keepClient(relay: RelayConfig, request = fetch) {
       write(credentialStore(relay) + ':saved-at', String(savedAt));
       return savedAt;
     },
+    /**
+     * §177: the pictures the kept table names, after the table itself, since
+     * that is what claims the room. Only what is not there already goes up,
+     * and what no map names any more comes off. Returns how many did not go.
+     */
+    async putPictures(table: KeptTable): Promise<number> {
+      const key = dmKey(relay, true)!;
+      const mine = picturesIn(JSON.stringify(table)).filter(pictureOf);
+      let there: string[];
+      try {
+        there = await onRelay(key);
+      } catch {
+        return mine.length;
+      }
+      for (const id of there) {
+        if (!mine.includes(id)) await send(`art/${id}`, { method: 'DELETE', headers: auth(key) }).catch(() => null);
+      }
+      let left = 0;
+      for (const id of mine) {
+        if (there.includes(id)) continue;
+        await put(`art/${id}`, key, JSON.stringify({ src: pictureOf(id) }), false, slow()).catch(() => left++);
+      }
+      return left;
+    },
+    /** And back down again. Returns how many this device still lacks. */
+    async getPictures(key: string, table: KeptTable): Promise<number> {
+      const wanted = picturesIn(JSON.stringify(table)).filter((id) => !pictureOf(id));
+      if (!wanted.length) return 0;
+      let got = 0;
+      for (const id of wanted) {
+        const picture = await send(`art/${id}`, { headers: auth(key), ...slow() }).catch(() => null);
+        if (addPicture(id, picture?.src)) got++;
+      }
+      return wanted.length - got;
+    },
     async getTable(key: string): Promise<{ table: KeptTable; savedAt: number | null }> {
       if (!KEY.test(key)) throw new Error('Enter the DM key shown on the other device.');
       const { value, savedAt } = await send('table', { headers: auth(key) });
@@ -103,7 +148,12 @@ export function keepClient(relay: RelayConfig, request = fetch) {
         throw new Error('This saved table could not be read.');
       }
       return {
-        table: { version: 1, roster, bestiary: bestiary.filter((monster): monster is Monster => !!monster) },
+        table: {
+          version: 1,
+          roster,
+          bestiary: bestiary.filter((monster): monster is Monster => !!monster),
+          ...(value.shelf ? { shelf: readShelf(value.shelf) } : {}),
+        },
         savedAt: Number.isFinite(savedAt) ? savedAt : null,
       };
     },
@@ -114,6 +164,8 @@ export interface KeptTable {
   version: 1;
   roster: Roster;
   bestiary: Monster[];
+  /** §177: absent from a copy kept before there was one. */
+  shelf?: Shelf;
 }
 
 export function adoptKeptRoom(relay: RelayConfig, key: string, savedAt: number | null) {

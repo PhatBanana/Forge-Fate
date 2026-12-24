@@ -10107,3 +10107,35 @@ long range, which are still the DM's. A 2014 monk's versions cost ki, so they ar
 too.
 
 Gates: `scratchpad/run176.mjs`.
+
+## 177. The rest of the shelf
+
+§174 kept the roster, the fight and the bestiary. A DM who picked the table up on
+another device found the fight with no picture under it, and none of the places
+they had drawn for next week.
+
+**Keep this table on the server** now takes the campaigns, the saved dungeons, the
+saved fights, the house rules and every map picture any of them names.
+
+**A roster is replaced, and a drawer is added to.** The roster is this table's.
+The dungeon drawer on the other device may belong to a second table, so what comes
+down joins what is there. Where both have the same one, the later is kept, which
+for a campaign is the one with the newer line in its chronicle.
+
+**Pictures travel on their own.** Each is a file beside the room's, because the
+room is written again every few seconds of a fight. Only what the relay lacks goes
+up, and what no map names any more comes off. They are read with the DM key and
+nothing less: the players' copy still has only the squares they have found, and a
+whole battle map behind a room code would undo that.
+
+**The limits.** 9 MB a picture, 40 a room, and 2 GB for the whole relay, since
+anybody may claim a room. A room's pictures go when the room does. An expired code
+can be claimed by a stranger, and they are gone before that claim is written.
+
+An older relay has no place for pictures. It keeps the rest, and the app says how
+many did not go. An older copy has no shelf, and picks up as it always did.
+
+Not here: the Worker, which still keeps nothing. Characters outside the table's
+roster and the app's own settings are what the backup file is for.
+
+Gates: `scratchpad/run177.mjs`, two devices and a real relay.

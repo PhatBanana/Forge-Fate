@@ -6,7 +6,7 @@ import type { RelayConfig } from '../sync';
 
 export interface KeepTableActions {
   snapshot(): KeptTable;
-  restore(relay: RelayConfig, key: string, table: KeptTable, savedAt: number | null): void;
+  restore(relay: RelayConfig, key: string, table: KeptTable, savedAt: number | null, trouble?: string): void;
 }
 
 export function KeepTable({ relay, url, actions }: {
@@ -60,7 +60,11 @@ export function KeepTable({ relay, url, actions }: {
       {relay && enabled && (
         <>
           <button className="btn btn-sm" disabled={busy} onClick={() => void run(async () => {
-            setStamp(await keepClient(relay).putTable(actions.snapshot()));
+            const client = keepClient(relay);
+            const table = actions.snapshot();
+            setStamp(await client.putTable(table));
+            const left = await client.putPictures(table);
+            if (left) setMessage(`Kept, but the relay did not take ${left} map picture${left > 1 ? 's' : ''}.`);
           })}>Keep this table on the server</button>
           {stamp && <p className="hint">Last kept {new Date(stamp).toLocaleString()}</p>}
           <button className="btn btn-sm" aria-expanded={shown} onClick={() => {
@@ -110,12 +114,16 @@ export function KeepTable({ relay, url, actions }: {
       )}
       {pending && (
         <div>
-          <p role="alert">Picking up room {pending.relay.room} replaces the table, character roster and custom bestiary on this device.</p>
-          <button className="btn btn-sm btn-primary" onClick={() => {
-            actions.restore(pending.relay, pending.key, pending.table, pending.savedAt);
+          <p role="alert">Picking up room {pending.relay.room} replaces the table, character roster and custom bestiary on this device.
+            {pending.table.shelf && ' Its campaigns, saved dungeons and saved fights are added to yours, and its house rules are used.'}</p>
+          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void run(async () => {
+            // First, so the map opens with its picture already here.
+            const lacking = await keepClient(pending.relay).getPictures(pending.key, pending.table);
             hidePickup();
-          }}>Replace this device’s table</button>
-          <button className="btn btn-sm" onClick={hidePickup}>Cancel</button>
+            actions.restore(pending.relay, pending.key, pending.table, pending.savedAt,
+              lacking ? `${lacking} map picture${lacking > 1 ? 's' : ''} did not come down from the relay.` : undefined);
+          })}>Replace this device’s table</button>
+          <button className="btn btn-sm" disabled={busy} onClick={hidePickup}>Cancel</button>
         </div>
       )}
       {message && <p role="status">{message}</p>}

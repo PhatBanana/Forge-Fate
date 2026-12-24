@@ -4,7 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { dmKey, keepClient, publishKeptView, supportsKeep, useKeptView } from './keep';
 import { loadRoster } from './storage';
 import type { PlayersBoard } from './playersView';
-import { resetForTests } from './persist';
+import { read, resetForTests, write } from './persist';
+import { addPicture, pictureOf } from './mapArt';
+import { addShelf, readShelf, takeShelf } from './shelf';
+import { loadCampaigns } from './campaign';
+import { loadDungeons } from './dungeons';
 
 const relay = { room: 'aaaaaa', url: 'wss://relay.example/ws?room=OTHER' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -35,6 +39,83 @@ it('scopes keys to the relay and room, and keeps private uploads explicit', asyn
   expect(String(url)).toBe('https://relay.example/keep/AAAAAA/table');
   expect(options).toMatchObject({ method: 'PUT', headers: { Authorization: 'Bearer ' + key } });
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+/** §177. A relay of two maps: rooms' tables and their pictures. */
+const fakeRelay = () => {
+  const store = new Map<string, unknown>();
+  const request = vi.fn(async (url: URL | RequestInfo, options: RequestInit = {}) => {
+    const path = new URL(String(url)).pathname.replace('/keep/AAAAAA/', '');
+    if (options.method === 'PUT') {
+      store.set(path, JSON.parse(String(options.body)));
+      return json({ savedAt: 5 });
+    }
+    if (options.method === 'DELETE') return store.delete(path) ? new Response(null, { status: 204 }) : json({}, 404);
+    if (path === 'art') return json({ ids: [...store.keys()].filter((k) => k.startsWith('art/')).map((k) => k.slice(4)) });
+    const found = store.get(path);
+    if (!found) return json({}, 404);
+    return json(path === 'table' ? { value: found, savedAt: 5 } : found);
+  });
+  return { store, request: request as unknown as typeof fetch, calls: request };
+};
+const [mill, inn, old] = ['a1', 'b2', 'c3'].map((s) => s.repeat(10));
+const jpeg = (body: string) => 'data:image/jpeg;base64,' + body;
+const dungeon = (id: string, savedAt: number, art?: string) => ({
+  id, name: id, savedAt,
+  map: { mapSeed: 's', mapSize: 'small', mapRooms: 0, ...(art ? { art: { id: art, x: 0, y: 0, w: 20, h: 20 } } : {}) },
+});
+const drawers = (...list: unknown[]) => write('dnd-forge:dungeons:v1', JSON.stringify({ dungeons: list }));
+
+it('§177: carries dungeons, campaigns, house rules and their pictures to another device', async () => {
+  const { store, request, calls } = fakeRelay();
+  store.set('art/' + old, { src: jpeg('T0xE') }); // from a map since thrown away
+  addPicture(mill, jpeg('TUlM'));
+  addPicture(inn, jpeg('SU5O')); // on this device, and on no map
+  drawers(dungeon('Mill', 10, mill));
+  write('dnd-forge:campaigns:v1', JSON.stringify({ campaigns: [{ id: 'k', name: 'The Long Road', createdAt: 1 }], activeId: 'k' }));
+  write('dnd-forge:house-rules:v1', JSON.stringify({ flanking: true }));
+  const table = { version: 1 as const, roster: loadRoster(), bestiary: [], shelf: takeShelf() };
+  const client = keepClient(relay, request);
+  await client.putTable(table);
+  expect(await client.putPictures(table)).toBe(0);
+  expect([...store.keys()].sort()).toEqual(['art/' + mill, 'table']);
+  const sent = calls.mock.calls.length;
+  expect(await client.putPictures(table)).toBe(0);
+  expect(calls.mock.calls.length).toBe(sent + 1); // asked what was there, sent nothing
+
+  const key = dmKey(relay)!;
+  resetForTests(); // another device, with a dungeon of its own
+  drawers(dungeon('Mine', 3));
+  const copy = await client.getTable(key);
+  expect(await client.getPictures(key, copy.table)).toBe(0);
+  expect(pictureOf(mill)).toBe(jpeg('TUlM'));
+  addShelf(copy.table.shelf!);
+  expect(loadDungeons().map((d) => d.name).sort()).toEqual(['Mill', 'Mine']);
+  expect(loadCampaigns()).toMatchObject({ activeId: 'k', campaigns: [{ name: 'The Long Road' }] });
+  expect(JSON.parse(read('dnd-forge:house-rules:v1')!)).toMatchObject({ flanking: true });
+});
+
+it('§177: a newer dungeon on this device outlives an older kept one', () => {
+  drawers({ ...dungeon('d', 20), name: 'Redrawn' });
+  const kept = (savedAt: number) => readShelf({ dungeons: [{ ...dungeon('d', savedAt), name: 'Kept' }] })!;
+  addShelf(kept(10));
+  expect(loadDungeons()[0].name).toBe('Redrawn');
+  addShelf(kept(30));
+  expect(loadDungeons()[0].name).toBe('Kept');
+});
+
+it('§177: says how many pictures an older relay would not take, and takes only pictures back', async () => {
+  addPicture(mill, jpeg('TUlM'));
+  drawers(dungeon('Mill', 10, mill));
+  const table = { version: 1 as const, roster: loadRoster(), bestiary: [], shelf: takeShelf() };
+  const old404 = vi.fn<typeof fetch>().mockImplementation(async () => json({}, 404));
+  expect(await keepClient(relay, old404).putPictures(table)).toBe(1);
+
+  const { store, request } = fakeRelay();
+  store.set('art/' + mill, { src: 'javascript:alert(1)' });
+  resetForTests();
+  expect(await keepClient(relay, request).getPictures('a'.repeat(64), table)).toBe(1);
+  expect(pictureOf(mill)).toBeNull();
 });
 
 it('sends the latest exact state per interval and flushes on page hide', async () => {

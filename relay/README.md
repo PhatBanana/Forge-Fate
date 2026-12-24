@@ -59,17 +59,19 @@ trusted local network.
 Once a DM opens a room on a relay with keeping enabled, the app updates
 its last public view as the table changes. Anyone with the room code can
 read it, just as they can join as a seat. The DM can explicitly save the
-private table (the roster, active encounter and custom bestiary), then
-pick it up with the relay address, room code and DM key. The relay keeps
+private table (the roster, active encounter, custom bestiary, campaigns,
+saved dungeons and fights, house rules and map pictures), then pick it up with the relay address, room code and DM key. The relay keeps
 a hash of the key. The key itself stays on the DM's device and can be
 copied from The table. Keep it with your own backup. A lost key cannot
 be recovered from the relay files.
 
-The defaults are 1 MB per view, 12 MB per private table, 100 rooms, 120
-keep requests per minute per peer IP, and expiry after 90 days without a
-write to the room. Change these with `--view-limit` and `--table-limit`
-(bytes), `--max-rooms`, `--requests-per-minute`, and `--expiry-days`. With
-a reverse proxy, requests share its peer IP budget. Expired rooms are
+The defaults are 1 MB per view, 12 MB per private table, 9 MB per picture,
+40 pictures per room, 2 GB of pictures in all, 100 rooms, 120 keep requests
+per minute per caller, and expiry after 90 days without a write to the room.
+Change these with `--view-limit`, `--table-limit`, `--picture-limit` and
+`--picture-total` (bytes), `--max-pictures`, `--max-rooms`,
+`--requests-per-minute`, and `--expiry-days`. Behind a proxy on the same
+machine a caller is the address the proxy passes on. Expired rooms are
 swept daily, on startup, and when admitting a new room.
 
 Back up the data directory and preserve file modification times, which
@@ -79,7 +81,8 @@ stopped and with the relay user's ownership. To delete either copy, close
 the DM's table first to stop automatic view uploads, then send an
 authenticated `DELETE /keep/ROOM/view` or `DELETE /keep/ROOM/table` using
 `Authorization: Bearer <DM key>`. Deleting both releases the room claim.
-A server operator can also stop the relay and remove `ROOM.json` and any
+Deleting the table deletes its pictures. A server operator can also stop the
+relay and remove `ROOM.json`, the `ROOM.*.art` pictures beside it and any
 backup copies. Knowing a room code permits joining, and the first writer
 can claim an unclaimed code. Keep unused codes and DM keys private.
 

@@ -249,8 +249,9 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[ ]` **Whispers that are private on the wire.** **S**. The relay hands every
   frame to everybody, so it would have to learn to address one device.
 - `[x]` **A table that keeps itself** — §174, on the Node relay.
-- `[ ]` **Keeping the rest of it.** **S**. Campaigns, saved dungeons and map
-  pictures are not in the kept copy, and the Worker keeps nothing.
+- `[x]` **Keeping the rest of it** — §177: campaigns, saved dungeons and fights,
+  house rules and map pictures.
+- `[ ]` **Keeping on the Worker.** **S**. It still only forwards.
 
 ### 2. Data provenance — `[x]` **done, and it does not mean what a tick usually means**
 

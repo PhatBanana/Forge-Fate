@@ -33,14 +33,15 @@ export interface SavedEncounter {
 export function loadEncounters(): SavedEncounter[] {
   try {
     const raw = read(ENCOUNTERS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { encounters?: unknown[] };
-    return (parsed?.encounters ?? [])
-      .map(hydrateSaved)
-      .filter((e): e is SavedEncounter => e !== null);
+    return raw ? hydrateEncounters(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
+}
+
+export function hydrateEncounters(raw: unknown): SavedEncounter[] {
+  const list = (raw as { encounters?: unknown } | null)?.encounters;
+  return Array.isArray(list) ? list.map(hydrateSaved).filter((e): e is SavedEncounter => e !== null) : [];
 }
 
 export function saveEncounters(encounters: SavedEncounter[]): void {

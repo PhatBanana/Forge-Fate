@@ -98,19 +98,23 @@ const KEY = 'dnd-forge:house-rules:v1';
 export function loadHouseRules(): HouseRules {
   try {
     const raw = read(KEY);
-    if (!raw) return DEFAULT_HOUSE_RULES;
-    const parsed = JSON.parse(raw) as Partial<HouseRules>;
-    // Read field by field rather than spread: a stored file from a later
-    // version must not smuggle in a rule this one does not know how to apply.
-    return {
-      highGround: parsed.highGround === true,
-      flanking: parsed.flanking === true,
-      morale: parsed.morale === true,
-    };
+    return raw ? hydrateHouseRules(JSON.parse(raw)) : DEFAULT_HOUSE_RULES;
   } catch {
     // Corrupt, or storage refused. The book's rules are the safe answer.
     return DEFAULT_HOUSE_RULES;
   }
+}
+
+/** Read field by field rather than spread: a stored file from a later version
+    must not smuggle in a rule this one does not know how to apply. */
+export function hydrateHouseRules(raw: unknown): HouseRules {
+  if (!raw || typeof raw !== 'object') return DEFAULT_HOUSE_RULES;
+  const parsed = raw as Partial<HouseRules>;
+  return {
+    highGround: parsed.highGround === true,
+    flanking: parsed.flanking === true,
+    morale: parsed.morale === true,
+  };
 }
 
 export function saveHouseRules(rules: HouseRules): void {

@@ -62,6 +62,7 @@ import { BuilderTab } from './components/BuilderTab';
 import { TitleScreen } from './components/TitleScreen';
 import type { TitleGroup } from './components/TitleScreen';
 import { activeCampaign, loadCampaigns } from './campaign';
+import { addShelf, takeShelf } from './shelf';
 import { loadDungeons } from './dungeons';
 import { addCharacter as joinFight, isRunning } from './encounter';
 import { Panel } from './components/shared';
@@ -376,6 +377,8 @@ export default function App() {
      `#seat` fragment lands on the picker; null means no seat taken.
      §96: persisted, so the phone reload walks back to its own sheet. */
   const [seatId, setSeatId] = useStored('dnd-forge:seat:v1', aString, seatFromLocation);
+  /** §177: kept tables picked up since the page opened. */
+  const [pickups, setPickups] = useState(0);
   const [seats, setSeats] = useState<Seat[]>([]);
   /*
     §96: the table's roster, on a seat device. §95 persisted incoming state
@@ -1314,6 +1317,7 @@ export default function App() {
         )}
         {tab === 'table' && (
           <TableTab
+            key={pickups}
             roster={roster}
             onChange={setRoster}
             bestiary={bestiary}
@@ -1329,9 +1333,13 @@ export default function App() {
             relay={relay}
             onRelayChange={setRelay}
             keep={{
-              snapshot: () => ({ version: 1, roster, bestiary }),
-              restore: (target, key, table, savedAt) => {
+              snapshot: () => ({ version: 1, roster, bestiary, shelf: takeShelf() }),
+              restore: (target, key, table, savedAt, trouble) => {
                 adoptKeptRoom(target, key, savedAt);
+                if (table.shelf) addShelf(table.shelf);
+                // The battle screen holds its own copy of the drawers.
+                setPickups((n) => n + 1);
+                say(trouble ?? 'Table picked up.');
                 setRoster(table.roster);
                 setBestiary(table.bestiary);
                 setPlans([]);

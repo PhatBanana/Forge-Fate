@@ -143,6 +143,9 @@ if (process.argv[1]?.endsWith('server.mjs')) {
   const options = {
     viewLimit: numberFlag('--view-limit'),
     tableLimit: numberFlag('--table-limit'),
+    artLimit: numberFlag('--picture-limit'),
+    maxArt: numberFlag('--max-pictures'),
+    artTotal: numberFlag('--picture-total'),
     maxRooms: numberFlag('--max-rooms'),
     expiryDays: numberFlag('--expiry-days'),
     requestsPerMinute: numberFlag('--requests-per-minute'),
