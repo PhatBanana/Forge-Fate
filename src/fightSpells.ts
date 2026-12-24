@@ -12,7 +12,7 @@ import { combatantName } from './hitPoints';
 import { defencesOf, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
-import { afflict, listed, releaseHeldBy, sparedBy, weakTo } from './fightAfflictions';
+import { afflict, dropConcentration, listed, now, releaseHeldBy, shatter, sparedBy, weakTo } from './fightAfflictions';
 import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
 import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
@@ -108,6 +108,9 @@ const rollAll = (rolls: SpellRoll[], rng: Rng) =>
     return parsed ? [{ type: roll.type, amount: Math.max(0, rollNotation(parsed, rng).total) }] : [];
   });
 
+const concentrates = (roster: Roster, c: Combatant) =>
+  c.kind === 'character' && !!roster.entries.find((e) => e.id === c.rosterId)?.play.concentratingOn;
+
 export function arrive(
   view: FightView,
   roster: Roster,
@@ -115,9 +118,9 @@ export function arrive(
   targetIds: string[],
   rng: Rng = defaultRng,
 ): Roster {
-  const targets = targetIds.flatMap(
-    (id) => activeEncounter(roster).combatants.find((c) => c.id === id) ?? [],
-  );
+  const standing = (r: Roster, id: string) => activeEncounter(r).combatants.find((c) => c.id === id);
+  if (spell) roster = targetIds.reduce((r, id) => shatter(view, r, id), roster);
+  const targets = targetIds.flatMap((id) => standing(roster, id) ?? []);
   if (!targets.length) return say(roster, `${by.name} — ${label} catches nobody.`);
 
   if (effect.kind === 'heal') {
@@ -150,7 +153,11 @@ export function arrive(
   );
   const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
 
-  for (const target of targets) {
+  for (const { id } of targets) {
+    // Read again each time: letting go of the last casting has already changed
+    // them, and a target remembered from before would still be paralyzed.
+    const target = standing(out, id)!;
+    const seen = now(view, out);
     const name = combatantName(target, out);
     let amounts = rolled.map((r) => r.amount);
     const notes: string[] = [];
@@ -158,12 +165,19 @@ export function arrive(
     let failed = false;
 
     if (effect.kind === 'save') {
-      const odds = oddsAgainst(view, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
+      const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
       if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
       if (!odds || typeof odds === 'string') continue;
       const save = rollSave(odds, effect.ability, effect.dc, rng);
       verdict = ` ${save.text},`;
       failed = !save.pass;
+      if (hold?.jolts === 'with the save' && failed) out = dropConcentration(out, target);
+      if (hold?.jolts === 'con save' && concentrates(out, target)) {
+        const grip = saveOddsFor(seen, out, target, 'con', { spell });
+        const kept = grip && rollSave(grip, 'con', effect.dc, rng);
+        if (kept) out = say(out, `${name} — ${kept.text} to keep concentrating.`);
+        if (kept && !kept.pass) out = dropConcentration(out, target);
+      }
       if (effect.half && odds.evasion) notes.push('Evasion');
       const share = shareTaken(odds.evasion, save.pass, effect.half);
       if (share === 0) amounts = amounts.map(() => 0);
@@ -176,7 +190,7 @@ export function arrive(
       const through = applyDefences(
         amount,
         { type: rolled[i].type.toLowerCase(), magical: spell, ...(spell ? { spell } : {}) },
-        defencesOf(view, target),
+        defencesOf(seen, target),
       );
       dealt += through.dealt;
       for (const note of through.notes) if (!notes.includes(note)) notes.push(note);
@@ -185,10 +199,10 @@ export function arrive(
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
     // Everything on one line, so the condition is decided before it is said and
     // put on after the damage: a corpse is not blinded.
-    const falls = target.kind === 'monster' && hpNowIn(view, out, target) <= dealt;
+    const falls = target.kind === 'monster' && hpNowIn(seen, out, target) <= dealt;
     const held =
-      failed && hold && effect.kind === 'save' && !falls && !sparedBy(view, target, hold)
-        ? afflict(view, out, target, { by: by.id, label, dc: effect.dc, spell, hold })
+      failed && hold && effect.kind === 'save' && !falls && !sparedBy(seen, target, hold)
+        ? afflict(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold })
         : null;
     const does = [
       ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),

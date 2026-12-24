@@ -371,6 +371,8 @@ export function damage(
     ...play,
     tempHp: play.tempHp - absorbed,
     currentHp: hp,
+    // Nobody at 0 is holding a spell: unconscious is incapacitated. §167.
+    ...(hp === 0 && play.concentratingOn ? { concentratingOn: undefined } : {}),
     // Taking damage at 0 is a failed death save - two of them from a critical
     // hit - and enough damage at once kills outright, but massive damage is a
     // table call, so only the saves are applied here.

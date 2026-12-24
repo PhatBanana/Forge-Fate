@@ -21,6 +21,8 @@ export interface SpellArea {
   shape: ZoneShape;
   /** Radius for a sphere, edge for a cube, length for a cone or line. */
   feet: number;
+  /** "Other than you": the caster is never caught in it. */
+  notYou?: true;
 }
 
 const sphere = (feet: number): SpellArea => ({ shape: 'sphere', feet });
@@ -59,8 +61,9 @@ const AREAS: Record<string, SpellArea> = {
   weird: sphere(30),
 };
 
-/** Spells that cover ground on casting in 2024 and did not before. */
+/** Spells whose ground on casting is new in 2024, or different. */
 const AREAS_2024: Record<string, SpellArea> = {
+  entangle: { ...cube(20), notYou: true },
   'acid-splash': sphere(5),
   'ice-knife': sphere(5),
   moonbeam: sphere(5),
@@ -74,7 +77,7 @@ const AREAS_2024: Record<string, SpellArea> = {
 };
 
 export const areaOf = (spell: Spell, ruleset: Ruleset): SpellArea | undefined =>
-  AREAS[spell.id] ?? (ruleset === '2024' ? AREAS_2024[spell.id] : undefined);
+  (ruleset === '2024' ? AREAS_2024[spell.id] : undefined) ?? AREAS[spell.id];
 
 /** Whether the area starts at the caster, as a cone of fire from the hands does. */
 export const fromCaster = (spell: Spell): boolean => spell.range.startsWith('Self');

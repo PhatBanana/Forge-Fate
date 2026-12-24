@@ -13,7 +13,8 @@ import { hitChance } from '../engine/dpr';
 import { fighter, rosterOf, wizard } from '../test/factories';
 import type { Monster } from '../data/monsters';
 import { hydrateMonster } from '../bestiary';
-import { emptyEncounter } from '../encounter';
+import { addCharacter, currentCombatant, emptyEncounter, startEncounter } from '../encounter';
+import type { Affliction } from '../encounter';
 import {
   activeCampaign,
   addCampaign,
@@ -5801,6 +5802,71 @@ describe('one tool in hand', () => {
     // An aim carries the attacker it was armed for; it must not survive
     // into somebody else's turn still pointing at the last one.
     expect(aiming()).toBe(false);
+  });
+
+  it('empties the hands when the fight is wound back', async () => {
+    const user = userEvent.setup();
+    await fightUnderway(user);
+    await armAim(user);
+    await open(user, 'Order');
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(aiming()).toBe(false);
+  });
+
+  /** Two characters up, the second suffering something at the start of each turn. */
+  const haunted = (more: Partial<Affliction> = {}) => {
+    let enc = addCharacter(emptyEncounter(), 'c0', { initiative: 20 });
+    enc = startEncounter(addCharacter(enc, 'c1', { initiative: 10 }));
+    const [, b] = enc.combatants;
+    const roster = rosterOf(wizard(), fighter());
+    const on = b;
+    return setup({
+      ...roster,
+      entries: roster.entries.map((e) =>
+        e.id === 'c1' ? { ...e, play: { ...emptyPlay(), conditions: ['frightened'] } } : e),
+      encounter: {
+        ...enc,
+        afflictions: [{
+          id: 'aff1', on: on.id, by: on.id, label: 'Nightmare', conditions: ['frightened'],
+          save: { ability: 'wis', dc: 99, spell: true }, passes: 0, fails: 0, repeat: 'start', ...more,
+        }],
+      },
+    });
+  };
+  const saves = (view: ReturnType<typeof setup>) =>
+    (view.encounter.log ?? []).filter((l) => /against Nightmare/.test(l.text)).length;
+
+  it('opens the turn of whoever is let past, and does not open the delayed one twice', async () => {
+    const user = userEvent.setup();
+    const view = haunted();
+    await open(user, 'Order');
+    await user.click(screen.getAllByRole('button', { name: 'Delay' })[0]);
+    expect(currentCombatant(view.encounter)?.initiative).toBe(10);
+    expect(saves(view)).toBe(1);
+    // And letting the first one back in is not another start for the second.
+    await user.click(screen.getAllByRole('button', { name: 'Delay' })[0]);
+    expect(saves(view)).toBe(1);
+    await user.click(screen.getByRole('button', { name: /end turn/i }));
+    expect(saves(view)).toBe(1);
+  });
+
+  it('opens the next turn when whoever is up leaves the fight', async () => {
+    const user = userEvent.setup();
+    const view = haunted();
+    await open(user, 'Party');
+    await user.click(screen.getByRole('button', { name: view.roster.entries[0].build.name }));
+    expect(view.encounter.combatants).toHaveLength(1);
+    expect(saves(view)).toBe(1);
+  });
+
+  it('asks nothing at the start of a turn once the spell has let go', async () => {
+    const user = userEvent.setup();
+    // Concentration nobody has: it is over before the turn can open.
+    const view = haunted({ concentration: true });
+    await user.click(screen.getByRole('button', { name: /end turn/i }));
+    expect(saves(view)).toBe(0);
+    expect(view.encounter.afflictions).toBeUndefined();
+    expect(view.roster.entries[1].play.conditions).toEqual([]);
   });
 
   it('empties the hands when the fight ends', async () => {

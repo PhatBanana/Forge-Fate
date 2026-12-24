@@ -6,10 +6,11 @@ import type { Roster } from './storage';
 import { setPlayConditionSource, toggleCondition } from './play';
 import { parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
+import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { combatantName } from './hitPoints';
-import { conditionsOf, hpNowIn } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
 import { rollSave, saveOddsFor } from './fightSaves';
@@ -27,7 +28,9 @@ import { rollSave, saveOddsFor } from './fightSaves';
  * save is made. And after any write at all (`settleAfflictions`): the caster
  * stopped concentrating, or the creature was hurt. The second compares the
  * roster before with the roster after instead of asking every door that deals
- * damage to report in, so a hit point typed by hand counts too.
+ * damage to report in, so a hit point typed by hand counts too. It counts hits
+ * from the tally, because hit points alone cannot see two blows in one write,
+ * or a blow and the healing that covered it.
  *
  * Removing the condition by hand is always allowed, and forgets the reason.
  */
@@ -39,7 +42,7 @@ const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
 
 /** The view with its two stores moved on to the roster being built. */
-const now = (view: FightView, roster: Roster): FightView => ({
+export const now = (view: FightView, roster: Roster): FightView => ({
   ...view,
   roster,
   encounter: activeEncounter(roster),
@@ -77,8 +80,10 @@ function setCondition(view: FightView, roster: Roster, c: Combatant, id: string,
 export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string | null {
   if (c.kind === 'character') {
     if (hold.only === 'beast') return 'not a beast';
-    // Every species in either edition is a humanoid, and only elves are sleepless.
-    return hold.sleepless && /^elf\b/.test(view.buildOf(c.rosterId)?.race.id ?? '') ? 'does not sleep' : null;
+    // Every species in either edition is a humanoid.
+    const race = view.buildOf(c.rosterId)?.race;
+    const awake = /^elf\b/.test(race?.id ?? '') || race?.traits.some((t) => /immune to magical sleep|no need to [^.]*sleep/.test(t.text));
+    return hold.sleepless && awake ? 'does not sleep' : null;
   }
   const monster = view.monsterById(c.monsterId);
   if (!monster) return null;
@@ -87,7 +92,11 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
   const spared = hold.spares?.find((t) => type.includes(t));
   if (spared) return `${spared === 'undead' ? spared : `${spared}s`} are unaffected`;
   if (hold.mindless !== undefined && monster.scores.int <= hold.mindless) return 'too mindless';
-  if (hold.sleepless && monster.conditionImmunities.includes('exhaustion')) return 'does not sleep';
+  if (hold.clever !== undefined && monster.scores.int >= hold.clever) return 'too clever';
+  const awake =
+    monster.conditionImmunities.includes('exhaustion') ||
+    monster.traits.some((t) => /magic can['’]t put .* to sleep/i.test(t.desc));
+  if (hold.sleepless && awake) return 'does not sleep';
   return landing(view, c, hold).length ? null : `immune to being ${listed(hold.conditions.slice(0, 1))}`;
 }
 
@@ -105,17 +114,21 @@ export function weakTo(view: FightView, c: Combatant, hold: SpellHold | undefine
   return !!type && !!hold?.weak?.some((t) => type.includes(t));
 }
 
+/** Whatever they were concentrating on, gone and said so. */
+export function dropConcentration(roster: Roster, c: Combatant): Roster {
+  const entry = c.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId) : undefined;
+  const lost = entry?.play.concentratingOn;
+  if (!entry || !lost) return roster;
+  return say(
+    updatePlay(roster, entry.id, { ...entry.play, concentratingOn: undefined }),
+    `${combatantName(c, roster)} loses concentration on ${lost}.`,
+  );
+}
+
 /** Put them on, and whatever being incapacitated costs a caster. */
 function applyConditions(view: FightView, roster: Roster, c: Combatant, ids: string[], by: string): Roster {
-  let out = ids.reduce((r, id) => setCondition(view, r, c, id, by), roster);
-  if (c.kind !== 'character' || !ids.some((id) => INCAPACITATING.includes(id))) return out;
-  const entry = out.entries.find((e) => e.id === c.rosterId);
-  if (entry?.play.concentratingOn) {
-    const lost = entry.play.concentratingOn;
-    out = updatePlay(out, entry.id, { ...entry.play, concentratingOn: undefined });
-    out = say(out, `${combatantName(c, out)} loses concentration on ${lost}.`);
-  }
-  return out;
+  const out = ids.reduce((r, id) => setCondition(view, r, c, id, by), roster);
+  return ids.some((id) => INCAPACITATING.includes(id)) ? dropConcentration(out, c) : out;
 }
 
 /**
@@ -135,7 +148,10 @@ export function afflict(
   const had = conditionsOf(now(view, roster), target);
   let out = applyConditions(view, roster, target, landed, by);
   // What they already had from something else is not this spell's to take off.
-  const mine = landed.filter((id) => id !== 'prone' && !had.includes(id));
+  // Unless another spell is what put it there: then both hold it, and it goes
+  // when the last of them does.
+  const spells = afflictionsIn(roster).filter((a) => a.on === target.id).flatMap((a) => a.conditions);
+  const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id)));
   if (!mine.length) return { roster: out, landed };
 
   const enc = activeEncounter(out);
@@ -162,6 +178,10 @@ export function afflict(
     ...(hold.need ? { need: hold.need } : {}),
     ...(hold.worsens ? { worsens: hold.worsens } : {}),
     ...(hold.onDamage ? { onDamage: hold.onDamage } : {}),
+    ...(hold.together ? { together: true as const } : {}),
+    ...(hold.rooted ? { rooted: true as const } : {}),
+    ...(hold.brittle ? { brittle: true as const } : {}),
+    ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),
     ...(clock ? { clock } : {}),
   };
@@ -175,11 +195,19 @@ function end(view: FightView, roster: Roster, a: Affliction, why: string): Roste
   let out = withAfflictions(roster, rest);
   const c = find(out, a.on);
   if (!c) return out;
+  const off: string[] = [];
   for (const id of a.conditions) {
     const other = rest.find((x) => x.on === a.on && x.conditions.includes(id));
     out = setCondition(view, out, c, id, other?.by);
+    if (!other) off.push(id);
   }
-  return say(out, `${combatantName(c, out)} is no longer ${listed(a.conditions)} — ${a.label}, ${why}.`);
+  const name = combatantName(c, out);
+  return say(
+    out,
+    off.length
+      ? `${name} is no longer ${listed(off)} — ${a.label}, ${why}.`
+      : `${a.label} lets go of ${name}, still ${listed(a.conditions)} — ${why}.`,
+  );
 }
 
 /** Another save against it, and whatever that settles. */
@@ -215,8 +243,14 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
   if (!save.pass && a.hurts) {
     const parsed = parseNotation(a.hurts.dice);
     const dealt = parsed ? rollNotation(parsed, rng).total : 0;
-    out = say(out, `${a.label} deals ${dealt} ${a.hurts.type}.`);
-    out = landDamage(now(view, out), out, c, dealt, a.by, rng);
+    const through = applyDefences(
+      dealt,
+      { type: a.hurts.type.toLowerCase(), magical: a.save.spell, spell: a.save.spell },
+      defencesOf(now(view, out), c),
+    );
+    const aside = through.notes.length ? ` (${through.notes.join('; ')})` : '';
+    out = say(out, `${a.label} deals ${through.dealt} ${a.hurts.type}${aside}.`);
+    out = landDamage(now(view, out), out, c, through.dealt, a.by, rng);
   }
   return out;
 }
@@ -233,8 +267,17 @@ export function turnEdge(
   for (const { id: which } of afflictionsIn(roster)) {
     const a = afflictionsIn(out).find((x) => x.id === which);
     if (!a) continue;
-    if (a.by === id && a.clock?.at === edge) {
+    // Whoever cast it keeps its time. When they have left the fight, the
+    // creature it is on does, or a minute would never be up.
+    if ((find(out, a.by) ? a.by : a.on) === id && a.clock?.at === edge) {
       if (a.clock.left <= 1) {
+        const c = find(out, a.on);
+        if (a.lasting && !a.repeat && c) {
+          // Held all the way: it is stone now, and nobody has to hold it.
+          out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== which));
+          out = say(out, `${combatantName(c, out)} is ${listed(a.conditions)} for good — ${a.label}.`);
+          continue;
+        }
         out = end(view, out, a, 'it has run its course');
         continue;
       }
@@ -261,11 +304,43 @@ const hpAt = (view: FightView, roster: Roster, id: string): number | null => {
   return hpNowIn(now(view, roster), roster, c) + temp;
 };
 
+/** How many separate times they were hurt between the two. */
+function timesHurt(view: FightView, before: Roster, after: Roster, id: string): number {
+  const hits = (r: Roster) => activeEncounter(r).tally?.[id]?.hits ?? 0;
+  const [was, is] = [hpAt(view, before, id), hpAt(view, after, id)];
+  return Math.max(hits(after) - hits(before), was !== null && is !== null && is < was ? 1 : 0);
+}
+
+/**
+ * A character out of the fight takes nothing of it with them. Their conditions
+ * live on the sheet, which outlasts the battle that would have ended them.
+ */
+function freeTheGone(view: FightView, before: Roster, after: Roster): Roster {
+  let out = after;
+  for (const a of afflictionsIn(before)) {
+    const c = find(before, a.on);
+    if (c?.kind !== 'character') continue;
+    if (activeEncounter(after).combatants.some((x) => x.kind === 'character' && x.rosterId === c.rosterId)) continue;
+    for (const id of a.conditions) out = setCondition(view, out, c, id, undefined);
+  }
+  return out;
+}
+
+/** Whether whoever cast it is still in any state to hold it. */
+function isHeld(view: FightView, roster: Roster, a: Affliction): boolean {
+  const caster = find(roster, a.by);
+  if (!caster || hpNowIn(now(view, roster), roster, caster) <= 0) return false;
+  if (conditionsOf(now(view, roster), caster).some((id) => INCAPACITATING.includes(id))) return false;
+  return (
+    caster.kind === 'monster' ||
+    roster.entries.find((e) => e.id === caster.rosterId)?.play.concentratingOn === a.label
+  );
+}
+
 /** After any write: what the change has ended. */
 export function settleAfflictions(view: FightView, before: Roster, after: Roster, rng: Rng): Roster {
-  if (!afflictionsIn(after).length) return after;
-  const old = new Map(afflictionsIn(before).map((a) => [a.id, a]));
-  let out = after;
+  const old = new Set(afflictionsIn(before).map((a) => a.id));
+  let out = freeTheGone(view, before, after);
   for (const { id } of afflictionsIn(after)) {
     const a = afflictionsIn(out).find((x) => x.id === id);
     if (!a) continue;
@@ -276,27 +351,38 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
       out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id));
       continue;
     }
-    if (a.concentration) {
+    if (a.together && !still.includes(a.conditions[0])) {
+      out = end(view, out, { ...a, conditions: still }, `no longer ${says(a.conditions[0])}`);
+      continue;
+    }
+    if (a.concentration && !isHeld(view, out, a)) {
+      out = end(view, out, a, 'concentration ended');
       const caster = find(out, a.by);
-      const holding =
-        caster?.kind === 'monster' ||
-        (caster && out.entries.find((e) => e.id === caster.rosterId)?.play.concentratingOn === a.label);
-      if (!holding) {
-        out = end(view, out, a, 'concentration ended');
-        continue;
-      }
+      const play = caster?.kind === 'character' && out.entries.find((e) => e.id === caster.rosterId)?.play;
+      if (caster && play && play.concentratingOn === a.label) out = dropConcentration(out, caster);
+      continue;
     }
     if (a.onDamage && old.has(id)) {
-      const [was, is] = [hpAt(view, before, a.on), hpAt(view, after, a.on)];
-      if (was !== null && is !== null && is < was) {
-        out =
-          a.onDamage === 'ends'
-            ? end(view, out, a, 'they were hurt')
-            : saveAgain(view, out, a, rng, a.onDamage === 'saves with advantage');
+      const hurt = timesHurt(view, before, after, a.on);
+      if (hurt && a.onDamage === 'ends') out = end(view, out, a, 'they were hurt');
+      else {
+        for (let i = 0; i < hurt; i++) {
+          const fresh = afflictionsIn(out).find((x) => x.id === id);
+          if (fresh) out = saveAgain(view, out, fresh, rng, a.onDamage === 'saves with advantage');
+        }
       }
     }
   }
-  return out;
+  // One ending can bring on another - a caster turned to stone lets go - so it
+  // is asked again until nothing changes. Only the first pass counts the hits.
+  return out === after ? after : settleAfflictions(view, out, out, rng);
+}
+
+/** Another spell is aimed at them, which some spells do not survive. */
+export function shatter(view: FightView, roster: Roster, on: string): Roster {
+  return afflictionsIn(roster)
+    .filter((a) => a.on === on && a.brittle)
+    .reduce((out, a) => end(view, out, a, 'another spell found them'), roster);
 }
 
 /** A new casting of a held spell lets go of whoever the last one held. */

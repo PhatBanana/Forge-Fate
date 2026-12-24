@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter } from './encounter';
+import { addCharacter, addMonster, emptyEncounter, removeCombatant } from './encounter';
 import type { Affliction, EncounterState } from './encounter';
 import { damageMonster, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, hydrateRoster, updateEncounter, updatePlay } from './storage';
@@ -8,6 +8,9 @@ import { arrive, oddsAgainst } from './fightSpells';
 import type { ArrivingEffect } from './fightSpells';
 import { settleAfflictions, turnEdge } from './fightAfflictions';
 import { conditionsOf } from './fightFacts';
+import { saveOddsFor } from './fightSaves';
+import { landDamage } from './fightDamage';
+import { speedOf } from './fightMovement';
 import { effectOf } from './engine/spellEffects';
 import { inflictsOf } from './data/spellConditions';
 import { spellById } from './data/spells2024';
@@ -216,6 +219,166 @@ describe('a character on the wrong end', () => {
   });
 });
 
+/** Reproductions from the review of the first draft: each of these was wrong. */
+describe('who is hard to catch', () => {
+  /** A race's own traits, on whoever stands in for them. */
+  const as = (traits: { name: string; text: string }[], features: string[] = [], ruleset: Ruleset = '2014', conditions: string[] = []) => {
+    let r = table();
+    r = updatePlay(r, 'c1', { ...r.entries.find((e) => e.id === 'c1')!.play, conditions });
+    r = { ...r, entries: r.entries.map((e) => ({ ...e, build: { ...e.build, ruleset } })) };
+    const view = viewOf(r, ruleset);
+    const buildOf: typeof view.buildOf = (id) => {
+      const built = view.buildOf(id);
+      return built && {
+        ...built, race: { ...built.race, traits },
+        features: features.map((name) => ({ ...built.features[0], name })),
+      };
+    };
+    return (ability: 'dex' | 'wis' | 'con', against: string[]) =>
+      saveOddsFor({ ...view, buildOf }, r, charOf(view, 'c1'), ability, { spell: true, against })!;
+  };
+
+  it('reads the short wording the 2014 species use', () => {
+    const elf = as([{ name: 'Fey Ancestry', text: 'Advantage vs charm, immune to magical sleep.' }]);
+    expect(elf('wis', ['charmed']).mode).toBe('advantage');
+    expect(elf('wis', ['frightened']).mode).toBe('normal');
+    expect(as([{ name: 'Brave', text: 'Advantage on saves vs frightened.' }])('wis', ['frightened']).mode).toBe('advantage');
+    expect(as([{ name: 'Dwarven Resilience', text: 'Advantage on saves vs poison, resistance to poison damage.' }])('con', ['poisoned']).mode).toBe('advantage');
+  });
+
+  it('lets a 2014 Rogue evade while incapacitated, and not a 2024 one', () => {
+    expect(as([], ['Evasion'], '2014', ['incapacitated'])('dex', []).evasion).toBe(true);
+    expect(as([], ['Evasion'], '2024', ['incapacitated'])('dex', []).evasion).toBe(false);
+    expect(as([], ['Evasion'], '2024')('dex', []).evasion).toBe(true);
+  });
+});
+
+describe('the order things happen in', () => {
+  const play = (r: Roster, id: string) => r.entries.find((e) => e.id === id)!.play;
+  const fighterOf = (r: Roster) => charOf(viewOf(r), 'c1');
+
+  it('holds them again when the same spell is cast on them again', () => {
+    const start = table();
+    const once = cast(start, 'hold-person', [foe(start).id]);
+    const twice = cast(once, 'hold-person', [foe(once).id]);
+    expect(on(twice)).toEqual(['paralyzed']);
+    expect(held(twice)).toHaveLength(1);
+  });
+
+  it('keeps a condition two casters are holding until both let go', () => {
+    const start = table('bandit', (e) => addMonster(e, fixtureMonster('mage'), { rng: () => 0.5 }));
+    const once = cast(start, 'hold-person', [foe(start).id]);
+    const mage = activeEncounter(once).combatants.at(-1)!;
+    const by = { name: 'Mage', id: mage.id };
+    const both = arrive(viewOf(once), once, { by, label: 'Hold Person', effect: effect('hold-person'), spell: true }, [foe(once).id], LOW);
+    expect(held(both)).toHaveLength(2);
+    const dropped = settle(both, updatePlay(both, 'c0', { ...play(both, 'c0'), concentratingOn: undefined }));
+    expect(on(dropped)).toEqual(['paralyzed']);
+    expect(said(dropped)).toMatch(/still paralyzed/);
+    const slain = updateEncounter(dropped, damageMonster(activeEncounter(dropped), mage.id, 999));
+    expect(on(settle(dropped, slain))).toEqual([]);
+  });
+
+  it('is let go of by a caster at nought', () => {
+    const start = table();
+    const caught = cast(start, 'hold-person', [foe(start).id]);
+    const down = landDamage(viewOf(caught), caught, charOf(viewOf(caught), 'c0'), 999, undefined, HIGH);
+    expect(play(down, 'c0').concentratingOn).toBeUndefined();
+    expect(said(down)).toMatch(/loses concentration on Hold Person/);
+    expect(on(settle(caught, down))).toEqual([]);
+  });
+
+  it('asks once for each time they were hurt, healed or not', () => {
+    const start = table('ogre');
+    const caught = cast(start, 'dominate-monster', [foe(start).id]);
+    const hit = (r: Roster) => landDamage(viewOf(r), r, foe(r), 3, undefined, LOW);
+    const saves = (r: Roster) => activeEncounter(r).log!.filter((l) => /against Dominate Monster/.test(l.text)).length;
+    expect(saves(settle(caught, hit(hit(caught))))).toBe(2);
+    const healed = updateEncounter(hit(caught), damageMonster(activeEncounter(hit(caught)), foe(caught).id, -3));
+    expect(saves(settle(caught, healed))).toBe(1);
+  });
+
+  it('comes off a character who leaves the fight, and off everyone when it is cleared', () => {
+    const start = table();
+    const caught = cast(start, 'hold-person', [fighterOf(start).id]);
+    expect(play(caught, 'c1').conditions).toEqual(['paralyzed']);
+    const left = updateEncounter(caught, removeCombatant(activeEncounter(caught), fighterOf(caught).id));
+    expect(play(settle(caught, left), 'c1').conditions).toEqual([]);
+    expect(play(settle(caught, updateEncounter(caught, emptyEncounter())), 'c1').conditions).toEqual([]);
+  });
+
+  it('still runs out when whoever cast it has gone', () => {
+    const start = table();
+    const caught = cast(start, 'blindness-deafness', [foe(start).id]);
+    let r = updateEncounter(caught, removeCombatant(activeEncounter(caught), wizardId(caught)));
+    for (let i = 0; i < 10; i++) r = edge(r, foe(r).id, 'start');
+    expect(on(r)).toEqual([]);
+  });
+
+  it('halves the nightmare for whoever resists it, and spares whoever cannot feel it', () => {
+    const start = table('ogre');
+    const caught = cast(start, 'phantasmal-killer', [foe(start).id]);
+    const view = viewOf(caught);
+    const immune = { ...view, monsterById: (id: string) => ({ ...view.monsterById(id)!, immune: ['psychic'] }) };
+    const after = turnEdge(immune, caught, foe(caught).id, 'start', LOW);
+    expect((foe(after) as { hp: number }).hp).toBe((foe(caught) as { hp: number }).hp);
+  });
+
+  it('is one thing where the rest hangs on the charm, and holds them still', () => {
+    const start = table();
+    const caught = cast(start, 'hypnotic-pattern', [foe(start).id]);
+    expect(speedOf(viewOf(caught), foe(caught))).toBe(0);
+    const off = updateEncounter(caught, toggleMonsterCondition(activeEncounter(caught), foe(caught).id, 'charmed'));
+    const free = settle(caught, off);
+    expect(on(free)).toEqual([]);
+    expect(speedOf(viewOf(free), foe(free))).toBe(30);
+  });
+
+  it('leaves a statue behind when it is held for the whole minute', () => {
+    const start = table();
+    let r = cast(start, 'flesh-to-stone', [foe(start).id]);
+    for (let i = 0; i < 10; i++) r = edge(edge(r, foe(r).id, 'end'), wizardId(r), 'start');
+    expect(held(r)).toEqual([]);
+    expect(on(r)).toEqual(['petrified']);
+    const dropped = updatePlay(r, 'c0', { ...play(r, 'c0'), concentratingOn: undefined });
+    expect(on(settle(r, dropped))).toEqual(['petrified']);
+  });
+
+  it('shatters a memory being rewritten when another spell finds them', () => {
+    const start = table();
+    const caught = cast(start, 'modify-memory', [foe(start).id]);
+    expect(on(caught)).toEqual(['charmed', 'incapacitated']);
+    expect(on(cast(caught, 'grease', [foe(caught).id], HIGH))).toEqual([]);
+  });
+
+  it('shakes concentration loose in an earthquake, each edition its own way', () => {
+    const start = table();
+    const ready = updatePlay(start, 'c1', { ...play(start, 'c1'), concentratingOn: 'Bless' });
+    const quake = (ruleset: Ruleset, ...faces: number[]) =>
+      play(cast(ready, 'earthquake', [fighterOf(ready).id], d20s(...faces), ruleset), 'c1').concentratingOn;
+    expect(quake('2024', 1)).toBeUndefined();
+    expect(quake('2024', 20)).toBe('Bless');
+    // On their feet, and still shaken out of it.
+    expect(quake('2014', 20, 1)).toBeUndefined();
+    expect(quake('2014', 1, 20)).toBe('Bless');
+  });
+
+  it('passes over whoever it cannot catch', () => {
+    // An ape is a beast, and too clever by half.
+    const ape = table('ape');
+    expect(said(cast(ape, 'animal-friendship', [foe(ape).id]))).toMatch(/too clever/);
+    expect(on(cast(ape, 'animal-friendship', [foe(ape).id], LOW, '2024'))).toEqual(['charmed']);
+    const drow = table('drow');
+    expect(said(cast(drow, 'sleep', [foe(drow).id], LOW, '2024'))).toMatch(/does not sleep/);
+  });
+
+  it('runs past the minute from a high enough slot', () => {
+    const rounds = (id: string, slot: number, ruleset: Ruleset = '2014') => effect(id, ruleset, slot).inflicts!.rounds;
+    expect([5, 6].map((s) => rounds('dominate-person', s))).toEqual([10, undefined]);
+    expect([4, 5].map((s) => rounds('dominate-beast', s, '2024'))).toEqual([10, undefined]);
+  });
+});
+
 describe('afflictions read back', () => {
   it('survive a save, and a broken one is dropped rather than believed', () => {
     const start = table();
@@ -225,6 +388,10 @@ describe('afflictions read back', () => {
       held(hydrateRoster(JSON.parse(JSON.stringify(updateEncounter(caught, { ...activeEncounter(caught), afflictions: afflictions as Affliction[] }))))!);
     expect(back([good])).toEqual([good]);
     expect(back([null, 7, {}, { ...good, conditions: ['bored'] }, { ...good, on: 'nobody' }, { ...good, save: null }])).toEqual([]);
+    expect(back([
+      { ...good, repeat: 'sometimes' }, { ...good, need: 'three' }, { ...good, onDamage: 7 }, { ...good, concentration: 'yes' },
+      { ...good, clock: { at: 'noon', left: 2 } }, { ...good, clock: null }, { ...good, hurts: null }, { ...good, worsens: 'petrified' },
+    ])).toEqual([]);
     expect(back('no')).toEqual([]);
   });
 });

@@ -18,7 +18,8 @@ import type { Spell } from './spells';
  * - Ensnaring Strike, Ray of Sickness: they ride on a hit.
  *
  * What is left to the table is what the map cannot see: shaking a sleeper
- * awake, tearing free of the vines, running out of sight of the thing you fear.
+ * awake, tearing free of the vines, running out of sight of the thing you fear,
+ * walking where Compulsion points.
  *
  * Every row is checked against its own edition's text in
  * `spellConditions.test.ts`.
@@ -60,6 +61,18 @@ export interface Inflicts {
   weak?: string[];
   /** An Intelligence at or below this is beneath it. */
   mindless?: number;
+  /** An Intelligence at or above this sees through it. */
+  clever?: number;
+  /** They cannot move while it holds, which being incapacitated does not say. */
+  rooted?: true;
+  /** Any other spell aimed at them ends it. */
+  brittle?: true;
+  /** Held to the end of its duration, what it worsened into is there to stay. */
+  lasting?: true;
+  /** What it does to a concentrating creature: gone with the failed save, or a Constitution save of its own. */
+  jolts?: 'with the save' | 'con save';
+  /** From this slot up it runs longer than the minute its duration says. */
+  longerFrom?: number;
   /** Whoever you are fighting saves with advantage. */
   wary?: true;
   /** Elves, and anything immune to exhaustion, do not sleep. */
@@ -81,21 +94,23 @@ const BOTH: Record<string, Inflicts> = {
   },
   'hold-person': { save: 'wis', conditions: ['paralyzed'], only: 'humanoid', repeat: 'end', morePerSlot: true },
   fear: { save: 'wis', conditions: ['frightened'] },
-  'hypnotic-pattern': { save: 'wis', conditions: ['charmed', 'incapacitated'], together: true, onDamage: 'ends' },
-  'dominate-beast': { ...DOMINATE, only: 'beast' },
-  'dominate-person': { ...DOMINATE, only: 'humanoid' },
-  'dominate-monster': DOMINATE,
+  'hypnotic-pattern': { save: 'wis', conditions: ['charmed', 'incapacitated'], together: true, rooted: true, onDamage: 'ends' },
+  'dominate-beast': { ...DOMINATE, only: 'beast', longerFrom: 9 },
+  'dominate-person': { ...DOMINATE, only: 'humanoid', longerFrom: 6 },
+  'dominate-monster': { ...DOMINATE, longerFrom: 9 },
   geas: { save: 'wis', conditions: ['charmed'] },
   'modify-memory': {
-    save: 'wis', conditions: ['charmed', 'incapacitated'], together: true, wary: true, onDamage: 'ends',
+    save: 'wis', conditions: ['charmed', 'incapacitated'], together: true, wary: true, onDamage: 'ends', brittle: true,
   },
-  'flesh-to-stone': { save: 'con', conditions: ['restrained'], repeat: 'end', need: 3, worsens: ['petrified'] },
+  'flesh-to-stone': { save: 'con', conditions: ['restrained'], repeat: 'end', need: 3, worsens: ['petrified'], lasting: true },
   sunbeam: { save: 'con', conditions: ['blinded'], lasts: 'your next turn starts' },
   earthquake: { save: 'dex', conditions: ['prone'] },
   sunburst: { save: 'con', conditions: ['blinded'], lasts: '1 minute', repeat: 'end' },
 };
 
 const ONLY_2014: Record<string, Inflicts> = {
+  'animal-friendship': { ...BOTH['animal-friendship'], clever: 4 },
+  earthquake: { ...BOTH.earthquake, jolts: 'con save' },
   'tashas-hideous-laughter': {
     save: 'wis', conditions: ['prone', 'incapacitated'], repeat: 'end', onDamage: 'saves with advantage', mindless: 4,
   },
@@ -105,7 +120,7 @@ const ONLY_2014: Record<string, Inflicts> = {
   },
   'hold-monster': { save: 'wis', conditions: ['paralyzed'], repeat: 'end', spares: ['undead'], morePerSlot: true },
   eyebite: {
-    save: 'wis', conditions: ['unconscious'],
+    save: 'wis', conditions: ['unconscious'], onDamage: 'ends',
     either: [{ conditions: ['unconscious'], onDamage: 'ends' }, { conditions: ['frightened'] }],
   },
   sunbeam: { ...BOTH.sunbeam, weak: ['undead', 'ooze'] },
@@ -116,6 +131,8 @@ const ONLY_2014: Record<string, Inflicts> = {
 
 const ONLY_2024: Record<string, Inflicts> = {
   'animal-friendship': { ...BOTH['animal-friendship'], morePerSlot: true },
+  'dominate-beast': { ...BOTH['dominate-beast'], longerFrom: 5 },
+  earthquake: { ...BOTH.earthquake, jolts: 'with the save' },
   'color-spray': { save: 'con', conditions: ['blinded'], lasts: 'your next turn ends' },
   sleep: {
     save: 'wis', conditions: ['incapacitated'], repeat: 'end', need: 1, worsens: ['unconscious'],
@@ -127,12 +144,12 @@ const ONLY_2024: Record<string, Inflicts> = {
   },
   suggestion: { save: 'wis', conditions: ['charmed'], onDamage: 'ends' },
   'charm-monster': { save: 'wis', conditions: ['charmed'], wary: true, onDamage: 'ends', morePerSlot: true },
-  compulsion: { save: 'wis', conditions: ['charmed'], targets: Infinity, repeat: 'end' },
+  compulsion: { save: 'wis', conditions: ['charmed'], targets: Infinity },
   'evards-black-tentacles': { save: 'str', conditions: ['restrained'] },
   contagion: { save: 'con', conditions: ['poisoned'], repeat: 'end', need: 3 },
   'hold-monster': { save: 'wis', conditions: ['paralyzed'], repeat: 'end', morePerSlot: true },
   eyebite: {
-    save: 'wis', conditions: ['unconscious'],
+    save: 'wis', conditions: ['unconscious'], onDamage: 'ends',
     either: [{ conditions: ['unconscious'], onDamage: 'ends' }, { conditions: ['frightened'] }, { conditions: ['poisoned'] }],
   },
   'flesh-to-stone': { ...BOTH['flesh-to-stone'], spares: ['construct'] },

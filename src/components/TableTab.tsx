@@ -50,6 +50,7 @@ import {
   ENVIRONMENT,
   appendLog,
   delayTurn,
+  passTurn,
 } from '../encounter';
 import {
   setBroken,
@@ -819,13 +820,15 @@ export function TableTab({
     reached for. See its header.
   */
   const [history, setHistory] = useState<History<Roster>>(emptyHistory);
-  const onChange = (next: Roster) => {
+  const commit = (next: Roster) => {
     if (next === roster) return;
-    // §167: whatever this change ends - a spell nobody is concentrating on
-    // any more, a sleeper who was just hit - ends in the same step.
-    const settled = settleAfflictions(fight, roster, next, defaultRng);
     setHistory((current) => recordStep(current, roster));
-    writeRoster(settled);
+    writeRoster(next);
+  };
+  // §167: whatever this change ends - a spell nobody is concentrating on any
+  // more, a sleeper who was just hit - ends in the same step.
+  const onChange = (next: Roster) => {
+    if (next !== roster) commit(settleAfflictions(fight, roster, next, defaultRng));
   };
 
   /*
@@ -844,6 +847,9 @@ export function TableTab({
   const stepBack = () => {
     const step = undo(history, roster);
     if (!step) return;
+    // What was in hand was picked up in a fight that no longer happened: a
+    // spell undone would otherwise still be aimed, its slot given back.
+    setTool(null);
     setHistory(step.history);
     writeRoster(step.value);
     say?.(describe(step.value), { label: 'Redo', onAct: stepForward });
@@ -852,6 +858,7 @@ export function TableTab({
   const stepForward = () => {
     const step = redo(history, roster);
     if (!step) return;
+    setTool(null);
     setHistory(step.history);
     writeRoster(step.value);
   };
@@ -2278,7 +2285,7 @@ export function TableTab({
           c.at &&
           inside.has(keyOf(c.at)) &&
           canBeHurt(c) &&
-          !(area.self && c.id === casterId) &&
+          !((area.self || area.notYou) && c.id === casterId) &&
           lineOfSight(sightContext, at, c.at).visible,
       )
       .map((c) => c.id);
@@ -2862,7 +2869,15 @@ export function TableTab({
    * first - the classic stale-closure bug, and here it would silently lose the
    * turn advance every time a character came up.
    */
-  const advance = () => {
+  /**
+   * On to the next turn. `how` is for the two ways a turn is given up rather
+   * than ended: whoever is up delays, or leaves the fight. Nothing they were
+   * due at the end of it falls due, and whoever is up instead gets a proper
+   * start to theirs.
+   */
+  const advance = (how?: 'delay' | 'leave') => {
+    // Nobody left to let past: it is still their turn.
+    if (how === 'delay' && active && !passTurn(encounter, active.id).began) return;
     /* §92: the ending turn takes its plan with it - a plan is for one turn,
        and one that lingered would read as next round's intention. */
     if (isRunning(encounter) && active) setPlans(withdrawIntent(plans, active.id));
@@ -2872,7 +2887,7 @@ export function TableTab({
       advance - a second onChange here would erase the advance itself.
     */
     let base = roster;
-    if (isRunning(encounter) && active?.at) {
+    if (!how && isRunning(encounter) && active?.at) {
       for (const zone of (encounter.zones ?? []).filter(bitesOnEndTurn)) {
         if (!zoneReaches(zone, sideOf(active.kind))) continue;
         if (inZone(zone, active.at)) base = biteZone(base, active.id, zone, 'ends their turn in');
@@ -2886,7 +2901,11 @@ export function TableTab({
       for (const dice of under.heals) base = healFromZone(base, active.id, dice);
     }
     // And the spells on them get their save, the ones that run out run out.
-    if (isRunning(encounter) && active) base = turnEdge(fight, base, active.id, 'end', defaultRng);
+    // Settled first, so ground that has just woken a sleeper does not leave
+    // them saving against the sleep.
+    base = settleAfflictions(fight, roster, base, defaultRng);
+    const settled = base;
+    if (!how && isRunning(encounter) && active) base = turnEdge(fight, base, active.id, 'end', defaultRng);
     let encNow = activeEncounter(base);
 
     /*
@@ -2944,9 +2963,15 @@ export function TableTab({
       condition lasts through the surprised creature's first turn and stops
       when it does, so it comes off here rather than when the turn began.
     */
-    if (isRunning(encNow) && active?.surprised) encNow = setSurprised(encNow, active.id, false);
+    if (how !== 'delay' && isRunning(encNow) && active?.surprised) encNow = setSurprised(encNow, active.id, false);
 
-    const { encounter: stepped, began } = nextTurn(encNow);
+    const passed = how === 'delay' && active ? passTurn(encNow, active.id) : nextTurn(encNow);
+    // A turn already opened and then delayed is picked up, not opened again.
+    const resumed = !!passed.began && !!encNow.delayed?.includes(passed.began.id);
+    // Everyone else dormant: whoever is leaving is the only one it could be.
+    const began = how === 'leave' && passed.began?.id === active?.id ? null : passed.began;
+    const stepped =
+      how === 'leave' && active ? removeCombatant(passed.encounter, active.id) : passed.encounter;
     // A new round burns every clock at once: the zones, and every timed
     // condition on both sides - one moment, one rule, same as 12.5.
     const wrapped = stepped.round > encNow.round && encNow.round > 0;
@@ -3047,7 +3072,7 @@ export function TableTab({
       */
       const now = updated.entries.find((e) => e.id === began.rosterId);
       const max = maxHpOf(began.rosterId);
-      if (now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3) {
+      if (!resumed && now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3) {
         const d20 = rollD20(0, 'normal', defaultRng);
         const { natural } = d20;
         const roll = { total: d20.total, natural };
@@ -3121,7 +3146,14 @@ export function TableTab({
     }
 
     updated = spendSurprise(updated);
-    if (began && isRunning(next)) updated = turnEdge(fight, updated, began.id, 'start', defaultRng);
+    // Settled again before the new turn opens: a spell whose caster has just
+    // lost hold of it must not get one last bite.
+    updated = settleAfflictions(fight, settled, updated, defaultRng);
+    if (began && !resumed && isRunning(next)) {
+      const opened = updated;
+      updated = turnEdge(fight, opened, began.id, 'start', defaultRng);
+      updated = settleAfflictions(fight, opened, updated, defaultRng);
+    }
 
     // The phase card: a round wrap announces the round, otherwise whoever
     // just came up. Keyed by seq so each advance replays the animation.
@@ -3137,7 +3169,13 @@ export function TableTab({
     // walk. An aim carries the combatant it was armed for, so surviving
     // into somebody else's turn meant pointing at the last one.
     setTool(null);
-    onChange(updated);
+    commit(updated);
+  };
+
+  /** Out of the fight, and on to the next turn if this one was theirs. */
+  const takeOut = (id: string) => {
+    if (isRunning(encounter) && id === active?.id && encounter.combatants.length > 1) advance('leave');
+    else setEncounter(removeCombatant(encounter, id));
   };
 
   /*
@@ -3523,7 +3561,7 @@ export function TableTab({
                         <button
                           className="btn btn-sm btn-danger"
                           onClick={() => {
-                            setEncounter(removeCombatant(encounter, combatant.id));
+                            takeOut(combatant.id);
                             setConfirmingRemove(null);
                           }}
                         >
@@ -3544,7 +3582,11 @@ export function TableTab({
                           <button
                             className="btn btn-sm"
                             title="Step down the order past whoever is next"
-                            onClick={() => setEncounter(delayTurn(encounter, combatant.id))}
+                            onClick={() =>
+                              combatant.id === active?.id
+                                ? advance('delay')
+                                : setEncounter(delayTurn(encounter, combatant.id))
+                            }
                           >
                             Delay
                           </button>
@@ -3697,13 +3739,13 @@ export function TableTab({
                 const existing = encounter.combatants.find(
                   (c) => c.kind === 'character' && c.rosterId === entry.id,
                 );
-                setEncounter(
-                  existing
-                    ? removeCombatant(encounter, existing.id)
-                    : addCharacter(encounter, entry.id, {
-                        dex: derived.get(entry.id)?.ctx.mods.dex ?? 0,
-                      }),
-                );
+                if (existing) takeOut(existing.id);
+                else
+                  setEncounter(
+                    addCharacter(encounter, entry.id, {
+                      dex: derived.get(entry.id)?.ctx.mods.dex ?? 0,
+                    }),
+                  );
               }}
             >
               {entry.build.name || 'Unnamed'}
@@ -5657,7 +5699,7 @@ export function TableTab({
         type="button"
         className="hud-advance"
         disabled={order.length === 0}
-        onClick={advance}
+        onClick={() => advance()}
       >
         {isRunning(encounter) ? 'End turn ▶' : '▶ Start the fight'}
       </button>

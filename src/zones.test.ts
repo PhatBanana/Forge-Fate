@@ -142,6 +142,8 @@ describe('what survives storage', () => {
     expect(
       hydrateZones([good, { id: 'z2' }, { ...zone({}), shape: 'donut' }, null]),
     ).toEqual([good]);
+    const sunny = zone({ effect: { spell: true, onEnter: true } });
+    expect(hydrateZones([sunny])![0].effect).toEqual({ spell: true, onEnter: true });
     expect(hydrateZones('zones')).toBeUndefined();
     expect(hydrateZones([])).toBeUndefined();
   });

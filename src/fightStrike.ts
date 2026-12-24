@@ -236,6 +236,7 @@ export function strikesInto(
     attacks resolve as one damage write.
   */
   let anyCrit = false;
+  let hits = 0;
   const lines: string[] = [];
   /*
     What the defences had to say, gathered once rather than repeated per
@@ -299,6 +300,7 @@ export function strikesInto(
       for (const note of through.notes) rulingNotes.add(note);
     }
     totalDamage += dealt;
+    if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
     lines.push(
       `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
@@ -318,6 +320,7 @@ export function strikesInto(
       to: target.id,
       amount: Math.min(totalDamage, hpBefore),
       downed: hpBefore > 0 && hpBefore - totalDamage <= 0,
+      hits,
     });
   }
   // Attacking gives you away, hit or miss - the swing is the reveal. And
@@ -345,7 +348,10 @@ export function strikesInto(
   let concentrationBroken: string | null = null;
   if (target.kind === 'character' && totalDamage > 0) {
     const entry = updated.entries.find((e) => e.id === target.rosterId);
-    if (entry?.play.concentratingOn) {
+    if (entry?.play.concentratingOn && !damage(entry.play, totalDamage, maxOf(target.rosterId)).concentratingOn) {
+      // Dropped by the blow, and `damage` lets go of it below.
+      enc = appendLog(enc, `${targetName} loses concentration on ${entry.play.concentratingOn}.`);
+    } else if (entry?.play.concentratingOn) {
       const dc = concentrationDc(totalDamage);
       const bonus = saveBonusFor(view, target, 'con') ?? 0;
       const roll = rollD20(bonus, 'normal', rng).total;

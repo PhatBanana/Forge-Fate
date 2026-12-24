@@ -55,7 +55,12 @@ export function landDamage(
     concentration exactly like a sword does, and having one door roll it and
     the other only mention it would be the worse kind of inconsistency.
   */
-  if (entry.play.concentratingOn) {
+  if (entry.play.concentratingOn && !play.concentratingOn) {
+    out = updateEncounter(
+      out,
+      appendLog(activeEncounter(out), `${combatantName(target, roster)} loses concentration on ${entry.play.concentratingOn}.`),
+    );
+  } else if (entry.play.concentratingOn) {
     const dc = concentrationDc(dealt);
     const roll = rollD20(saveBonusFor(view, target, 'con') ?? 0, 'normal', rng).total;
     const held = roll >= dc;

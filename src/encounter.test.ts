@@ -22,6 +22,7 @@ import {
   appendLog,
   recordDamage,
   delayTurn,
+  passTurn,
 } from './encounter';
 import {
   damageMonster,
@@ -489,7 +490,7 @@ describe('limited abilities', () => {
     enc = recordDamage(enc, { by: a.id, to: b.id, amount: 6 });
     enc = recordDamage(enc, { by: a.id, to: b.id, amount: 4, downed: true });
     expect(enc.tally![a.id]).toEqual({ dealt: 10, taken: 0, kills: 1, drops: 0 });
-    expect(enc.tally![b.id]).toEqual({ dealt: 0, taken: 10, kills: 0, drops: 1 });
+    expect(enc.tally![b.id]).toEqual({ dealt: 0, taken: 10, kills: 0, drops: 1, hits: 2 });
 
     // Ending stamps the rounds and says so; starting again wipes the slate.
     enc = endEncounter(enc);
@@ -500,11 +501,29 @@ describe('limited abilities', () => {
     expect(enc.endedAfter).toBeUndefined();
   });
 
+  it('passes a turn to the next one awake, and remembers it was opened', () => {
+    let enc = emptyEncounter();
+    for (let i = 0; i < 3; i++) enc = addMonster(enc, goblinish);
+    enc = { ...enc, combatants: enc.combatants.map((c, i) => ({ ...c, initiative: 20 - i, ...(i === 1 ? { dormant: true } : {}) })) };
+    enc = startEncounter(enc);
+    const [a, , c] = enc.combatants;
+    const passed = passTurn(enc, a.id);
+    expect(passed.began?.id).toBe(c.id);
+    expect(currentCombatant(passed.encounter)?.id).toBe(c.id);
+    expect(passed.encounter.delayed).toEqual([a.id]);
+    const back = nextTurn(passed.encounter);
+    expect(back.began?.id).toBe(a.id);
+    expect(back.encounter.delayed).toBeUndefined();
+    expect(back.encounter.round).toBe(1);
+    // Nobody left to let past.
+    expect(passTurn(back.encounter, a.id)).toEqual({ encounter: back.encounter, began: null });
+  });
+
   it('scores unowned damage to the taker alone', () => {
     let enc = addMonster(emptyEncounter(), goblinish);
     const target = enc.combatants[0];
     enc = recordDamage(enc, { to: target.id, amount: 5 });
-    expect(enc.tally![target.id]).toEqual({ dealt: 0, taken: 5, kills: 0, drops: 0 });
+    expect(enc.tally![target.id]).toEqual({ dealt: 0, taken: 5, kills: 0, drops: 0, hits: 1 });
   });
 
   it('keeps the last thirty log lines, newest first', () => {

@@ -141,7 +141,7 @@ const LASTS = { '1 minute': 10, '5 minutes': 50 } as const;
 function holdOf(spell: Spell, cast: Cast, row: Inflicts): SpellHold {
   const { lasts, hurts } = row;
   const own = lasts === '1 minute' || lasts === '5 minutes' ? LASTS[lasts] : undefined;
-  const rounds = own ?? (!lasts && /\b1 minute\b/.test(spell.duration) ? 10 : undefined);
+  const rounds = own ?? (!lasts && /\b1 minute\b/.test(spell.duration) && (cast.slotLevel ?? 0) < (row.longerFrom ?? 10) ? 10 : undefined);
   return {
     ...row,
     // A blindness with its own clock outlives the beam that caused it.

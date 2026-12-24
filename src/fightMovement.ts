@@ -75,7 +75,9 @@ export function speedOf(view: FightView, c: Combatant): number {
     and unconscious say "can't move", which is the same sentence. Every
     one of them was decorative until §39.
   */
-  const stopped = speedUnderConditions(base, conditionsOf(view, c));
+  // §167: and a hypnotised creature stands still, which no condition of theirs says.
+  const rooted = view.encounter.afflictions?.some((a) => a.on === c.id && a.rooted);
+  const stopped = rooted ? 0 : speedUnderConditions(base, conditionsOf(view, c));
   // Exhaustion halves it from level two and stops it at five - the two
   // rungs that are a movement question rather than a roll.
   const walking = speedAfterExhaustion(stopped, exhaustionOf(view, c), rulesetOf(view, c));

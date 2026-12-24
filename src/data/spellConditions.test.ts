@@ -64,8 +64,8 @@ describe('the conditions spells cause, against both SRDs', () => {
 
   it('repeats the save where the text does, and nowhere else', () => {
     // Said in ways the pattern misses, or not something a turn's edge can see:
-    // out of sight of the fear; an action spent; one of Eyebite's three effects.
-    const TABLE = new Set(['fear', 'ottos-irresistible-dance', 'eyebite', 'earthquake', 'grease']);
+    // out of sight of the fear; walked where they were pointed; an action spent; one of Eyebite's three effects.
+    const TABLE = new Set(['fear', 'ottos-irresistible-dance', 'eyebite', 'earthquake', 'grease', 'compulsion']);
     expect(wrong(({ id, row, prose }) => {
       if (TABLE.has(id)) return !!row.repeat && 'should be left to the table';
       const again = /at the (start|end) of each (of|round)|repeats? the save|repeat the save/.test(prose);
@@ -86,6 +86,31 @@ describe('the conditions spells cause, against both SRDs', () => {
     })).toEqual([]);
   });
 
+  it('lays the first choice down as the default, whole', () => {
+    expect(wrong(({ row }) => {
+      const first = row.either?.[0];
+      return !!first && JSON.stringify({ ...row, onDamage: undefined, ...first }) !== JSON.stringify({ ...row }) && 'default differs from its first choice';
+    })).toEqual([]);
+  });
+
+  it('claims the smaller print only where the text has it', () => {
+    expect(wrong(({ row, prose }) => {
+      if (!!row.rooted !== /incapacitated( condition)? and (has )?a speed of 0/.test(prose)) return 'rooted';
+      if (!!row.brittle !== /targeted by another spell/.test(prose)) return 'brittle';
+      if (!!row.lasting !== /for the entire possible duration/.test(prose)) return 'lasting';
+      const jolts = /concentration is broken\. when/.test(prose)
+        ? 'con save'
+        : /prone condition, and its concentration is broken/.test(prose) ? 'with the save' : undefined;
+      if (row.jolts !== jolts) return `jolts: ${row.jolts}`;
+      // "a 9th level spell slot", "level 5 (up to 10 minutes)": the lowest named.
+      const [, higher = ''] = /(?:at higher levels|higher-level spell slot)\.\*\*(.*)/.exec(prose) ?? [];
+      const from = /up to (?:10 minutes|8 hours)/.test(higher) && /duration is concentration|concentration can last/.test(higher)
+        ? Number(/\d/.exec(higher)![0])
+        : undefined;
+      return row.longerFrom !== from && `longer from ${row.longerFrom}, not ${from}`;
+    })).toEqual([]);
+  });
+
   it('adds targets with the slot where the text does', () => {
     // SRD 5.1 carries the clause for Hold Monster; the feed this came from lost it.
     const LOST = new Set(['hold-monster (2014)']);
@@ -101,6 +126,7 @@ describe('the conditions spells cause, against both SRDs', () => {
       if (row.spares?.some((t) => !prose.includes(t))) return 'spares';
       if (row.weak && !/undead and oozes have disadvantage/.test(prose)) return 'weak';
       if (!!row.wary !== /fighting (it|the creature)/.test(prose)) return 'wary';
+      if (!!row.clever !== /intelligence is 4 or higher/.test(prose)) return 'clever';
       if (!!row.mindless !== /intelligence score of 4 or less/.test(prose)) return 'mindless';
       return !!row.sleepless !== /don't sleep/.test(prose) && 'sleepless';
     })).toEqual([]);

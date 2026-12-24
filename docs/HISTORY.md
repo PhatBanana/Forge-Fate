@@ -9750,7 +9750,8 @@ keeps whose spell it was, against what DC, and what ends it. A turn's edge rolls
 the repeat save and runs the clock. After any other write, the roster before is
 compared with the roster after: the caster let go, or the creature was hurt. That
 way a hit point typed by hand wakes a sleeper too, and no door that deals damage
-had to learn about spells. Flesh to Stone counts to three; 2024's Sleep goes from
+had to learn about spells. Two blows in one write are two saves, so the tally
+counts hits as well as hit points. Flesh to Stone counts to three; 2024's Sleep goes from
 incapacitated to unconscious; being incapacitated costs a caster their
 concentration. Taking the condition off by hand always works.
 
@@ -9764,5 +9765,15 @@ other source of damage did, where it had only named the DC.
 **On the screen.** Two young dragons both read "Young ..." in the turn order; names
 take two lines. The boxes for hit points and rounds say what they are. The
 targeting row's label was brown on black in the light theme.
+
+**A second model read the first draft** and found twenty-five things wrong with
+it, nearly all with a test that failed. Most were about order: a spell cast again
+on the same creature let go of it, a caster at 0 hit points kept holding, and
+concentration lost at the end of one turn still bit at the start of the next.
+Delay and removing whoever was up had never opened the next creature's turn at
+all, so no action came back and no death save was rolled; both do now. Undo puts
+down whatever was in hand. The rest was small print the table had missed, from
+Flesh to Stone's permanence to who can see through Animal Friendship, and the
+audit now asks for each.
 
 Gates: `scratchpad/run167.mjs`, both themes.

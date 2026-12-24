@@ -177,6 +177,14 @@ export interface Affliction {
   need?: number;
   worsens?: string[];
   onDamage?: 'ends' | 'saves' | 'saves with advantage';
+  /** The rest hang on the first of the conditions, and go when it does. */
+  together?: true;
+  /** They cannot move while it holds, whatever the conditions say. */
+  rooted?: true;
+  /** Any other spell aimed at them ends it. */
+  brittle?: true;
+  /** What it worsened into stays when its clock runs out. */
+  lasting?: true;
   /** Ends with the caster's concentration. */
   concentration?: true;
   /** Counted down at this edge of the caster's turn. */
@@ -279,6 +287,8 @@ export interface EncounterState {
   /** The debrief's score: damage dealt and taken, kills and knockdowns, per
       combatant id. Cleared when a fight starts; read when it ends. */
   tally?: Record<string, TallyEntry>;
+  /** §167: whose turn has started and been delayed, so it is not started twice. */
+  delayed?: string[];
   /**
    * The lights standing on the map, or carried in somebody's hand.
    *
@@ -347,6 +357,8 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
   if (!Array.isArray(parsed)) return undefined;
   const conditions = (x: unknown): x is string[] =>
     Array.isArray(x) && x.length > 0 && x.every((id) => typeof id === 'string' && !!CONDITIONS_BY_ID[id]);
+  const flag = (x: unknown) => x === undefined || x === true;
+  const oneOf = (x: unknown, allowed: string[]) => x === undefined || allowed.includes(x as string);
   const kept = parsed.filter((x): x is Affliction => {
     const a = x as Partial<Affliction> | null;
     return (
@@ -364,8 +376,13 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       Number.isFinite(a.save.dc) &&
       Number.isFinite(a.passes) &&
       Number.isFinite(a.fails) &&
+      (a.need === undefined || Number.isFinite(a.need)) &&
+      oneOf(a.repeat, ['start', 'end']) &&
+      oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
+      [a.together, a.rooted, a.brittle, a.lasting, a.concentration].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
-      (a.clock === undefined || Number.isFinite(a.clock?.left))
+      (a.clock === undefined ||
+        (Number.isFinite(a.clock?.left) && ['start', 'end'].includes(a.clock.at)))
     );
   });
   return kept.length ? kept : undefined;
@@ -576,6 +593,8 @@ export interface TallyEntry {
   taken: number;
   kills: number;
   drops: number;
+  /** §167: separate times they were hurt, for spells that ask about each. */
+  hits?: number;
 }
 
 const tallyOf = (encounter: EncounterState, id: string): TallyEntry =>
@@ -602,7 +621,7 @@ export const ENVIRONMENT = 'environment';
  */
 export function recordDamage(
   encounter: EncounterState,
-  hit: { by?: string; to: string; amount: number; downed?: boolean },
+  hit: { by?: string; to: string; amount: number; downed?: boolean; hits?: number },
 ): EncounterState {
   if (hit.amount <= 0) return encounter;
   const tally = { ...encounter.tally };
@@ -611,6 +630,7 @@ export function recordDamage(
     ...target,
     taken: target.taken + hit.amount,
     drops: target.drops + (hit.downed ? 1 : 0),
+    hits: (target.hits ?? 0) + (hit.hits ?? 1),
   };
   if (hit.by && hit.by !== hit.to) {
     const dealer = tallyOf({ ...encounter, tally }, hit.by);
@@ -645,6 +665,35 @@ export function delayTurn(encounter: EncounterState, id: string): EncounterState
         : c,
     ),
   };
+}
+
+const pickedUp = (encounter: EncounterState, id: string) =>
+  (encounter.delayed ?? []).filter((x) => x !== id);
+
+/**
+ * Delay by whoever is up, and who is up instead.
+ *
+ * They slip past any dormant monster as well, since that has no turn to take.
+ * With nobody left to let past, it is still their turn and nobody's began.
+ */
+export function passTurn(
+  encounter: EncounterState,
+  id: string,
+): { encounter: EncounterState; began: Combatant | null } {
+  let out = encounter;
+  for (;;) {
+    const next = delayTurn(out, id);
+    if (next === out) break;
+    out = next;
+    const up = currentCombatant(out);
+    if (up?.kind !== 'monster' || !up.dormant) break;
+    out = { ...out, turnIndex: out.turnIndex + 1 };
+  }
+  const up = currentCombatant(out);
+  const began = up && up.id !== id ? up : null;
+  if (!began) return { encounter, began };
+  const delayed = [...pickedUp(out, began.id), id];
+  return { encounter: refreshMonster({ ...out, delayed }, began), began };
 }
 
 /** The battle's own record, newest first, capped. */
@@ -691,12 +740,36 @@ export function startEncounter(encounter: EncounterState): EncounterState {
     round: 1,
     turnIndex: 0,
     tally: undefined,
+    ...(encounter.delayed ? { delayed: undefined } : {}),
     endedAfter: undefined,
     // A new fight has not paid out yet, whatever the last one did.
     paidOut: undefined,
     combatants: encounter.combatants.map((c) =>
       c.kind === 'monster' && (c.moved || c.reactionSpent || c.stance)
         ? { ...c, moved: 0, reactionSpent: undefined, stance: undefined }
+        : c,
+    ),
+  };
+}
+
+/** What a monster gets back when its turn comes round. */
+export function refreshMonster(encounter: EncounterState, began: Combatant | null): EncounterState {
+  // Legendary actions, movement, the reaction and the stance all refresh at
+  // the start of the creature's own turn - the same moment a character's
+  // action economy comes back, handled the same way: by the thing that knows
+  // a turn began. The reaction in particular: it comes back when your turn
+  // *starts*, not when the turn you spent it on ends.
+  if (
+    began?.kind !== 'monster' ||
+    !(began.legendarySpent || began.moved || began.reactionSpent || began.stance)
+  ) {
+    return encounter;
+  }
+  return {
+    ...encounter,
+    combatants: encounter.combatants.map((c) =>
+      c.id === began.id
+        ? { ...c, legendarySpent: 0, moved: 0, reactionSpent: undefined, stance: undefined }
         : c,
     ),
   };
@@ -742,26 +815,14 @@ export function nextTurn(encounter: EncounterState): {
     if (!dormant(order[index])) break;
   }
   const began = order[index] ?? null;
-  const next = {
-    ...encounter,
-    turnIndex: index,
-    round,
-    // Legendary actions, movement, the reaction and the stance all refresh at
-    // the start of the creature's own turn - the same moment a character's
-    // action economy comes back, handled the same way: by the thing that knows
-    // a turn began. The reaction in particular: it comes back when your turn
-    // *starts*, not when the turn you spent it on ends.
-    combatants:
-      began?.kind === 'monster' &&
-      (began.legendarySpent || began.moved || began.reactionSpent || began.stance)
-        ? encounter.combatants.map((c) =>
-            c.id === began.id
-              ? { ...c, legendarySpent: 0, moved: 0, reactionSpent: undefined, stance: undefined }
-              : c,
-          )
-        : encounter.combatants,
+  const delayed = encounter.delayed && began ? pickedUp(encounter, began.id) : [];
+  return {
+    encounter: refreshMonster(
+      { ...encounter, turnIndex: index, round, ...(encounter.delayed ? { delayed: delayed.length ? delayed : undefined } : {}) },
+      began,
+    ),
+    began,
   };
-  return { encounter: next, began };
 }
 
 /**

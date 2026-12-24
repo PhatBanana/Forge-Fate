@@ -558,6 +558,7 @@ function hydrateEffect(parsed: unknown): ZoneEffect | undefined {
   ) {
     out.save = { ability: raw.save.ability, dc: raw.save.dc, half: Boolean(raw.save.half) };
   }
+  if (raw.spell) out.spell = true;
   if (raw.onEnter) out.onEnter = true;
   if (raw.onEndTurn) out.onEndTurn = true;
   if (raw.blocks) out.blocks = true;

@@ -4,6 +4,7 @@ import type { Roster } from './storage';
 import type { Ability } from './types';
 import { rollD20 } from './engine/dice';
 import type { D20Mode, Rng } from './engine/dice';
+import { INCAPACITATING } from './data/conditions';
 import { exhaustionEffect } from './engine/exhaustion';
 import { COVER_AC } from './engine/sight';
 import type { Cover } from './engine/sight';
@@ -48,7 +49,7 @@ export interface SaveOdds {
   /**
    * Evasion answers this one: nothing on a passed Dexterity save for half, and
    * half on a failed one. Never while helpless - an unconscious Rogue is not
-   * evading anything.
+   * evading anything - and in 2024 not while incapacitated at all.
    */
   evasion: boolean;
 }
@@ -63,13 +64,16 @@ const traitsOf = (view: FightView, c: Combatant): { name: string; text: string }
 
 /**
  * Traits that name the condition they resist, read from their own words:
- * Brave, Fey Ancestry, a hydra's Multiple Heads. "Poison" is how the books
- * say it when they mean being poisoned.
+ * Brave, Fey Ancestry, a hydra's Multiple Heads. The species list writes it
+ * short, "Advantage vs charm", and "poison" is how the books say it when they
+ * mean being poisoned, so three of them are looked for by their stems.
  */
+const STEMS: Record<string, string> = { charmed: 'charm', frightened: 'frighten', poisoned: 'poison' };
+
 function steadyAgainst(traits: { name: string; text: string }[], conditions: string[]): string | undefined {
   return traits.find(({ text }) => {
-    const [, what] = /advantage on sav(?:es|ing throws) against ([^.]*)/i.exec(text) ?? [];
-    return what && conditions.some((id) => what.toLowerCase().includes(id === 'poisoned' ? 'poison' : id));
+    const [, what] = /(?<!dis)advantage (?:on sav(?:es|ing throws) )?(?:against|vs) ([^.]*)/i.exec(text) ?? [];
+    return what && conditions.some((id) => what.toLowerCase().includes(STEMS[id] ?? id));
   })?.name;
 }
 
@@ -128,7 +132,11 @@ export function saveOddsFor(
           ...(down.length ? [`disadvantage: ${down.join(', ')}`] : []),
           ...(sheltered ? [`${cover} cover +${sheltered}`] : []),
         ],
-    evasion: ability === 'dex' && !fails && hasEvasion(view, c),
+    evasion:
+      ability === 'dex' &&
+      !fails &&
+      !(rulesetOf(view, c) === '2024' && conditions.some((id) => INCAPACITATING.includes(id))) &&
+      hasEvasion(view, c),
   };
 }
 
