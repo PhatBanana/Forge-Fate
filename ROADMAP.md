@@ -260,8 +260,7 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **The rest of who may write what** — §188: a seat sends what its player did, and the
   DM's screen makes it to the character as they stand or says why not.
 - `[x]` **A mark made while the DM's page reloads, and who is asking** — §193.
-- `[ ]` **Who is the DM.** **M**. The relay names the players' devices to the DM's screen, and
-  nothing names the DM to the phones: somebody with the room code can still pose as one. §193.
+- `[x]` **Who is the DM** — §203: a phone knows its DM's device and asks before it follows another.
 - `[x]` **A potion drunk from the seat's own card** — §194.
 - `[x]` **Scenes that keep** — §189: several maps to a table, each left as it was, a fight half
   way through included, and the party taken from one to another.

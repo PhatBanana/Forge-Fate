@@ -32,14 +32,14 @@ import {
 import type { Roster } from './storage';
 import { loadBestiary, saveBestiary } from './bestiary';
 import type { Monster } from './data/monsters';
-import { decodeBuild, seatFromLocation, tableFromLocation, tokenFromLocation } from './share';
+import { decodeBuild, seatFromLocation, tableFromLocation, takeDmFromLocation, tokenFromLocation } from './share';
 import { canRedo, canUndo, forget, historyFor, record, redo, undo } from './undo';
 import { push } from './toast';
 import type { Intent, Seat } from './seats';
-import { chairsAt } from './chairs';
-import type { ChairAsk, Chairs } from './chairs';
+import { chairsAt, dmAt } from './chairs';
+import type { ChairAsk, Chairs, KnownDm } from './chairs';
 import { heardMarks } from './heardMarks';
-import { ChairAsks } from './components/ChairAsks';
+import { ChairAsks, DmAsk } from './components/ChairAsks';
 import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import { markRoster } from './playMark';
@@ -499,6 +499,12 @@ export default function App() {
   const chairsRef = useRef<Chairs | null>(null);
   const [marks] = useState(heardMarks);
   const [chairAsks, setChairAsks] = useState<ChairAsk[]>([]);
+  /* §203: whose word a phone takes for the DM's, who else has tried, and who
+     the player has said no to. */
+  const dmRef = useRef<KnownDm | null>(null);
+  const [otherDm, setOtherDm] = useState<string | null>(null);
+  const notDm = useRef(new Set<string>());
+  const [ownName, setOwnName] = useState<string>();
   const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
   /* §175: the picture under the map, cut to what the party has found. */
   const [heldArt, setHeldArt] = useState<HeldArt | null>(null);
@@ -599,6 +605,12 @@ export default function App() {
     */
     chairsRef.current = relay && chairsAt(relay);
     setChairAsks([]);
+    dmRef.current = relay && dmAt(relay);
+    const invited = takeDmFromLocation();
+    if (invited) dmRef.current?.follow(invited);
+    setOtherDm(null);
+    notDm.current.clear();
+    setOwnName(undefined);
     const session = tableSession(
       relay,
       {
@@ -611,6 +623,7 @@ export default function App() {
         view: () => relayRef.current === relay ? viewRef.current : null,
         chairs: () => chairsRef.current,
         marks,
+        dm: () => dmRef.current,
       },
       {
         /* §188: read back before the next render, because two marks can arrive
@@ -649,6 +662,12 @@ export default function App() {
               ? was
               : [...was, ask].slice(-4),
           ),
+        onNamed: setOwnName,
+        // One question at a time, and none after three noes: new names are free.
+        onOtherDm: (name) => {
+          if (notDm.current.has(name) || notDm.current.size >= 3) return;
+          setOtherDm((asked) => asked ?? name);
+        },
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
         onTalk: talk.receive,
         onJournal: (news) => {
@@ -1456,6 +1475,7 @@ export default function App() {
             onPlansChange={setPlans}
             relay={relay}
             onRelayChange={setRelay}
+            dm={ownName}
             keep={{
               snapshot: () => ({ version: 1, roster, bestiary, shelf: takeShelf() }),
               restore: (target, key, table, savedAt, trouble) => {
@@ -1661,6 +1681,22 @@ export default function App() {
             setSeats((was) => [...releaseSeat(was, rosterId), ask.seat]);
             sessionRef.current?.announce('state'); // and the refusal is taken down
             introduce(); // §181: its key was not listened to until now
+          }}
+        />
+      )}
+      {tab === 'seat' && otherDm !== null && (
+        <DmAsk
+          onAnswer={(moved) => {
+            const was = dmRef.current?.who();
+            setOtherDm(null);
+            notDm.current.add(moved && was ? was : otherDm);
+            if (!moved) return;
+            dmRef.current?.follow(otherDm);
+            // Nothing the last one said belongs to this one, its key least of all.
+            setBoard(null);
+            talk.reset();
+            setHeldJournal((heldJournalRef.current = emptyJournal()));
+            sessionRef.current?.say({ kind: 'hello' });
           }}
         />
       )}

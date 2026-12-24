@@ -157,8 +157,23 @@ export function tableFromLocation(hash?: string): RelayConfig | null {
   return room && url ? { url, room } : null;
 }
 
+/** What a version-10 QR holds (engine/qr.ts). */
+const QR_LIMIT = 213;
+
+/**
+ * §203: the DM's device, as the link names it, and the name taken out of the
+ * address bar. A link is believed when it is opened: read again on a reload,
+ * it would undo the player saying since that the DM has moved.
+ */
+export function takeDmFromLocation(): string | null {
+  const dm = params().get('dm');
+  if (dm === null) return null;
+  history.replaceState(null, '', location.href.replace(/&dm=[^&]*/, ''));
+  return /^[a-f0-9]{24}$/.test(dm) ? dm : null;
+}
+
 /** §95: the invitation, whole - what the DM's screen offers to copy. */
-export function seatUrl(rosterId: string, relay: RelayConfig): string {
+export function seatUrl(rosterId: string, relay: RelayConfig, dm?: string): string {
   const base =
     typeof location === 'undefined' ? '' : `${location.origin}${location.pathname}`;
   const query = new URLSearchParams({
@@ -166,7 +181,10 @@ export function seatUrl(rosterId: string, relay: RelayConfig): string {
     table: relay.room,
     relay: relay.url,
   });
-  return `${base}#${query.toString()}`;
+  const link = `${base}#${query.toString()}`;
+  // §203: whose table it is, where the QR still has the room for it.
+  const named = `${link}&dm=${dm}`;
+  return dm && named.length <= QR_LIMIT ? named : link;
 }
 
 /**
@@ -174,6 +192,6 @@ export function seatUrl(rosterId: string, relay: RelayConfig): string {
  * picker (§93), so one QR beside the room code seats the whole party:
  * everyone scans the same screen and each picks their own chair.
  */
-export function tableUrl(relay: RelayConfig): string {
-  return seatUrl('', relay);
+export function tableUrl(relay: RelayConfig, dm?: string): string {
+  return seatUrl('', relay, dm);
 }

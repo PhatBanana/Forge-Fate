@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Build } from './types';
 import { emptyBuild } from './engine/character';
-import { decodeBuild, encodeBuild, seatFromLocation, shareUrl, tableFromLocation, tableUrl, tokenFromLocation } from './share';
+import { decodeBuild, encodeBuild, seatFromLocation, seatUrl, shareUrl, tableFromLocation, tableUrl, takeDmFromLocation, tokenFromLocation } from './share';
 
 function loaded(): Build {
   return {
@@ -197,6 +197,23 @@ describe('the table fragment (§95)', () => {
     expect(tableFromLocation('#seat=c0&table=X7Q2M4')).toBeNull();
     expect(tableFromLocation('#seat=c0&relay=ws%3A%2F%2Fx')).toBeNull();
     expect(tableFromLocation('#builder')).toBeNull();
+  });
+
+  it('§203: names the DM’s device, once, and leaves the rest of the address alone', () => {
+    const relay = { url: 'ws://localhost:4390', room: 'X7Q2M4' };
+    const dm = 'a1'.repeat(12);
+    const link = seatUrl('c0', relay, dm);
+    vi.stubGlobal('location', new URL(link, 'http://localhost/'));
+    vi.stubGlobal('history', { replaceState: (_: unknown, __: string, to: string) => vi.stubGlobal('location', new URL(to)) });
+    expect(takeDmFromLocation()).toBe(dm);
+    expect(takeDmFromLocation()).toBeNull();
+    expect(tableFromLocation(location.hash)).toEqual(relay);
+    expect(seatFromLocation(location.hash)).toBe('c0');
+    vi.stubGlobal('location', new URL('http://localhost/#seat=c0&dm=<b>'));
+    expect(takeDmFromLocation()).toBeNull();
+    vi.unstubAllGlobals();
+    // A QR that would not fit goes without.
+    expect(seatUrl('c0', { ...relay, url: `wss://${'x'.repeat(150)}` }, dm)).not.toContain('dm=');
   });
 
   it('§151: the unnamed invitation lands on the picker, room and relay intact', () => {

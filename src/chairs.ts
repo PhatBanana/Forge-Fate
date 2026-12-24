@@ -35,6 +35,9 @@ export interface ChairAsk {
 
 const DEVICE_KEY = 'dnd-forge:device:v1';
 const CHAIRS_KEY = 'dnd-forge:chairs:v1';
+const DM_KEY = 'dnd-forge:dm:v1';
+/** §203: tables whose DM this device remembers. */
+const MOST_TABLES = 20;
 /** As the relay reads it: `DEVICE_PATTERN` in relay/limits.mjs. */
 const SECRET = /^[\w-]{22}$/;
 
@@ -82,6 +85,65 @@ export function chairsAt(relay: RelayConfig): Chairs {
       write(CHAIRS_KEY, JSON.stringify({ ...relay, held: Object.fromEntries(held) }));
     },
   };
+}
+
+/**
+ * §203: which device runs the table, by the name the relay gives it.
+ *
+ * A phone learns it from the DM's own link, or else from the first DM it
+ * hears, and then takes a DM's word from no other device until the player says
+ * the DM has moved. An empty name is an app too old to give one, and cannot be
+ * told from any other such app, so it is not remembered.
+ */
+export interface KnownDm {
+  who(): string | undefined;
+  follow(name: string): void;
+}
+
+export function dmAt(relay: RelayConfig): KnownDm {
+  type Known = RelayConfig & { dm: string };
+  let tables: Known[] = [];
+  try {
+    const was: unknown = JSON.parse(read(DM_KEY) ?? '[]');
+    if (Array.isArray(was)) tables = was.filter((one): one is Known => typeof one?.dm === 'string');
+  } catch {
+    // Unreadable is nobody met yet.
+  }
+  const here = (one: Known) => one.url === relay.url && one.room === relay.room;
+  return {
+    who: () => tables.find(here)?.dm,
+    follow: (dm) => {
+      const others = tables.filter((one) => !here(one));
+      tables = (dm ? [{ ...relay, dm }, ...others] : others).slice(0, MOST_TABLES);
+      write(DM_KEY, JSON.stringify(tables));
+    },
+  };
+}
+
+/** §203: what only the DM's screen says. Anything not known to be a player's
+    is taken for the DM's, so that a new kind of message is guarded. */
+export function dmsWord(message: TableMessage): boolean {
+  switch (message.kind) {
+    case 'hello':
+    case 'intent':
+    case 'mark':
+    case 'play':
+    case 'step':
+    case 'act':
+    case 'sit':
+    case 'leave':
+    case 'answer':
+    case 'roll':
+      return false;
+    case 'talk':
+      if (message.talk.t === 'key') return message.talk.from === null;
+      // A sealed one opens only with the key its writer is known by (§181).
+      return !isAsk(message.talk) && message.talk.t !== 'sealed';
+    case 'journal':
+      return message.news.t !== 'want' && message.news.t !== 'write';
+    default:
+      return true;
+  }
 }
 
 /** The character a seat's message speaks for, or null when it is for nobody. */

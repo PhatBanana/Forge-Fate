@@ -4202,6 +4202,18 @@ dl.detail-list {
   top: 64px;
   bottom: auto;
   transform: translateX(-50%);
+  width: max-content;
+}
+
+/* §203: on a phone the words get a line of their own. */
+@media (max-width: 480px) {
+  .chair-asks .toast {
+    flex-wrap: wrap;
+  }
+
+  .chair-asks .toast-text {
+    flex-basis: 100%;
+  }
 }
 
 .toast-text {

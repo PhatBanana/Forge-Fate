@@ -394,11 +394,11 @@ export function resetForTests(next?: PersistAdapter): void {
  * Everything worth carrying to another device or keeping against a wiped
  * browser: every key under the prefix except this device's session - which
  * seat it sits in, which room it is in, the table's copy of the roster, and
- * what §193 knows a device by.
+ * what §193 and §203 know a device by.
  * Restoring those onto a new phone would sit it in a chair at a table that
  * closed weeks ago.
  */
-const SESSION_ONLY = /^dnd-forge:(seat|relay|table-roster|device|chairs|heard-marks):/;
+const SESSION_ONLY = /^dnd-forge:(seat|relay|table-roster|device|chairs|dm|heard-marks):/;
 
 /** The file format, versioned so a future change can refuse an old one. */
 export interface Backup {

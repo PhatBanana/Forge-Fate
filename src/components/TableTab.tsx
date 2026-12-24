@@ -406,6 +406,7 @@ export function TableTab({
   relay,
   onRelayChange,
   keep,
+  dm,
   seats = [],
   call = null,
   onCall,
@@ -473,6 +474,8 @@ export function TableTab({
   relay?: RelayConfig | null;
   onRelayChange?: (relay: RelayConfig | null) => void;
   keep?: KeepTableActions;
+  /** §203: what the relay calls this device. */
+  dm?: string;
   /** §191: what the party may read, whenever it changes, and null on the way out. */
   onJournal?: (entries: SharedEntry[] | null) => void;
   /** Open one on every player's screen. */
@@ -6635,6 +6638,7 @@ export function TableTab({
       relay={relay ?? null}
       onRelayChange={onRelayChange}
       keep={keep}
+      dm={dm}
       seats={seats}
       entries={roster.entries.map((e) => ({ id: e.id, name: e.build.name || 'Unnamed' }))}
       playersMove={playersMove}

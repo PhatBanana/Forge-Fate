@@ -51,9 +51,11 @@ describe('the table panel', () => {
 
   it('hands out a named seat link per character', () => {
     render(
-      <TablePanel playersMove onPlayersMove={vi.fn()} relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
+      <TablePanel dm="abc" playersMove onPlayersMove={vi.fn()} relay={relay} onRelayChange={vi.fn()} seats={[]} entries={entries} />,
     );
     const field = screen.getByLabelText('Seat link for Borin') as HTMLInputElement;
     expect(seatFromLocation(field.value.slice(field.value.indexOf('#')))).toBe('c1');
+    // §203: and whose table it is.
+    expect(field.value).toMatch(/&dm=abc$/);
   });
 });

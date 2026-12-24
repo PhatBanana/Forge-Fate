@@ -27,6 +27,7 @@ export function TablePanel({
   playersMove,
   onPlayersMove,
   keep,
+  dm,
 }: {
   /** The room this table is meeting in, or null before one is opened. */
   relay: RelayConfig | null;
@@ -40,6 +41,8 @@ export function TablePanel({
   playersMove: boolean;
   onPlayersMove: (on: boolean) => void;
   keep?: KeepTableActions;
+  /** §203: what the relay calls this device, for the invitations to carry. */
+  dm?: string;
 }) {
   const [relayUrl, setRelayUrl] = useState('');
   /** Which seat's invitation is showing as a QR, one at a time. */
@@ -90,7 +93,7 @@ export function TablePanel({
               <div className="room-code" aria-label="Room code">
                 {relay.room}
               </div>
-              <QrSvg text={tableUrl(relay)} label="QR code to join the table" />
+              <QrSvg text={tableUrl(relay, dm)} label="QR code to join the table" />
             </div>
             {seats.length > 0 && (
               <p className="hint" style={{ marginTop: 0 }}>
@@ -110,7 +113,7 @@ export function TablePanel({
             </p>
             {entries.map((entry) => {
               const name = entry.name;
-              const link = seatUrl(entry.id, relay);
+              const link = seatUrl(entry.id, relay, dm);
               return (
                 <div key={entry.id} className="zone-row seat-invite">
                   <p className="row" style={{ gap: 6, alignItems: 'center', margin: 0 }}>

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ChairAsks } from './ChairAsks';
+import { ChairAsks, DmAsk } from './ChairAsks';
 import { fighter, rosterOf } from '../test/factories';
 
 describe('§193: a second device at a chair', () => {
@@ -16,5 +16,13 @@ describe('§193: a second device at a chair', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Let it in' }));
     await userEvent.click(screen.getByRole('button', { name: 'No' }));
     expect(onAnswer.mock.calls).toEqual([[ask, true], [ask, false]]);
+  });
+
+  it('§203: asks a player whether the DM has moved', async () => {
+    const onAnswer = vi.fn();
+    render(<DmAsk onAnswer={onAnswer} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, follow it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'No' }));
+    expect(onAnswer.mock.calls).toEqual([[true], [false]]);
   });
 });

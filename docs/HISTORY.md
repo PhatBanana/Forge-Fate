@@ -10913,3 +10913,37 @@ book would count one. Hex's disadvantage on a check, Hunter's Mark's advantage o
 Woodland Beings' bonus Disengage are the table's.
 
 Gates: `scratchpad/run202.mjs`, one fight with all of it and §200's claws, in both themes.
+
+## 203. Who the DM is
+
+§193 gave the DM's screen a name for every phone, and gave the phones nothing. Anybody with the room
+code could send a phone a fight that was not happening, and the player's own character went off the
+screen. They could give it a key and read what it whispered to the DM, or say "heard" to a mark the DM
+never got.
+
+**A phone knows its DM's device** by the name the relay gives it (`dmAt` in `chairs.ts`), and takes
+what only a DM may say from no other. That is asked before the wire acts on a message, because the
+wire itself forgets marks when it is told they were heard. What counts as a DM's word is everything
+not known to be a player's, so a message added later is guarded without anybody remembering to.
+
+**It learns the name from the DM's link.** The relay tells each device its own name, and the seat
+links and the QR code carry the DM's. The phone takes it out of its address bar once it has it, since
+a reload would otherwise undo whatever the player has said since. A phone that typed the room code
+goes by the first DM it hears once it is at the table.
+
+**When another device speaks as the DM, the player is asked**: has your DM changed devices? Yes
+follows it, drops the last one's map, chat, journal and key, and says again the marks that were never
+answered. No is not asked again of that device, and after three the questions stop until the page is
+opened again, because a stranger can have as many names as they like.
+
+**Old copies.** A relay that has not been updated gives no names, and any DM is believed, as before.
+A DM on an older app has no name: phones listen to it as long as they know no other.
+
+**What it still does not do.** With a typed code, a stranger who is there before the DM is believed
+first, and the question is then about the real one. The DM's link or QR settles it. The question
+cannot say which device is the true one, only that there are two. A DM who clears their browser or
+uses a private window is a new device, and every phone asks. A mark a false DM has already answered,
+once followed, is gone. Whoever runs the relay sees the secrets and could be anybody (§193).
+
+Gates: `scratchpad/run203.mjs`, a stranger on a bare socket who tries each of these, and a DM who
+really does change computers. With the check taken out, the phone loses its character.

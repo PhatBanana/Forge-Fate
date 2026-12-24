@@ -16,8 +16,8 @@ import { isTalk } from './tableTalk';
 import type { Talk } from './tableTalk';
 import { isJournalNews } from './journal';
 import type { JournalNews } from './journal';
-import { deviceSecret, speaksFor } from './chairs';
-import type { ChairAsk, Chairs } from './chairs';
+import { deviceSecret, dmsWord, speaksFor } from './chairs';
+import type { ChairAsk, Chairs, KnownDm } from './chairs';
 import type { HeardMarks } from './heardMarks';
 import { newId } from './storage';
 
@@ -585,6 +585,12 @@ export function relayWire(
   config: RelayConfig,
   onOpen?: () => void,
   onStatus?: (up: boolean) => void,
+  /** §203: whose word is taken, asked before the wire acts on any of it. */
+  names?: {
+    trusts(message: TableMessage, from: string | undefined): boolean;
+    /** What the relay calls this device. */
+    mine(name: string): void;
+  },
 ): TableWire {
   const handlers = new Set<(message: TableMessage, from?: string) => void>();
   let socket: WebSocket | null = null;
@@ -629,12 +635,16 @@ export function relayWire(
     socket.onmessage = (event: MessageEvent) => {
       if (typeof event.data !== 'string') return;
       const { from, text } = unwrap(me, event.data);
-      if (from !== undefined && !text) named = from; // the relay's own greeting
+      if (from !== undefined && !text) {
+        named = from; // the relay's own greeting
+        names?.mine(from);
+      }
       if (!text || text.length > MAX_FRAME) return;
       try {
         const message: unknown = JSON.parse(text);
         if (!isTableMessage(message)) return;
         if (message.kind === 'refused' && message.to !== undefined && message.to !== named) return;
+        if (names && !names.trusts(message, from)) return;
         if (message.kind === 'heard') {
           if (message.id !== undefined) unheard = unheard.filter((one) => one.id !== message.id);
           else {
@@ -728,6 +738,8 @@ export interface SessionWorld {
       that keeps neither turns nobody away and asks for no mark again. */
   chairs?(): Chairs | null;
   marks?: HeardMarks;
+  /** §203: whose word a seat takes for the DM's. Without it, anybody's. */
+  dm?(): KnownDm | null;
 }
 
 const TAKEN = 'Another device is in this chair. The DM can let you have it.';
@@ -760,6 +772,10 @@ export interface SessionEvents {
   onHello?(): void;
   /** §193: a device sat in a chair that another one holds. Host-side only. */
   onChairAsk?(ask: ChairAsk): void;
+  /** §203: what the relay calls this device. */
+  onNamed?(name: string): void;
+  /** §203: a device that is not the DM's spoke as the DM. Seat-side only. */
+  onOtherDm?(name: string): void;
   /** §172: a ping, a line, a roll or a question about one. */
   onTalk?(talk: Talk): void;
   /** §191: something for the journal, or asked of it. */
@@ -818,6 +834,21 @@ export function tableSession(
     }
   };
 
+  /** §203: whether to listen. On the DM's own screen nothing needs asking,
+      since it takes no DM's word (§94), and an old relay cannot answer. */
+  const trusts = (message: TableMessage, from: string | undefined): boolean => {
+    const dm = from === undefined || role === 'host' || !dmsWord(message) ? null : world.dm?.();
+    if (from === undefined || !dm) return true;
+    const known = dm.who();
+    if (known === undefined) {
+      // Learned at the table only: this may be the DM, still on the menu.
+      if (role === 'seat' && from) dm.follow(from);
+      return true;
+    }
+    if (known !== from && role === 'seat') events.onOtherDm?.(from);
+    return known === from;
+  };
+
   const line =
     wire !== undefined
       ? wire
@@ -825,7 +856,7 @@ export function tableSession(
         ? relayWire(relay, sayAgain, (up) => {
             relayUp = up;
             events.onStatus?.(up);
-          })
+          }, { trusts, mine: (name) => events.onNamed?.(name) })
         : broadcastWire();
   if (!line) return null;
 

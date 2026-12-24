@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { chairsAt, deviceSecret } from './chairs';
+import { chairsAt, deviceSecret, dmAt } from './chairs';
 import type { ChairAsk } from './chairs';
 import { heardMarks } from './heardMarks';
 import { hpNow } from './play';
@@ -191,6 +191,7 @@ describe('what a device is known by', () => {
     expect(deviceSecret()).toBe(mine);
     chairsAt(room).give('c0', 'phone');
     heardMarks().add('m1');
-    expect(JSON.stringify(await exportAll())).not.toMatch(/device|chairs|heard-marks/);
+    dmAt(room).follow('laptop');
+    expect(JSON.stringify(await exportAll())).not.toMatch(/device|chairs|laptop|heard-marks/);
   });
 });
