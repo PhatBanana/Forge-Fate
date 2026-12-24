@@ -1,4 +1,5 @@
 import { AGONIZING_BLAST, warlockDamageCantrip } from '../engine/agonizingBlast';
+import { LANDS_2014, land2014Of, landName } from '../data/landSpells';
 import { subclassName, subclassesFor } from '../data/classes';
 import { SKILLS } from '../data/skills';
 import type { SkillId } from '../data/skills';
@@ -154,6 +155,24 @@ export function rankedStepFor(
           entry.classId === classId ? { ...entry, subclassId: id } : entry,
         ),
       }),
+    };
+  }
+
+  if (choice.id === 'circle-land') {
+    return {
+      foot: 'Your land grants always-prepared spells as you gain Druid levels.',
+      picks: LANDS_2014.map((land) => ({
+        id: land,
+        name: landName(land),
+        source: 'SRD 5.1',
+        score: null,
+        headline: '',
+        reasons: [],
+      })),
+      apply: (id) => {
+        const landCircle = land2014Of(id);
+        return landCircle ? { ...build, landCircle } : null;
+      },
     };
   }
 

@@ -1,4 +1,5 @@
 import { AGONIZING_BLAST, agonizingChoices, warlockDamageCantrip } from '../engine/agonizingBlast';
+import { LANDS_2014, land2014Of, landName } from '../data/landSpells';
 import { useRovingTabs } from './useRovingTabs';
 import { signed } from '../format';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -956,6 +957,18 @@ export function BuilderTab({
                     ]}
                   />
                   </div>
+                )}
+                {build.ruleset === '2014' && klass.id === 'druid' && subclass?.id === 'land'
+                  && entry.level >= subclassLevelFor(klass, build.ruleset) && (
+                  <Select
+                    label="Circle land"
+                    value={build.landCircle ?? ''}
+                    onChange={(land) => patch({ landCircle: land2014Of(land) })}
+                    options={[
+                      { value: '', label: 'Choose a land' },
+                      ...LANDS_2014.map((land) => ({ value: land, label: landName(land) })),
+                    ]}
+                  />
                 )}
                 {subclass && (
                   <p className="subclass-note">

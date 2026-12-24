@@ -54,7 +54,7 @@ export const viewOf = (roster: Roster, ruleset: Ruleset = '2014'): FightView => 
   monsterById: (id) => monsterFixture.get(id),
   buildOf: (rosterId) => {
     const entry = roster.entries.find((e) => e.id === rosterId);
-    return entry ? deriveBuild(entry.build) : undefined;
+    return entry ? deriveBuild(entry.build, entry.play.landCircle) : undefined;
   },
   ruleset,
 });

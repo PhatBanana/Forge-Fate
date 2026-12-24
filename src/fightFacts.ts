@@ -1,3 +1,4 @@
+import { LAND_RESISTANCE, land2024Of, landDruidLevel } from './data/landSpells';
 import { GRAPPLED } from './engine/grapple';
 import { monsterMod } from './data/monsters';
 import type { Monster } from './data/monsters';
@@ -179,10 +180,21 @@ export const isDisengaged = (view: FightView, c: Combatant): boolean =>
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
   c.kind === 'monster' ? !!c.reactionSpent : !!playOf(view, c.rosterId)?.turn.reaction;
 
-/** What they resist, ignore or take double from: a stat block's, or what
-    Rage gives a character. */
+export function hasNaturesWard(view: FightView, c: Combatant): boolean {
+  const ctx = c.kind === 'character' ? view.buildOf(c.rosterId) : undefined;
+  return !!ctx && landDruidLevel(ctx.slices, ctx.build.ruleset) >= 10;
+}
+
+/** What they resist, ignore or take double from. */
 export function defencesOf(view: FightView, c: Combatant): Defences {
-  if (c.kind !== 'monster') return ragingAs(view, c) ? RAGE_RESISTS : {};
+  if (c.kind !== 'monster') {
+    const rage = ragingAs(view, c) ? RAGE_RESISTS : {};
+    const ctx = view.buildOf(c.rosterId);
+    if (!ctx || landDruidLevel(ctx.slices, ctx.build.ruleset) < 10) return rage;
+    if (ctx.build.ruleset === '2014') return { ...rage, immune: ['poison'] };
+    const land = land2024Of(playOf(view, c.rosterId)?.landCircle);
+    return { resist: [...(rage.resist ?? []), LAND_RESISTANCE[land]] };
+  }
   const monster = view.monsterById(c.monsterId);
   return monster
     ? { resist: monster.resist, immune: monster.immune, vulnerable: monster.vulnerable }

@@ -52,7 +52,7 @@ function rivalConcentration(ctx: BuildContext, spell: Spell): number {
 }
 
 export function scoreSpell(spell: Spell, ctx: BuildContext): SpellSuggestion {
-  const taken = ctx.build.spellIds.includes(spell.id);
+  const taken = ctx.spellcasting.chosen.some((s) => s.id === spell.id);
   const granted = ctx.spellcasting.granted.some((s) => s.id === spell.id);
 
   if (spell.base === undefined) {
@@ -118,7 +118,10 @@ function levelLabel(level: number): string {
 export function spellGroups(ctx: BuildContext): SpellGroup[] {
   const byLevel = new Map<number, SpellSuggestion[]>();
 
-  for (const spell of ctx.spellcasting.available) {
+  const available = new Map(ctx.spellcasting.available.map((spell) => [spell.id, spell]));
+  for (const spell of ctx.spellcasting.granted) available.set(spell.id, spell);
+
+  for (const spell of available.values()) {
     const suggestion = scoreSpell(spell, ctx);
     const bucket = byLevel.get(spell.level) ?? [];
     bucket.push(suggestion);

@@ -1,3 +1,5 @@
+import { landSpellIds } from '../data/landSpells';
+import type { Land2024 } from '../data/landSpells';
 import type { Ability, Build, ClassId, Ruleset } from '../types';
 import {
   CANTRIPS_KNOWN,
@@ -126,6 +128,7 @@ export interface SpellcastingResult extends SpellSlots {
 }
 
 export interface SpellcastingInput {
+  landCircle?: Land2024;
   build: Build;
   slices: ClassSlice[];
   mods: Record<Ability, number>;
@@ -369,7 +372,7 @@ export function availableSpells(slices: ClassSlice[], ruleset: Ruleset): Spell[]
 }
 
 export function computeSpellcasting(input: SpellcastingInput): SpellcastingResult {
-  const { build, slices, mods, proficiency, focus } = input;
+  const { build, slices, mods, proficiency, focus, landCircle } = input;
   const notes: string[] = [];
 
   const slots = computeSlots(slices, build.ruleset);
@@ -406,7 +409,14 @@ export function computeSpellcasting(input: SpellcastingInput): SpellcastingResul
   const available = availableSpells(slices, build.ruleset);
   const availableIds = new Set(available.map((s) => s.id));
 
-  const chosen = build.spellIds
+  const landIds = landSpellIds(slices, build.ruleset, build.ruleset === '2014' ? build.landCircle : landCircle);
+  // Circle spells use the Druid's casting ability, even if another class has the spell.
+  const circle = landIds.flatMap((id): Spell[] => {
+    const spell = spellById(id, build.ruleset);
+    return spell ? [{ ...spell, classes: ['druid'] }] : [];
+  });
+  const circleIds = new Set(circle.map((spell) => spell.id));
+  const chosen = build.spellIds.filter((id) => !circleIds.has(id))
     .map((id) => spellById(id, build.ruleset))
     .filter(Boolean) as Spell[];
   const illegal = chosen.filter((s) => !availableIds.has(s.id));
@@ -417,7 +427,10 @@ export function computeSpellcasting(input: SpellcastingInput): SpellcastingResul
     thing there, and the build review is the place to say so, not this list.
   */
   const chosenIds = new Set(chosen.map((s) => s.id));
-  const granted = grantedSpells(slices, build.ruleset).filter((s) => !chosenIds.has(s.id));
+  const granted = [
+    ...grantedSpells(slices, build.ruleset).filter((s) => !chosenIds.has(s.id) && !circleIds.has(s.id)),
+    ...circle,
+  ];
   const castable = [...granted, ...chosen];
 
   const learnedFrom = build.spellSources ?? {};

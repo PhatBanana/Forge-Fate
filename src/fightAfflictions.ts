@@ -10,7 +10,7 @@ import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn, ragingAs } from './fightFacts';
+import { conditionsOf, defencesOf, hasNaturesWard, hpNowIn, ragingAs } from './fightFacts';
 import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
@@ -84,7 +84,8 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
     // Every species in either edition is a humanoid.
     const race = view.buildOf(c.rosterId)?.race;
     const awake = /^elf\b/.test(race?.id ?? '') || race?.traits.some((t) => /immune to magical sleep|no need to [^.]*sleep/.test(t.text));
-    return hold.sleepless && awake ? 'does not sleep' : null;
+    if (hold.sleepless && awake) return 'does not sleep';
+    return landing(view, c, hold).length ? null : `immune to being ${listed(hold.conditions.slice(0, 1))}`;
   }
   const monster = view.monsterById(c.monsterId);
   if (!monster) return null;
@@ -106,10 +107,15 @@ function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'condition
   if (c.kind !== 'monster') {
     const ctx = ragingAs(view, c);
     const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play;
+    const immune = new Set<string>();
     // §183: neither edition's Mindless Rage lets these two in.
-    return ctx && play && isMindless(ctx, play)
-      ? hold.conditions.filter((id) => id !== 'charmed' && id !== 'frightened')
-      : hold.conditions;
+    if (ctx && play && isMindless(ctx, play)) {
+      immune.add('charmed');
+      immune.add('frightened');
+    }
+    if (hasNaturesWard(view, c)) immune.add('poisoned');
+    if (hold.together && immune.has(hold.conditions[0])) return [];
+    return hold.conditions.filter((id) => !immune.has(id));
   }
   const immune = view.monsterById(c.monsterId)?.conditionImmunities ?? [];
   if (hold.together && immune.includes(hold.conditions[0])) return [];

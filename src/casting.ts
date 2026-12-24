@@ -34,7 +34,7 @@ export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus'): Spell[] 
     ? [
         // A book caster's cantrips are not "prepared" - they are simply
         // known, and dropping them would take Fire Bolt off the menu.
-        ...casting.castable.filter((s) => s.level === 0),
+        ...casting.chosen.filter((s) => s.level === 0),
         ...casting.granted,
         ...casting.prepared,
       ]

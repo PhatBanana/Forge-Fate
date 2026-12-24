@@ -7,6 +7,8 @@ import coreFixture from './srd/srd-2014-core.json';
 import classLevelsFixture from './srd/srd-2014-class-levels.json';
 import weapon2024Fixture from './srd/srd-2024-weapons.json';
 import subclass2024Fixture from './srd/srd-2024-subclasses.json';
+import landFixture from './srd/srd-land-spells.json';
+import { LAND_RESISTANCE, LAND_SPELLS_2014, LAND_SPELLS_2024 } from './landSpells';
 import invocationFixture from './srd/srd-invocations.json';
 import { optionsFor } from './classOptions';
 import { spellById } from './spells2024';
@@ -141,10 +143,6 @@ const EXPECTED_SOURCE: Record<string, string> = {
   'subclassSpells:life 7:spells':
     'dnd5eapi lists only Death Ward at Cleric 7. The PHB and the SRD document '
     + 'both give the Life Domain Guardian of Faith there too, so the book wins.',
-  'subclassSpells:land:missing':
-    "Circle of the Land's spells depend on which land you picked, and the app "
-    + 'does not model that choice. dnd5eapi flattens all seven lands into one '
-    + 'list, so granting it would hand a coastal Druid the mountain spells.',
 };
 
 /** Normalised the same way findings are, so the keys can be written readably. */
@@ -591,9 +589,7 @@ interface SrdSubclass2014 {
 }
 
 /**
- * The spells a subclass hands over. Four of the twelve SRD subclasses have a
- * list and the app grants three of them - Circle of the Land is a choice the
- * app does not model, which is recorded above rather than silently skipped.
+ * Fixed subclass spell lists. The land tables are audited by land below.
  */
 describe('the 2014 subclass spell lists against SRD 5.1', () => {
   const srd = records<{ subclasses: Record<string, SrdSubclass2014> }>(coreFixture).subclasses;
@@ -602,7 +598,7 @@ describe('the 2014 subclass spell lists against SRD 5.1', () => {
     const findings: Finding[] = [];
     for (const [subclassKey, entry] of Object.entries(srd)) {
       const levels = Object.keys(entry.spells);
-      if (!levels.length) continue;
+      if (!levels.length || subclassKey === 'land') continue;
 
       const klass = CLASSES.find((c) => c.id === entry.class);
       const sub = klass?.subclasses.find((s) => key(s.name) === subclassKey)
@@ -720,10 +716,35 @@ describe('the 2024 subclass spell lists against SRD 5.2', () => {
     }
   });
 
-  it('claims no other list, since no other has a source', () => {
+  it('claims only the printed fixed lists', () => {
     const claimed = CLASSES.flatMap((c) => c.subclasses).filter((s) => s.spells2024).map((s) => s.id);
     expect(claimed.sort()).toEqual(Object.values(IDS).sort());
   });
+});
+
+// ------------------------------------------------------------ Circle of the Land
+
+describe.each(RULESETS)('the %s Circle of the Land spells against the SRD', (ruleset) => {
+  it('grants each land its own spells at the printed Druid levels', () => {
+    const tables = ruleset === '2014' ? LAND_SPELLS_2014 : LAND_SPELLS_2024;
+    const mapNames = (table: Record<string, Record<string, string[]>>, nameOf: (value: string) => string) =>
+      Object.fromEntries(Object.entries(table).map(([land, rows]) => [
+        land,
+        Object.fromEntries(Object.entries(rows).map(([level, names]) => [level, names.map(nameOf).sort()])),
+      ]));
+    const ours = mapNames(tables, (id) => {
+      const spell = spellById(id, ruleset);
+      expect(spell, id).toBeDefined();
+      return srdKey(spell!.name);
+    });
+    expect(ours).toEqual(mapNames(landFixture.records[ruleset], srdKey));
+  });
+
+  if (ruleset === '2024') {
+    it("uses the printed Nature's Ward damage types", () => {
+      expect(LAND_RESISTANCE).toEqual(landFixture.records.ward2024);
+    });
+  }
 });
 
 // ------------------------------------------------------------- invocations

@@ -1,3 +1,6 @@
+import { land2024Of, landDruidLevel } from '../data/landSpells';
+import type { Land2024 } from '../data/landSpells';
+import { RestLandSelect } from './RestLandSelect';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Monster, MonsterAbility } from '../data/monsters';
@@ -498,6 +501,7 @@ export function TableTab({
     is one keystroke away, sitting above the block you made it from.
   */
   const monsters = useMemo(() => mergeBestiary(bestiary, srd), [bestiary, srd]);
+  const [restLands, setRestLands] = useState<Partial<Record<string, Land2024>>>({});
   const [query, setQuery] = useState('');
   const [rollHp, setRollHp] = useState(false);
   /*
@@ -1497,7 +1501,7 @@ export function TableTab({
       new Map(
         roster.entries.map((entry) => [
           entry.id,
-          { name: entry.build.name || 'Unnamed', ctx: deriveBuild(entry.build) },
+          { name: entry.build.name || 'Unnamed', ctx: deriveBuild(entry.build, entry.play.landCircle) },
         ]),
       ),
     [roster.entries],
@@ -4573,6 +4577,14 @@ export function TableTab({
    * each rest needs are per character, so they are gathered per character -
    * this is the same call the sheet makes, made in a loop and written once.
    */
+  const landDruids = encounter.combatants.flatMap((c) => {
+    if (c.kind !== 'character') return [];
+    const info = derived.get(c.rosterId);
+    const entry = roster.entries.find((e) => e.id === c.rosterId);
+    return entry && info?.ctx.build.ruleset === '2024' && landDruidLevel(info.ctx.slices, '2024')
+      ? [entry] : [];
+  });
+
   const partyRests = (kind: 'short' | 'long') => {
     let updated = roster;
     for (const c of encounter.combatants) {
@@ -4590,12 +4602,16 @@ export function TableTab({
       const hitDice = Object.fromEntries(
         info.ctx.slices.map((sl) => [sl.klass.id, sl.entry.level]),
       );
+      const chosenLand = kind === 'long' && landDruids.some((druid) => druid.id === entry.id)
+        ? restLands[entry.id] ?? land2024Of(entry.play.landCircle)
+        : undefined;
       const rested =
         kind === 'short'
           ? shortRest(entry.play, shortKeys, custom, easedByShortRest(info.ctx))
-          : longRest(entry.play, hitDice, custom);
+          : longRest(entry.play, hitDice, custom, chosenLand);
       updated = updatePlay(updated, entry.id, rested);
     }
+    if (kind === 'long') setRestLands({});
     /* §90: a short rest during a delve is a breath of the run - counted on
        the strip and in the chapter, in the same write as the rest itself. */
     const enc = activeEncounter(updated);
@@ -4638,6 +4654,14 @@ export function TableTab({
         <button type="button" className="btn btn-sm" onClick={() => partyRests('short')}>
           Short rest
         </button>
+        {landDruids.map((entry) => (
+          <RestLandSelect
+            key={entry.id}
+            label={`${entry.build.name || 'Unnamed'}: land after long rest`}
+            value={restLands[entry.id] ?? land2024Of(entry.play.landCircle)}
+            onChange={(land) => setRestLands((current) => ({ ...current, [entry.id]: land }))}
+          />
+        ))}
         <button type="button" className="btn btn-sm" onClick={() => partyRests('long')}>
           Long rest
         </button>

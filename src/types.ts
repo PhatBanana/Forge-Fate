@@ -1,3 +1,5 @@
+import type { Land2014 } from './data/landSpells';
+
 import type { ArmorCategory } from './data/armor';
 import type { SkillId } from './data/skills';
 import type { WeaponCategory } from './data/weapons';
@@ -630,6 +632,8 @@ export type Condition =
 export type { CarriedGear, Coins } from './engine/inventory';
 
 export interface Build {
+  /** The land chosen when joining the 2014 Circle of the Land. */
+  landCircle?: Land2014;
   name: string;
   ruleset: Ruleset;
   raceId: string;
