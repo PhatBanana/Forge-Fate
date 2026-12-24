@@ -5591,6 +5591,21 @@ input.pcard-amount {
   color: rgba(242, 237, 226, 0.6);
 }
 
+/* §175: a drawer of brushes, two abreast so an open one still fits. */
+.dgn-drawer {
+  display: grid;
+  gap: 5px;
+}
+
+.dgn-drawer > summary {
+  cursor: pointer;
+  padding: 3px 0;
+}
+
+.dgn-drawer > .brush {
+  width: 100%;
+}
+
 /* The brushes wear the battle's glass rather than the page's panel colour -
    the same move §36 made on the command bar, for the same reason. */
 .dgn-rail .brush {
@@ -7947,7 +7962,8 @@ input.pcard-amount {
     app's paper.
 */
 /* §171: no drawing to keep the shape of, so the 3D board takes all of it. */
-.btl-stage .map-stage .board3d {
+.btl-stage .map-stage .board3d,
+.dgn-stage .map-stage .board3d {
   width: 100cqw;
   height: 100cqh;
   max-width: none;

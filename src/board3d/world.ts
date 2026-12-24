@@ -35,6 +35,8 @@ import type { LabelLine } from './labels';
 
 export interface WorldProps extends MapCoreProps {
   theme: 'light' | 'dark';
+  /** §175: the workshop's own view: armed traps and hidden rooms marked. */
+  authoring?: boolean;
   /** Somebody asked for no motion: everything arrives instead of travelling. */
   still: boolean;
 }
@@ -290,12 +292,19 @@ export class World {
     this.ground = ground;
     for (const group of [this.land, ...this.whole, ...this.curbs]) empty(group);
 
+    // Only the workshop is ever handed a hidden room to draw.
+    const hidden = new Set<string>();
+    for (const room of props.authoring ? dungeon.rooms.filter((r) => r.hidden) : []) {
+      for (let x = room.x; x < room.x + room.w; x++) {
+        for (let y = room.y; y < room.y + room.h; y++) hidden.add(`${x},${y}`);
+      }
+    }
     const shades = new Map<string, Color>();
     const shade = (key: string) =>
       kept(shades, key, () => {
         const tint = new Color(1, 1, 1);
         if (gloom[key]) tint.multiply(GLOOM[gloom[key]]);
-        if (fog && !fog.visible.has(key)) tint.multiply(KNOWN);
+        if ((fog && !fog.visible.has(key)) || hidden.has(key)) tint.multiply(KNOWN);
         return tint;
       });
     const stand = (group: Group, mesh: Mesh, casts = true) => {
@@ -359,9 +368,10 @@ export class World {
 
     for (const trap of dungeon.traps) {
       const key = keyOf(trap);
-      if (!sprung.includes(key) || (fog && !fog.explored.has(key))) continue;
+      const set = !sprung.includes(key);
+      if ((set && !props.authoring) || (fog && !fog.explored.has(key))) continue;
       for (const turn of [Math.PI / 4, -Math.PI / 4]) {
-        const bar = new Mesh(this.solid('spring', () => new BoxGeometry(0.9, 0.04, 0.09)), this.flat(0xb3261e, 1));
+        const bar = new Mesh(this.solid('spring', () => new BoxGeometry(0.9, 0.04, 0.09)), this.flat(set ? 0xd98a2b : 0xb3261e, 1));
         bar.position.set(trap.x + 0.5, ground.floorAt(trap) + 0.03, trap.y + 0.5);
         bar.rotation.y = turn;
         this.land.add(bar);

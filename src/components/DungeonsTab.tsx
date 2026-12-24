@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmButton } from './shared';
 import { DungeonMap } from './DungeonMap';
+import { Board3D } from './Board3D';
+import type { Lens } from './Board3D';
+import { canUseWebGl } from '../engine/gl/context';
 import { toggleHidden, toggleTrap } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, record, recordStep, redo, undo } from '../undo';
 import type { History } from '../undo';
@@ -27,7 +30,7 @@ import type { DungeonLayout, MapSize } from '../engine/dungeon';
 import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
 import type { Camera } from '../engine/camera';
 import { TERRAIN, paint, step } from '../terrain';
-import type { TerrainKind } from '../terrain';
+import type { TerrainInfo, TerrainKind } from '../terrain';
 import type { Square } from '../encounter';
 import {
   loadDungeons,
@@ -151,8 +154,7 @@ export function DungeonsTab({
     the camera the same keys the battle has had since §34.4 - and that is this
     file's honest comment finally answered rather than restated. It said full
     parity was a roadmap question; the answer is *most of it*. WASD pans,
-    +/-/0 zoom and fit. Not Q and E: rotation belongs to the tactical view,
-    and the editor is one top-down drawing surface with nothing to rotate.
+    +/-/0 zoom and fit, and since §175 Q and E turn the 3D board.
 
     No dependency array, the same as the battle's handler: the listener closes
     over `history` and `draft`, and a stale one would step back to a map two
@@ -181,26 +183,32 @@ export function DungeonsTab({
       const STEP = 0.15;
       switch (e.key.toLowerCase()) {
         case 'w':
-          setCamera((c) => panBy(c, 0, -STEP));
+          pan(0, -STEP);
           break;
         case 's':
-          setCamera((c) => panBy(c, 0, STEP));
+          pan(0, STEP);
           break;
         case 'a':
-          setCamera((c) => panBy(c, -STEP, 0));
+          pan(-STEP, 0);
           break;
         case 'd':
-          setCamera((c) => panBy(c, STEP, 0));
+          pan(STEP, 0);
+          break;
+        case 'q':
+          lens.current?.turn(-Math.PI / 4);
+          break;
+        case 'e':
+          lens.current?.turn(Math.PI / 4);
           break;
         case '0':
-          setCamera(WHOLE_MAP);
+          fitView();
           break;
         default:
           // `=` is the unshifted key `+` lives on, and `_` the one `-` does.
           if (e.key === '+' || e.key === '=') {
-            setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.3) }));
+            zoomBy(1.3);
           } else if (e.key === '-' || e.key === '_') {
-            setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.3 }));
+            zoomBy(1 / 1.3);
           }
       }
     };
@@ -253,6 +261,18 @@ export function DungeonsTab({
     screen arrived pre-zoomed to wherever its author last painted.
   */
   const [camera, setCamera] = useState<Camera>(WHOLE_MAP);
+  /* §175: the same tools on the same squares, on the plan or on the board. */
+  const [solid, setSolid] = useState(false);
+  const lens = useRef<Lens | null>(null);
+  const zoomBy = (by: number) => {
+    if (solid) lens.current?.zoom(by);
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
+  };
+  const fitView = () => (solid ? lens.current?.fit() : setCamera(WHOLE_MAP));
+  const pan = (right: number, down: number) => {
+    if (solid) lens.current?.pan(right, -down);
+    else setCamera((c) => panBy(c, right, down));
+  };
 
   const dungeon = useMemo(
     () => dungeonFrom(draft.mapSeed, draft.mapSize, draft.mapRooms, draft.layout),
@@ -412,24 +432,51 @@ export function DungeonsTab({
     { id: 'erase-arch', label: 'Erase', title: 'Click to remove — a door first, then the room under the click, then any corridor through it.' },
   ];
 
-  const brushes: { id: TerrainKind | 'raise' | 'lower'; label: string; title: string }[] = [
-    ...TERRAIN.map((t) => ({
-      id: t.kind,
-      label: t.label,
-      title: t.blocksSight
-        ? `${t.label} — blocks sight`
-        : t.difficult
-          ? `${t.label} — difficult ground, shown not policed`
-          : t.label,
-    })),
-    { id: 'raise', label: 'Raise +', title: 'Raise a square one step. A ledge is +1.' },
-    { id: 'lower', label: 'Lower −', title: 'Lower a square one step. A pit is −1.' },
-  ];
+  const does = (t: TerrainInfo): string =>
+    [
+      t.label,
+      ...(t.blocksMovement ? ['in the way'] : []),
+      ...(t.blocksSight ? ['blocks sight'] : []),
+      ...(t.difficult ? ['difficult ground'] : []),
+      ...(t.kind === 'stairs' ? ['going up them is not a climb'] : []),
+    ].join(' — ');
+  const drawers = (['Ground', 'Obstacles', 'Furniture'] as const).map((drawer) => ({
+    drawer,
+    brushes: [
+      ...TERRAIN.filter((t) => t.drawer === drawer).map((t) => ({
+        id: t.kind as TerrainKind | 'raise' | 'lower',
+        label: t.label,
+        title: does(t),
+      })),
+      ...(drawer === 'Ground'
+        ? [
+            { id: 'raise' as const, label: 'Raise +', title: 'Raise a square one step. A ledge is +1.' },
+            { id: 'lower' as const, label: 'Lower −', title: 'Lower a square one step. A pit is −1.' },
+          ]
+        : []),
+    ],
+  }));
 
   return (
     <div className="dgn">
       <div className="dgn-stage">
         <div className="map-stage">
+          {solid ? (
+            <Board3D
+              dungeon={dungeon}
+              authoring
+              tokens={denizenTokens}
+              terrain={draft.terrain}
+              elevation={draft.elevation}
+              zones={ghost}
+              onPaint={paintAt}
+              onPaintEnd={paintEnd}
+              onHover={setHover}
+              cursor={brush ? hover : null}
+              strokes={!!brush}
+              lens={lens}
+            />
+          ) : (
           <DungeonMap
             dungeon={dungeon}
             /* §81: the author's view - hidden rooms dashed, every trap marked.
@@ -446,39 +493,54 @@ export function DungeonsTab({
             camera={camera}
             onCamera={setCamera}
           />
+          )}
           {/* §77 called this a *subset* of the battle's camera cluster and
               said full parity was a roadmap question. §85 answered it: the
               keys are here now - WASD pans, +/-/0 zoom and fit, the same as
-              the board. What stays absent stays absent on purpose. Plan and
-              Tactical, Rotate and Classic are views of a scene with depth;
-              this is one top-down drawing surface, and there is nothing here
-              to rotate or to look at from another angle. */}
+              the board. §175 added the 3D board, because a room is easier to
+              furnish when you can see it. Tactical and Classic stay away:
+              they are ways to watch a fight. */}
           <div className="hud-cam">
+            {canUseWebGl() && (
+              <div className="seg" role="group" aria-label="Map view">
+                <button type="button" className={solid ? '' : 'is-on'} aria-pressed={!solid} onClick={() => setSolid(false)}>
+                  Plan
+                </button>
+                <button
+                  type="button"
+                  className={solid ? 'is-on' : ''}
+                  aria-pressed={solid}
+                  aria-label="3D view"
+                  title="Build on the 3D board. Right-drag to turn it, Q and E do the same."
+                  onClick={() => setSolid(true)}
+                >
+                  3D
+                </button>
+              </div>
+            )}
             <div className="hud-cam-row">
               <div className="seg">
                 <button
                   type="button"
-                  onClick={() => setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.3 }))}
-                  disabled={camera.scale <= 1}
+                  onClick={() => zoomBy(1 / 1.3)}
+                  disabled={!solid && camera.scale <= 1}
                   aria-label="Zoom out"
                 >
                   −
                 </button>
-                <button type="button" onClick={() => setCamera(WHOLE_MAP)} aria-label="Fit the whole map">
+                <button type="button" onClick={fitView} aria-label="Fit the whole map">
                   Fit
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.3) }))
-                  }
-                  disabled={camera.scale >= MAX_SCALE}
+                  onClick={() => zoomBy(1.3)}
+                  disabled={!solid && camera.scale >= MAX_SCALE}
                   aria-label="Zoom in"
                 >
                   +
                 </button>
               </div>
-              <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>
+              {!solid && <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>}
             </div>
           </div>
 
@@ -502,7 +564,7 @@ export function DungeonsTab({
                     ? 'Click or drag to paint · painting the same thing again removes it'
                     : 'Pick a tool to start building'}
             {' · '}
-            right-drag or wheel moves the camera
+            {solid ? 'right-drag turns the board, wheel comes closer' : 'right-drag or wheel moves the camera'}
           </div>
         </div>
 
@@ -547,18 +609,23 @@ export function DungeonsTab({
               />
             </label>
           )}
-          <h2 className="dgn-rail-title">Brushes</h2>
-          {brushes.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              className={`brush ${brush === b.id ? 'is-on' : ''}`}
-              aria-pressed={brush === b.id}
-              title={b.title}
-              onClick={() => setBrush(brush === b.id ? null : b.id)}
-            >
-              {b.label}
-            </button>
+          {/* §175: twenty-seven brushes are three drawers and not a list. */}
+          {drawers.map(({ drawer, brushes }) => (
+            <details key={drawer} className="dgn-drawer" open={drawer === 'Ground'}>
+              <summary className="dgn-rail-title">{drawer}</summary>
+              {brushes.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`brush ${brush === b.id ? 'is-on' : ''}`}
+                  aria-pressed={brush === b.id}
+                  title={b.title}
+                  onClick={() => setBrush(brush === b.id ? null : b.id)}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </details>
           ))}
           {/* §84: a way back for the drawing, in the rail with the tools that
               need one. A whole stroke is one step, because `record` coalesces

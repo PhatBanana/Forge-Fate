@@ -47,6 +47,9 @@ interface Board3DProps extends MapCoreProps {
   lens?: RefObject<Lens | null>;
   /** Dragging over the ground paints instead of turning the board. */
   strokes?: boolean;
+  /** §175: the workshop's view, and the end of a stroke, for its tools. */
+  authoring?: boolean;
+  onPaintEnd?: () => void;
   /** Only for the fallback, which can face four ways. */
   orientation?: number;
 }
@@ -68,15 +71,15 @@ type Hold =
   | { kind: 'turn' }
   | { kind: 'slide' };
 
-function Stage({ lens, strokes = false, onDead, ...props }: Board3DProps & { onDead: () => void }) {
+function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props }: Board3DProps & { onDead: () => void }) {
   const { dungeon, tokens = [], fog, focus, onMove, onPaint, onHover, onTokenClick, onTokenOpen } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
   const [ready, setReady] = useState(false);
   const still = useReducedMotion();
   const theme = useTheme();
-  const latest = useRef({ props, still, theme });
-  latest.current = { props, still, theme };
+  const latest = useRef({ props: { ...props, authoring }, still, theme });
+  latest.current = { props: { ...props, authoring }, still, theme };
 
   // ----------------------------------------------------------- the camera
   /*
@@ -188,7 +191,7 @@ function Stage({ lens, strokes = false, onDead, ...props }: Board3DProps & { onD
   // Every render: the world works out what is new.
   useEffect(() => {
     if (!world.current) return;
-    world.current.update({ ...props, theme, still }, performance.now());
+    world.current.update({ ...props, authoring, theme, still }, performance.now());
     draw();
   });
 
@@ -287,6 +290,7 @@ function Stage({ lens, strokes = false, onDead, ...props }: Board3DProps & { onD
       pinch.current = spread();
       // The second finger makes it a look, whatever the first had begun.
       if (pinch.current) {
+        if (hold.current?.kind === 'paint') onPaintEnd?.();
         hold.current = null;
         return;
       }
@@ -361,6 +365,7 @@ function Stage({ lens, strokes = false, onDead, ...props }: Board3DProps & { onD
     hold.current = null;
     fingers.current.delete(e.pointerId);
     pinch.current = null;
+    if (held?.kind === 'paint') onPaintEnd?.();
     if (!acts || !held) return;
     if (held.kind === 'token' && !held.moved) onTokenClick?.(held.id);
     if (held.kind === 'ground' && held.at) onPaint?.(held.at);
