@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { callerOf } from './keep.mjs';
 import { startRelay } from './server.mjs';
 import { MAX_FRAME, MAX_MEMBERS } from './limits.mjs';
 
@@ -319,5 +320,16 @@ describe('a relay that keeps tables', () => {
     const disabled = await fetch(`http://localhost:${relay.port()}/keep/health`);
     expect(disabled.status).toBe(404);
     expect(disabled.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
+});
+
+describe('who the rate limit counts', () => {
+  const asked = (remoteAddress, forwarded) =>
+    callerOf({ socket: { remoteAddress }, headers: forwarded ? { 'x-forwarded-for': forwarded } : {} });
+  it('is the caller a proxy on this machine names, and only then', () => {
+    expect(asked('127.0.0.1', '1.1.1.1, 9.9.9.9')).toBe('9.9.9.9');
+    expect(asked('::ffff:127.0.0.1', '9.9.9.9')).toBe('9.9.9.9');
+    expect(asked('127.0.0.1')).toBe('127.0.0.1');
+    expect(asked('8.8.8.8', '9.9.9.9')).toBe('8.8.8.8');
   });
 });

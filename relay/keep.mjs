@@ -18,6 +18,19 @@ class RequestError extends Error {
   }
 }
 
+/**
+ * Who is asking. Behind a proxy on the same machine every caller has the
+ * proxy's address, and one noisy stranger would use up everybody's requests;
+ * the proxy adds the real one last. From anywhere else the header is only
+ * what the caller says about themselves, so it is not read.
+ */
+export function callerOf(req) {
+  const from = req.socket.remoteAddress ?? '';
+  if (!/^(127\.|::1$|::ffff:127\.)/.test(from)) return from;
+  const passedOn = String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim();
+  return passedOn.slice(0, 64) || from;
+}
+
 async function readBody(req, limit) {
   if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
     throw new RequestError(415);
@@ -119,7 +132,7 @@ export function keepHandler({
       requests.clear();
       windowEnds = now() + WINDOW;
     }
-    const ip = req.socket.remoteAddress;
+    const ip = callerOf(req);
     const count = requests.get(ip) ?? 0;
     if (count >= requestsPerMinute || (!count && requests.size >= 10_000) || pending >= 32) {
       return reply(res, 429);
