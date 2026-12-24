@@ -244,6 +244,8 @@ export interface EncounterState {
    * one. Travels with the fight for the same reason the seed does.
    */
   mapLayout?: import('./engine/dungeon').DungeonLayout;
+  /** §175: the picture under the grid. The picture itself is kept apart. */
+  mapArt?: import('./mapArt').MapArt;
   /**
    * What the DM painted onto the map - pillars, trees, water, hand-carved
    * floor - keyed by square. On the fight for the same reason the tokens are:

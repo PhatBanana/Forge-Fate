@@ -8,6 +8,8 @@ import { applySeatRoll, isSeatRoll } from './seatRolls';
 import type { SeatRoll } from './seatRolls';
 import { isStepAsk, readBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
+import { isArtCut } from './mapArt';
+import type { ArtCut } from './mapArt';
 
 /**
  * §94: the wire between the table and its seats.
@@ -98,6 +100,10 @@ export type TableMessage =
    * starts takes an initiative roll into the order (see seatRolls.ts).
    */
   | { kind: 'roll'; roll: SeatRoll }
+  /** §175: host → seats - one piece of the map's picture, with whatever the
+      party has not found painted out. Apart from `state`, which goes out on
+      every hit and has a frame to fit in. */
+  | ({ kind: 'art' } & ArtCut)
   /** Seat → host: just joined; answer with state, plans and seats. */
   | { kind: 'hello' };
 
@@ -203,6 +209,7 @@ export function hostApply(
        to the battle screen, which has them. */
     case 'step':
     case 'refused':
+    case 'art':
     case 'hello':
       return {};
   }
@@ -236,6 +243,8 @@ export function seatApply(
     /* §170: another seat's step, or the answer to one - the screen's. */
     case 'step':
     case 'refused':
+    /* §175: pictures are the screen's too. */
+    case 'art':
     case 'hello':
       return {};
   }
@@ -467,6 +476,8 @@ export function isTableMessage(value: unknown): value is TableMessage {
       return isStepAsk(m);
     case 'refused':
       return typeof m.rosterId === 'string' && typeof m.why === 'string';
+    case 'art':
+      return isArtCut(m);
     case 'hello':
       return true;
     default:
@@ -607,6 +618,8 @@ export interface SessionEvents {
   onBoard?(board: PlayersBoard | null): void;
   /** §174: the exact public state sent over the relay. */
   onRelayState?(state: Extract<TableMessage, { kind: 'state' }>): void;
+  /** §175: a piece of the map's picture. Seat-side only. */
+  onArt?(cut: ArtCut): void;
   /** §170: a player wants to walk somewhere. Host-side only. */
   onStep?(ask: StepAsk): void;
   /** §170: the DM's screen said no to somebody. Seat-side only. */
@@ -745,6 +758,7 @@ export function tableSession(
          reaches `seatApply` - the screen is the thing that answers it. */
       if (message.kind === 'call') events.onCall(message.call);
       if (message.kind === 'state') events.onBoard?.(readBoard(message.board));
+      if (message.kind === 'art') events.onArt?.({ map: message.map, at: message.at, src: message.src });
       if (message.kind === 'refused') events.onRefused?.(message.rosterId, message.why);
     }
   });

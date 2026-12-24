@@ -6,6 +6,8 @@ import { hydrateLayout } from './engine/dungeon';
 import type { ElevationMap, TerrainMap } from './terrain';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { newId } from './storage';
+import { hydrateArt } from './mapArt';
+import type { MapArt } from './mapArt';
 import { read, write } from './persist';
 
 /**
@@ -32,6 +34,8 @@ export interface DungeonMapFields {
   elevation?: ElevationMap;
   /** §73: a hand-built architecture. Present, it wins over the generator. */
   layout?: DungeonLayout;
+  /** §175: a picture lying under the grid. */
+  art?: MapArt;
   /**
    * §74: the monsters that live here, saved with the place. An entry with a
    * square is a body standing on it; one without is a wanderer - loaded
@@ -96,6 +100,7 @@ function hydrateSaved(parsed: unknown): SavedDungeon | null {
       terrain: hydrateTerrain(map.terrain),
       elevation: hydrateElevation(map.elevation),
       layout: hydrateLayout(map.layout) ?? undefined,
+      art: hydrateArt(map.art),
       denizens: hydrateDenizens(map.denizens),
     },
   };
@@ -160,6 +165,7 @@ export function applyDungeon(
     mapSize: map.mapSize,
     mapRooms: map.mapRooms,
     mapLayout: map.layout,
+    mapArt: map.art,
     terrain: map.terrain,
     elevation: map.elevation,
     zones: undefined,

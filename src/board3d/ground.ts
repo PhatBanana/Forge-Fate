@@ -43,6 +43,8 @@ export interface GroundInput {
   terrain: TerrainMap;
   elevation: ElevationMap;
   known?: ReadonlySet<string>;
+  /** §175: whether a picture lies on this square. */
+  pictured?: (x: number, y: number) => boolean;
 }
 
 /** A stretch of room wall: the square it belongs to and which side of it. */
@@ -167,10 +169,10 @@ class Sheet {
 }
 
 /** One geometry per surface that is actually on the board. */
-export function meshGround(input: GroundInput, ground: Ground, shade: Shade): Map<Surface, BufferGeometry> {
-  const { dungeon, terrain, elevation } = input;
-  const sheets = new Map<Surface, Sheet>();
-  const sheet = (surface: Surface) => {
+export function meshGround(input: GroundInput, ground: Ground, shade: Shade): Map<Surface | 'picture', BufferGeometry> {
+  const { dungeon, terrain, elevation, pictured } = input;
+  const sheets = new Map<Surface | 'picture', Sheet>();
+  const sheet = (surface: Surface | 'picture') => {
     const found = sheets.get(surface) ?? new Sheet();
     sheets.set(surface, found);
     return found;
@@ -188,7 +190,12 @@ export function meshGround(input: GroundInput, ground: Ground, shade: Shade): Ma
     const cap = surfaceAt(terrain, x, y, dungeon.rooms.length > 0);
     const flat = [[x, y + 1], [x + 1, y + 1], [x + 1, y], [x, y]];
     const uvs = flat.map(([u, v]) => [u / SPAN, -v / SPAN]);
-    sheet(cap).quad(flat.map(([px, pz]) => [px, top, pz]), [0, 1, 0], uvs, tint);
+    // A floor somebody painted on purpose covers the picture; a table on a
+    // pictured floor stands on the picture.
+    if (pictured?.(x, y) && kind !== 'water' && !(kind && LAID[kind])) {
+      const on = flat.map(([u, v]) => [u / dungeon.width, 1 - v / dungeon.height]);
+      sheet('picture').quad(flat.map(([px, pz]) => [px, top, pz]), [0, 1, 0], on, shade(key));
+    } else sheet(cap).quad(flat.map(([px, pz]) => [px, top, pz]), [0, 1, 0], uvs, tint);
     if (kind === 'water') {
       const line = ground.topAt(x, y) - WATER_DROP;
       sheet('water').quad(flat.map(([px, pz]) => [px, line, pz]), [0, 1, 0], uvs, shade(key));

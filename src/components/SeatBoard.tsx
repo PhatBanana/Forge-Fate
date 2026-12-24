@@ -11,6 +11,7 @@ import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera } from '../engine/camera';
 import { isoProjection } from '../engine/iso';
 import type { Camera } from '../engine/camera';
 import { MAP_SIZES } from '../engine/dungeon';
+import type { ArtPiece } from '../mapArt';
 import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
@@ -51,6 +52,7 @@ function framing(known: Set<string> | undefined, width: number, height: number):
  */
 export function SeatBoard({
   board,
+  art,
   rosterId,
   combatantId,
   running,
@@ -58,6 +60,8 @@ export function SeatBoard({
   onStep,
   refusal,
 }: {
+  /** §175: the found pieces of the map's picture. */
+  art?: ArtPiece[];
   board: PlayersBoard;
   rosterId: string;
   /** This seat's token. Absent when the character is not in the fight. */
@@ -160,6 +164,7 @@ export function SeatBoard({
 
   const props: MapCoreProps = {
     dungeon,
+    art,
     terrain: board.terrain,
     elevation: board.elevation,
     sprung: board.sprung,

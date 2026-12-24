@@ -5,6 +5,7 @@ import type { PlayState } from './play';
 import { emptyEncounter, hydrateAfflictions, removeCombatant } from './encounter';
 import type { EncounterState } from './encounter';
 import { hydrateElevation, hydrateTerrain } from './terrain';
+import { hydrateArt } from './mapArt';
 import { hydrateLayout } from './engine/dungeon';
 import { hydrateZones } from './zones';
 import { hydrateFurniture } from './engine/furniture';
@@ -221,6 +222,7 @@ function hydrateEncounter(
     delayed: Array.isArray(parsed.delayed) ? parsed.delayed.filter((id) => present.has(id)) : undefined,
     // §73: a hand-built architecture, believed only as far as it verifies.
     mapLayout: hydrateLayout(parsed.mapLayout) ?? undefined,
+    mapArt: hydrateArt(parsed.mapArt),
     // §81: which secret rooms this party found and which traps it sprang.
     ...hydrateFurniture(parsed),
   };

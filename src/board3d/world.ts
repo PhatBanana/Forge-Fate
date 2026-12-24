@@ -1,7 +1,7 @@
 import {
-  ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide,
+  ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide,
   Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, RingGeometry, Scene, TorusGeometry, Vector3, WebGLRenderer,
+  PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, RingGeometry, Scene, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import type { Object3D, Sprite } from 'three';
 import type { MapCoreProps } from '../components/mapContract';
@@ -10,6 +10,8 @@ import type { Square } from '../encounter';
 import { FOV, eyeOf, facingOf, pickPost, pickSquare, squaresPerPixel, turnTowards } from '../engine/orbit';
 import type { Orbit, Vec3 } from '../engine/orbit';
 import { keyOf } from '../terrain';
+import { openPicture } from '../mapArt';
+import type { ArtPiece } from '../mapArt';
 import { EDGE_H, EDGE_W, CURB_H, SIDES, layGround, meshGround } from './ground';
 import type { Ground } from './ground';
 import { SCENERY, doorway } from './scenery';
@@ -126,6 +128,7 @@ export class World {
   private solids = new Map<string, BufferGeometry>();
   private pictures = new Map<string, HTMLImageElement>();
   private signs = new Map<string, unknown>();
+  private cloth: { texture: CanvasTexture; size: string; drawn: Map<string, string> } | null = null;
   private props: WorldProps | null = null;
   private orbit: Orbit = { x: 0, z: 0, yaw: 0, pitch: 1, dist: 30 };
   private high = 1;
@@ -228,7 +231,9 @@ export class World {
     const { fog } = props;
     // All of them are asked before any is acted on: a change hiding behind
     // an earlier one would otherwise be noticed a render late.
+    this.spread(props);
     const land = [
+      this.changed('art', props.art?.map(({ x, y, w, h }) => [x, y, w, h].join()).join(' ')),
       this.changed('dungeon', props.dungeon),
       this.changed('terrain', JSON.stringify(props.terrain)),
       this.changed('elevation', JSON.stringify(props.elevation)),
@@ -283,11 +288,78 @@ export class World {
     return kept(this.solids, name, make);
   }
 
+  /**
+   * §175: the picture under the map, painted onto one canvas the size of the
+   * grid. A player's arrives in pieces, so only what is new is drawn.
+   */
+  private spread({ art = [], dungeon }: WorldProps) {
+    if (!art.length && !this.cloth) return;
+    const size = `${dungeon.width}/${dungeon.height}`;
+    if (this.cloth?.size !== size) {
+      this.cloth?.texture.dispose();
+      const canvas = document.createElement('canvas');
+      const px = Math.min(64, Math.floor(4096 / Math.max(dungeon.width, dungeon.height)));
+      canvas.width = dungeon.width * px;
+      canvas.height = dungeon.height * px;
+      const texture = new CanvasTexture(canvas);
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 8;
+      this.cloth = { texture, size, drawn: new Map() };
+      const cloth = this.surfaces.get('picture');
+      if (cloth) cloth.map = texture;
+    }
+    const cloth = this.cloth!;
+    const context = cloth.texture.image.getContext('2d');
+    if (!context) return;
+    const px = cloth.texture.image.width / dungeon.width;
+    const wipe = ({ x, y, w, h }: Omit<ArtPiece, 'src'>) => {
+      context.fillStyle = '#b9ad90';
+      context.fillRect(x * px, y * px, w * px, h * px);
+      cloth.texture.needsUpdate = true;
+    };
+    const here = new Set<string>();
+    for (const piece of art) {
+      const { src, x, y, w, h } = piece;
+      const place = [x, y, w, h].join();
+      here.add(place);
+      if (cloth.drawn.get(place) === src) continue;
+      if (!cloth.drawn.has(place)) wipe(piece);
+      cloth.drawn.set(place, src);
+      openPicture(src).then(
+        (image) => {
+          // It may have been replaced while it was opening.
+          if (this.cloth !== cloth || cloth.drawn.get(place) !== src) return;
+          context.drawImage(image, x * px, y * px, w * px, h * px);
+          cloth.texture.needsUpdate = true;
+          this.wake();
+        },
+        () => undefined,
+      );
+    }
+    for (const place of [...cloth.drawn.keys()]) {
+      if (here.has(place)) continue;
+      cloth.drawn.delete(place);
+      const [x, y, w, h] = place.split(',').map(Number);
+      wipe({ x, y, w, h });
+    }
+  }
+
+  private pictureSurface(): MeshStandardMaterial {
+    return kept(
+      this.surfaces,
+      'picture',
+      () => new MeshStandardMaterial({ map: this.cloth?.texture, vertexColors: true, roughness: 1 }),
+    );
+  }
+
   // ------------------------------------------------------------- the land
 
   private buildLand(props: WorldProps) {
     const { dungeon, terrain = {}, elevation = {}, fog, gloom = {}, sprung = [] } = props;
-    const input = { dungeon, terrain, elevation, known: fog?.explored };
+    const { art } = props;
+    const pictured = (x: number, y: number) =>
+      !!art?.some((p) => x + 0.5 >= p.x && y + 0.5 >= p.y && x + 0.5 < p.x + p.w && y + 0.5 < p.y + p.h);
+    const input = { dungeon, terrain, elevation, known: fog?.explored, pictured };
     const ground = layGround(input);
     this.ground = ground;
     for (const group of [this.land, ...this.whole, ...this.curbs]) empty(group);
@@ -314,7 +386,7 @@ export class World {
     };
 
     for (const [surface, geometry] of meshGround(input, ground, shade)) {
-      const mesh = new Mesh(geometry, this.surface(surface));
+      const mesh = new Mesh(geometry, surface === 'picture' ? this.pictureSurface() : this.surface(surface));
       mesh.userData.own = true;
       stand(this.land, mesh, surface !== 'water');
     }
@@ -827,6 +899,8 @@ export class World {
       material.dispose();
     }
     for (const material of this.flats.values()) material.dispose();
+    this.cloth?.texture.dispose();
+    this.cloth = null;
     this.glowing.dispose();
     for (const geometry of this.solids.values()) geometry.dispose();
     this.renderer.dispose();

@@ -7,6 +7,7 @@ import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import { ROSTER_KEY } from './storage.ts'
 import { flush, hydrate } from './persist.ts'
 import { loadOriginals } from './originals.ts'
+import { sweepArt } from './mapArt.ts'
 
 /*
   Storage is read once, here, before anything renders.
@@ -36,6 +37,7 @@ await hydrate()
   question only the whole chain can answer.
 */
 loadOriginals()
+void sweepArt()
 
 /*
   A page being closed may be holding writes that have not been carried across

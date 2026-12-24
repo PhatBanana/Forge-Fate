@@ -4,6 +4,8 @@ import { DungeonMap } from './DungeonMap';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
+import { artOf, hydrateArt, sizeFor, takeArt } from '../mapArt';
+import type { MapArt } from '../mapArt';
 import { toggleHidden, toggleTrap } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, record, recordStep, redo, undo } from '../undo';
 import type { History } from '../undo';
@@ -261,6 +263,31 @@ export function DungeonsTab({
     screen arrived pre-zoomed to wherever its author last painted.
   */
   const [camera, setCamera] = useState<Camera>(WHOLE_MAP);
+  const art = useMemo(() => artOf(draft.art), [draft.art]);
+  const chooser = useRef<HTMLInputElement>(null);
+  const [artNote, setArtNote] = useState<string | null>(null);
+  const layArt = async (file: File | undefined) => {
+    if (!file) return;
+    setArtNote('Reading the picture…');
+    const taken = await takeArt(file, MAP_SIZES[draft.mapSize].width);
+    setArtNote(taken.ok ? null : taken.error);
+    if (!taken.ok) return;
+    setDraft((prev) => ({
+      ...prev,
+      art: taken.art,
+      // The picture has the rooms on it already, so the generator's would lie
+      // across them. Rooms somebody drew by hand are left alone.
+      ...(prev.layout ? {} : { mapRooms: 0, mapSize: sizeFor(taken.art.w, taken.art.h) }),
+    }));
+  };
+  const moveArt = (change: Partial<MapArt>) =>
+    setDraft((prev) => {
+      if (!prev.art) return prev;
+      const next = { ...prev.art, ...change };
+      // One width, and the height follows, or the squares stop being square.
+      next.h = Math.round(((next.w * prev.art.h) / prev.art.w) * 100) / 100;
+      return { ...prev, art: hydrateArt(next) ?? prev.art };
+    });
   /* §175: the same tools on the same squares, on the plan or on the board. */
   const [solid, setSolid] = useState(false);
   const lens = useRef<Lens | null>(null);
@@ -466,6 +493,7 @@ export function DungeonsTab({
               dungeon={dungeon}
               authoring
               tokens={denizenTokens}
+              art={art}
               terrain={draft.terrain}
               elevation={draft.elevation}
               zones={ghost}
@@ -479,6 +507,7 @@ export function DungeonsTab({
           ) : (
           <DungeonMap
             dungeon={dungeon}
+            art={art}
             /* §81: the author's view - hidden rooms dashed, every trap marked.
                The battle screen passes nothing and sees what the table sees. */
             authoring
@@ -743,6 +772,75 @@ export function DungeonsTab({
           </section>
 
           <section className="dgn-panel">
+            <h2>Picture</h2>
+            <input
+              ref={chooser}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Choose a map picture"
+              onChange={(e) => {
+                void layArt(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            {draft.art ? (
+              <>
+                <div className="dgn-pair dgn-trio">
+                  {(
+                    [
+                      ['w', 'Across', 'How many squares wide the picture is', 1],
+                      ['x', 'Right', 'Squares to the right', 0.1],
+                      ['y', 'Down', 'Squares down', 0.1],
+                    ] as const
+                  ).map(([field, label, says, step]) => (
+                    <label key={field} className="dgn-field">
+                      <span>{label}</span>
+                      <input
+                        type="number"
+                        step={step}
+                        aria-label={says}
+                        value={draft.art![field]}
+                        onChange={(e) => {
+                          const value = Number(e.target.value);
+                          if (e.target.value !== '' && Number.isFinite(value)) moveArt({ [field]: value });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className="dgn-note">
+                  {art
+                    ? 'Set Across until the grid sits on the picture’s own. Then paint Wall over its walls: that is what blocks sight and steps, and what stands up in 3D. With the fog on, players are only sent the parts they have found.'
+                    : 'The picture is not on this device. It stays where it was added, or comes back with a full backup.'}
+                </p>
+                <div className="dgn-pair">
+                  <button className="btn btn-sm" onClick={() => chooser.current?.click()}>
+                    Replace
+                  </button>
+                  <button className="btn btn-sm" onClick={() => stepDraft({ ...draft, art: undefined })}>
+                    Remove
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="dgn-note">
+                  Lay a battle map you already have under the grid. It stays on this device.
+                </p>
+                <button className="btn btn-sm dgn-wide" onClick={() => chooser.current?.click()}>
+                  Add a picture
+                </button>
+              </>
+            )}
+            {artNote && (
+              <p className="dgn-note" role="status">
+                {artNote}
+              </p>
+            )}
+          </section>
+
+          <section className="dgn-panel">
             <h2>Denizens</h2>
             <p className="dgn-note">
               The monsters that live here, saved with the place. Pick one, then click the
@@ -828,7 +926,7 @@ export function DungeonsTab({
             )}
           </section>
 
-          <section className="dgn-panel dgn-library">
+          <section className="dgn-panel">
             <h2>Saved dungeons</h2>
             <p className="dgn-note">
               Named places, kept for the table. The battle screen loads them from its own

@@ -310,6 +310,7 @@ export function DungeonMap({
   focus = null,
   authoring = false,
   sprung = [],
+  art,
 }: /*
   §104: the props are the shared map contract plus the top-down extras -
   one named interface for all three renderers, so a prop added to one
@@ -413,7 +414,7 @@ MapCoreProps & TopDownExtraProps) {
   return (
     <svg
       ref={svg}
-      className="dmap"
+      className={art ? 'dmap has-art' : 'dmap'}
       viewBox={viewBoxAttr(view)}
       /*
         An intrinsic size and the shape it implies. The stylesheet cannot know
@@ -537,6 +538,24 @@ MapCoreProps & TopDownExtraProps) {
             height={CELL}
           />
         ))}
+
+        {/* §175: the picture, over the paper and under the ink. */}
+        {art && (
+          <g className="dmap-art" pointerEvents="none">
+            {art.map((piece) => (
+              <image
+                key={`${piece.x},${piece.y}`}
+                href={piece.src}
+                x={piece.x * CELL}
+                y={piece.y * CELL}
+                width={piece.w * CELL}
+                height={piece.h * CELL}
+                preserveAspectRatio="none"
+              />
+            ))}
+            <rect width={w} height={h} fill="url(#dmap-grid)" />
+          </g>
+        )}
 
         {dungeon.rooms.map((room) => (
           <g key={room.id}>

@@ -5108,6 +5108,16 @@ dl.detail-list {
   stroke-width: 1.5;
 }
 
+/* §175: over a picture the plan's own ink steps back. The picture has already
+   drawn the wall; the hatch only says the app knows about it. */
+.dmap.has-art .dmap-room {
+  fill: none;
+}
+
+.dmap.has-art .dmap-terrain {
+  opacity: 0.4;
+}
+
 .dmap-number {
   fill: var(--ink-dim);
   font-family: var(--mono);
@@ -5591,7 +5601,7 @@ input.pcard-amount {
   color: rgba(242, 237, 226, 0.6);
 }
 
-/* §175: a drawer of brushes, two abreast so an open one still fits. */
+/* §175: a drawer of brushes. */
 .dgn-drawer {
   display: grid;
   gap: 5px;
@@ -5674,20 +5684,18 @@ input.pcard-amount {
   overflow-y: auto;
 }
 
+/* Never squeezed: a full column scrolls. Shrinking to fit let one panel's
+   buttons lie over another's (§175). */
 .dgn-panel {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 7px;
   padding: 10px 12px 12px;
   background: rgba(24, 22, 18, 0.72);
   border: 1px solid rgba(242, 237, 226, 0.22);
   border-radius: var(--radius);
   color: rgba(242, 237, 226, 0.85);
-}
-
-/* The library grows with the list; the generator does not. */
-.dgn-library {
-  min-height: 0;
 }
 
 .dgn-note {
@@ -5726,6 +5734,10 @@ input.pcard-amount {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.dgn-trio {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .dgn-wide {

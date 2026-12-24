@@ -84,6 +84,7 @@ function share(roster: Roster, moves = true) {
     gloom,
     tokens: tokenOf(enc),
     moves,
+    secret: new Set(['1,20', '2,21']),
   });
 }
 
@@ -143,6 +144,31 @@ describe('what never leaves the DM’s screen', () => {
     const { roster } = share(fight((e) => running(change(e, 'Ogre', { initiative: 30 }))));
     expect(roster.encounter!.round).toBe(1);
     expect(roster.encounter!.turnIndex).toBe(-1);
+  });
+});
+
+describe('the picture under the map (§175)', () => {
+  const art = { id: 'abcdef12', x: 0, y: 0, w: 30, h: 24 };
+  const withArt = (enc: EncounterState) => ({ ...enc, mapArt: art });
+
+  it('is named on the board, and kept off the wire', () => {
+    const { board, roster, art: found } = share(fight(withArt));
+    expect(board.art).toContain(art.id);
+    expect(activeEncounter(roster)).not.toHaveProperty('mapArt');
+    expect(found!.squares.has('2,2')).toBe(true);
+    // Round the corner, and in the vault.
+    expect(found!.squares.has('23,18')).toBe(false);
+    expect(readBoard(JSON.parse(JSON.stringify(board)))!.art).toBe(board.art);
+  });
+
+  it('still leaves out a room nobody has found with the fog off', () => {
+    const { squares } = share(fight(withArt, false)).art!;
+    expect(squares.has('23,18')).toBe(true);
+    expect(squares.has('1,20') || squares.has('2,21')).toBe(false);
+  });
+
+  it('is absent from a map without one', () => {
+    expect(share(fight())).not.toHaveProperty('art');
   });
 });
 

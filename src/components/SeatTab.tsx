@@ -15,6 +15,7 @@ import { activeEncounter } from '../storage';
 import type { Roster } from '../storage';
 import { describeIntent, intentFor } from '../seats';
 import type { Intent, Seat } from '../seats';
+import type { ArtPiece } from '../mapArt';
 import { keyOf } from '../terrain';
 import type { PlayState } from '../play';
 import { lastRelayUrl } from '../sync';
@@ -66,6 +67,7 @@ export function SeatTab({
   onAnswer,
   onRoll,
   board = null,
+  art,
   onStep,
   refusal = null,
   say,
@@ -100,6 +102,8 @@ export function SeatTab({
   onRoll?: (roll: SeatRoll) => void;
   /** §170: the map as the party knows it, when a battle screen is sending one. */
   board?: PlayersBoard | null;
+  /** §175: the pieces of the map's picture this device has been sent. */
+  art?: ArtPiece[];
   /** §170: ask to walk this seat's character somewhere. */
   onStep?: (ask: StepAsk) => void;
   /** §170: why the last step was turned down. A new object each time. */
@@ -373,6 +377,7 @@ export function SeatTab({
       {board && (
         <SeatBoard
           board={board}
+          art={art}
           rosterId={entry.id}
           combatantId={me?.id}
           running={running}

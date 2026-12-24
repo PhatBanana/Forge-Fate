@@ -38,6 +38,8 @@ import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import type { SessionRole, TableSession } from './sync';
+import { artSender, heldPieces, holdArt } from './mapArt';
+import type { HeldArt } from './mapArt';
 import { called } from './checkCall';
 import type { CheckCall } from './checkCall';
 import { read } from './persist';
@@ -443,11 +445,15 @@ export default function App() {
   const [board, setBoard] = useState<PlayersBoard | null>(null);
   const [steps, setSteps] = useState<StepAsk[]>([]);
   const [refusal, setRefusal] = useState<{ rosterId: string; why: string } | null>(null);
+  /* §175: the picture under the map, cut to what the party has found. */
+  const [heldArt, setHeldArt] = useState<HeldArt | null>(null);
+  const [art] = useState(() => artSender((cut) => sessionRef.current?.say({ kind: 'art', ...cut })));
   const publish = useCallback((view: PlayersView | null) => {
     viewRef.current = view;
+    art.show(view?.art ?? null);
     if (view) sessionRef.current?.announce('state');
     else setSteps([]); // nobody left to take them
-  }, []);
+  }, [art]);
   const seatIdRef = useRef(seatId);
   seatIdRef.current = seatId;
   /* §97: whether the line to the table is up. Always true on the
@@ -513,8 +519,15 @@ export default function App() {
         },
         onStep: (ask) => setSteps((waiting) => [...waiting, ask]),
         onRefused: (rosterId, why) => setRefusal({ rosterId, why }),
-        onHello: () => setHeard(true),
-        onStatus: setLinkUp,
+        onHello: () => {
+          setHeard(true);
+          art.again();
+        },
+        onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
+        onStatus: (up) => {
+          setLinkUp(up);
+          if (up) art.again(); // what was said into a dead line was not heard
+        },
       },
     );
     sessionRef.current = session;
@@ -1423,6 +1436,7 @@ export default function App() {
                so applying it locally as well would log every roll twice. */
             onRoll={(roll) => sessionRef.current?.say({ kind: 'roll', roll })}
             board={board}
+            art={heldPieces(heldArt, board?.art)}
             onStep={(ask) => sessionRef.current?.say({ kind: 'step', ...ask })}
             refusal={refusal?.rosterId === seatId ? refusal : null}
             say={say}

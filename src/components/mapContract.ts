@@ -3,6 +3,7 @@ import type { Square } from '../encounter';
 import type { ElevationMap, TerrainMap } from '../terrain';
 import type { Token } from './DungeonMap';
 import type { Camera } from '../engine/camera';
+import type { ArtPiece } from '../mapArt';
 
 /**
  * §104: the map's whole contract, one named interface for all three
@@ -49,6 +50,9 @@ export interface MapCoreProps {
   tokens?: Token[];
   /** What the DM painted onto squares. See `terrain.ts`. */
   terrain?: TerrainMap;
+  /** §175: a picture under the grid, whole or in pieces. The plan and the 3D
+      board draw it; the tactical view is pixel tiles and keeps its own floor. */
+  art?: ArtPiece[];
   /** Z per square, in steps. Level 0 is the floor and is not stored. */
   elevation?: ElevationMap;
   /** Sight lines from the selected combatant, drawn over everything. */

@@ -18,6 +18,8 @@ import type { ElevationMap, TerrainMap } from './terrain';
 import { zoneSquares } from './zones';
 import type { MapZone } from './components/mapContract';
 import type { Token } from './components/DungeonMap';
+import { mapNameOf } from './mapArt';
+import type { FoundArt } from './mapArt';
 
 /**
  * §170: the fight as the players may know it.
@@ -57,6 +59,8 @@ export interface PlayersBoard {
   steps: { combatantId: string; tiles: Step[] } | null;
   /** Whether the DM lets players move their own tokens. */
   moves: boolean;
+  /** §175: which picture lies under this map. Its pieces come apart. */
+  art?: string;
 }
 
 export interface Step {
@@ -67,6 +71,9 @@ export interface Step {
 export interface PlayersView {
   roster: Roster;
   board: PlayersBoard;
+  /** §175: the picture and what they have found of it. Never sent as it is:
+      the pieces are cut from it on this device. */
+  art?: FoundArt;
 }
 
 // ------------------------------------------------------------ square sets
@@ -277,6 +284,7 @@ export function playersView({
   gloom,
   tokens,
   moves,
+  secret,
 }: {
   view: FightView;
   /** The true ground, secret rooms already out. */
@@ -288,6 +296,8 @@ export function playersView({
   /** The DM's own tokens. Filtered again here rather than trusted. */
   tokens: Token[];
   moves: boolean;
+  /** §175: squares of rooms nobody has found, which a picture would show. */
+  secret?: ReadonlySet<string>;
 }): PlayersView {
   const { encounter, roster } = view;
   const { width, height } = sight.dungeon;
@@ -305,12 +315,23 @@ export function playersView({
     }
   }
 
+  const art = encounter.mapArt;
+  const found = new Set<string>();
+  for (let x = 0; art && x < width; x++) {
+    for (let y = 0; y < height; y++) {
+      const key = `${x},${y}`;
+      if ((!known || known.has(key)) && !secret?.has(key)) found.add(key);
+    }
+  }
+
   const active = currentCombatant(encounter);
   const walker = moves && active?.kind === 'character' && active.at ? active : null;
 
   return {
     roster: updateEncounter(roster, encounterFor(encounter, visible)),
+    ...(art && { art: { art, squares: found } }),
     board: {
+      ...(art && { art: mapNameOf(art) }),
       size: encounter.mapSize ?? 'medium',
       layout: knownLayout(sight.dungeon, known, encounter.sprung ?? []),
       terrain: only(encounter.terrain, known),
@@ -447,6 +468,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
           }
         : null,
     moves: raw.moves === true,
+    ...(isText(raw.art) && { art: raw.art }),
   };
 }
 

@@ -228,6 +228,7 @@ import type { Lens } from './Board3D';
 import { read, write } from '../persist';
 import { canUseWebGl } from '../engine/gl/context';
 import { DEFAULT_SEED, dungeonFrom } from '../engine/dungeon';
+import { artOf } from '../mapArt';
 import { revealRoom, secretRooms, seen, springTraps, trapSaid, trapsOn } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, recordStep, redo, undo } from '../undo';
 import type { Say } from '../toast';
@@ -942,6 +943,21 @@ export function TableTab({
     () => seen(authored, encounter.revealed),
     [authored, encounter.revealed],
   );
+
+  /* §175: a picture shows the rooms the drawing leaves out. */
+  const secret = useMemo(() => {
+    const found = new Set(dungeon.rooms.map((room) => room.id));
+    return new Set(
+      authored.rooms
+        .filter((room) => !found.has(room.id))
+        .flatMap((room) =>
+          Array.from({ length: room.w * room.h }, (_, i) =>
+            keyOf({ x: room.x + (i % room.w), y: room.y + Math.floor(i / room.w) }),
+          ),
+        ),
+    );
+  }, [authored, dungeon]);
+  const art = useMemo(() => artOf(encounter.mapArt), [encounter.mapArt]);
 
   const paintAt = (at: Square) => {
     /*
@@ -3419,6 +3435,7 @@ export function TableTab({
             gloom,
             tokens,
             moves: playersMove,
+            secret,
           })
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
@@ -4780,6 +4797,7 @@ export function TableTab({
              is how sprung traps went invisible in the Tactical view. */
           const mapProps: MapCoreProps = {
             dungeon,
+            art,
             /* §81: sprung traps are drawn for everyone - that is what being
                sprung means. Armed ones are not, and `authoring` stays off:
                this is the table's map, not the workshop's. */
