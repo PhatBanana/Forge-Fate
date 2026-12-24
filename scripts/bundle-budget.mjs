@@ -148,6 +148,12 @@ const BUDGETS = {
     it statically, this budget line is what says so.
   */
   'TableTab': 320_000,
+  /*
+    §171. The 3D library, which only the 3D board asks for. The floor is the
+    check that matters: if this chunk ever empties, half a megabyte has gone to
+    `vendor`, in front of everybody.
+  */
+  'three': { max: 800_000, min: 200_000 },
 };
 
 const files = await readdir(ASSETS).catch(() => {

@@ -1,0 +1,896 @@
+import {
+  ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide,
+  Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, RingGeometry, Scene, TorusGeometry, Vector3, WebGLRenderer,
+} from 'three';
+import type { Object3D, Sprite } from 'three';
+import type { MapCoreProps } from '../components/mapContract';
+import type { Token } from '../components/DungeonMap';
+import type { Square } from '../encounter';
+import { FOV, eyeOf, facingOf, pickPost, pickSquare, squaresPerPixel, turnTowards } from '../engine/orbit';
+import type { Orbit, Vec3 } from '../engine/orbit';
+import { keyOf } from '../terrain';
+import { EDGE_H, EDGE_W, CURB_H, SIDES, layGround, meshGround } from './ground';
+import type { Ground } from './ground';
+import { SCENERY, doorway } from './scenery';
+import type { Scenery } from './scenery';
+import { surfaceTexture } from './textures';
+import type { Surface } from './textures';
+import { beastFigure, figureHeight, heroFigure } from './figures';
+import { dropLabel, fitLabel, label } from './labels';
+import type { LabelLine } from './labels';
+
+/**
+ * §171: the 3D board itself: ground, light, miniatures and everything drawn
+ * over them.
+ *
+ * It is handed the same props as every other map and works out for itself
+ * what changed, because React hands over fresh objects on every render and
+ * rebuilding a dungeon on each would cost more than the fight.
+ *
+ * It holds no rules and no clock of its own. `frame(now)` draws one picture
+ * and says whether anything is still moving; the component asks again only if
+ * so. A board nobody is touching costs nothing.
+ */
+
+export interface WorldProps extends MapCoreProps {
+  theme: 'light' | 'dark';
+  /** Somebody asked for no motion: everything arrives instead of travelling. */
+  still: boolean;
+}
+
+const WALK_MS = 190;
+const WALK_MAX_MS = 1500;
+const LUNGE_MS = 340;
+const FLASH_MS = 420;
+const FALL_MS = 520;
+const SLIDE_MS = 130;
+const FLOAT_MS = 1300;
+const PING_MS = 1100;
+/** The disc under a miniature. */
+const BASE_H = 0.07;
+
+interface Walk {
+  start: number;
+  span: number;
+  path: Vec3[];
+  hop: boolean;
+}
+
+/** One combatant's miniature and everything that belongs to it. */
+interface Mini {
+  token: Token;
+  root: Group;
+  body: Mesh<BufferGeometry, MeshStandardMaterial>;
+  base: Mesh<BufferGeometry, MeshStandardMaterial>;
+  ring: Mesh<BufferGeometry, MeshBasicMaterial>;
+  badge: Sprite | null;
+  badgeKey: string;
+  float: { sprite: Sprite; start: number } | null;
+  radius: number;
+  tall: number;
+  home: Vec3;
+  yaw: number;
+  walk: Walk | null;
+  lunge: { start: number; yaw: number } | null;
+  flash: number | null;
+  fall: number | null;
+  /** The numbers already played, so a redraw does not play them again. */
+  seen: { flash?: number; lunge?: number; walk?: number; float?: number; down?: boolean };
+}
+
+interface Pointing {
+  start: number;
+  root: Group;
+  rings: Mesh<BufferGeometry, MeshBasicMaterial>[];
+  name: Sprite;
+}
+
+type Tint = [number, number, number, number];
+const tintOf = (hex: number, alpha: number): Tint => {
+  const c = new Color(hex);
+  return [c.r, c.g, c.b, alpha];
+};
+const REACH = tintOf(0x58b7e8, 0.32);
+const DASH = tintOf(0xe7b24a, 0.26);
+const ZONES = [tintOf(0xe0452f, 0.4), tintOf(0x3fae52, 0.4), tintOf(0x4b83e0, 0.4), tintOf(0xa35bd0, 0.4)];
+/** Ground found before and not in sight now. */
+const KNOWN = new Color(0.36, 0.37, 0.44);
+const GLOOM = {
+  dim: new Color(0.6, 0.62, 0.78),
+  dark: new Color(0.3, 0.32, 0.47),
+  'magical-dark': new Color(0.24, 0.14, 0.34),
+};
+const UP = new Vector3(0, 1, 0);
+
+export class World {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.5, 400);
+  private sky = new HemisphereLight();
+  private fill = new AmbientLight();
+  private sun = new DirectionalLight();
+  private lamp = new PointLight(0xffb765, 0, 9, 1.6);
+  private land = new Group();
+  /** Room walls by the side they stand on: whole, and cut down to a curb. */
+  private whole = [new Group(), new Group(), new Group(), new Group()];
+  private curbs = [new Group(), new Group(), new Group(), new Group()];
+  private marks = new Group();
+  private words: Sprite[] = [];
+  private pings = new Map<string, Pointing>();
+  private minis = new Map<string, Mini>();
+  private surfaces = new Map<string, MeshStandardMaterial>();
+  private flats = new Map<string, MeshBasicMaterial>();
+  private solids = new Map<string, BufferGeometry>();
+  private pictures = new Map<string, HTMLImageElement>();
+  private signs = new Map<string, unknown>();
+  private props: WorldProps | null = null;
+  private orbit: Orbit = { x: 0, z: 0, yaw: 0, pitch: 1, dist: 30 };
+  private high = 1;
+  ground: Ground | null = null;
+
+  /** Something the props do not carry arrived, a portrait: draw again. */
+  private wake: () => void;
+
+  constructor(canvas: HTMLCanvasElement, wake: () => void) {
+    this.wake = wake;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(
+      this.sky, this.fill, this.sun, this.sun.target, this.lamp, this.land, ...this.whole, ...this.curbs, this.marks,
+    );
+  }
+
+  resize(w: number, h: number, ratio: number) {
+    this.high = h;
+    // A phone's three-times screen costs nine times the pixels for nothing
+    // anybody can see on a board.
+    this.renderer.setPixelRatio(Math.min(2, ratio));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  look(orbit: Orbit) {
+    this.orbit = orbit;
+    const eye = eyeOf(orbit);
+    this.camera.position.set(eye.x, eye.y, eye.z);
+    this.camera.lookAt(orbit.x, 0, orbit.z);
+    this.camera.updateMatrixWorld();
+    /*
+      Look over the near walls. A wall whose outside faces the eye stands
+      between it and the room, so it drops to a curb, the way a doll's house
+      has no front.
+    */
+    SIDES.forEach(({ dx, dy }, side) => {
+      const between = dx * Math.sin(orbit.yaw) + dy * Math.cos(orbit.yaw) > 0.12;
+      if (this.whole[side].visible === between) this.renderer.shadowMap.needsUpdate = true;
+      this.whole[side].visible = !between;
+      this.curbs[side].visible = between;
+    });
+  }
+
+  // ------------------------------------------------------------- pointing
+
+  /** What a pointer means: the miniature it is on, and the square under it. */
+  pick(clientX: number, clientY: number, box: DOMRect): { at: Square | null; token: Token | null } {
+    const { props, ground } = this;
+    if (!props || !ground || !box.width || !box.height) return { at: null, token: null };
+    const eye = this.camera.position;
+    const ray = new Vector3(
+      ((clientX - box.left) / box.width) * 2 - 1,
+      1 - ((clientY - box.top) / box.height) * 2,
+      0.5,
+    )
+      .unproject(this.camera)
+      .sub(eye)
+      .normalize();
+    const hit = pickSquare(eye, ray, props.dungeon.width, props.dungeon.height, ground.topAt);
+    let token: Token | null = null;
+    // A little past the ground: the far side of a disc is still the miniature.
+    let nearest = hit ? hit.t + 0.6 : Infinity;
+    for (const mini of this.minis.values()) {
+      const t = pickPost(eye, ray, mini.home, mini.radius, mini.token.down ? 0.4 : mini.tall);
+      if (t !== null && t < nearest) {
+        nearest = t;
+        token = mini.token;
+      }
+    }
+    return { at: hit?.at ?? null, token };
+  }
+
+  /** Whether a square is comfortably on the screen. */
+  sees(at: Square): boolean {
+    const p = new Vector3(at.x + 0.5, this.ground?.floorAt(at) ?? 0, at.y + 0.5).project(this.camera);
+    return p.z < 1 && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.82;
+  }
+
+  // -------------------------------------------------------- what changed
+
+  private changed(name: string, value: unknown): boolean {
+    if (this.signs.has(name) && Object.is(this.signs.get(name), value)) return false;
+    this.signs.set(name, value);
+    return true;
+  }
+
+  update(props: WorldProps, now: number) {
+    this.props = props;
+    const { fog } = props;
+    // All of them are asked before any is acted on: a change hiding behind
+    // an earlier one would otherwise be noticed a render late.
+    const land = [
+      this.changed('dungeon', props.dungeon),
+      this.changed('terrain', JSON.stringify(props.terrain)),
+      this.changed('elevation', JSON.stringify(props.elevation)),
+      this.changed('known', fog && [...fog.explored].join(' ')),
+      this.changed('sprung', props.sprung?.join(' ')),
+      this.changed('seen', fog && [...fog.visible].join(' ')),
+      this.changed('gloom', JSON.stringify(props.gloom)),
+    ].includes(true);
+    if (land) this.buildLand(props);
+    if (this.changed('theme', props.theme) || land) this.lightUp(props);
+    const { reach, zones, cursor, sight, intents, ruler, arc, note, noteAt } = props;
+    const drawn = JSON.stringify([reach, zones, cursor, sight, intents, ruler, arc, note, noteAt]);
+    if (this.changed('marks', drawn) || land) this.buildMarks(props);
+    this.placeMinis(props, now);
+    this.placePings(props, now);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  // ------------------------------------------- things made once and kept
+
+  private surface(name: Surface): MeshStandardMaterial {
+    return kept(this.surfaces, name, () => {
+      const map = surfaceTexture(name);
+      return new MeshStandardMaterial({
+        map,
+        vertexColors: true,
+        ...(name === 'water'
+          ? { roughness: 0.18, metalness: 0.1, transparent: true, opacity: 0.8 }
+          : { roughness: 0.94, bumpMap: map, bumpScale: 1.6 }),
+      });
+    });
+  }
+
+  /** For solids coloured by their corners, under a tint of the square's. */
+  private painted(tint = new Color(1, 1, 1)): MeshStandardMaterial {
+    return kept(
+      this.surfaces,
+      `painted${tint.getHexString()}`,
+      () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.86, flatShading: true, color: tint }),
+    );
+  }
+
+  private flat(colour: number, opacity: number): MeshBasicMaterial {
+    return kept(
+      this.flats,
+      `${colour}/${opacity}`,
+      () => new MeshBasicMaterial({ color: colour, transparent: opacity < 1, opacity, toneMapped: false }),
+    );
+  }
+
+  private solid(name: string, make: () => BufferGeometry): BufferGeometry {
+    return kept(this.solids, name, make);
+  }
+
+  // ------------------------------------------------------------- the land
+
+  private buildLand(props: WorldProps) {
+    const { dungeon, terrain = {}, elevation = {}, fog, gloom = {}, sprung = [] } = props;
+    const input = { dungeon, terrain, elevation, known: fog?.explored };
+    const ground = layGround(input);
+    this.ground = ground;
+    for (const group of [this.land, ...this.whole, ...this.curbs]) empty(group);
+
+    const shades = new Map<string, Color>();
+    const shade = (key: string) =>
+      kept(shades, key, () => {
+        const tint = new Color(1, 1, 1);
+        if (gloom[key]) tint.multiply(GLOOM[gloom[key]]);
+        if (fog && !fog.visible.has(key)) tint.multiply(KNOWN);
+        return tint;
+      });
+    const stand = (group: Group, mesh: Mesh, casts = true) => {
+      mesh.castShadow = casts;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    };
+
+    for (const [surface, geometry] of meshGround(input, ground, shade)) {
+      const mesh = new Mesh(geometry, this.surface(surface));
+      mesh.userData.own = true;
+      stand(this.land, mesh, surface !== 'water');
+    }
+
+    // Trees and the like: one instanced mesh a kind, however many there are.
+    for (const kind of Object.keys(SCENERY) as Scenery[]) {
+      const on = ground.cells.filter((at) => terrain[keyOf(at)] === kind);
+      if (!on.length) continue;
+      const mesh = new InstancedMesh(this.solid(kind, SCENERY[kind]), this.painted(), on.length);
+      on.forEach((at, i) => {
+        // Turned and sized by where it stands, so a wood is not a parade.
+        const luck = kind === 'pillar' ? 0 : ((at.x * 73 + at.y * 151) % 97) / 97;
+        const size = kind === 'pillar' ? 1 : 0.88 + luck * 0.26;
+        mesh.setMatrixAt(
+          i,
+          new Matrix4().compose(
+            new Vector3(at.x + 0.5, ground.floorAt(at), at.y + 0.5),
+            new Quaternion().setFromAxisAngle(UP, luck * Math.PI * 2),
+            new Vector3(size, size, size),
+          ),
+        );
+        mesh.setColorAt(i, shade(keyOf(at)));
+      });
+      stand(this.land, mesh);
+    }
+
+    // A room's walls, with a door's width left out where there is a door.
+    const doors = new Set(ground.doorways.map((d) => `${keyOf(d.at)}/${d.side}`));
+    for (let side = 0; side < 4; side++) {
+      const edges = ground.edges.filter((e) => e.side === side && !doors.has(`${keyOf(e.at)}/${side}`));
+      if (!edges.length) continue;
+      for (const [group, tall] of [[this.whole[side], EDGE_H], [this.curbs[side], CURB_H]] as const) {
+        const box = this.solid(`edge${tall}`, () => edgeBox(tall));
+        const mesh = new InstancedMesh(box, this.surface('wall'), edges.length);
+        edges.forEach(({ at }, i) => {
+          mesh.setMatrixAt(i, onEdge(ground, at, side));
+          mesh.setColorAt(i, shade(keyOf(at)));
+        });
+        stand(group, mesh);
+      }
+    }
+    for (const { at, side, locked } of ground.doorways) {
+      const mesh = new Mesh(this.solid(`door${locked}`, () => doorway(locked)), this.painted(shade(keyOf(at))));
+      mesh.applyMatrix4(onEdge(ground, at, side));
+      stand(this.land, mesh);
+    }
+
+    for (const trap of dungeon.traps) {
+      const key = keyOf(trap);
+      if (!sprung.includes(key) || (fog && !fog.explored.has(key))) continue;
+      for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+        const bar = new Mesh(this.solid('spring', () => new BoxGeometry(0.9, 0.04, 0.09)), this.flat(0xb3261e, 1));
+        bar.position.set(trap.x + 0.5, ground.floorAt(trap) + 0.03, trap.y + 0.5);
+        bar.rotation.y = turn;
+        this.land.add(bar);
+      }
+    }
+  }
+
+  private lightUp({ dungeon, theme }: WorldProps) {
+    const indoors = dungeon.rooms.length > 0;
+    const night = theme === 'dark';
+    this.scene.background = new Color(night ? 0x0b0c13 : indoors ? 0x211c18 : 0x9fb4bf);
+    this.sky.color.set(night ? 0x93a6d6 : 0xfff3dc);
+    this.sky.groundColor.set(night ? 0x262033 : 0x6d5d4a);
+    this.sky.intensity = night ? 1 : 1.25;
+    this.fill.intensity = night ? 0.25 : 0.35;
+    this.sun.color.set(night ? 0xb9c9ff : 0xffe9c4);
+    this.sun.intensity = night ? 1.7 : 3;
+    this.lamp.intensity = night ? 14 : 0;
+
+    // The sun's shadow hugs the board, so a small room gets a sharp shadow
+    // instead of a sixty-square field's share of one.
+    const xs = this.ground!.cells.map((c) => c.x);
+    const ys = this.ground!.cells.map((c) => c.y);
+    const [x0, x1] = xs.length ? [Math.min(...xs), Math.max(...xs) + 1] : [0, 1];
+    const [y0, y1] = ys.length ? [Math.min(...ys), Math.max(...ys) + 1] : [0, 1];
+    const reach = Math.hypot(x1 - x0, y1 - y0) / 2 + 2;
+    this.sun.target.position.set((x0 + x1) / 2, 0, (y0 + y1) / 2);
+    this.sun.position.set(-0.55, 1, 0.38).multiplyScalar(reach * 1.6).add(this.sun.target.position);
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -reach;
+    cam.right = cam.top = reach;
+    cam.near = 0.5;
+    cam.far = reach * 4;
+    cam.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------- what is drawn over it
+
+  private say(lines: LabelLine[], at: Vector3) {
+    const sprite = label(lines);
+    sprite.position.copy(at);
+    this.words.push(sprite);
+    this.scene.add(sprite);
+  }
+
+  private buildMarks(props: WorldProps) {
+    const { reach = [], zones = [], cursor, sight = [], intents = [], ruler, arc, note, noteAt } = props;
+    const ground = this.ground!;
+    empty(this.marks);
+    this.words.forEach(dropLabel);
+    this.words = [];
+
+    const wash = new Wash(ground);
+    // Colour on ground nobody has found would draw the room it belongs to.
+    const real = (squares: Square[]) => squares.filter((at) => ground.has(keyOf(at)));
+    for (const { at, dash } of reach.filter((r) => ground.has(keyOf(r.at)))) wash.tile(at, dash ? DASH : REACH, 0.012);
+    wash.rim(real(reach.map((r) => r.at)), tintOf(0xffd277, 0.9), 0.02);
+    wash.rim(real(reach.filter((r) => !r.dash).map((r) => r.at)), tintOf(0x8fdcff, 0.95), 0.021);
+    zones.forEach((zone, i) => {
+      const [r, g, b, a] = ZONES[zone.tint % ZONES.length];
+      const lift = 0.024 + i * 0.004;
+      const squares = real(zone.squares);
+      for (const at of squares) wash.tile(at, [r, g, b, zone.ghost ? a * 0.6 : a], lift, 0);
+      wash.rim(squares, [r, g, b, zone.ghost ? 0.6 : 0.95], lift + 0.002);
+    });
+    if (cursor) {
+      wash.tile(cursor, tintOf(0xfff3c4, 0.4), 0.06, 0);
+      wash.rim([cursor], tintOf(0xfff3c4, 1), 0.062, 0.07);
+    }
+    this.marks.add(wash.build());
+
+    const over = (at: Square, up = 0.75) => new Vector3(at.x + 0.5, ground.floorAt(at) + up, at.y + 0.5);
+    for (const { from, to, visible } of sight) {
+      this.beam(over(from), over(to), visible ? 0x59c46c : 0xd9503f, visible ? 0 : 0.35);
+    }
+    for (const { from, to, walk } of intents) {
+      const up = walk ? 0.12 : 0.6;
+      this.beam(over(from, up), over(to, up), walk ? 0xe08a4a : 0xe2331f, walk ? 0.3 : 0, 0.035);
+    }
+    const points = ruler?.points ?? [];
+    for (let i = 1; i < points.length; i++) {
+      this.beam(over(points[i - 1], 0.12), over(points[i], 0.12), 0xfff3d6, 0, 0.03);
+    }
+    if (arc) {
+      const [from, to] = [over(arc.from), over(arc.to, 0.05)];
+      const rise = 1 + from.distanceTo(to) * 0.28;
+      let was = from;
+      for (let i = 1; i <= 20; i++) {
+        const t = i / 20;
+        const next = from.clone().lerp(to, t);
+        next.y += 4 * rise * t * (1 - t);
+        this.beam(was, next, 0xffc04d, 0, 0.035);
+        was = next;
+      }
+    }
+
+    for (const zone of zones) {
+      if (zone.label) this.say([{ text: zone.label, plate: 'rgba(24,18,14,0.78)', size: 0.86 }], over(zone.origin, 0.25));
+    }
+    if (note) {
+      this.say(
+        [{ text: note, colour: '#1c1510', plate: 'rgba(255,243,214,0.95)' }],
+        noteAt ? over(noteAt, 0.9) : new Vector3(this.orbit.x, 0.9, this.orbit.z),
+      );
+    }
+  }
+
+  /** A line through the air. `gap` cuts it into dashes of that length. */
+  private beam(from: Vector3, to: Vector3, colour: number, gap = 0, thick = 0.028) {
+    const along = to.clone().sub(from);
+    const length = along.length();
+    if (length < 1e-4) return;
+    along.normalize();
+    const turn = new Quaternion().setFromUnitVectors(UP, along);
+    const dash = gap || length;
+    for (let at = 0; at < length; at += dash * 1.7) {
+      const run = Math.min(dash, length - at);
+      const rod = new Mesh(this.solid('rod', () => new CylinderGeometry(1, 1, 1, 8)), this.flat(colour, 0.9));
+      rod.quaternion.copy(turn);
+      rod.position.copy(from).addScaledVector(along, at + run / 2);
+      rod.scale.set(thick, run, thick);
+      rod.renderOrder = 5;
+      this.marks.add(rod);
+    }
+  }
+
+  private placePings({ pings = [], still }: WorldProps, now: number) {
+    const live = new Set(pings.map((p) => p.id));
+    for (const id of [...this.pings.keys()]) if (!live.has(id)) this.dropPing(id);
+    for (const { id, at, by } of pings) {
+      if (this.pings.has(id)) continue;
+      const root = new Group();
+      root.position.set(at.x + 0.5, (this.ground?.floorAt(at) ?? 0) + 0.08, at.y + 0.5);
+      const rings = [0.45, 0.8].map((size) => {
+        const ring = new Mesh(
+          this.solid('ping', () => new RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2)),
+          // Its own, because each ring fades at its own moment.
+          new MeshBasicMaterial({ color: 0xffd257, transparent: true, depthTest: false, toneMapped: false }),
+        );
+        ring.renderOrder = 12;
+        ring.scale.setScalar(size);
+        return ring;
+      });
+      const post = new Mesh(
+        this.solid('post', () => new CylinderGeometry(0.02, 0.05, 2, 8).translate(0, 1, 0)),
+        this.flat(0xffd257, 0.9),
+      );
+      const name = label([{ text: by, colour: '#1c1510', plate: 'rgba(255,210,87,0.95)', size: 0.9 }]);
+      name.position.y = 2;
+      root.add(...rings, post, name);
+      this.scene.add(root);
+      this.pings.set(id, { start: still ? -1 : now, root, rings, name });
+    }
+  }
+
+  private dropPing(id: string) {
+    const { root, rings, name } = this.pings.get(id)!;
+    dropLabel(name);
+    for (const ring of rings) ring.material.dispose();
+    this.scene.remove(root);
+    this.pings.delete(id);
+  }
+
+  // ----------------------------------------------------------- miniatures
+
+  private picture(src: string): HTMLImageElement | null {
+    const image = kept(this.pictures, src, () => {
+      const made = new Image();
+      made.onload = () => {
+        for (const mini of this.minis.values()) if (mini.token.portrait === src) this.badge(mini);
+        this.wake();
+      };
+      made.src = src;
+      return made;
+    });
+    return image.complete && image.naturalWidth > 0 ? image : null;
+  }
+
+  private standing(at: Square): Vec3 {
+    return { x: at.x + 0.5, y: this.ground!.floorAt(at), z: at.y + 0.5 };
+  }
+
+  private placeMinis({ tokens = [], still }: WorldProps, now: number) {
+    const live = new Set(tokens.map((t) => t.id));
+    for (const id of [...this.minis.keys()]) if (!live.has(id)) this.dropMini(id);
+
+    for (const token of tokens) {
+      const had = this.minis.get(token.id);
+      const mini = had ?? this.makeMini(token);
+      const was = mini.home;
+      const { seen } = mini;
+      mini.token = token;
+      mini.home = this.standing(token.at);
+      const body = token.beast ? beastFigure(token.beast) : heroFigure(token.classId);
+      if (mini.body.geometry !== body) this.fitMini(mini, body);
+
+      // A miniature seen for the first time has no past to act out.
+      if (had && !still) {
+        if (token.walk && token.walk.seq !== seen.walk && token.walk.route.length > 1) {
+          const path = token.walk.route.map((at) => this.standing(at));
+          const span = Math.min(WALK_MAX_MS, (path.length - 1) * WALK_MS);
+          mini.walk = { start: now, span, path, hop: !token.walk.slide };
+        } else if (was.x !== mini.home.x || was.z !== mini.home.z) {
+          const { x, y, z } = mini.root.position;
+          mini.walk = { start: now, span: SLIDE_MS, path: [{ x, y, z }, mini.home], hop: false };
+        }
+        if (token.lunge && token.lunge.seq !== seen.lunge) {
+          const { toward } = token.lunge;
+          mini.lunge = { start: now, yaw: Math.atan2(toward.x - token.at.x, toward.y - token.at.y) };
+        }
+        if (token.flash && token.flash !== seen.flash) mini.flash = now;
+        if (token.down && !seen.down) mini.fall = now;
+      }
+      if (had && token.float && token.float.seq !== seen.float) {
+        if (mini.float) dropLabel(mini.float.sprite);
+        const sprite = label([
+          { text: token.float.text, colour: token.float.heal ? '#8ff0a0' : '#ff8d7a', size: 1.5 },
+        ]);
+        this.scene.add(sprite);
+        mini.float = { sprite, start: now };
+      }
+      mini.seen = {
+        flash: token.flash,
+        lunge: token.lunge?.seq,
+        walk: token.walk?.seq,
+        float: token.float?.seq,
+        down: token.down,
+      };
+      mini.yaw = turnTowards(mini.yaw, facingOf(token, tokens));
+
+      const { material } = mini.body;
+      const faint = !!token.hiding;
+      if (material.transparent !== faint) {
+        material.transparent = faint;
+        material.needsUpdate = true;
+      }
+      material.opacity = faint ? 0.45 : 1;
+      material.color.setScalar(token.down ? 0.5 : 1);
+      mini.base.material.color
+        .set(token.kind === 'character' ? 0x2c6da3 : 0x9b2f25)
+        .multiplyScalar(token.down ? 0.45 : 1);
+      mini.ring.visible = !!token.active || !!token.targetable;
+      mini.ring.material = this.flat(token.targetable ? 0xff4b33 : 0xffcf4a, 0.96);
+      const { label: letters, odds, conditions, bloodied, down, kind, portrait } = token;
+      const key = JSON.stringify([letters, odds, conditions, bloodied, down, kind, portrait]);
+      if (key !== mini.badgeKey) {
+        mini.badgeKey = key;
+        this.badge(mini);
+      }
+    }
+  }
+
+  private makeMini(token: Token): Mini {
+    const body = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }));
+    const base = new Mesh(
+      this.solid('disc', () => new CylinderGeometry(1, 1.08, BASE_H, 32).translate(0, BASE_H / 2, 0)),
+      new MeshStandardMaterial({ roughness: 0.5, metalness: 0.15 }),
+    );
+    const ring = new Mesh(
+      this.solid('ring', () => new TorusGeometry(1.17, 0.075, 8, 40).rotateX(Math.PI / 2)),
+      this.flat(0xffcf4a, 0.96),
+    );
+    body.castShadow = base.castShadow = true;
+    body.receiveShadow = base.receiveShadow = true;
+    ring.position.y = 0.05;
+    const root = new Group();
+    root.add(body, base, ring);
+    this.scene.add(root);
+    const mini: Mini = {
+      token, root, body, base, ring, badge: null, badgeKey: '', float: null, radius: 0.4, tall: 1,
+      home: this.standing(token.at), yaw: 0, walk: null, lunge: null, flash: null, fall: null, seen: {},
+    };
+    this.minis.set(token.id, mini);
+    return mini;
+  }
+
+  private fitMini(mini: Mini, body: BufferGeometry) {
+    mini.body.geometry = body;
+    mini.radius = 0.4 * Math.max(0.7, mini.token.beast?.scale ?? 1);
+    mini.tall = figureHeight(body) + BASE_H;
+    mini.base.scale.set(mini.radius, 1, mini.radius);
+    mini.ring.scale.set(mini.radius, 1, mini.radius);
+  }
+
+  private badge(mini: Mini) {
+    if (mini.badge) dropLabel(mini.badge);
+    const { token } = mini;
+    const face = token.portrait ? this.picture(token.portrait) : null;
+    const lines: LabelLine[] = [];
+    if (token.odds) lines.push({ text: token.odds, colour: '#ffe08a', size: 1.35 });
+    if (token.conditions?.length) {
+      const text = token.conditions.map((c) => c.short).join(' ');
+      lines.push({ text, colour: '#1c1510', plate: 'rgba(240,206,120,0.95)', size: 0.72 });
+    }
+    lines.push({
+      text: token.down ? `✕ ${token.label}` : token.label,
+      plate: token.down ? 'rgba(60,20,16,0.9)' : 'rgba(22,18,16,0.82)',
+      edge: token.bloodied ? '#ff6a55' : token.kind === 'character' ? '#8cc6f2' : '#e59a8e',
+      ...(face ? { picture: face } : {}),
+    });
+    mini.badge = label(lines);
+    mini.root.add(mini.badge);
+  }
+
+  private dropMini(id: string) {
+    const mini = this.minis.get(id)!;
+    if (mini.badge) dropLabel(mini.badge);
+    if (mini.float) dropLabel(mini.float.sprite);
+    mini.body.material.dispose();
+    mini.base.material.dispose();
+    this.scene.remove(mini.root);
+    this.minis.delete(id);
+  }
+
+  /** Pose one miniature for this instant. True while it is still going. */
+  private pose(mini: Mini, now: number, perPixel: number): boolean {
+    const { token, root, body } = mini;
+    let moving = false;
+    let { x, y, z } = mini.home;
+    let yaw = mini.yaw;
+
+    if (mini.walk) {
+      const { start, span, path, hop } = mini.walk;
+      const t = (now - start) / span;
+      if (t >= 1) mini.walk = null;
+      else {
+        moving = true;
+        const along = Math.max(0, t) * (path.length - 1);
+        const leg = Math.min(Math.floor(along), path.length - 2);
+        const f = along - leg;
+        const [a, b] = [path[leg], path[leg + 1]];
+        x = a.x + (b.x - a.x) * f;
+        y = a.y + (b.y - a.y) * f;
+        z = a.z + (b.z - a.z) * f;
+        if (hop) {
+          y += Math.sin(f * Math.PI) * 0.16;
+          yaw = Math.atan2(b.x - a.x, b.z - a.z);
+        }
+      }
+    }
+    if (mini.lunge) {
+      const t = (now - mini.lunge.start) / LUNGE_MS;
+      if (t >= 1) mini.lunge = null;
+      else {
+        moving = true;
+        yaw = mini.lunge.yaw;
+        const out = Math.sin(t * Math.PI) * 0.45;
+        x += Math.sin(yaw) * out;
+        z += Math.cos(yaw) * out;
+      }
+    }
+    const { emissive } = body.material;
+    emissive.setRGB(0, 0, 0);
+    if (mini.flash !== null) {
+      const t = (now - mini.flash) / FLASH_MS;
+      if (t >= 1) mini.flash = null;
+      else {
+        moving = true;
+        emissive.setRGB(0.9 * (1 - t), 0.06 * (1 - t), 0);
+        x += Math.sin(t * 34) * 0.07 * (1 - t);
+      }
+    }
+    // Knocked down: over it goes, onto its back, across its own disc.
+    let tip = token.down ? 1 : 0;
+    if (mini.fall !== null) {
+      const t = (now - mini.fall) / FALL_MS;
+      if (t >= 1 || !token.down) mini.fall = null;
+      else {
+        moving = true;
+        tip = t * t;
+      }
+    }
+    root.position.set(x, y, z);
+    body.rotation.set((-tip * Math.PI) / 2, yaw, 0, 'YXZ');
+    body.position.set(
+      Math.sin(yaw) * tip * mini.tall * 0.45,
+      BASE_H + tip * 0.16 * (token.beast?.scale ?? 1),
+      Math.cos(yaw) * tip * mini.tall * 0.45,
+    );
+    body.scale.y = token.stance === 'sneak' ? 0.8 : 1;
+
+    if (mini.badge) {
+      // About 24 pixels a line up close, shrinking with the board far off.
+      fitLabel(mini.badge, Math.max(11 * perPixel, Math.min(24 * perPixel, 0.62)));
+      mini.badge.position.y = (token.down ? 0.55 : mini.tall) + 0.1;
+    }
+    if (mini.float) {
+      const t = (now - mini.float.start) / FLOAT_MS;
+      if (t >= 1) {
+        dropLabel(mini.float.sprite);
+        mini.float = null;
+      } else {
+        moving = true;
+        const rise = this.props?.still ? 0.5 : t * (2 - t);
+        fitLabel(mini.float.sprite, Math.max(0.4, 24 * perPixel));
+        mini.float.sprite.position.set(x, y + mini.tall + 0.5 + rise * 0.8, z);
+        mini.float.sprite.material.opacity = Math.min(1, (1 - t) / 0.3);
+      }
+    }
+    if (token.active) this.lamp.position.set(x, y + 2.1, z);
+    return moving;
+  }
+
+  // -------------------------------------------------------------- drawing
+
+  frame(now: number): boolean {
+    const perPixel = squaresPerPixel(this.orbit, this.high);
+    let moving = false;
+    let lit = false;
+    for (const mini of this.minis.values()) {
+      moving = this.pose(mini, now, perPixel) || moving;
+      lit ||= !!mini.token.active;
+    }
+    if (moving) this.renderer.shadowMap.needsUpdate = true;
+    this.lamp.visible = lit;
+    for (const sprite of this.words) fitLabel(sprite, Math.min(24 * perPixel, 1.1));
+    for (const { start, rings, name } of this.pings.values()) {
+      fitLabel(name, 24 * perPixel);
+      if (start < 0) continue;
+      moving = true;
+      rings.forEach((ring, i) => {
+        const t = ((now - start) / PING_MS + i * 0.5) % 1;
+        ring.scale.setScalar(0.3 + t * 1.5);
+        ring.material.opacity = 1 - t;
+      });
+    }
+    this.renderer.render(this.scene, this.camera);
+    return moving;
+  }
+
+  destroy() {
+    for (const id of [...this.minis.keys()]) this.dropMini(id);
+    for (const id of [...this.pings.keys()]) this.dropPing(id);
+    for (const group of [this.land, ...this.whole, ...this.curbs, this.marks]) empty(group);
+    this.words.forEach(dropLabel);
+    for (const material of this.surfaces.values()) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    for (const material of this.flats.values()) material.dispose();
+    for (const geometry of this.solids.values()) geometry.dispose();
+    this.renderer.dispose();
+  }
+}
+
+function kept<K, V>(from: Map<K, V>, key: K, make: () => V): V {
+  const had = from.get(key);
+  if (had !== undefined) return had;
+  const made = make();
+  from.set(key, made);
+  return made;
+}
+
+/** Take everything out, freeing what was built for this group alone. */
+function empty(group: Object3D) {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    if (child instanceof InstancedMesh) child.dispose();
+    else if (child instanceof Mesh && child.userData.own) child.geometry.dispose();
+  }
+}
+
+/** From "standing on the north edge of a square" to the edge asked for. */
+function onEdge(ground: Ground, at: Square, side: number): Matrix4 {
+  const { dx, dy } = SIDES[side];
+  const out = 0.5 + EDGE_W / 2;
+  return new Matrix4()
+    .makeRotationY((-side * Math.PI) / 2)
+    .setPosition(at.x + 0.5 + dx * out, ground.floorAt(at), at.y + 0.5 + dy * out);
+}
+
+/** A stretch of wall one square long, its bricks as large as the ground's. */
+function edgeBox(tall: number): BufferGeometry {
+  const box = new BoxGeometry(1 + EDGE_W * 2, tall, EDGE_W).translate(0, tall / 2, 0).toNonIndexed();
+  const at = box.getAttribute('position');
+  const n = box.getAttribute('normal');
+  const uv = box.getAttribute('uv');
+  for (let i = 0; i < at.count; i++) {
+    const across = Math.abs(n.getX(i)) > 0.5 ? at.getZ(i) : at.getX(i);
+    const up = Math.abs(n.getY(i)) > 0.5 ? at.getZ(i) : at.getY(i);
+    uv.setXY(i, across / 4, up / 4);
+  }
+  box.setAttribute('color', new Float32BufferAttribute(new Float32Array(at.count * 3).fill(1), 3));
+  return box;
+}
+
+const washed = new MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  side: DoubleSide,
+  toneMapped: false,
+});
+
+/** Colour laid over squares, all of it one mesh. */
+class Wash {
+  private at: number[] = [];
+  private colour: number[] = [];
+  private ground: Ground;
+
+  constructor(ground: Ground) {
+    this.ground = ground;
+  }
+
+  private rect(x0: number, z0: number, x1: number, z1: number, y: number, tint: Tint) {
+    this.at.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z1, x1, y, z0, x0, y, z0);
+    for (let i = 0; i < 6; i++) this.colour.push(...tint);
+  }
+
+  tile({ x, y }: Square, tint: Tint, lift: number, inset = 0.05) {
+    const h = this.ground.topAt(x, y) + lift;
+    this.rect(x + inset, y + inset, x + 1 - inset, y + 1 - inset, h, tint);
+  }
+
+  /** The line round a set of squares: exactly this far, and no further. */
+  rim(squares: Square[], tint: Tint, lift: number, w = 0.055) {
+    const set = new Set(squares.map(keyOf));
+    for (const { x, y } of squares) {
+      const h = this.ground.topAt(x, y) + lift;
+      if (!set.has(`${x},${y - 1}`)) this.rect(x, y, x + 1, y + w, h, tint);
+      if (!set.has(`${x},${y + 1}`)) this.rect(x, y + 1 - w, x + 1, y + 1, h, tint);
+      if (!set.has(`${x - 1},${y}`)) this.rect(x, y, x + w, y + 1, h, tint);
+      if (!set.has(`${x + 1},${y}`)) this.rect(x + 1 - w, y, x + 1, y + 1, h, tint);
+    }
+  }
+
+  build(): Mesh {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(this.at, 3));
+    geometry.setAttribute('color', new Float32BufferAttribute(this.colour, 4));
+    const mesh = new Mesh(geometry, washed);
+    mesh.userData.own = true;
+    mesh.renderOrder = 3;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+}

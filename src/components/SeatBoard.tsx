@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from './shared';
 import { DungeonMap } from './DungeonMap';
 import { GlIsoMap } from './GlIsoMap';
+import { Board3D } from './Board3D';
+import type { Lens } from './Board3D';
+import { canUseWebGl } from '../engine/gl/context';
+import { read, write } from '../persist';
 import type { MapCoreProps } from './mapContract';
 import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera } from '../engine/camera';
 import { isoProjection } from '../engine/iso';
@@ -11,6 +15,11 @@ import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
+
+type View = 'map' | 'tactical' | '3d';
+const VIEWS: [View, string][] = [['map', 'Plan'], ['tactical', 'Tactical'], ['3d', '3D']];
+/** §171: a seat that likes the 3D board gets it back next time. */
+const VIEW_KEY = 'dnd-forge:seat-view:v1';
 
 /** How long a step may go unanswered before the screen says so. */
 const PATIENCE_MS = 5000;
@@ -58,7 +67,10 @@ export function SeatBoard({
   onStep?: (ask: StepAsk) => void;
   refusal: { why: string } | null;
 }) {
-  const [view, setView] = useState<'map' | 'tactical'>('map');
+  const [view, setView] = useState<View>(() =>
+    read(VIEW_KEY) === '3d' && canUseWebGl() ? '3d' : 'map',
+  );
+  const lens = useRef<Lens | null>(null);
   const [facing, setFacing] = useState(0);
   const [mine, setMine] = useState(true);
   const [chosen, setChosen] = useState<Square | null>(null);
@@ -110,12 +122,20 @@ export function SeatBoard({
 
   /* The two views do not share a drawing, so a camera aimed in one points at
      nothing in particular in the other. Turning the board is the same. */
-  const look = (next: 'map' | 'tactical', turn = facing) => {
+  const look = (next: View, turn = facing) => {
     setView(next);
     setFacing(turn);
+    write(VIEW_KEY, next);
+    // It has a camera of its own.
+    if (next === '3d') return;
     if (next === 'map') return setCamera(framing(party?.explored, width, height));
     const proj = isoProjection(dungeon, board.elevation, board.terrain, turn);
     setCamera(token ? centreOn({ ...WHOLE_MAP, scale: 2 }, proj.frame, proj.centreOf(token.at)) : WHOLE_MAP);
+  };
+
+  const zoomBy = (by: number) => {
+    if (view === '3d') lens.current?.zoom(by);
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
   };
 
   const step = (to: Square) => {
@@ -176,7 +196,9 @@ export function SeatBoard({
   return (
     <Panel title="The map">
       <div className="seat-board">
-        {view === 'tactical' ? (
+        {view === '3d' ? (
+          <Board3D {...props} lens={lens} />
+        ) : view === 'tactical' ? (
           <GlIsoMap {...props} orientation={facing} />
         ) : (
           <DungeonMap {...props} />
@@ -184,7 +206,7 @@ export function SeatBoard({
       </div>
       <div className="seat-board-bar">
         <span className="seg" role="group" aria-label="Map view">
-          {(['map', 'tactical'] as const).map((one) => (
+          {VIEWS.filter(([one]) => one !== '3d' || canUseWebGl()).map(([one, name]) => (
             <button
               key={one}
               type="button"
@@ -192,7 +214,7 @@ export function SeatBoard({
               aria-pressed={view === one}
               onClick={() => look(one)}
             >
-              {one === 'map' ? 'Plan' : 'Tactical'}
+              {name}
             </button>
           ))}
         </span>
@@ -200,23 +222,25 @@ export function SeatBoard({
           <button
             type="button"
             aria-label="Zoom out"
-            disabled={camera.scale <= 1}
-            onClick={() => setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.5 }))}
+            disabled={view !== '3d' && camera.scale <= 1}
+            onClick={() => zoomBy(1 / 1.5)}
           >
             −
           </button>
           <button
             type="button"
             aria-label="Zoom in"
-            disabled={camera.scale >= MAX_SCALE}
-            onClick={() =>
-              setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.5) }))
-            }
+            disabled={view !== '3d' && camera.scale >= MAX_SCALE}
+            onClick={() => zoomBy(1.5)}
           >
             +
           </button>
-          {view === 'tactical' && (
-            <button type="button" aria-label="Rotate the camera" onClick={() => look('tactical', (facing + 1) % 4)}>
+          {view !== 'map' && (
+            <button
+              type="button"
+              aria-label="Rotate the camera"
+              onClick={() => (view === '3d' ? lens.current?.turn(Math.PI / 4) : look('tactical', (facing + 1) % 4))}
+            >
               ⟳
             </button>
           )}

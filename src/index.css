@@ -7943,6 +7943,17 @@ input.pcard-amount {
     for both themes on purpose - it is the PS1 view's own night, not the
     app's paper.
 */
+/* §171: no drawing to keep the shape of, so the 3D board takes all of it. */
+.btl-stage .map-stage .board3d {
+  width: 100cqw;
+  height: 100cqh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
 .btl-stage .glmap {
   image-rendering: pixelated;
   background: #0d0d14;
@@ -10362,6 +10373,38 @@ body:has(.hud-aim-row) .btl-tail {
   height: auto;
   max-height: 60vh;
   aspect-ratio: var(--map-ratio);
+}
+
+/*
+  §171: the 3D board. A canvas of real pixels at any size, so the retro view's
+  crunch must not reach it. It has no shape of its own to keep, which is why
+  the seat gives it one.
+*/
+.board3d {
+  image-rendering: auto;
+  background: #0d0d14;
+  outline-offset: -2px;
+}
+
+.board3d-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #e9dfcb;
+  font-family: var(--mono);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.seat-board {
+  position: relative;
+}
+
+.seat-board .board3d {
+  height: 52vh;
+  aspect-ratio: auto;
 }
 
 .seat-board-bar {

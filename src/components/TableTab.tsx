@@ -222,6 +222,8 @@ import type { Camera } from '../engine/camera';
 import { DungeonMap } from './DungeonMap';
 import type { Token } from './DungeonMap';
 import { GlIsoMap } from './GlIsoMap';
+import { Board3D } from './Board3D';
+import type { Lens } from './Board3D';
 import { read, write } from '../persist';
 import { canUseWebGl } from '../engine/gl/context';
 import { DEFAULT_SEED, dungeonFrom } from '../engine/dungeon';
@@ -488,7 +490,17 @@ export function TableTab({
     tactical view is the same battlefield through FFT's lens. The brushes
     live in the Dungeons tab now; Play only looks at the ground.
   */
-  const [view, setView] = useState<'map' | 'tactical'>('map');
+  const [view, setViewState] = useState<'map' | 'tactical' | '3d'>(() =>
+    read('dnd-forge:table-view:v1') === '3d' && canUseWebGl() ? '3d' : 'map',
+  );
+  /* §171: only the 3D board is remembered. The plan is where a table starts,
+     and the tactical view is a look you take. */
+  const setView = (next: typeof view) => {
+    setViewState(next);
+    write('dnd-forge:table-view:v1', next);
+  };
+  /** The 3D board's camera, which the buttons and keys out here can drive. */
+  const lens = useRef<Lens | null>(null);
   /*
     §88: the board tells the future. Two washes borrowed from the two
     tactics games that trust their players with information - Fire Emblem's
@@ -527,6 +539,16 @@ export function TableTab({
     nobody wants to come back to somebody else's zoom.
   */
   const [camera, setCamera] = useState<Camera>(WHOLE_MAP);
+  /* §171: the same buttons and keys, whichever camera is up. */
+  const zoomBy = (by: number) => {
+    if (view === '3d') lens.current?.zoom(by);
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
+  };
+  const fitView = () => (view === '3d' ? lens.current?.fit() : setCamera(WHOLE_MAP));
+  const pan = (right: number, down: number) => {
+    if (view === '3d') lens.current?.pan(right, -down);
+    else setCamera((c) => panBy(c, right, down));
+  };
 
   /**
    * §137: what the DM has in hand. One, or none - see ADR-0001.
@@ -4861,6 +4883,7 @@ export function TableTab({
             // machinery to prevent it was already here.
             focus: boardAt ?? (isRunning(encounter) ? (active?.at ?? null) : null),
           };
+          if (view === '3d') return <Board3D {...mapProps} lens={lens} strokes={tool?.kind === 'mark'} />;
           return view === 'tactical' ? (
             <GlIsoMap {...mapProps} orientation={facing} classic={classicLook} />
           ) : (
@@ -4902,33 +4925,53 @@ export function TableTab({
             >
               Tactical
             </button>
+            {canUseWebGl() && (
+              <button
+                type="button"
+                className={view === '3d' ? 'is-on' : ''}
+                aria-pressed={view === '3d'}
+                aria-label="3D view"
+                title="The board in 3D. Drag to turn it, scroll to come closer, middle-drag to slide."
+                onClick={() => setView('3d')}
+              >
+                3D
+              </button>
+            )}
           </div>
           <div className="hud-cam-row">
             <div className="seg">
               <button
                 type="button"
-                onClick={() => setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.3 }))}
-                disabled={camera.scale <= 1}
+                onClick={() => zoomBy(1 / 1.3)}
+                disabled={view !== '3d' && camera.scale <= 1}
                 aria-label="Zoom out"
               >
                 −
               </button>
-              <button type="button" onClick={() => setCamera(WHOLE_MAP)} aria-label="Fit the whole map">
+              <button type="button" onClick={fitView} aria-label="Fit the whole map">
                 Fit
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.3) }))
-                }
-                disabled={camera.scale >= MAX_SCALE}
+                onClick={() => zoomBy(1.3)}
+                disabled={view !== '3d' && camera.scale >= MAX_SCALE}
                 aria-label="Zoom in"
               >
                 +
               </button>
             </div>
-            <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>
+            {view !== '3d' && <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>}
           </div>
+          {view === '3d' && (
+            <div className="seg" role="group" aria-label="Turn the board">
+              <button type="button" aria-label="Turn left" title="Turn the board — Q" onClick={() => lens.current?.turn(-Math.PI / 4)}>
+                ⟲
+              </button>
+              <button type="button" aria-label="Turn right" title="Turn the board — E" onClick={() => lens.current?.turn(Math.PI / 4)}>
+                ⟳
+              </button>
+            </div>
+          )}
           {/* Only where facing means something. The flat map has none. */}
           {view === 'tactical' && (
             <div className="seg">
@@ -6628,35 +6671,37 @@ export function TableTab({
       const STEP = 0.15;
       switch (e.key.toLowerCase()) {
         case 'w':
-          setCamera((c) => panBy(c, 0, -STEP));
+          pan(0, -STEP);
           break;
         case 's':
-          setCamera((c) => panBy(c, 0, STEP));
+          pan(0, STEP);
           break;
         case 'a':
-          setCamera((c) => panBy(c, -STEP, 0));
+          pan(-STEP, 0);
           break;
         case 'd':
-          setCamera((c) => panBy(c, STEP, 0));
+          pan(STEP, 0);
           break;
         // Q and E give the keyboard what only the Field drawer's Rotate button
         // could do before, and they are the pair Tactics puts rotation on.
         // The flat map has no facing, so there they do nothing.
         case 'q':
           if (view === 'tactical') setFacing((f) => (f + 3) % 4);
+          lens.current?.turn(-Math.PI / 4);
           break;
         case 'e':
           if (view === 'tactical') setFacing((f) => (f + 1) % 4);
+          lens.current?.turn(Math.PI / 4);
           break;
         case '0':
-          setCamera(WHOLE_MAP);
+          fitView();
           break;
         default:
           // `=` is the unshifted key `+` lives on, and `_` the one `-` does.
           if (e.key === '+' || e.key === '=') {
-            setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * 1.3) }));
+            zoomBy(1.3);
           } else if (e.key === '-' || e.key === '_') {
-            setCamera((c) => clampCamera({ ...c, scale: c.scale / 1.3 }));
+            zoomBy(1 / 1.3);
           }
       }
     };

@@ -29,6 +29,8 @@ import {
 import { motionFor, pruneAnims } from '../engine/gl/motion';
 import type { TokenAnim } from '../engine/gl/motion';
 import { useReducedMotion } from './useReducedMotion';
+import { useTheme } from './useTheme';
+import { boardSummary } from './boardSummary';
 import { groundCells } from '../engine/iso';
 import type { BeastArt } from '../engine/beasts';
 
@@ -117,11 +119,7 @@ function GlSurface({
   >({});
   const rafId = useRef<number | null>(null);
   const redrawSprites = useRef<(now: number) => void>(() => {});
-  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-    document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
-  );
-
-  useThemeObserver(setTheme);
+  const theme = useTheme();
 
   const proj = useMemo(
     () => isoProjection(dungeon, elevation, terrain, orientation),
@@ -386,16 +384,6 @@ function GlSurface({
     keyboard-and-reader tactical mode, and the toggle beside the camera
     says so.
   */
-  const boardSummary =
-    tokens.length === 0
-      ? 'Nobody on the map yet.'
-      : tokens
-          .map(
-            (t) =>
-              `${t.title ?? t.label} at column ${t.at.x + 1}, row ${t.at.y + 1}${t.down ? ', down' : ''}`,
-          )
-          .join('; ');
-
   return (
     <>
     <canvas
@@ -471,7 +459,7 @@ function GlSurface({
         if (token) onTokenOpen?.(token.id);
       }}
     />
-    <p className="sr-only">{boardSummary}</p>
+    <p className="sr-only">{boardSummary(tokens)}</p>
     </>
   );
 }
@@ -482,18 +470,3 @@ const mergeLines = (a: Float32Array, b: Float32Array): Float32Array => {
   out.set(b, a.length);
   return out;
 };
-
-/**
- * Watch the root element's `data-theme`, the attribute `theme.ts` writes.
- * A hook rather than an effect inline so the observer's lifetime is plainly
- * the component's.
- */
-function useThemeObserver(onTheme: (theme: 'light' | 'dark') => void): void {
-  useEffect(() => {
-    const root = document.documentElement;
-    const read = () => onTheme(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
-    const observer = new MutationObserver(read);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, [onTheme]);
-}
