@@ -182,9 +182,19 @@ export const stanceOf = (view: FightView, c: Combatant): 'disengage' | 'dodge' |
 export const isDisengaged = (view: FightView, c: Combatant): boolean =>
   stanceOf(view, c) === 'disengage' || (c.kind === 'character' && !!playOf(view, c.rosterId)?.turn.disengaged);
 
+/** Armour class as it stands, §204's Shield included. */
+export const acOf = (view: FightView, c: Combatant): number | undefined => {
+  const ac = c.kind === 'monster' ? view.monsterById(c.monsterId)?.ac : view.buildOf(c.rosterId)?.ac.total;
+  const shield = c.kind === 'monster' ? c.shield : playOf(view, c.rosterId)?.turn.shield;
+  return ac === undefined ? undefined : ac + (shield ? 5 : 0);
+};
+
 /** Whether their one reaction is already gone. */
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
   c.kind === 'monster' ? !!c.reactionSpent : !!playOf(view, c.rosterId)?.turn.reaction;
+
+/** SRD 5.1: surprised, "you can't take a reaction until that turn ends". */
+export const noReactionYet = (view: FightView, c: Combatant): boolean => !!c.surprised && rulesetOf(view, c) === '2014';
 
 export function hasNaturesWard(view: FightView, c: Combatant): boolean {
   const ctx = c.kind === 'character' ? view.buildOf(c.rosterId) : undefined;

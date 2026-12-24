@@ -66,6 +66,7 @@ export function CommandMenu({
   onAct,
   onAim,
   onCast,
+  onSpell,
   onMoveCommand,
   onGrab,
   onEscapeGrapple,
@@ -102,6 +103,9 @@ export function CommandMenu({
    * table does the rest - as every cast did until §166.
    */
   onCast?: (casting: Casting) => void;
+  /** §205: cast it, where somebody may have a Counterspell to say about it.
+      Given, it does the paying as well, and `onCast` is not called. */
+  onSpell?: (spell: Spell, pay: Payment | null) => void;
   /** Arm move mode - walking is its own budget, so this spends no pip. */
   onMoveCommand?: () => void;
   /**
@@ -282,6 +286,12 @@ export function CommandMenu({
     if (!maySpend(play, spell)) return;
     const pay = slotFor(spell);
     if (spell.level > 0 && !pay) return;
+    if (onSpell) {
+      setLastRoll(`Cast ${spell.name}`);
+      onSpell(spell, pay);
+      done();
+      return;
+    }
     const paid = payForCast(ctx, play, spell, pay);
 
     setLastRoll(`Cast ${spell.name}`);

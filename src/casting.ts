@@ -3,6 +3,9 @@ import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import type { Spell } from './data/spells';
 import type { Casting } from './fightSpells';
+import type { Monster } from './data/monsters';
+import type { MonsterCaster, MonsterSpell } from './monsterSpells';
+import type { Ruleset } from './types';
 import { sheetOf } from './sheet';
 import { recordRoll, recordSpellCast, setTurnSlot, spendPact, spendSlot, startConcentration } from './play';
 import { castingBlocks, handsOf } from './engine/components';
@@ -29,7 +32,7 @@ import { zoneConditionOf } from './data/zoneConditions';
 export type Payment = { kind: 'slot' | 'pact'; level: number };
 
 /** The spells one pip can pay for, cantrips first. */
-export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus'): Spell[] {
+export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reaction'): Spell[] {
   const casting = ctx.spellcasting;
   if (!casting.casts) return [];
   const list = casting.preparesFromBook
@@ -45,7 +48,7 @@ export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus'): Spell[] 
     list
       .slice()
       // Only what this pip can pay for: the casting time names the slot.
-      .filter((s) => s.castingTime === (slot === 'bonus' ? 'bonus' : 'action'))
+      .filter((s) => s.castingTime === slot)
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
   );
 }
@@ -82,40 +85,35 @@ export const blocksOn = (ctx: BuildContext, play: PlayState, spell: Spell, silen
         ...(silenced === undefined ? {} : { canSpeak: !silenced }),
       });
 
-/** What this casting does to somebody, when the battle can resolve it. */
-export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slotLevel: number): Casting | null {
-  const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
-  const innate = isInnate(play, spell, source);
-  const castingMod = source?.mod ?? 0;
-  const inflicts = inflictsOf(spell, ctx.build.ruleset);
-  const onHit = onHitOf(spell, ctx.build.ruleset);
-  const dc = source ? source.saveDc + (innate ? 1 : 0) : null;
-  const hp = hitPointSpellOf(spell.id, ctx.build.ruleset, slotLevel, dc);
-  const zone = zoneConditionOf(spell.id, ctx.build.ruleset);
-  const at = {
-    ...(inflicts ? { inflicts } : {}),
-    ...(onHit ? { onHit } : {}),
-    slotLevel,
-    characterLevel: ctx.totalLevel,
-    castingMod,
-    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources),
-    toHit: source?.attackBonus ?? null,
-    saveDc: dc,
-    healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
-  };
-  if (spell.id === 'hex' || spell.id === 'hunters-mark') {
-    return { label: spell.name, spell: true, effect: { kind: 'mark', mark: spell.id === 'hex' ? 'Hex' : "Hunter's Mark" } };
-  }
+/** What a casting is worked out from, whoever is doing it. */
+interface CastFrom {
+  slotLevel: number;
+  characterLevel: number;
+  castingMod: number;
+  perRay?: number;
+  toHit: number | null;
+  saveDc: number | null;
+  healBonus?: number;
+  evil: boolean;
+}
+
+/** The part of it that is the spell's: dice, save, ground and conditions. */
+function castingFrom(spell: Spell, ruleset: Ruleset, { evil, ...from }: CastFrom): Casting | null {
+  const { slotLevel, saveDc: dc } = from;
+  const inflicts = inflictsOf(spell, ruleset);
+  const onHit = onHitOf(spell, ruleset);
+  const hp = hitPointSpellOf(spell.id, ruleset, slotLevel, dc);
+  const zone = zoneConditionOf(spell.id, ruleset);
+  const at = { healBonus: 0, ...(inflicts ? { inflicts } : {}), ...(onHit ? { onHit } : {}), ...from };
   const spiritGuardians = spell.id === 'spirit-guardians';
-  const woodland = spell.id === 'conjure-woodland-beings' && ctx.build.ruleset === '2024';
-  if ((spiritGuardians || woodland) && at.saveDc !== null) {
+  const woodland = spell.id === 'conjure-woodland-beings' && ruleset === '2024';
+  if ((spiritGuardians || woodland) && dc !== null) {
     const roll = damageRolls(spell, at)[0];
-    const evil = /\bevil\b/i.test(ctx.build.details.alignment);
     return {
-      label: spell.name, spell: true, guardians: ctx.build.ruleset,
+      label: spell.name, spell: true, guardians: ruleset,
       area: { shape: 'sphere', feet: woodland ? 10 : 15, self: true },
       effect: {
-        kind: 'save', ability: 'wis', dc: at.saveDc, half: true, many: true,
+        kind: 'save', ability: 'wis', dc, half: true, many: true,
         rolls: [spiritGuardians ? { ...roll, type: evil ? 'necrotic' : 'radiant' } : roll],
       },
     };
@@ -124,14 +122,50 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     : zone && dc !== null ? { kind: 'zone' as const, rule: zone, dc }
     : effectOf(spell, at);
   if (!found) return null;
-  const area = zone ? { shape: zone.shape, feet: zone.feet } : areaOf(spell, ctx.build.ruleset);
-  const cluster = clusterOf(spell, ctx.build.ruleset);
-  let effect =
-    cluster && found.kind === 'save'
+  const area = zone ? { shape: zone.shape, feet: zone.feet } : areaOf(spell, ruleset);
+  const cluster = clusterOf(spell, ruleset);
+  return {
+    label: spell.name,
+    effect: cluster && found.kind === 'save'
       ? { ...found, limit: cluster.limit + (cluster.perSlot ?? 0) * Math.max(0, slotLevel - spell.level) }
-      : innate && found.kind === 'strikes'
-        ? { ...found, strikes: found.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) }
-        : found;
+      : found,
+    spell: true,
+    ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
+    ...(cluster ? { near: cluster.near } : {}),
+  };
+}
+
+/** §205: the same spell off a stat block, with the block's own numbers. */
+export const monsterCastingOf = (monster: Monster, caster: MonsterCaster, { spell, level }: MonsterSpell, ruleset: Ruleset): Casting | null =>
+  spell.id === 'hex' || spell.id === 'hunters-mark'
+    ? null
+    : castingFrom(spell, ruleset, {
+        slotLevel: level, characterLevel: caster.casterLevel, castingMod: caster.mod,
+        toHit: caster.toHit, saveDc: caster.dc, evil: /\bevil\b/i.test(monster.alignment),
+      });
+
+/** What this casting does to somebody, when the battle can resolve it. */
+export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slotLevel: number): Casting | null {
+  const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
+  const innate = isInnate(play, spell, source);
+  if (spell.id === 'hex' || spell.id === 'hunters-mark') {
+    return { label: spell.name, spell: true, effect: { kind: 'mark', mark: spell.id === 'hex' ? 'Hex' : "Hunter's Mark" } };
+  }
+  const base = castingFrom(spell, ctx.build.ruleset, {
+    slotLevel,
+    characterLevel: ctx.totalLevel,
+    castingMod: source?.mod ?? 0,
+    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources),
+    toHit: source?.attackBonus ?? null,
+    saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
+    healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),
+    evil: /\bevil\b/i.test(ctx.build.details.alignment),
+  });
+  if (!base || base.guardians) return base;
+  let { effect } = base;
+  if (innate && effect.kind === 'strikes') {
+    effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) };
+  }
   const evoker = ctx.slices.find(({ klass, subclass }) => klass.id === 'wizard' && subclass?.id === 'evocation');
   const evokerLevel = spell.school === 'evocation' ? evoker?.entry.level ?? 0 : 0;
   const empowered = evokerLevel >= 10 && source?.classId === 'wizard' ? ctx.mods.int : 0;
@@ -145,12 +179,9 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     };
   }
   return {
-    label: spell.name,
+    ...base,
     effect,
-    spell: true,
-    ...(area ? { area: { ...area, self: fromCaster(spell) } } : {}),
-    ...(cluster ? { near: cluster.near } : {}),
-    ...(area && effect.kind === 'save' && evokerLevel >= (ctx.build.ruleset === '2014' ? 2 : 6)
+    ...(base.area && effect.kind === 'save' && evokerLevel >= (ctx.build.ruleset === '2014' ? 2 : 6)
       ? { sculpt: 1 + slotLevel }
       : {}),
   };
@@ -193,3 +224,14 @@ export function payForCast(
     log: `casts ${spell.name} (${note}).`,
   };
 }
+
+/**
+ * §205: a casting that came to nothing. The pip is gone and the spell never
+ * took hold, so there is nothing to concentrate on. `slotBack` is 5.2's: "the
+ * slot isn't expended".
+ */
+export const wastedCast = (before: PlayState, paid: PlayState, spell: Spell, slotBack: boolean): PlayState => ({
+  ...paid,
+  ...(slotBack ? { slotsSpent: before.slotsSpent, pactSpent: before.pactSpent } : {}),
+  ...(spell.concentration ? { concentratingOn: undefined } : {}),
+});

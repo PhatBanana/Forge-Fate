@@ -44,6 +44,16 @@ describe('§196: a reaction on the phone', () => {
     expect(card()).toBeNull();
   });
 
+  it('§204: says what hit them, and sends back which of the answers it was', () => {
+    const { onAct } = mount({
+      asks: [{ id: 'q2', rosterId: 'c0', when: 'hit', who: 'Wolf', with: 'Bite', total: 15, choices: [{ id: 'shield', label: 'Shield, level 1 slot' }, { id: 'uncanny-dodge', label: 'Uncanny Dodge' }] }],
+    });
+    expect(card()!.textContent).toMatch(/Wolf hits you with Bite, rolling 15\./);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Shield, level 1 slot', 'Uncanny Dodge', 'Take it']);
+    fireEvent.click(screen.getByRole('button', { name: 'Uncanny Dodge' }));
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'react', question: 'q2', take: true, choice: 'uncanny-dodge' });
+  });
+
   it('says why when the DM got there first, then clears itself away', () => {
     vi.useFakeTimers();
     const { again } = mount();

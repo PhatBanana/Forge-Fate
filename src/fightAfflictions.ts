@@ -176,6 +176,13 @@ export function weakTo(view: FightView, c: Combatant, hold: SpellHold | undefine
 
 /** Whatever they were concentrating on, gone and said so. */
 export function dropConcentration(roster: Roster, c: Combatant): Roster {
+  if (c.kind === 'monster') {
+    const enc = activeEncounter(roster);
+    const held = enc.combatants.find((one) => one.id === c.id);
+    if (held?.kind !== 'monster' || !held.concentratingOn) return roster;
+    const combatants = enc.combatants.map((one) => (one === held ? { ...held, concentratingOn: '' } : one));
+    return say(updateEncounter(roster, { ...enc, combatants }), `${held.label} loses concentration on ${held.concentratingOn}.`);
+  }
   const entry = c.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId) : undefined;
   const lost = entry?.play.concentratingOn;
   if (!entry || !lost) return roster;
@@ -437,8 +444,9 @@ function isHeld(view: FightView, roster: Roster, a: Pick<Affliction, 'by' | 'lab
   if (!caster || hpNowIn(now(view, roster), roster, caster) <= 0) return false;
   if (conditionsOf(now(view, roster), caster).some((id) => INCAPACITATING.includes(id))) return false;
   return (
-    caster.kind === 'monster' ||
-    roster.entries.find((e) => e.id === caster.rosterId)?.play.concentratingOn === a.label
+    caster.kind === 'monster'
+      ? caster.concentratingOn === undefined || caster.concentratingOn === a.label
+      : roster.entries.find((e) => e.id === caster.rosterId)?.play.concentratingOn === a.label
   );
 }
 

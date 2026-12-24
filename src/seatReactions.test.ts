@@ -64,6 +64,17 @@ describe('a question on the wire', () => {
     expect(readQuestions('q')).toEqual([]);
   });
 
+  it('about a hit, carries what may be done about it and nothing it cannot say', () => {
+    const hit = { id: 'q', rosterId: 'c', when: 'hit', who: 'Wolf', with: 'Bite', total: 15, choices: [{ id: 'shield', label: 'Shield' }] };
+    expect(forSeats([{ ...hit, choices: [{ ...hit.choices[0], pay: 'x' }] } as never])).toEqual([hit]);
+    expect(
+      readQuestions([hit, { ...hit, choices: [] }, { ...hit, choices: undefined }, { ...hit, choices: [{ id: 'x' }] }, { ...hit, total: 'x' }]),
+    ).toEqual([hit]);
+    const ask = { rosterId: 'c0', id: 'a', turn: 'q', act: { type: 'react', question: 'q', take: true, choice: 'shield' } };
+    expect(isActAsk(ask)).toBe(true);
+    expect(isActAsk({ ...ask, act: { ...ask.act, choice: 3 } })).toBe(false);
+  });
+
   it('is answered with a yes or a no', () => {
     const ask = { rosterId: 'c0', id: 'a', turn: 'q1', act: { type: 'react', question: 'q1', take: true } };
     expect(isActAsk(ask)).toBe(true);

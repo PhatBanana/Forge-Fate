@@ -121,7 +121,8 @@ export type Act =
   | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
   | { type: 'use'; itemId: string; target: string }
   /** §196: on somebody else's turn, so it names the question and not a turn. */
-  | { type: 'react'; question: string; take: boolean }
+  /** §204: and what with, where there was more than one thing to do. */
+  | { type: 'react'; question: string; take: boolean; choice?: string }
   | { type: 'end' };
 
 export interface ActAsk {
@@ -169,7 +170,7 @@ function isAct(v: unknown): v is Act {
     case 'use':
       return isId(v.itemId) && isId(v.target);
     case 'react':
-      return isId(v.question) && typeof v.take === 'boolean';
+      return isId(v.question) && typeof v.take === 'boolean' && orNone(v.choice, isId);
     case 'end':
       return true;
     default:

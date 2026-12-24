@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { TableTab } from './TableTab';
-import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from '../encounter';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, turnKeyOf } from '../encounter';
 import type { EncounterState } from '../encounter';
 import { activeEncounter, updateEncounter, updatePlay } from '../storage';
 import type { Roster } from '../storage';
@@ -34,12 +34,13 @@ const start = (change: (r: Roster) => Roster = (r) => r, goblinAt = FROM, monste
   return change(updateEncounter(rosterOf(fighter(), wizard()), nextTurn(enc).encounter));
 };
 
+let made = 0;
 const readied = (r: Roster) => {
   const { play } = r.entries[0];
   return updatePlay(r, 'c0', { ...play, turn: { ...play.turn, stance: 'ready' } });
 };
 
-async function table(initial: Roster, { seated = ['c0'], watched = true }: { seated?: string[]; watched?: boolean } = {}) {
+async function table(initial: Roster, { seated = ['c0'], watched = true, up = 'monster' }: { seated?: string[]; watched?: boolean; up?: 'monster' | 'character' } = {}) {
   let roster = initial;
   let view: PlayersView | null = null;
   let steps: ActAsk[] = [];
@@ -74,7 +75,7 @@ async function table(initial: Roster, { seated = ['c0'], watched = true }: { sea
   const goblin = () => enc().combatants.find((c) => c.kind === 'monster') as Extract<EncounterState['combatants'][number], { kind: 'monster' }>;
   const map = () => document.querySelector('.dmap') as SVGSVGElement;
   // The goblin is up and in the rail; the menu comes with the stat blocks.
-  await vi.waitFor(() => expect(document.querySelector('.rail-monster .cmd-menu')).toBeTruthy());
+  if (up === 'monster') await vi.waitFor(() => expect(document.querySelector('.rail-monster .cmd-menu')).toBeTruthy());
   return {
     enc,
     goblin,
@@ -94,9 +95,12 @@ async function table(initial: Roster, { seated = ['c0'], watched = true }: { sea
       map().getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 270, right: 360, bottom: 270, x: 0, y: 0 }) as DOMRect;
       fireEvent.pointerDown(map(), { clientX: x * 10 + 5, clientY: y * 10 + 5 });
     },
-    async answer(rosterId: string, question: string, take: boolean, id = `a${Math.random()}`) {
+    answer(rosterId: string, question: string, take: boolean, id?: string) {
+      return this.act(rosterId, { type: 'react', question, take }, question, id);
+    },
+    async act(rosterId: string, act: ActAsk['act'], turn: string, id = `a${(made += 1)}`) {
       const before = refused.length;
-      steps = [{ rosterId, id, turn: question, act: { type: 'react', question, take } }];
+      steps = [{ rosterId, id, turn, act }];
       rerender(draw());
       await vi.waitFor(() => expect(refused.length).toBeGreaterThan(before));
       rerender(draw());
@@ -261,5 +265,222 @@ describe('§196: a reaction, on the DM’s screen', () => {
     t.walk(FAR.x, FAR.y);
     expect(t.asks()).toEqual([]);
     expect(t.goblin().at).toEqual(FAR);
+  });
+});
+
+describe('§204: a hit that waits for an answer', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  /** The wizard in the fighter's place, a hand free, a wolf beside them. */
+  const bitten = (change: (r: Roster) => Roster = (r) => r, at = FROM) =>
+    start((r) => {
+      const build = wizard();
+      const mage = { ...build, preparedIds: ['shield'], weapons: { ...build.weapons, mainHandId: 'dagger', offHandId: undefined }, defenses: { ...build.defenses, armorId: 'none' as const, shield: false } };
+      return change({ ...r, entries: r.entries.map((e, i) => (i ? e : { ...e, build: mage })) });
+    }, at, 'wolf');
+  const runIt = async () => fireEvent.click(await screen.findByRole('button', { name: 'Run it' }));
+  const press = (name: string | RegExp) => fireEvent.click(within(prompt()!).getByRole('button', { name }));
+  const reply = async (t: Awaited<ReturnType<typeof table>>, choice?: string) => {
+    const [q] = t.asks();
+    return t.act('c0', { type: 'react', question: q.id, take: !!choice, ...(choice ? { choice } : {}) }, q.id);
+  };
+
+  it('writes nothing until the player has said, then does all of it at once', async () => {
+    const t = await table(bitten());
+    const dice = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const before = JSON.stringify(t.enc());
+    await runIt();
+    expect(JSON.stringify(t.enc())).toBe(before);
+    expect(t.asks()).toEqual([{
+      id: expect.any(String), rosterId: 'c0', when: 'hit', who: 'Wolf', with: 'Bite', total: 15,
+      choices: [{ id: 'shield', label: 'Shield, level 1 slot' }],
+    }]);
+    expect(prompt()!.textContent).toMatch(/is hit by Bite \(15\)/);
+    // The die it is asked about is the one that counts, whatever comes next.
+    dice.mockReturnValue(0.99);
+    expect(await reply(t, 'shield')).toBeUndefined();
+    await vi.waitFor(() => expect(t.log()).toMatch(/Bite 15 vs AC \d+.*: miss/));
+    expect(t.play(0)).toMatchObject({ currentHp: null, slotsSpent: expect.arrayContaining([1]), turn: { reaction: true, shield: true } });
+    expect(prompt()).toBeNull();
+    expect(t.asks()).toEqual([]);
+    const { told } = t.view()!.board;
+    expect(told!.lines.join()).toMatch(/casts Shield.*misses/);
+    expect(JSON.stringify(told)).not.toMatch(/vs AC/);
+    // One step, so one undo takes back the bite, the slot and the reaction.
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.play(0).turn.reaction).toBe(false);
+    expect(t.play(0).slotsSpent[0] ?? 0).toBe(0);
+    expect(t.log()).not.toMatch(/Bite/);
+  });
+
+  it('shows the phones no walk that has not been walked yet', async () => {
+    const t = await table(bitten(undefined, { x: 6, y: 2 }));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const wolf = () => t.view()!.board.tokens.find((one) => one.id === t.goblin().id)!;
+    await runIt();
+    expect(prompt()).toBeTruthy();
+    expect(wolf()).toMatchObject({ at: { x: 6, y: 2 } });
+    expect(wolf().walk ?? wolf().lunge).toBeUndefined();
+    press('Take it');
+    await vi.waitFor(() => expect(wolf().walk?.seq).toBe(1));
+    expect(wolf().at).toEqual(wolf().walk!.route.at(-1));
+  });
+
+  it('lands for whoever takes it, from the phone or the DM’s own screen', async () => {
+    for (const how of ['phone', 'dm'] as const) {
+      const t = await table(bitten());
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      await runIt();
+      if (how === 'phone') await reply(t);
+      else press('Take it');
+      await vi.waitFor(() => expect(t.log()).toMatch(/Bite 15 vs AC \d+.*: hit/));
+      expect(t.play(0).turn.reaction).toBe(false);
+      cleanup();
+    }
+  });
+
+  it('asks the DM when nobody sits there, and only the DM', async () => {
+    const t = await table(bitten(), { seated: ['c1'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await runIt();
+    expect(t.asks()).toEqual([]);
+    expect(prompt()!.textContent).not.toMatch(/phone/);
+    press(/^Shield/);
+    expect(t.log()).toMatch(/: miss/);
+  });
+
+  it('keeps the turn from ending under it, and can be called off', async () => {
+    const t = await table(bitten());
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const before = JSON.stringify(t.enc());
+    await runIt();
+    fireEvent.click(screen.getByRole('button', { name: /end turn/i }));
+    await runIt();
+    expect(prompt()).toBeTruthy();
+    press('Call it off');
+    expect(prompt()).toBeNull();
+    expect(JSON.stringify(t.enc())).toBe(before);
+  });
+
+  it('takes no answer from anybody else, nor one that was not offered', async () => {
+    const t = await table(bitten(), { seated: ['c0', 'c1'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await runIt();
+    const [q] = t.asks();
+    expect(await t.act('c1', { type: 'react', question: q.id, take: true, choice: 'shield' }, q.id)).toBe('That is not yours to answer.');
+    expect(await reply(t, 'wish')).toBe('You cannot do that now.');
+    expect(await t.act('c0', { type: 'react', question: 'old', take: true, choice: 'shield' }, 'old')).toBe('That moment has passed.');
+    expect(prompt()).toBeTruthy();
+  });
+
+  it('is worked out on the fight as it is by the time they answer', async () => {
+    const t = await table(bitten());
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await runIt();
+    // The DM took the reaction away meanwhile: the Shield never goes up.
+    t.change((r) => updatePlay(r, 'c0', setTurnSlot(r.entries[0].play, 'reaction', true)));
+    await reply(t, 'shield');
+    await vi.waitFor(() => expect(t.log()).toMatch(/: hit/));
+    expect(t.play(0).slotsSpent[0] ?? 0).toBe(0);
+  });
+});
+
+describe('§205: a spell that waits for an answer', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  /** A sorcerer who could counter, and a mage twenty feet off. */
+  const facing = (change: (r: Roster) => Roster = (r) => r) =>
+    start((r) => {
+      const base = wizard();
+      const build = {
+        ...base, classes: [{ classId: 'sorcerer' as const, level: 9 }], spellIds: ['counterspell', 'hold-person', 'magic-missile'], preparedIds: [],
+        weapons: { magicBonus: {} }, defenses: { ...base.defenses, armorId: 'none' as const, shield: false },
+      };
+      return change({ ...r, entries: r.entries.map((e, i) => (i ? e : { ...e, build })) });
+    }, { x: 6, y: 2 }, 'mage');
+  const menu = () => within(document.querySelector('.rail-monster .cmd-menu') as HTMLElement);
+  const castIt = (name: RegExp) => {
+    fireEvent.click(menu().getByRole('button', { name: /^Abilities/ }));
+    fireEvent.click(menu().getByRole('button', { name: /^Spellcasting/ }));
+    fireEvent.click(menu().getByRole('button', { name }));
+  };
+  const reply = async (t: Awaited<ReturnType<typeof table>>, choice?: string) => {
+    const [q] = t.asks();
+    return t.act('c0', { type: 'react', question: q.id, take: !!choice, ...(choice ? { choice } : {}) }, q.id);
+  };
+
+  it('is stopped from the phone, with the slot and the action gone', async () => {
+    const t = await table(facing());
+    const before = JSON.stringify(t.enc());
+    castIt(/^Fireball/);
+    expect(JSON.stringify(t.enc())).toBe(before);
+    expect(t.asks()).toEqual([{
+      id: expect.any(String), rosterId: 'c0', when: 'casts', who: 'Mage', with: 'Fireball',
+      choices: [{ id: 'counterspell-slot-3', label: 'Counterspell, level 3 slot' }],
+    }]);
+    expect(await reply(t, 'counterspell-slot-3')).toBeUndefined();
+    await vi.waitFor(() => expect(t.log()).toMatch(/Mage’s Fireball fails/));
+    expect(t.goblin()).toMatchObject({ actionSpent: true, usesSpent: { '3rd-level slots': 1 } });
+    expect(t.play(0)).toMatchObject({ slotsSpent: expect.arrayContaining([1]), turn: { reaction: true } });
+    // Nothing is left in the DM's hand to put down.
+    expect(document.querySelector('.hud-aim-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.goblin().actionSpent).toBeFalsy();
+    expect(t.play(0).turn.reaction).toBe(false);
+  });
+
+  it('is put down once it is let go, and a cantrip asks nobody', async () => {
+    const t = await table(facing());
+    castIt(/^Fireball/);
+    fireEvent.click(within(prompt()!).getByRole('button', { name: /let/i }));
+    expect(prompt()).toBeNull();
+    expect(t.log()).not.toMatch(/fails/);
+    expect(t.goblin()).toMatchObject({ actionSpent: true, usesSpent: { '3rd-level slots': 1 } });
+    expect(document.querySelector('.hud-aim-banner')!.textContent).toMatch(/Fireball/);
+    cleanup();
+    const other = await table(facing());
+    castIt(/^Fire Bolt/);
+    expect(prompt()).toBeNull();
+    expect(other.goblin().actionSpent).toBe(true);
+  });
+
+  it('asks the DM for the mage when it is a character casting from a phone', async () => {
+    const t = await table(facing((r) => updateEncounter(r, nextTurn(activeEncounter(r)).encounter)), { up: 'character' });
+    const turn = turnKeyOf(t.enc());
+    const mage = t.goblin().id;
+    // The stat blocks load by themselves, and a target is offered once they have.
+    await vi.waitFor(() => expect(t.view()!.board.turn!.spells.find((s) => s.id === 'hold-person')!.targets).toContain(mage));
+    expect(await t.act('c0', { type: 'cast', spellId: 'hold-person', slot: 2, targets: [mage] }, turn)).toBeUndefined();
+    expect(t.asks()).toEqual([]);
+    expect(t.play(0).turn.action).toBe(false);
+    expect(prompt()!.textContent).toMatch(/Hold Person/);
+    fireEvent.click(within(prompt()!).getByRole('button', { name: /^Counterspell, level 3, 3 left/ }));
+    expect(t.log()).toMatch(/Mage casts Counterspell on .*Hold Person/);
+    expect(t.goblin()).toMatchObject({ reactionSpent: true, conditions: [] });
+    expect(t.play(0).slotsSpent[1]).toBe(1);
+    expect(t.play(0).turn.action).toBe(true);
+    expect(t.play(0).concentratingOn).toBeFalsy();
+    expect(t.view()!.board.told!.lines.join()).toMatch(/Hold Person fails/);
+  });
+
+  it('tells the phone how its spell went when the counter was not enough', async () => {
+    const t = await table(facing((r) => updateEncounter(r, nextTurn(activeEncounter(r)).encounter)), { up: 'character' });
+    const mage = t.goblin().id;
+    await vi.waitFor(() => expect(t.view()!.board.turn!.spells.find((s) => s.id === 'hold-person')!.targets).toContain(mage));
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await t.act('c0', { type: 'cast', spellId: 'hold-person', slot: 4, targets: [mage] }, turnKeyOf(t.enc()));
+    fireEvent.click(within(prompt()!).getByRole('button', { name: /^Counterspell, level 3/ }));
+    const said = t.view()!.board.told!.lines.join(' / ');
+    expect(said).toMatch(/It is not enough/);
+    expect(said).toMatch(/paralyzed/i);
+    expect(said).not.toMatch(/vs DC/);
   });
 });

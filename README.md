@@ -194,6 +194,12 @@ is there when the player looks at their own. Monsters keep their own, rolled fro
 the stat block's dice or taken as the printed average, and you can type over
 either. Three goblins become Goblin A, B and C so it is clear which one died.
 
+Reactions stop the game for as long as they need to. When a hit lands on
+somebody with a Shield they could cast, or an Uncanny Dodge, the damage waits
+while they are asked, on their phone or on the DM's screen. So does a spell with
+a Counterspell in the room, whichever side is casting: a monster casts what its
+stat block lists, out of its own slots.
+
 Ending a turn is the other half. When the order comes round to a character, the
 app gives them back their action, bonus action, reaction and movement — the rule
 their sheet already tracks, applied at the moment the rules apply it rather than

@@ -9,7 +9,7 @@ import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
-import { defencesOf, hpNowIn, maxHpOf } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
 import {
@@ -30,6 +30,10 @@ import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
 import { landHitPointSpell } from './fightHitPointSpells';
 import { setMark } from './fightMarks';
+import { isShielded, shieldFrom } from './fightReact';
+import type { ReactContext } from './fightReact';
+import type { StrikeContext } from './fightStrike';
+import { canSeeFrom, lightSees } from './fightSight';
 
 /**
  * §166: a spell arriving.
@@ -84,6 +88,8 @@ export interface Arrival {
       much, and no reason why something shrugged it off. `about` is whose line
       it is, so one about somebody the players cannot see can be kept back. */
   tell?: (line: string, about?: string) => void;
+  /** §204: who may answer it, and how they are asked. */
+  asks?: ReactContext & Partial<Pick<StrikeContext, 'sight' | 'litAt'>>;
 }
 
 /**
@@ -120,10 +126,12 @@ const say = (roster: Roster, line: string): Roster =>
  * whole. Halving 13 fire and 14 radiant apart gives 13; half of 27 is 13 too,
  * but 13 and 13 apart gives 12 where the table would say 13.
  */
+export const halfOf = (before: number, n: number): number => Math.floor((before + n) / 2) - Math.floor(before / 2);
+
 export function halved(amounts: number[]): number[] {
   let before = 0;
   return amounts.map((n) => {
-    const share = Math.floor((before + n) / 2) - Math.floor(before / 2);
+    const share = halfOf(before, n);
     before += n;
     return share;
   });
@@ -136,12 +144,22 @@ const rollAll = (rolls: SpellRoll[], rng: Rng) =>
   });
 
 const concentrates = (roster: Roster, c: Combatant) =>
-  c.kind === 'character' && !!roster.entries.find((e) => e.id === c.rosterId)?.play.concentratingOn;
+  c.kind === 'monster' ? !!c.concentratingOn : !!roster.entries.find((e) => e.id === c.rosterId)?.play.concentratingOn;
+
+/** Whether they can put a name to whoever cast it, as `strikeInto` asks of a blow. */
+function knows(view: FightView, roster: Roster, target: Combatant, casterId: string, { sight, litAt }: NonNullable<Arrival['asks']>): boolean {
+  const live = { ...view, roster, encounter: activeEncounter(roster) };
+  const caster = live.encounter.combatants.find((c) => c.id === casterId);
+  if (!caster || caster.hidden !== undefined || conditionsOf(live, caster).includes('invisible')) return false;
+  if (conditionsOf(live, target).includes('blinded')) return false;
+  if (!sight || !litAt || !caster.at || !target.at) return true;
+  return canSeeFrom(live, sight, target)(caster.id) && lightSees(live, target, caster.at, litAt);
+}
 
 export function arrive(
   view: FightView,
   roster: Roster,
-  { by, label, effect, spell, coverAt, tell, spared }: Arrival,
+  { by, label, effect, spell, coverAt, tell, spared, asks }: Arrival,
   targetIds: string[],
   rng: Rng = defaultRng,
 ): Roster {
@@ -234,6 +252,17 @@ export function arrive(
       const share = shareTaken(odds.evasion, save.pass, effect.half);
       if (share === 0) amounts = amounts.map(() => 0);
       else if (share === 0.5) amounts = halved(amounts);
+    }
+
+    // §204: "you take no damage from Magic Missile", whichever of them came first.
+    if (spell && label === 'Magic Missile') {
+      const raised = isShielded(out, target) ? out : asks && shieldFrom(seen, out, target, knows(seen, out, target, by.id, asks) ? by.name : undefined, asks);
+      if (raised) {
+        out = say(raised, `${name} — Shield: no damage from Magic Missile.`);
+        tell?.(`${name} has a Shield up, and takes nothing.`, id);
+        asks?.reacted?.(`${name}’s Shield stops the Magic Missile.`);
+        continue;
+      }
     }
 
     // Resistance comes after the save, which is the order the rules give.

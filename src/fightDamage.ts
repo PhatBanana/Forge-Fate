@@ -8,6 +8,7 @@ import type { PlayState } from './play';
 import type { Rng } from './engine/dice';
 import { combatantName } from './hitPoints';
 import { hpNowIn, maxHpOf, ragingAs } from './fightFacts';
+import { dropConcentration } from './fightAfflictions';
 import { rollConcentration, rollSave, saveOddsFor } from './fightSaves';
 import type { FightView } from './fightFacts';
 
@@ -47,6 +48,16 @@ export function relentless(
   };
 }
 
+/** §205: a monster holding a spell saves to keep it, as a character does. */
+export function shakeMonster(view: FightView, roster: Roster, id: string, dealt: number, rng: Rng): Roster {
+  const c = activeEncounter(roster).combatants.find((one) => one.id === id);
+  if (c?.kind !== 'monster' || !c.concentratingOn || dealt <= 0) return roster;
+  if (c.hp <= 0) return dropConcentration(roster, c);
+  const { held, text } = rollConcentration(view, roster, c, dealt, c.concentratingOn, rng);
+  const out = updateEncounter(roster, appendLog(activeEncounter(roster), `${c.label} — ${text}`));
+  return held ? out : dropConcentration(out, c);
+}
+
 /**
  * §166: damage that has already been decided, landing on somebody.
  *
@@ -81,7 +92,7 @@ export function landDamage(
     if (target.dormant) {
       enc = appendLog(setDormant(enc, target.id, false), `${target.label} activates!`);
     }
-    return updateEncounter(roster, damageMonster(enc, target.id, dealt));
+    return shakeMonster(view, updateEncounter(roster, damageMonster(enc, target.id, dealt)), target.id, dealt, rng);
   }
 
   let out = updateEncounter(roster, enc);

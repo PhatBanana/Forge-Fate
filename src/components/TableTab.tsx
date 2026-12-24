@@ -73,6 +73,8 @@ import {
   spendLegendary,
   spendMonsterMovement,
   spendMonsterReaction,
+  spendMonsterUse,
+  usesLeft,
   setMonsterStance,
   setMonsterNote,
   setMonsterTurnSlot,
@@ -138,6 +140,8 @@ import {
   grapplerOf as factGrapplerOf,
   heldBy as factHeldBy,
   passivePerceptionOf as factPassivePerceptionOf,
+  acOf,
+  noReactionYet,
   reactionSpentOf as factReactionSpentOf,
   rulesetOf as factRulesetOf,
   saveBonusFor as factSaveBonusFor,
@@ -191,11 +195,18 @@ import type { StrikeContext } from '../fightStrike';
 import { takeAct, turnFor, turnKey, whoActs } from '../seatActs';
 import type { ActAsk, Told } from '../seatTurn';
 import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
-import type { HeldWalk, Question } from '../seatReactions';
+import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
+import { Unanswered } from '../fightReact';
+import { counters } from '../fightCounter';
+import { castersOf } from '../monsterSpells';
+import { castingOf, monsterCastingOf, payForCast, wastedCast } from '../casting';
+import type { Payment } from '../casting';
+import type { Spell } from '../data/spells';
+import type { ReactContext } from '../fightReact';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
 import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
-import { defaultRng, expectedTotal, parseNotation, rollD20 } from '../engine/dice';
+import { defaultRng, expectedTotal, parseNotation, rollD20, taped } from '../engine/dice';
 import { CONDITIONS, CONDITIONS_BY_ID, conditionTextFor } from '../data/conditions';
 import { hitChance } from '../engine/dpr';
 import { flanked, heightAdvantage } from '../engine/tactics';
@@ -224,7 +235,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { listed, now, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
+import { dropConcentration, listed, now, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -353,6 +364,8 @@ type Tool =
       placed: { at: Square; angle: number } | null;
       chosen: string[];
       spared?: string[];
+      /** §204: who has said no to a Shield against this casting's first dart. */
+      asked?: string[];
     }
   /** A grapple, a shove or a trip, waiting for whoever is within reach. */
   | { kind: 'grab'; byId: string; mode: GrabMode }
@@ -389,6 +402,30 @@ const PLAYERS_MOVE_KEY = 'dnd-forge:players-move:v1';
 interface Asked {
   answers: ReadonlyMap<string, boolean>;
   tell: (line: string) => void;
+}
+
+/** §204: something stopped part-way to ask about a hit. See `attempt`. */
+interface Paused {
+  run: (now: Doers) => void;
+  rolls: number[];
+  answers: (string | null)[];
+  /** The questions those answered. */
+  asked: string[];
+  turn: string;
+  targetId: string;
+  question: SeatQuestion;
+}
+interface Doers {
+  walkTo: (moverId: string, to: Square) => void;
+  runPlan: (plan: TurnPlan) => void;
+  goOn: (walk: HeldWalk<TurnPlan>) => void;
+  aimAt: (target: Combatant, aim: Extract<Tool, { kind: 'aim' }>) => void;
+  resolveStrikes: (who: { name: string; id?: string }, strikes: Strike[], target: Combatant, opts?: Parameters<typeof strikeInto>[6]) => void;
+  castOn: (ids: string[], cast: Extract<Tool, { kind: 'cast' }>) => void;
+  casts: (id: string, spell: Spell, pay: Payment | null) => void;
+  monsterCasts: (id: string, ability: string, spellId: string, slot: MonsterTurnSlot) => void;
+  step: (ask: StepAsk) => string | undefined;
+  act: (ask: ActAsk) => string | undefined;
 }
 
 export function TableTab({
@@ -821,9 +858,14 @@ export function TableTab({
     that resolve an attack with a known attacker report it here. Purely
     cosmetic state: never persisted, never in the undo history.
   */
+  /** §204: who is answering, while an `attempt` runs, and what it will show and
+      say once it has got to the end. */
+  const asking = useRef<(ReactContext & { lines: string[]; asked: string[]; shows: (() => void)[]; told?: Told }) | null>(null);
   const [lunges, setLunges] = useState<Record<string, { seq: number; toward: Square }>>({});
   const noteLunge = (attackerId: string | undefined, toward: Square | undefined | null) => {
     if (!attackerId || !toward) return;
+    // §204: a run that is given up to ask somebody has shown nobody anything.
+    if (asking.current) return void asking.current.shows.push(() => noteLunge(attackerId, toward));
     setLunges((prev) => ({
       ...prev,
       [attackerId]: { seq: (prev[attackerId]?.seq ?? 0) + 1, toward },
@@ -881,6 +923,7 @@ export function TableTab({
 
   const noteWalk = (moverId: string | undefined, route: Square[], slide?: boolean) => {
     if (!moverId || route.length < 2) return;
+    if (asking.current) return void asking.current.shows.push(() => noteWalk(moverId, route, slide));
     setWalks((prev) => ({
       ...prev,
       [moverId]: { seq: (prev[moverId]?.seq ?? 0) + 1, route, slide },
@@ -979,6 +1022,7 @@ export function TableTab({
     setTool(null);
     setTold(null); // §173: it has not happened any more
     setHeld(null);
+    setPaused(null);
     setHistory(step.history);
     writeRoster(step.value);
     say?.(describe(step.value), { label: 'Redo', onAct: stepForward });
@@ -988,6 +1032,8 @@ export function TableTab({
     const step = redo(history, roster);
     if (!step) return;
     setTool(null);
+    setHeld(null);
+    setPaused(null);
     setHistory(step.history);
     writeRoster(step.value);
   };
@@ -1183,7 +1229,12 @@ export function TableTab({
     // to attack it" safe - the click cannot be mistaken for a walk.
     if (tool?.kind !== 'walk' || selected.id !== active?.id) return;
 
-    const next = walkInto(roster, selected, to);
+    const moverId = selected.id;
+    attempt((now) => now.walkTo(moverId, to));
+  };
+  const walkTo = (moverId: string, to: Square) => {
+    const mover = encounter.combatants.find((c) => c.id === moverId);
+    const next = mover && walkInto(roster, mover, to, moveWalkPlanFor(fight, sightContext, mover, encounter.zones));
     if (next) onChange(next);
   };
 
@@ -1213,7 +1264,7 @@ export function TableTab({
       .map((c) => ({
         id: c.id,
         conditions: conditionsOf(c),
-        reactionSpent: reactionSpentOf(c),
+        reactionSpent: reactionSpentOf(c) || noReactionYet(fight, c),
         at: c.at,
         hp: hpOf(c)?.now ?? 0,
         reach: meleeReach(allStrikesFor(c)),
@@ -2102,8 +2153,7 @@ export function TableTab({
       at: c.at,
       hp: hpOf(c)?.now ?? 0,
       ac:
-        (c.kind === 'monster' ? byId.get(c.monsterId)?.ac : derived.get(c.rosterId)?.ctx.ac.total) ??
-        10,
+        acOf(fight, c) ?? 10,
       out: (c.kind === 'monster' && c.dormant) || c.hidden !== undefined,
     }));
 
@@ -2249,10 +2299,7 @@ export function TableTab({
           const target = encounter.combatants.find((t) => t.id === plan.targetId);
           if (target?.at) {
             segments.push({ from: standAt, to: target.at });
-            const ac =
-              (target.kind === 'monster'
-                ? byId.get(target.monsterId)?.ac
-                : derived.get(target.rosterId)?.ctx.ac.total) ?? 10;
+            const ac = acOf(fight, target) ?? 10;
             incoming.set(
               target.id,
               (incoming.get(target.id) ?? 0) + expectedDamage(plan.strikes, ac),
@@ -2398,7 +2445,12 @@ export function TableTab({
      attack asks before a die is thrown. What stays here is this render's
      context: the map it is traced across, how dark each square is, and
      whether this table counts high ground. */
-  const strikeContext: StrikeContext = { sight: sightContext, litAt, houseRules };
+  const strikeContext: StrikeContext = {
+    sight: sightContext, litAt, houseRules,
+    // §204: nobody is asked about anything that is not an `attempt`.
+    react: (...about) => asking.current?.react?.(...about) ?? null,
+    reacted: (line) => asking.current?.reacted?.(line),
+  };
   const strikesInto = (
     updated: Roster,
     who: { name: string; id?: string },
@@ -2492,6 +2544,10 @@ export function TableTab({
 
   const resolveAim = (target: Combatant) => {
     if (tool?.kind !== 'aim') return;
+    const aim = tool;
+    attempt((now) => now.aimAt(target, aim));
+  };
+  const aimAt = (target: Combatant, tool: Extract<Tool, { kind: 'aim' }>) => {
     const [first, ...rest] = tool.strikes;
     const now = tool.oneByOne ? [first] : tool.strikes;
     let empowered = false;
@@ -2543,6 +2599,63 @@ export function TableTab({
     });
   };
 
+  /**
+   * §205: a character's spell off the menu: paid for, answered by whoever would
+   * counter it, and only then put in hand to be aimed.
+   */
+  const casts = (id: string, spell: Spell, pay: Payment | null) => {
+    const caster = encounter.combatants.find((c) => c.id === id);
+    const entry = caster?.kind === 'character' && roster.entries.find((e) => e.id === caster.rosterId);
+    const ctx = entry && derived.get(entry.id)?.ctx;
+    if (!caster || !entry || !ctx) return;
+    const paid = payForCast(ctx, entry.play, spell, pay);
+    const said = updateEncounter(roster, appendLog(encounter, `${nameOf(caster)} ${paid.log}`));
+    const { roster: next, stopped } = counters(
+      fight, updatePlay(said, entry.id, paid.play), { caster, spell, level: pay?.level ?? 0 }, strikeContext, defaultRng,
+    );
+    if (stopped) {
+      const { play } = next.entries.find((e) => e.id === entry.id)!;
+      onChange(updatePlay(next, entry.id, wastedCast(entry.play, play, spell, stopped === '2024')));
+      return;
+    }
+    const casting = castingOf(ctx, entry.play, spell, pay?.level ?? spell.level);
+    if (casting) armCast(caster, casting);
+    onChange(next);
+  };
+
+  /** §205: and a monster's, off its own list and out of its own uses. */
+  const monsterCasts = (id: string, abilityName: string, spellId: string, slot: MonsterTurnSlot) => {
+    const caster = encounter.combatants.find((c) => c.id === id);
+    const block = caster?.kind === 'monster' ? byId.get(caster.monsterId) : undefined;
+    const list = block && castersOf(block, ruleset).find((c) => c.ability.name === abilityName);
+    const one = list?.spells.find((s) => s.spell.id === spellId);
+    if (caster?.kind !== 'monster' || !one) return;
+    const { spell, level, uses } = one;
+    if (uses && usesLeft(caster, uses.key, uses.times) <= 0) return;
+    let enc = setMonsterTurnSlot(encounter, id, slot);
+    if (uses) enc = spendMonsterUse(enc, id, uses.key);
+    enc = appendLog(enc, `${nameOf(caster)} casts ${spell.name}${level ? ` (level ${level})` : ''}.`);
+    let next = updateEncounter(roster, enc);
+    // Beginning the next one is what lets go of the last.
+    if (spell.concentration) next = dropConcentration(next, caster);
+    const met = counters(
+      fight, next, { caster, spell, level, unseen: /requiring no (?:spell )?components/i.test(list!.ability.desc) }, strikeContext, defaultRng,
+    );
+    if (met.stopped) {
+      onChange(met.roster);
+      return;
+    }
+    if (spell.concentration) {
+      const now = activeEncounter(met.roster);
+      met.roster = updateEncounter(met.roster, {
+        ...now, combatants: now.combatants.map((c) => (c.id === id && c.kind === 'monster' ? { ...c, concentratingOn: spell.name } : c)),
+      });
+    }
+    const casting = monsterCastingOf(block!, list!, one, ruleset);
+    if (casting) armCast(caster, casting);
+    onChange(met.roster);
+  };
+
   /** Hit points left, or a character on the floor - who a fireball still burns. */
   const canBeHurt = (c: Combatant) => (hpOf(c)?.now ?? 0) > 0 || c.kind === 'character';
 
@@ -2589,14 +2702,18 @@ export function TableTab({
   })();
 
   /** Cover from where it bursts, or from the caster when it is pointed at somebody. */
-  const castCover = (at: Square): Cover => {
-    if (tool?.kind !== 'cast') return 'none';
-    const from = tool.placed?.at ?? encounter.combatants.find((c) => c.id === tool.casterId)?.at;
+  const castCover = (at: Square, cast = tool): Cover => {
+    if (cast?.kind !== 'cast') return 'none';
+    const from = cast.placed?.at ?? encounter.combatants.find((c) => c.id === cast.casterId)?.at;
     return from ? lineOfSight(sightContext, from, at).cover : 'none';
   };
 
   const landCast = (ids: string[]) => {
     if (tool?.kind !== 'cast') return;
+    const cast = tool;
+    attempt((now) => now.castOn(ids, cast));
+  };
+  const castOn = (ids: string[], tool: Extract<Tool, { kind: 'cast' }>) => {
     const { effect, label, spell } = tool.casting;
     const by = { name: tool.caster, id: tool.casterId };
     const spared = tool.spared?.filter((id) => ids.includes(id));
@@ -2606,11 +2723,14 @@ export function TableTab({
     } else {
       onChange(tool.casting.guardians
         ? placeGuardians(roster, by.id, tool.casting, ids)
-        : arrive(fight, roster, { by, label, effect, spell, coverAt: castCover, spared }, ids));
+        : arrive(fight, roster, {
+          by, label, effect, spell, coverAt: (at) => castCover(at, tool), spared,
+          ...(ids.every((id) => tool.asked?.includes(id)) ? {} : { asks: strikeContext }),
+        }, ids));
     }
     setTool(
       effect.kind === 'sure' && effect.times > 1
-        ? { ...tool, casting: { ...tool.casting, effect: { ...effect, rolls: effect.laterRolls ?? effect.rolls, times: effect.times - 1 } } }
+        ? { ...tool, asked: [...(tool.asked ?? []), ...ids], casting: { ...tool.casting, effect: { ...effect, rolls: effect.laterRolls ?? effect.rolls, times: effect.times - 1 } } }
         : null,
     );
   };
@@ -2916,9 +3036,8 @@ export function TableTab({
     ) {
       const strikes = strikesFor(active!);
       if (strikes.length) {
-        resolveStrikes({ name: nameOf(active!), id: active!.id }, strikes, target, {
-          spendAction: true,
-        });
+        const who = { name: nameOf(active!), id: active!.id };
+        attempt((now) => now.resolveStrikes(who, strikes, target, { spendAction: true }));
         return;
       }
     }
@@ -2953,8 +3072,7 @@ export function TableTab({
         ) {
           return null;
         }
-        const ac =
-          c.kind === 'monster' ? byId.get(c.monsterId)?.ac : derived.get(c.rosterId)?.ctx.ac.total;
+        const ac = acOf(fight, c);
         if (ac === undefined) return null;
         const los = attacker?.at && c.at ? lineOfSight(sightContext, attacker.at, c.at) : null;
         const cover: Cover = los?.cover ?? 'none';
@@ -3062,7 +3180,7 @@ export function TableTab({
         }
         const odds =
           effect.kind === 'save'
-            ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: castCover, foe: caster ? c.kind !== caster.kind : false })
+            ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: (at) => castCover(at), foe: caster ? c.kind !== caster.kind : false })
             : null;
         return [
           {
@@ -3179,6 +3297,10 @@ export function TableTab({
    * start to theirs.
    */
   const advance = (how?: 'delay' | 'leave') => {
+    if (waiting) {
+      say?.('Somebody has a reaction to decide on first.');
+      return;
+    }
     // Nobody left to let past: it is still their turn.
     if (how === 'delay' && active && !passTurn(encounter, active.id).began) return;
     /* §92: the ending turn takes its plan with it - a plan is for one turn,
@@ -3714,8 +3836,88 @@ export function TableTab({
     setHeld({ turn: turnKey(fight), moverId: self.id, from: self.at, to, plan, questions });
     return true;
   };
+  /**
+   * §204: something with dice in it, that a reaction may have a say in.
+   *
+   * Nothing is written until it is finished. Where somebody has to be asked,
+   * the whole of it is given up and remembered: how to do it, the dice it had
+   * rolled, and the answers so far. The next answer does it again from the
+   * start, with those dice and on the fight as it is by then, so a Multiattack
+   * with a Shield in the middle is still one write and one undo.
+   *
+   * `run` is handed this render's own functions, because the ones it was
+   * written beside belong to a fight that may since have changed.
+   */
+  const [paused, setPaused] = useState<Paused | null>(null);
+  const waiting =
+    paused && paused.turn === turnKey(fight) && encounter.combatants.some((c) => c.id === paused.targetId) ? paused : null;
+  useEffect(() => {
+    if (paused && !waiting) setPaused(null);
+  }, [paused, waiting]);
+  const doers = {
+    walkTo, runPlan, aimAt, resolveStrikes, castOn, casts, monsterCasts,
+    goOn: (walk: HeldWalk<TurnPlan>) => goOn(walk),
+    step: (ask: StepAsk) => takeStep(ask),
+    act: (ask: ActAsk) => takeActed(ask),
+  };
+  const attempt = (run: Paused['run'], from?: Paused, answer: string | null = null) => {
+    if (waiting && !from) {
+      say?.('Somebody has a reaction to decide on first.');
+      return false;
+    }
+    const rolls = from ? [...from.rolls] : [];
+    const answers = from ? [...from.answers, answer] : [];
+    const asked = from ? [...from.asked, from.question.id] : [];
+    let next = 0;
+    const lines: string[] = [];
+    const mine: NonNullable<typeof asking.current> = {
+      lines,
+      asked,
+      shows: [],
+      react: (target, blow, choices) => {
+        if (next < answers.length) return answers[next++];
+        throw new Unanswered(target, blow, choices);
+      },
+      reacted: (line) => void lines.push(line),
+    };
+    asking.current = mine;
+    try {
+      taped(rolls, () => run(doers));
+      asking.current = null;
+      if (from) setPaused(null);
+      for (const show of mine.shows) show();
+      // What came of a player's own act has the reactions in it already.
+      if (mine.told) setTold({ ...mine.told, ...(asked.length ? { asked } : {}) });
+      else if (lines.length && asked.length) setTold({ id: newId(), turn: turnKey(fight), lines, asked });
+    } catch (stop) {
+      if (!(stop instanceof Unanswered)) throw stop;
+      const { target, blow, choices } = stop;
+      setPaused({
+        run, rolls, answers, asked, turn: turnKey(fight), targetId: target.id,
+        question: {
+          id: newId(), when: blow.level === undefined ? 'hit' : 'casts', with: blow.label, choices,
+          rosterId: target.kind === 'character' ? target.rosterId : '',
+          ...(blow.by === undefined ? {} : { who: blow.by }),
+          ...(blow.total === undefined ? {} : { total: blow.total }),
+        },
+      });
+      return 'waiting';
+    } finally {
+      asking.current = null;
+    }
+    return 'done';
+  };
+  /** The one phone that is asked as well, when somebody is sitting there. */
+  const seatAsk =
+    waiting && onPlayersView && playersMove && seats.some((s) => s.rosterId === waiting.question.rosterId)
+      ? waiting.question
+      : null;
+  const answerPaused = (choice: string | null) => waiting && attempt(waiting.run, waiting, choice);
+
   /** Everybody has answered, so it walks. */
-  const goOn = (walk: HeldWalk<TurnPlan>, mover: Combatant) => {
+  const goOn = (walk: HeldWalk<TurnPlan>) => {
+    const mover = encounter.combatants.find((c) => c.id === walk.moverId);
+    if (!mover) return;
     const lines: string[] = [];
     const asked: Asked = { answers: answersOf(walk), tell: (line) => void lines.push(line) };
     if (walk.plan) runPlan(walk.plan, asked);
@@ -3724,14 +3926,17 @@ export function TableTab({
       if (next) onChange(next);
       else say?.(`${nameOf(mover)} cannot get there any more.`);
     }
-    if (lines.length) setTold({ id: newId(), turn: turnKey(fight), lines, asked: walk.questions.filter((q) => q.take).map((q) => q.id) });
+    // Said with whatever else comes of it, once all of it has.
+    asking.current?.lines.unshift(...lines);
+    asking.current?.asked.push(...walk.questions.filter((q) => q.take).map((q) => q.id));
   };
   useEffect(() => {
-    if (!held || openAsks?.length) return;
+    // One question at a time: it walks once the other has been settled.
+    if (!held || openAsks?.length || waiting) return;
     setHeld(null);
-    if (openAsks && holder) goOn(held, holder);
+    if (openAsks && holder) attempt((now) => now.goOn(held));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [held, roster]);
+  }, [held, roster, waiting]);
 
   const shared = useMemo(
     () =>
@@ -3747,12 +3952,12 @@ export function TableTab({
             secret,
             turn: turnFor(fight, field),
             told,
-            asks: openAsks,
+            asks: [...(openAsks ?? []), ...(seatAsk ? [seatAsk] : [])],
           })
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, flashes, floats, lunges, walks],
+    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks],
   );
   useEffect(() => {
     onPlayersView?.(shared);
@@ -3804,21 +4009,42 @@ export function TableTab({
    * An ask that has been here before is dropped without a word: a relay may
    * say a thing twice, and the player has already had the answer.
    */
+  const stepOnce = (ask: StepAsk): string | undefined => {
+    if (waiting) return 'Somebody is deciding on a reaction. Try again in a moment.';
+    let why: string | undefined;
+    attempt((now) => void (why = now.step(ask)));
+    return why;
+  };
   const actsDone = useRef(new Set<string>());
   const takeTurn = (ask: ActAsk): string | undefined => {
     if (actsDone.current.has(ask.id)) return undefined;
     actsDone.current.add(ask.id);
     if (ask.act.type === 'react') {
-      const { question, take } = ask.act;
+      const { question, take, choice } = ask.act;
       if (!playersMove) return 'The DM is taking the turns just now.';
+      if (waiting && question === waiting.question.id) {
+        if (waiting.question.rosterId !== ask.rosterId) return 'That is not yours to answer.';
+        if (take && !waiting.question.choices?.some((c) => c.id === choice)) return 'You cannot do that now.';
+        answerPaused(take ? choice! : null);
+        return undefined;
+      }
       const why = whyNot(held, openAsks, question, ask.rosterId);
       if (why) return why;
       setHeld(answered(held!, question, take));
       return undefined;
     }
+    if (waiting) return 'Somebody is deciding on a reaction. Try again in a moment.';
+    let why: string | undefined;
+    if (attempt((now) => void (why = now.act(ask))) === 'waiting') {
+      setTold({ id: newId(), turn: turnKey(fight), lines: ['The DM has something to settle first.'] });
+    }
+    return why;
+  };
+  const takeActed = (ask: ActAsk): string | undefined => {
     const who = whoActs(fight, ask, playersMove);
     if ('why' in who) return who.why;
     const { act } = ask;
+    if (act.type === 'react') return undefined;
     if (act.type === 'end') {
       advance();
       return undefined;
@@ -3827,7 +4053,9 @@ export function TableTab({
     if ('why' in done) return done.why;
     noteLunge(who.me.id, done.toward);
     playFightEvents(done.events ?? []);
-    setTold({ id: ask.id, turn: turnKey(fight), lines: done.lines });
+    const said = { id: ask.id, turn: turnKey(fight), lines: done.lines };
+    if (asking.current) asking.current.told = said;
+    else setTold(said);
     onChange(done.roster);
     return undefined;
   };
@@ -3838,7 +4066,7 @@ export function TableTab({
     const ask = steps?.[0];
     if (!ask || loading || lastStep.current === ask) return;
     lastStep.current = ask;
-    onStepDone?.(ask, 'act' in ask ? takeTurn(ask) : takeStep(ask));
+    onStepDone?.(ask, 'act' in ask ? takeTurn(ask) : stepOnce(ask));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steps, loading]);
 
@@ -3929,6 +4157,7 @@ export function TableTab({
     setSelectedId(null);
     setTold(null);
     setHeld(null);
+    setPaused(null);
     setSaveResults(null);
     setBoardAt(null);
     setStorey(0);
@@ -4102,7 +4331,7 @@ export function TableTab({
                         ? monster
                           ? monsterSummary(monster)
                           : missingBlock(loading)
-                        : `AC ${derived.get(combatant.rosterId)?.ctx.ac.total ?? '—'}`}
+                        : `AC ${acOf(fight, combatant) ?? '—'}`}
                     </span>
                   </button>
 
@@ -5319,6 +5548,32 @@ export function TableTab({
             </button>
           </div>
         )}
+        {/* §204: the same, for a blow that has landed and not yet hurt. */}
+        {waiting && (
+          <div className="hud-ask-row" role="group" aria-label="Reactions">
+            <div className="hud-ask">
+              <span role="status">
+                <b>{nameOf(encounter.combatants.find((c) => c.id === waiting.targetId)!)}</b>{' '}
+                {waiting.question.when === 'casts'
+                  ? `sees ${waiting.question.who} casting ${waiting.question.with}`
+                  : `is hit by ${waiting.question.with}${waiting.question.total === undefined ? '' : ` (${waiting.question.total})`}`}
+                .
+                {seatAsk && ' Asked on their phone too.'}
+              </span>
+              {waiting.question.choices?.map((choice) => (
+                <button key={choice.id} type="button" className="btn btn-sm btn-primary" onClick={() => answerPaused(choice.id)}>
+                  {choice.label}
+                </button>
+              ))}
+              <button type="button" className="btn btn-sm" onClick={() => answerPaused(null)}>
+                {waiting.question.when === 'casts' ? 'Let it go' : 'Take it'}
+              </button>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => setPaused(null)}>
+              Call it off
+            </button>
+          </div>
+        )}
         {/* §190: asked, never done for them. One of the party on the stairs is
             not the party gone down them, and the DM is who can tell. */}
         {(!tool || tool.kind === 'walk') && leaving && (
@@ -6504,9 +6759,8 @@ export function TableTab({
                   if (!maySwingAt(target)) return;
                   const strikes = strikesFor(active!);
                   if (!strikes.length) return;
-                  resolveStrikes({ name: nameOf(active!), id: active!.id }, strikes, target, {
-                    spendAction: true,
-                  });
+                  const who = { name: nameOf(active!), id: active!.id };
+                  if (!attempt((now) => now.resolveStrikes(who, strikes, target, { spendAction: true }))) return;
                   setPlans(withdrawIntent(plans, selected.id));
                 }}
               >
@@ -6671,6 +6925,10 @@ export function TableTab({
         setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes });
       }}
       onCast={(casting) => armCast(selected, casting)}
+      onSpell={(spell, pay) => {
+        const { id } = selected;
+        attempt((now) => now.casts(id, spell, pay));
+      }}
       onMoveMark={moveMark ? {
         label: `Move ${moveMark.spell}`,
         act: () => armCast(selected, {
@@ -6793,9 +7051,18 @@ export function TableTab({
         nothing when the next person does, and there is no other way to tell.
         Silent when neither has happened, so an ordinary turn stays quiet.
       */}
+      {selected.kind === 'monster' && selected.concentratingOn && (
+        <p className="hint" style={{ marginTop: 0 }}>
+          Concentrating on {selected.concentratingOn}{' '}
+          <button type="button" className="btn btn-sm" onClick={() => onChange(dropConcentration(roster, selected))}>
+            Let it go
+          </button>
+        </p>
+      )}
       {selected.kind === 'monster' && (selected.reactionSpent || selected.stance) && (
         <p className="hint" style={{ marginTop: 0 }}>
           {[
+            selected.shield ? 'Shield up, +5 AC' : '',
             selected.reactionSpent ? 'Reaction spent' : '',
             selected.stance === 'disengage' ? 'Disengaging' : '',
             selected.stance === 'dodge' ? 'Dodging' : '',
@@ -6841,7 +7108,7 @@ export function TableTab({
           <button
             className={`hud-advance${planActionSpent ? ' is-spent' : ''}`}
             title={planActionSpent ? 'Action spent' : undefined}
-            onClick={() => runPlan(enemyPlan)}
+            onClick={() => attempt((now) => now.runPlan(enemyPlan))}
           >
             Run it
           </button>
@@ -6860,6 +7127,11 @@ export function TableTab({
             setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes, monsterCost: { slot, ability } });
           }}
           onCast={(casting) => armCast(selected, casting)}
+          ruleset={ruleset}
+          onSpell={(ability, spell, slot) => {
+            const { id } = selected;
+            attempt((now) => now.monsterCasts(id, ability.name, spell.spell.id, slot));
+          }}
           onMove={
             !isRunning(encounter) || selected.id === active?.id
               ? () => {

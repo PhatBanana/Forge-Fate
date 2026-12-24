@@ -10954,3 +10954,69 @@ once followed, is gone. Whoever runs the relay sees the secrets and could be any
 
 Gates: `scratchpad/run203.mjs`, a stranger on a bare socket who tries each of these, and a DM who
 really does change computers. With the check taken out, the phone loses its character.
+
+## 204. A hit that waits for an answer
+
+§196 let a walk wait for a reaction, because a walk can be stopped before anything has been rolled.
+Shield comes after the roll. SRD 5.1 has it cast "when you are hit", and by then a Multiattack may
+have written two other blows, spent a rider and broken somebody's concentration.
+
+**So nothing is written until everybody has said.** `attempt` runs the whole thing, and where somebody
+has to be asked it gives the whole thing up and keeps three things: how to do it, the dice it had
+rolled, and the answers so far. The next answer does it again from the start with the same dice
+(`taped`), on the fight as it is by then. A dragon's three blows with a Shield after the second are
+still one write and one undo, and no rule had to learn to stop half way. While it waits, the turn does
+not end, nothing else is rolled, and the DM can call it off.
+
+**Who is asked.** Whoever was hit, on their phone if somebody sits there, and always the DM. The first
+answer counts. The question carries the attack's total and what it was, as a DM would say across the
+table, and never the armour class.
+
+- **Shield** is offered only when five more would turn the blow, so a slot is never spent on finding
+  out that it would not. It stays up till their next turn, answers Magic Missile once a casting, takes
+  the cheapest slot, and needs a free hand and no Silence. A monster's comes out of its own slots.
+- **Uncanny Dodge** halves the whole blow before resistances, from somebody they can see.
+- **Parry** costs a monster nothing but the reaction, so it takes itself, as its opportunity attack
+  always has.
+
+A creature surprised under 5.1 has no reaction until its first turn has ended. That was true of none of
+the reactions here, and is now true of all of them.
+
+**What the review found.** The rerun played the walk and the lunge twice, and showed the phones a walk
+that had not happened. A rogue already dropped by the first claw was asked about the second. A Shield
+from the last round of one fight was still up at the start of the next. The phones were told how many
+Shields a mage had left. A phone whose spell was answered lost the rest of its own news.
+
+Not done: Hellish Rebuke, Deflect Missiles, Defensive Duelist, Riposte and the other reactions of a
+subclass. The answers are matched to the questions in the order they were asked, so a DM who takes an
+attacker out of the fight between two questions of one turn may find the second answer moved up.
+
+## 205. A spell that can be stopped
+
+A Counterspell needs something to counter, and a monster's spells were a line in the log.
+
+**Monsters cast what their block lists** (`monsterSpells.ts`): 5.1's by the slot or by the day, 5.2's
+"At Will" and "2/Day Each", the mephits' one spell in a sentence, and the higher level a 5.2 dragon
+gives in its Multiattack. They land with the block's own DC and attack bonus, by the same code as a
+character's, and spend the slots on the block. One this app cannot resolve is announced and paid for.
+A monster also concentrates now: being hurt rolls for it, dropping ends it, and a second spell lets
+go of the first.
+
+**Counterspell is asked for on either side** within sixty feet and in sight of the caster. 5.1 stops a
+spell no higher than the slot and rolls against 10 + its level for one above, so both the cheap slot
+and the sure one are offered. 5.2 has the caster make a Constitution save, and a character who fails
+keeps the slot. A spell cast with no components cannot be seen being cast and is not asked about.
+
+The players hear that a mage tried and whether it was enough, not what it rolled. One they cannot see
+is "Something".
+
+Decided: nobody is asked about a cantrip, which the rules allow, because a question for every Fire
+Bolt near a mage would cost the table more than it is worth. The question names the spell, which some
+tables make a check.
+
+Not done. Nobody counters a Counterspell. "Run it" still only swings. A 5.2 legendary action or
+special action that casts one named spell is a line in the log. A block that gives no DC, for a spell
+that needs one, is too.
+
+Gates: `scratchpad/run204.mjs`, one round on a phone and on a desktop: a Cone of Cold stopped by the
+player, a Hold Person stopped by the DM's mage, and a goblin's hit turned by a Shield.

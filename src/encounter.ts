@@ -112,6 +112,9 @@ export interface MonsterCombatant {
   recharge?: Record<string, boolean>;
   /** Legendary actions spent since its last turn. Reset when its turn begins. */
   legendarySpent?: number;
+  /** §205: the spell it is holding up. Empty once it has lost one, which is not
+      the same as never having held any. */
+  concentratingOn?: string;
   /** Feet of movement spent this turn. Reset when its turn begins. */
   moved?: number;
   /** §197: turn slots on the DM's side of the fight. */
@@ -128,6 +131,8 @@ export interface MonsterCombatant {
    * it at the *end* of the turn - is the mistake tables make most often.
    */
   reactionSpent?: boolean;
+  /** §204: a Shield spell is up. Goes when the reaction comes back. */
+  shield?: true;
   /**
    * Disengage or Dodge, taken. Same per-turn life as the movement above, and
    * the same reset. Monsters take the same actions characters do, and the
@@ -778,6 +783,7 @@ export function startEncounter(encounter: EncounterState): EncounterState {
             actionSpent: undefined,
             bonusActionSpent: undefined,
             reactionSpent: undefined,
+            shield: undefined,
             stance: undefined,
           }
         : c,
@@ -809,6 +815,7 @@ export function refreshMonster(encounter: EncounterState, began: Combatant | nul
             actionSpent: undefined,
             bonusActionSpent: undefined,
             reactionSpent: undefined,
+            shield: undefined,
             stance: undefined,
           }
         : c,

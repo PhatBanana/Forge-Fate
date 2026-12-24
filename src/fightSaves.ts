@@ -163,12 +163,12 @@ export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng)
 export function rollConcentration(
   view: FightView,
   roster: Roster,
-  target: Combatant & { kind: 'character' },
+  target: Combatant,
   damage: number,
   spell: string,
   rng: Rng,
 ): { held: boolean; text: string } {
-  const ctx = view.buildOf(target.rosterId);
+  const ctx = target.kind === 'character' ? view.buildOf(target.rosterId) : undefined;
   const up = ctx && concentrationAdvantageOf(ctx);
   const odds = saveOddsFor({ ...view, roster }, roster, target, 'con', { spell: false, up });
   const dc = concentrationDc(damage);

@@ -25,7 +25,7 @@ import type { FoundArt } from './mapArt';
 import { readTold, readTurn } from './seatTurn';
 import type { SeatTurn, Told } from './seatTurn';
 import { forSeats, readQuestions } from './seatReactions';
-import type { Question, SeatQuestion } from './seatReactions';
+import type { SeatQuestion } from './seatReactions';
 
 /**
  * §170: the fight as the players may know it.
@@ -356,7 +356,7 @@ export function playersView({
   secret?: ReadonlySet<string>;
   turn?: SeatTurn | null;
   told?: Told | null;
-  asks?: Question[] | null;
+  asks?: SeatQuestion[] | null;
 }): PlayersView {
   const { encounter, roster } = view;
   const { width, height } = sight.dungeon;

@@ -80,24 +80,39 @@ export function SeatReaction({
       </section>
     );
   }
-  const answer = (take: boolean) => {
+  const answer = (take: boolean, choice?: string) => {
     setNote(null);
     setSent(true);
-    onAct({ rosterId, id: newId(), turn: ask.id, act: { type: 'react', question: ask.id, take } });
+    onAct({ rosterId, id: newId(), turn: ask.id, act: { type: 'react', question: ask.id, take, ...(choice ? { choice } : {}) } });
   };
   const who = ask.who ?? 'Something';
   return (
     <section className="seat-react is-asking" aria-label="Your reaction">
       <p role="alert">
-        <b>{ask.when === 'leaves' ? `${who} is leaving your reach.` : `${who} is coming within your reach.`}</b>{' '}
-        {ask.when === 'leaves' ? 'Swing at it?' : 'You were ready for this. Swing?'} It takes your reaction.
+        <b>
+          {ask.when === 'leaves'
+            ? `${who} is leaving your reach.`
+            : ask.when === 'arrives'
+              ? `${who} is coming within your reach.`
+              : ask.when === 'casts'
+                ? `${who} is casting ${ask.with}.`
+                : `${who} hits you with ${ask.with}${ask.total === undefined ? '' : `, rolling ${ask.total}`}.`}
+        </b>{' '}
+        {ask.when === 'leaves' ? 'Swing at it?' : ask.when === 'arrives' ? 'You were ready for this. Swing?' : ask.when === 'casts' ? 'Stop it?' : 'Do something about it?'} It
+        takes your reaction.
       </p>
       <div className="seat-react-go">
-        <button className="btn btn-primary" disabled={sent || !linkUp} onClick={() => answer(true)}>
-          Swing: {ask.with}
-        </button>
+        {ask.choices?.map((choice) => (
+          <button key={choice.id} className="btn btn-primary" disabled={sent || !linkUp} onClick={() => answer(true, choice.id)}>
+            {choice.label}
+          </button>
+        )) ?? (
+          <button className="btn btn-primary" disabled={sent || !linkUp} onClick={() => answer(true)}>
+            Swing: {ask.with}
+          </button>
+        )}
         <button className="btn" disabled={sent || !linkUp} onClick={() => answer(false)}>
-          Let it go
+          {ask.when === 'hit' ? 'Take it' : 'Let it go'}
         </button>
       </div>
       {(note || sent || !linkUp) && (

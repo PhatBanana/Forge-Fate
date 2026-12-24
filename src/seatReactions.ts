@@ -19,11 +19,16 @@ export interface SeatQuestion {
   id: string;
   /** Whose reaction it is. Every phone is sent it, and one shows it. */
   rosterId: string;
-  when: 'leaves' | 'arrives';
+  /** §204: a blow has landed or §205's spell is being cast, as well as the two that come of a walk. */
+  when: 'leaves' | 'arrives' | 'hit' | 'casts';
   /** Absent when it is somebody the party cannot see as it is asked. */
   who?: string;
-  /** What they would swing. */
+  /** What they would swing, or what has just hit them. */
   with: string;
+  /** §204: what it rolled, which a table says out loud. */
+  total?: number;
+  /** §204: what they could do about it. */
+  choices?: { id: string; label: string }[];
 }
 
 /** The DM's side of one. */
@@ -78,16 +83,21 @@ export const answersOf = (held: HeldWalk): Map<string, boolean> =>
   new Map(held.questions.flatMap((q) => (q.take === undefined ? [] : [[q.combatantId, q.take] as const])));
 
 /** Named field by named field, like the rest of what the players are sent. */
-export const forSeats = (open: Question[] | null): SeatQuestion[] =>
-  (open ?? []).map(({ id, rosterId, when, who, with: weapon }) => ({
+export const forSeats = (open: SeatQuestion[] | null): SeatQuestion[] =>
+  (open ?? []).map(({ id, rosterId, when, who, with: weapon, total, choices }) => ({
     id,
     rosterId,
     when,
     ...(who === undefined ? {} : { who }),
     with: weapon,
+    ...(total === undefined ? {} : { total }),
+    ...(choices ? { choices: choices.map((c) => ({ id: c.id, label: c.label })) } : {}),
   }));
 
 const isShort = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
+
+const areChoices = (v: unknown): boolean =>
+  Array.isArray(v) && v.length > 0 && v.length <= 6 && v.every((c) => !!c && isShort(c.id) && isShort(c.label));
 
 /** Off the wire: read, not believed. */
 export function readQuestions(v: unknown): SeatQuestion[] {
@@ -99,7 +109,8 @@ export function readQuestions(v: unknown): SeatQuestion[] {
         q !== null &&
         isShort(q.id) &&
         isShort(q.rosterId) &&
-        (q.when === 'leaves' || q.when === 'arrives') &&
+        (q.when === 'hit' || q.when === 'casts' ? areChoices(q.choices) : (q.when === 'leaves' || q.when === 'arrives') && q.choices === undefined) &&
+        (q.total === undefined || Number.isFinite(q.total)) &&
         (q.who === undefined || isShort(q.who)) &&
         isShort(q.with),
     ),

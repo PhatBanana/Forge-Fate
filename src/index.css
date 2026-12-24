@@ -10558,12 +10558,13 @@ body:has(.hud-aim-row) .btl-tail {
 
 .seat-react-go {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 12px 0 0;
 }
 
 .seat-react-go .btn {
-  flex: 1;
+  flex: 1 1 140px;
   min-height: 56px;
   font-size: 16px;
 }

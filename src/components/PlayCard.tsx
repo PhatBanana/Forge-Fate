@@ -21,6 +21,7 @@ import {
 import { CONDITIONS, CONDITIONS_BY_ID, conditionTextFor } from '../data/conditions';
 import { defaultRng, rollD20 } from '../engine/dice';
 import { useState } from 'react';
+import type { ComponentProps } from 'react';
 import type { Build } from '../types';
 import { CommandMenu } from './ActionTray';
 import { damageOf } from '../rage';
@@ -58,6 +59,7 @@ export function PlayCard({
   onPopOut,
   onAim,
   onCast,
+  onSpell,
   onAct,
   onMoveCommand,
   onGrab,
@@ -90,6 +92,7 @@ export function PlayCard({
   onAim?: (strikes: Strike[]) => void;
   /** A spell that has something to resolve, waiting for who it lands on. */
   onCast?: (casting: Casting) => void;
+  onSpell?: ComponentProps<typeof CommandMenu>['onSpell'];
   /** One composed write for whatever a command touches - play, build, the
       fight's log - because two writes from one gesture clobber each other. */
   onAct?: (act: { play?: PlayState; build?: Build; log?: string }) => void;
@@ -282,6 +285,7 @@ export function PlayCard({
           onAct={onAct ?? (({ play: next, mark }) => next && onPlayChange(next, mark))}
           onAim={onAim}
           onCast={onCast}
+          onSpell={onSpell}
           onMoveCommand={onMoveCommand}
           onGrab={onGrab}
           onEscapeGrapple={onEscapeGrapple}

@@ -5,7 +5,7 @@ import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { rollConcentration } from './fightSaves';
-import { relentless } from './fightDamage';
+import { relentless, shakeMonster } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { landRider, withRider } from './fightHits';
@@ -43,6 +43,9 @@ import {
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
 import { markOf, settleMarks } from './fightMarks';
+import { answerTo, isShielded, SHIELD_AC } from './fightReact';
+import type { ReactContext } from './fightReact';
+import { halfOf } from './fightSpells';
 
 /**
  * §115: the swing - the last and largest step of ROADMAP §9.
@@ -76,7 +79,7 @@ import { markOf, settleMarks } from './fightMarks';
  * strike do not need any of it, and widening the view for one caller
  * makes every test fixture pay.
  */
-export interface StrikeContext {
+export interface StrikeContext extends ReactContext {
   sight: SightContext;
   litAt: (at: Square) => LightLevel;
   houseRules: HouseRules;
@@ -181,7 +184,9 @@ export function strikesInto(
   const attackerGround = attacker
     ? grantsUnder(enc.zones, attackerAt, sideOf(attacker.kind))
     : { toHit: 0, notes: [] as string[] };
-  const effectiveAc = targetAc + COVER_AC[cover] + targetGround.ac;
+  // §204: a Shield put up a moment ago is still up, and one may go up below.
+  const wasShielded = isShielded(updated, target);
+  let effectiveAc = targetAc + COVER_AC[cover] + targetGround.ac + (wasShielded ? SHIELD_AC : 0);
   /*
     High ground, applied only if the table said so. The steps come from the
     one function that decides who is uphill; whether they are worth anything
@@ -295,6 +300,7 @@ export function strikesInto(
     isFlanking ? 'flanked' : '',
     uphill > 0 ? (highGround ? `high ground +${highGround}` : 'high ground') : '',
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
+    wasShielded ? `Shield +${SHIELD_AC}` : '',
     attackerGround.toHit ? `+${attackerGround.toHit} to hit from the ground` : '',
     ...targetGround.notes,
   ].filter(Boolean);
@@ -357,19 +363,46 @@ export function strikesInto(
     // §165, but `kept` is a face and not a position: under advantage a dropped 1
     // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
     const crit = d20.natural === 20;
-    const hit = d20.natural !== 1 && (crit || d20.total >= effectiveAc);
+    let hit = d20.natural !== 1 && (crit || d20.total >= effectiveAc);
+    let ac = effectiveAc;
+    let tell = opts?.tell;
+
+    // §204: before the damage is rolled, which is when the rule asks.
+    const seen = !!attacker && attacker.hidden === undefined && exchange.targetSeesAttacker !== false &&
+      !exchange.target.conditions.includes('blinded') && !exchange.attacker.conditions.includes('invisible');
+    // Nobody spends anything on a blow after the one that dropped them.
+    const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
+      (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
+    const answer = !hit || down ? null : answerTo(view, updated, target, {
+      ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit, seen,
+      melee: isMelee(strike) || (!!strike.range?.reach && exchange.adjacent),
+    }, ctx);
+    if (answer) {
+      updated = answer.roster;
+      enc = activeEncounter(updated);
+      ac += answer.ac;
+      if (answer.lasts) effectiveAc = ac;
+      hit = crit || d20.total >= ac;
+      lines.push(answer.line);
+      tell = (line) => {
+        opts?.tell?.(line);
+        ctx.reacted?.(seen ? line : line.replace(who.name, 'Something'));
+      };
+      tell(answer.plain);
+    }
 
     // Acid Arrow splashes on a miss, for half and never doubled.
     if (!hit && !strike.halfOnMiss) {
       lines.push(
-        `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: miss.`,
+        `${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: miss.`,
       );
-      opts?.tell?.(`${who.name} — ${strike.label} ${d20.total}: misses ${targetName}.`);
+      tell?.(`${who.name} — ${strike.label} ${d20.total}: misses ${targetName}.`);
       continue;
     }
     const firstStrengthHit = hit && strike.strength && reckless && ownTurn && !frenzyHit;
     if (firstStrengthHit) frenzyHit = true;
     let dealt = 0;
+    let before = 0;
     const parts: string[] = [];
     const felt: string[] = [];
     const markType = mark?.spell === 'Hex' ? 'necrotic' : oldHunter ? strike.damage[0]?.type : 'force';
@@ -391,7 +424,12 @@ export function strikesInto(
       }
       const full = rollDamage({ ...parsed, modifier: parsed.modifier + add }, crit, rng);
       full.total = Math.max(0, full.total);
-      const rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
+      let rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
+      if (answer?.halves) {
+        const whole = rolled.total;
+        rolled = { ...rolled, total: halfOf(before, whole) };
+        before += whole;
+      }
       /*
         Through the target's defences, per damage part - a strike that deals
         slashing and fire against something that only resists fire has to
@@ -431,9 +469,9 @@ export function strikesInto(
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
     lines.push(
-      `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
+      `${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
     );
-    opts?.tell?.(
+    tell?.(
       `${who.name} — ${strike.label} ${d20.total}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${felt.join(' + ') || 'no damage'} to ${targetName}.`,
     );
   }
@@ -560,6 +598,8 @@ export function strikesInto(
   if (who.id) {
     for (const strike of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell);
   }
+  // §205: and a monster that was holding a spell may not be any more.
+  if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   // Last: a rider can cost somebody the concentration that held a mark.
   return settleMarks(view, next);
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MonsterCommandMenu } from './MonsterTray';
 import { addMonster, emptyEncounter } from '../encounter';
 import type { MonsterCombatant } from '../encounter';
@@ -38,5 +38,30 @@ describe('a monster that cannot act', () => {
 
   it('keeps its whole menu under a condition that leaves it its actions', () => {
     expect(menu(['poisoned'])).toEqual(expect.arrayContaining([expect.stringMatching(/^Attack/), 'Dodge']));
+  });
+});
+
+/** §205: the spells an ability lists, with what is left of each. */
+describe('a monster that casts', () => {
+  it('opens its list, and says which slot is empty', () => {
+    const monster = fixtureMonster('mage');
+    const combatant = addMonster(emptyEncounter(), monster).combatants[0] as MonsterCombatant;
+    const onSpell = vi.fn();
+    const { container } = render(
+      <MonsterCommandMenu
+        monster={monster} combatant={{ ...combatant, usesSpent: { '5th-level slots': 1 } }}
+        onAim={vi.fn()} onUse={vi.fn()} onRecharge={vi.fn()} onSpell={onSpell} running={false} onRefund={vi.fn()}
+      />,
+    );
+    const press = (name: RegExp) => fireEvent.click(within(container).getByRole('button', { name }));
+    press(/^Abilities/);
+    press(/^Spellcasting/);
+    const names = within(container).getAllByRole('button').map((b) => b.textContent);
+    expect(names).toEqual(expect.arrayContaining(['Fire Boltcantrip', 'Fireballlevel 33/3', 'Cone of Coldlevel 50/1']));
+    // What it does with a reaction is asked for when there is something to react to.
+    expect(names.join()).not.toMatch(/Counterspell|Shield/);
+    expect((within(container).getByRole('button', { name: /^Cone of Cold/ }) as HTMLButtonElement).disabled).toBe(true);
+    press(/^Fireball/);
+    expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spellcasting' }), expect.objectContaining({ level: 3 }), 'actionSpent');
   });
 });

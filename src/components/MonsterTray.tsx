@@ -10,6 +10,9 @@ import type { GrabMode } from '../engine/grapple';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import { saveAttackOf } from '../engine/saveAttack';
 import type { Casting } from '../fightSpells';
+import { casterOf } from '../monsterSpells';
+import type { MonsterSpell } from '../monsterSpells';
+import type { Ruleset } from '../types';
 
 /**
  * The monster's command menu - the stat block behind Attack / Abilities,
@@ -43,6 +46,8 @@ export function MonsterCommandMenu({
   combatant,
   onAim,
   onCast,
+  onSpell,
+  ruleset = '2014',
   onUse,
   onRecharge,
   onLog,
@@ -63,6 +68,9 @@ export function MonsterCommandMenu({
   onAim: (strikes: Strike[], slot: MonsterTurnSlot, ability?: MonsterAbility) => void;
   /** Resolve a breath or a burst: the save and dice are the stat block's. */
   onCast?: (casting: Casting) => void;
+  /** §205: cast one of the spells an ability lists. */
+  onSpell?: (ability: MonsterAbility, spell: MonsterSpell, slot: MonsterTurnSlot) => void;
+  ruleset?: Ruleset;
   /** An ability was used: count it and say so. */
   onUse: (ability: MonsterAbility, note: string, slot: MonsterTurnSlot) => void;
   /** A recharge die came up; flip the ability back on (or log the miss). */
@@ -91,7 +99,7 @@ export function MonsterCommandMenu({
    */
   onStance?: (stance: 'disengage' | 'dodge' | 'ready', slot?: MonsterTurnSlot) => void;
 }) {
-  const [sub, setSub] = useState<null | 'attack' | 'abilities'>(null);
+  const [sub, setSub] = useState<null | 'attack' | 'abilities' | { spells: MonsterAbility }>(null);
 
   const routines = routinesFor(monster);
   const bonus = monster.bonusActions ?? [];
@@ -143,6 +151,13 @@ export function MonsterCommandMenu({
     if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
     onUse(ability, note, slotFor(ability));
   };
+
+  /** What an ability can cast inside a turn. One that recharges stays a line in
+      the log, since its die is not a count of uses. */
+  const spellsIn = (ability: MonsterAbility): MonsterSpell[] =>
+    !onSpell || parseUsage(ability.usage)?.kind === 'recharge'
+      ? []
+      : (casterOf(monster, ability, ruleset)?.spells ?? []).filter(({ spell }) => spell.castingTime === 'action' || spell.castingTime === 'bonus');
 
   const rechargeRoll = (ability: MonsterAbility, min: number) => {
     const rolled = rollDie(6, defaultRng);
@@ -325,6 +340,35 @@ export function MonsterCommandMenu({
         </div>
       )}
 
+      {sub !== null && typeof sub === 'object' && (
+        <div className="cmd-sub">
+          {spellsIn(sub.spells).map((one) => {
+            const { spell, level, uses } = one;
+            const left = uses ? usesLeft(combatant, uses.key, uses.times) : null;
+            const slot = spell.castingTime === 'bonus' ? 'bonusActionSpent' : slotFor(sub.spells);
+            return (
+              <button
+                key={spell.id}
+                type="button"
+                {...availability('hud-act', spell.summary, whySpent(slot))}
+                disabled={left === 0}
+                onClick={() => {
+                  onSpell?.(sub.spells, one, slot);
+                  setSub(null);
+                }}
+              >
+                {spell.name}
+                <em>{level === 0 ? 'cantrip' : `level ${level}`}</em>
+                {uses && <em>{left}/{uses.times}</em>}
+              </button>
+            );
+          })}
+          <button type="button" className="cmd-back" onClick={() => setSub('abilities')}>
+            ‹ Back
+          </button>
+        </div>
+      )}
+
       {sub === 'abilities' && (
         <div className="cmd-sub">
           {nimble && onStance && item(
@@ -338,6 +382,10 @@ export function MonsterCommandMenu({
           {announced.map((ability) => {
             const usage = parseUsage(ability.usage);
             const { ok, badge } = gate(ability);
+            const spells = spellsIn(ability);
+            if (spells.length) {
+              return item(ability.name, () => setSub({ spells: ability }), 'Its spells, cast with its own save DC and slots', spells.length, slotFor(ability));
+            }
             if (usage?.kind === 'recharge' && !ok) {
               return (
                 <button

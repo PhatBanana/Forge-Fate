@@ -595,6 +595,8 @@ describe('class resources', () => {
       const play = spendResource(emptyPlay(), RAGE, 3, 1);
       expect(startOfEncounter(play, [RECKONING])).toBe(play);
       expect(startOfEncounter(play, [])).toBe(play);
+      // §204: but not a Shield left up from the last one.
+      expect(startOfEncounter({ ...play, turn: { ...play.turn, shield: true } }, []).turn.shield).toBeUndefined();
     });
   });
 

@@ -1,0 +1,186 @@
+import { appendLog } from './encounter';
+import type { Combatant } from './encounter';
+import { distanceBetween } from './encounter';
+import { spendMonsterReaction, spendMonsterUse, usesLeft } from './monsterInstance';
+import { blocksOn, payForCast, spellsFor, waysToPay } from './casting';
+import type { Payment } from './casting';
+import { sourceForSpell } from './engine/spellcasting';
+import { rollD20 } from './engine/dice';
+import type { Rng } from './engine/dice';
+import { CANNOT_REACT } from './engine/reactions';
+import type { Spell } from './data/spells';
+import type { Ruleset } from './types';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import { combatantName } from './hitPoints';
+import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from './fightFacts';
+import type { FightView } from './fightFacts';
+import { canSeeFrom, lightSees } from './fightSight';
+import { rollSave, saveOddsFor } from './fightSaves';
+import { castersOf } from './monsterSpells';
+import type { StrikeContext } from './fightStrike';
+
+/**
+ * §205: Counterspell, from either side of the table.
+ *
+ * SRD 5.1: a spell no higher than the slot fails. A higher one takes an ability
+ * check against 10 + its level. SRD 5.2: whoever is casting makes a Constitution
+ * save, and on a failure the spell is lost with the action but not the slot.
+ * Which of the two is asked of whoever does the countering.
+ */
+const REACH = 60;
+
+interface Counter {
+  id: string;
+  label: string;
+  slotLevel: number;
+  /** For 5.1's check, and 5.2's save. */
+  mod: number;
+  dc: number;
+  pay: (roster: Roster) => Roster;
+}
+
+export interface Cast {
+  caster: Combatant;
+  spell: Spell;
+  level: number;
+  /** "Requiring no spell components": nothing there to see being cast. */
+  unseen?: boolean;
+}
+
+const say = (roster: Roster, line: string) => updateEncounter(roster, appendLog(activeEncounter(roster), line));
+
+function countersOf(view: FightView, roster: Roster, c: Combatant, level: number): Counter[] {
+  const old = rulesetOf(view, c) === '2014';
+  // 5.1 has a reason to spend a bigger slot on it, and 5.2 has none.
+  const worth = <T extends { level: number }>(ways: T[]): T[] => {
+    const least = ways[0];
+    const sure = old && least && level > least.level ? ways.find((w) => w.level >= level) : undefined;
+    return [...(least ? [least] : []), ...(sure ? [sure] : [])];
+  };
+  const chance = (slot: number) => (old && level > slot ? `, DC ${10 + level} check` : '');
+  if (c.kind === 'monster') {
+    const block = view.monsterById(c.monsterId);
+    const caster = block && castersOf(block, view.ruleset).find((one) => one.spells.some((s) => s.spell.id === 'counterspell'));
+    const own = caster?.spells.find((s) => s.spell.id === 'counterspell');
+    if (!caster || !own) return [];
+    // A list by the slot can put a bigger slot into it, as a character can.
+    const ways = [...new Map((own.uses?.key.endsWith('slots') ? caster.spells : [own]).map((s) => [s.level, s])).values()]
+      .filter((s) => s.level >= own.level && (!s.uses || usesLeft(c, s.uses.key, s.uses.times) > 0))
+      .sort((a, b) => a.level - b.level);
+    return worth(ways).map(({ level: slot, uses }) => ({
+      id: `counterspell-${slot}`,
+      label: `Counterspell${uses ? `, ${uses.key.endsWith('slots') ? `level ${slot}, ` : ''}${usesLeft(c, uses.key, uses.times)} left` : ''}${chance(slot)}`,
+      slotLevel: slot,
+      mod: caster.mod,
+      dc: caster.dc ?? 10,
+      pay: (r) => {
+        const enc = spendMonsterReaction(activeEncounter(r), c.id);
+        return updateEncounter(r, uses ? spendMonsterUse(enc, c.id, uses.key) : enc);
+      },
+    }));
+  }
+  const entry = roster.entries.find((e) => e.id === c.rosterId);
+  const ctx = view.buildOf(c.rosterId);
+  const spell = ctx && spellsFor(ctx, 'reaction').find((s) => s.id === 'counterspell');
+  if (!entry || !ctx || !spell || blocksOn(ctx, entry.play, spell).length) return [];
+  const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
+  if (!source) return [];
+  // 5.1's Improved Abjuration names Counterspell's check.
+  const abjurer = old && ctx.slices.some(({ entry: { level: at }, subclass }) => subclass?.id === 'abjuration' && at >= 10);
+  const called = (pay: Payment) => (pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`);
+  return worth(waysToPay(ctx, entry.play, spell)).map((pay) => ({
+    id: `counterspell-${pay.kind}-${pay.level}`,
+    label: `Counterspell, ${called(pay)}${chance(pay.level)}`,
+    slotLevel: pay.level,
+    mod: source.mod + (abjurer ? ctx.proficiency : 0),
+    dc: source.saveDc,
+    pay: (r) => updatePlay(r, entry.id, payForCast(ctx, r.entries.find((e) => e.id === entry.id)!.play, spell, pay).play),
+  }));
+}
+
+/** Whoever on the other side is near enough, and sees it being cast. */
+function watchers(view: FightView, roster: Roster, { caster, unseen }: Cast, field: StrikeContext): Combatant[] {
+  const live = { ...view, roster, encounter: activeEncounter(roster) };
+  if (unseen || caster.hidden !== undefined || conditionsOf(live, caster).includes('invisible')) return [];
+  return live.encounter.combatants.filter((c) => {
+    if (c.kind === caster.kind || noReactionYet(live, c) || reactionSpentOf(live, c) || hpNowIn(live, roster, c) <= 0) return false;
+    if (c.kind === 'monster' && c.dormant) return false;
+    const conditions = conditionsOf(live, c);
+    if (conditions.includes('blinded') || conditions.some((id) => CANNOT_REACT.includes(id))) return false;
+    // A fight with nobody placed has no distances to hold it to.
+    if (!c.at || !caster.at) return true;
+    return distanceBetween(c.at, caster.at) <= REACH &&
+      canSeeFrom(live, field.sight, c)(caster.id) && lightSees(live, c, caster.at, field.litAt);
+  });
+}
+
+/** Whether the party can see who is stopping it, since they are told. */
+function shows(view: FightView, roster: Roster, c: Combatant, field: StrikeContext): boolean {
+  if (c.kind === 'character') return true;
+  const live = { ...view, roster, encounter: activeEncounter(roster) };
+  if (c.hidden !== undefined || conditionsOf(live, c).includes('invisible')) return false;
+  if (!c.at) return true;
+  return live.encounter.combatants.some((one) =>
+    one.kind === 'character' && canSeeFrom(live, field.sight, one)(c.id) && lightSees(live, one, c.at!, field.litAt));
+}
+
+/**
+ * Whether the spell is stopped, and by which edition's rule: 5.2 gives the slot
+ * back. The caller has paid for the casting already and lands it if it stands.
+ *
+ * Nobody is asked about a cantrip. The rules allow it, and a question for every
+ * Fire Bolt near a mage would cost the table more than it is worth.
+ */
+export function counters(
+  view: FightView,
+  roster: Roster,
+  cast: Cast,
+  field: StrikeContext,
+  rng: Rng,
+  tell?: (line: string) => void,
+): { roster: Roster; stopped?: Ruleset } {
+  const { react } = field;
+  if (!react || cast.level === 0) return { roster };
+  const { caster, spell, level } = cast;
+  const by = combatantName(caster, roster);
+  let out = roster;
+  for (const c of watchers(view, roster, cast, field)) {
+    const ways = countersOf(view, out, c, level);
+    if (!ways.length) continue;
+    const said = react(c, { by, label: spell.name, level }, ways.map(({ id, label }) => ({ id, label })));
+    const way = ways.find((w) => w.id === said);
+    if (!way) continue;
+    const name = combatantName(c, out);
+    const edition = rulesetOf(view, c);
+    const heard = (line: string, plain = line) => {
+      out = say(out, line);
+      tell?.(plain);
+      field.reacted?.(plain);
+    };
+    out = way.pay(out);
+    heard(
+      `${name} casts Counterspell on ${by}’s ${spell.name}.`,
+      `${shows(view, out, c, field) ? name : 'Something'} casts Counterspell on ${by}’s ${spell.name}.`,
+    );
+    let stopped = true;
+    if (edition === '2014' && level > way.slotLevel) {
+      const check = rollD20(way.mod, 'normal', rng).total;
+      stopped = check >= 10 + level;
+      heard(
+        `${name} — ability check ${check} vs DC ${10 + level}: ${stopped ? 'pass' : 'FAIL'}.`,
+        stopped ? 'It is strong enough.' : `It is not enough, and ${by}’s ${spell.name} stands.`,
+      );
+    } else if (edition === '2024') {
+      const odds = saveOddsFor({ ...view, roster: out, encounter: activeEncounter(out) }, out, caster, 'con', { spell: true });
+      const save = odds && rollSave(odds, 'con', way.dc, rng);
+      stopped = !save?.pass;
+      if (save) heard(`${by} — ${save.text}.`, `${by} ${save.pass ? 'holds on to the spell' : 'loses hold of the spell'}.`);
+    }
+    if (stopped) {
+      heard(`${by}’s ${spell.name} fails.`);
+      return { roster: out, stopped: edition };
+    }
+  }
+  return { roster: out };
+}

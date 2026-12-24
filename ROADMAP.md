@@ -184,7 +184,8 @@ checked in the code, not recalled.
 - `[x]` **Spells and breath weapons resolve** — §166, and what it left: conditions on
   a hit and on a monster's save (§200), by hit points and on standing ground, and
   Fear's second save (§201), damage that comes later, Sculpt Spells, Empowered
-  Evocation and legendary saves (§202), and which cantrip Agonizing Blast is for (§198).
+  Evocation and legendary saves (§202), Shield, Uncanny Dodge and Parry (§204),
+  monsters' own spells and Counterspell from both sides (§205), and which cantrip Agonizing Blast is for (§198).
 - `[ ]` **What those still leave to the table.** Each is a small one, and the section
   named says why it was left:
   - **Breaking out** of a Web or Black Tentacles has no button. **S**. §201.
@@ -194,7 +195,10 @@ checked in the code, not recalled.
     AC, Hex's disadvantage on a check. **M**. §202.
   - **The 141 stat block abilities** that name a condition and are not read. Mostly
     ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-  - **Reactions that are not swings**: Shield, Counterspell, Uncanny Dodge. **L**. §196.
+  - **The rest of the reactions**: Hellish Rebuke, Deflect Missiles and Deflect Attacks,
+    Defensive Duelist, Riposte, and a counter to a Counterspell. **M**. §204, §205.
+  - **"Run it" casting**: a monster's plan still only swings, so its spells are the DM's to
+    pick. **M**. §205.
   - **Two casters' Spirit Guardians** over one creature both bite. **S**. §202.
   - **Natural Recovery** and Nature's Sanctuary. **S**. §199.
 - `[–]` **Four rules ruled out on purpose** — mounted and underwater combat,

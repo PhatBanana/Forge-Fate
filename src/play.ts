@@ -84,6 +84,8 @@ export interface TurnState {
    */
   spellCast?: boolean;
   bonusSpellCast?: boolean;
+  /** §204: a Shield is up, until their next turn begins. */
+  shield?: true;
   /** §183: attacked this turn, or spent what keeps a 2024 rage going. */
   pressed?: true;
   /** §198: Reckless Attack is declared for the first roll, then lasts until the next turn. */
@@ -667,6 +669,8 @@ export function convertSlotToPoints(
  * writing a new object per character for no reason.
  */
 export function startOfEncounter(play: PlayState, encounterKeys: string[]): PlayState {
+  // §204: and a Shield from the last fight's last round is long gone.
+  if (play.turn.shield) return startOfEncounter({ ...play, turn: { ...play.turn, shield: undefined } }, encounterKeys);
   if (!encounterKeys.length) return play;
   const resourcesSpent = { ...play.resourcesSpent };
   let gaveBack = false;

@@ -19,7 +19,8 @@ import type { Rng } from './engine/dice';
 import { lineOfSight } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
 import { preferredReach, strikeOfLine } from './engine/strikes';
-import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from './casting';
+import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
+import { counters } from './fightCounter';
 import { placeSpellZone } from './fightSpellZones';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
@@ -360,7 +361,9 @@ export function takeAct(
     return { why: `The others have to be within ${near} feet of the first.` };
   }
   const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
-  let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
+  const cast = castInto(view, field, { ctx, entry, me }, spell, way, rng, tell);
+  if (cast.stopped) return { roster: cast.roster, lines };
+  let { roster } = cast;
 
   if (effect.kind === 'zone') return { why: 'Place that spell on the map.' };
   if (effect.kind === 'strikes') {
@@ -372,14 +375,34 @@ export function takeAct(
     return { roster, lines, toward };
   }
   const coverAt = (at: Square) => (me.at ? lineOfSight(field.sight, me.at, at).cover : 'none');
+  // §204: once a casting is enough to ask about a Shield, however many darts.
+  const asked = new Set<string>();
   const land = (ids: string[], what: typeof effect) => {
-    roster = arrive(now(view, roster), roster, { by: who, label: spell.name, effect: what, spell: true, coverAt, tell }, ids, rng);
+    roster = arrive(now(view, roster), roster, { by: who, label: spell.name, effect: what, spell: true, coverAt, tell, ...(asked.has(ids[0]) ? {} : { asks: field }) }, ids, rng);
+    asked.add(ids[0]);
   };
   if (effect.kind === 'sure') targetIds.forEach((id, i) =>
     land([id], { ...effect, rolls: i ? effect.laterRolls ?? effect.rolls : effect.rolls, times: 1 }),
   );
   else land(targetIds, effect);
   return { roster, lines, toward };
+}
+
+/** §205: paid for, and then whoever would stop it has had their say. */
+function castInto(
+  view: FightView,
+  field: Field,
+  { ctx, entry, me }: { ctx: BuildContext; entry: Roster['entries'][number]; me: Combatant },
+  spell: Spell,
+  way: CastWay,
+  rng: Rng,
+  tell: (line: string) => void,
+): { roster: Roster; stopped?: true } {
+  const paid = payInto(view, { ctx, entry, who: combatantName(me, view.roster) }, spell, way, rng);
+  const { roster, stopped } = counters(now(view, paid), paid, { caster: me, spell, level: way.slot === 0 ? 0 : way.level }, field, rng, tell);
+  if (!stopped) return { roster };
+  const { play } = roster.entries.find((e) => e.id === entry.id)!;
+  return { roster: updatePlay(roster, entry.id, wastedCast(entry.play, play, spell, stopped === '2024')), stopped: true };
 }
 
 /** Paid for first and settled, as it is off the menu: a concentration given up
@@ -442,7 +465,8 @@ function layGround(
     return { why: 'You cannot spare those targets.' };
   }
   const lines: string[] = [];
-  const paid = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
+  const { roster: paid, stopped } = castInto(view, field, { ctx, entry, me }, spell, way, rng, (line) => void lines.push(line));
+  if (stopped) return { roster: paid, lines: [`${who.name} casts ${spell.name}.`, ...lines] };
   if (casting.guardians) return {
     roster: placeGuardians(paid, me.id, casting, spared),
     lines: [`${who.name} casts ${spell.name}.`],

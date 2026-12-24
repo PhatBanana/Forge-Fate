@@ -17,6 +17,7 @@ export interface Mark {
 }
 
 export function keepsSpell(roster: Roster, caster: Combatant | undefined, spell: string): boolean {
+  if (caster?.kind === 'monster') return caster.concentratingOn === spell;
   return caster?.kind === 'character' &&
     roster.entries.find((entry) => entry.id === caster.rosterId)?.play.concentratingOn === spell;
 }

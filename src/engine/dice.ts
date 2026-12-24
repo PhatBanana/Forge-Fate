@@ -22,7 +22,30 @@ import { signed } from '../format';
 /** Returns a float in `[0, 1)`, like `Math.random`. */
 export type Rng = () => number;
 
-export const defaultRng: Rng = () => Math.random();
+/** §204: the dice of something being worked out again from the start. */
+let tape: { rolls: number[]; at: number } | null = null;
+
+export const defaultRng: Rng = () => {
+  if (!tape) return Math.random();
+  const roll = tape.rolls[tape.at] ?? Math.random();
+  tape.rolls[tape.at++] = roll;
+  return roll;
+};
+
+/**
+ * Run something with `rolls` as its first dice, and add what it rolls after
+ * them. Called again with the same list, it meets the same dice as far as it
+ * got, so an attack stopped to ask about a hit is still that hit afterwards.
+ */
+export function taped<T>(rolls: number[], run: () => T): T {
+  const before = tape;
+  tape = { rolls, at: 0 };
+  try {
+    return run();
+  } finally {
+    tape = before;
+  }
+}
 
 /** One face, one die. */
 export function rollDie(die: number, rng: Rng): number {
