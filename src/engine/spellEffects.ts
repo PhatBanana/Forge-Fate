@@ -130,7 +130,7 @@ export type SpellEffect =
   | { kind: 'heal'; dice: string; targets: number };
 
 /** "120 feet" and "Touch", as the reach an attack has. */
-function reachOf(range: string): StrikeRange | undefined {
+export function reachOf(range: string): StrikeRange | undefined {
   const feet = /^(\d+) feet/.exec(range);
   if (feet) return { ranged: { normal: Number(feet[1]), long: Number(feet[1]) } };
   return /^(Touch|Self)/.test(range) ? { reach: 5 } : undefined;

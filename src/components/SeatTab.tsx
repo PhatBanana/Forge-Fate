@@ -23,6 +23,7 @@ import type { RollOption, SeatRoll } from '../seatRolls';
 import type { D20Mode } from '../engine/dice';
 import type { RelayConfig } from '../sync';
 import type { PlayersBoard, StepAsk } from '../playersView';
+import type { ActAsk } from '../seatTurn';
 import type { Say } from '../toast';
 import { read, write } from '../persist';
 import { useWakeLock, wakeLockSupported } from './useWakeLock';
@@ -46,8 +47,8 @@ const WAKE_KEY = 'dnd-forge:wake:v1';
  * was the hand. §170 changed that, because a table that is not in one room has
  * no board to lean over. The map here is the party's (`playersView.ts`), and a
  * player may ask to walk their own token on it. §92's authority rule stands:
- * the DM's screen takes the step or refuses it. Attacks and ending the turn
- * still have no button here.
+ * the DM's screen takes the step or refuses it. Since §173 an attack, a spell
+ * and the end of the turn are asked for in the same way.
  */
 export function SeatTab({
   roster,
@@ -67,6 +68,7 @@ export function SeatTab({
   onRoll,
   board = null,
   onStep,
+  onAct,
   refusal = null,
   say,
 }: {
@@ -102,6 +104,8 @@ export function SeatTab({
   board?: PlayersBoard | null;
   /** §170: ask to walk this seat's character somewhere. */
   onStep?: (ask: StepAsk) => void;
+  /** §173: ask to attack, cast or end the turn. */
+  onAct?: (ask: ActAsk) => void;
   /** §170: why the last step was turned down. A new object each time. */
   refusal?: { why: string } | null;
   /** The roster entry this seat plays; null shows the picker. */
@@ -378,6 +382,7 @@ export function SeatTab({
           running={running}
           linkUp={linkUp}
           onStep={onStep}
+          onAct={onAct}
           refusal={refusal}
         />
       )}

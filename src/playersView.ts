@@ -18,6 +18,8 @@ import type { ElevationMap, TerrainMap } from './terrain';
 import { zoneSquares } from './zones';
 import type { MapZone } from './components/mapContract';
 import type { Token } from './components/DungeonMap';
+import { readTold, readTurn } from './seatTurn';
+import type { SeatTurn, Told } from './seatTurn';
 
 /**
  * §170: the fight as the players may know it.
@@ -55,8 +57,12 @@ export interface PlayersBoard {
   eyes: Record<string, string>;
   /** Where the character who is up may still walk, priced on the true map. */
   steps: { combatantId: string; tiles: Step[] } | null;
-  /** Whether the DM lets players move their own tokens. */
+  /** Whether the DM lets players play their own turns, walking included. */
   moves: boolean;
+  /** §173: what the character who is up can do besides walk. */
+  turn?: SeatTurn | null;
+  /** §173: what the last thing a player asked for came to, while that turn lasts. */
+  told?: Told | null;
 }
 
 export interface Step {
@@ -277,6 +283,8 @@ export function playersView({
   gloom,
   tokens,
   moves,
+  turn = null,
+  told = null,
 }: {
   view: FightView;
   /** The true ground, secret rooms already out. */
@@ -288,6 +296,8 @@ export function playersView({
   /** The DM's own tokens. Filtered again here rather than trusted. */
   tokens: Token[];
   moves: boolean;
+  turn?: SeatTurn | null;
+  told?: Told | null;
 }): PlayersView {
   const { encounter, roster } = view;
   const { width, height } = sight.dungeon;
@@ -348,6 +358,8 @@ export function playersView({
           }
         : null,
       moves,
+      turn: moves ? turn : null,
+      told: told && told.turn === turn?.key ? told : null,
     },
   };
 }
@@ -447,6 +459,8 @@ export function readBoard(raw: unknown): PlayersBoard | null {
           }
         : null,
     moves: raw.moves === true,
+    turn: readTurn(raw.turn),
+    told: readTold(raw.told),
   };
 }
 

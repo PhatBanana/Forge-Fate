@@ -2,11 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { TableTab } from './TableTab';
-import { addCharacter, emptyEncounter, nextTurn, placeCombatant } from '../encounter';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from '../encounter';
 import type { EncounterState } from '../encounter';
 import { activeEncounter, updateEncounter } from '../storage';
 import type { Roster } from '../storage';
 import type { PlayersView, StepAsk } from '../playersView';
+import type { Act, ActAsk } from '../seatTurn';
+import { fixtureMonster } from '../test/fight';
 import { fighter, rosterOf, wizard } from '../test/factories';
 
 /**
@@ -29,7 +31,7 @@ function table(initial: Roster) {
   const onPlayersView = (next: PlayersView | null) => {
     view = next;
   };
-  const draw = (steps: StepAsk[] = []) => (
+  const draw = (steps: (StepAsk | ActAsk)[] = []) => (
     <TableTab
       roster={roster}
       onChange={(next) => {
@@ -43,7 +45,25 @@ function table(initial: Roster) {
     />
   );
   const { rerender } = render(draw());
+  const put = async (...asks: (StepAsk | ActAsk)[]) => {
+    onStepDone.mockClear();
+    const waiting = [...asks];
+    while (waiting.length) {
+      const before = onStepDone.mock.calls.length;
+      rerender(draw([...waiting]));
+      await vi.waitFor(() => expect(onStepDone.mock.calls.length).toBeGreaterThan(before));
+      waiting.shift();
+    }
+    rerender(draw());
+    return onStepDone.mock.calls.map((call) => call[1] as string | undefined);
+  };
   return {
+    put,
+    /** §173. The turn is the one on the board unless a test says otherwise. */
+    act: (rosterId: string, act: Act, id = `ask${Math.random()}`, turn = view!.board.turn?.key ?? 'none') =>
+      put({ rosterId, id, turn, act }),
+    enc: () => activeEncounter(roster),
+    play: (i: number) => roster.entries[i].play,
     async ask(rosterId: string, x: number, y: number) {
       onStepDone.mockClear();
       const step = { rosterId, to: { x, y } };
@@ -87,5 +107,97 @@ describe('a player’s step, on the DM’s screen', () => {
     expect(await t.ask('c1', 18, 20)).toBeUndefined();
     expect(t.at('c1')).toEqual({ x: 18, y: 20 });
     expect(await t.ask('c1', 25, 20)).toMatch(/no way there/);
+  });
+});
+
+/** §173. The rest of the turn, by the DM's own rules and dice. */
+describe('a player’s turn, on the DM’s screen', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const withGoblin = (more: (enc: EncounterState) => EncounterState = (e) => e) =>
+    start((enc) => {
+      const next = addMonster(enc, fixtureMonster('goblin'), { rng: () => 0.5 });
+      const goblin = next.combatants[2];
+      return more(running(placeCombatant(next, goblin.id, { x: 3, y: 2 })));
+    });
+  const ready = async (initial: Roster) => {
+    const t = table(initial);
+    // The stat blocks are fetched, and an ask waits for them.
+    await vi.waitFor(() => expect(t.view()?.board.turn?.attacks[0]?.targets).toHaveLength(1));
+    const goblin = t.enc().combatants.find((c) => c.kind === 'monster')!;
+    const hp = () => (t.enc().combatants.find((c) => c.id === goblin.id) as { hp: number }).hp;
+    const swing: Act = { type: 'attack', attackId: '0', target: goblin.id };
+    return { ...t, goblin, hp, swing };
+  };
+
+  it('swings, spends the action and tells the players without the armour class', async () => {
+    const t = await ready(withGoblin());
+    const full = t.hp();
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    expect(await t.act('c0', t.swing, 'one')).toEqual([undefined]);
+    expect(t.hp()).toBeLessThan(full);
+    expect(t.play(0).turn.action).toBe(true);
+    expect(t.enc().log![0].text).toMatch(/vs AC/);
+    const { told, turn } = t.view()!.board;
+    expect(told!.lines[0]).toMatch(/hit, \d+ .* to Goblin/);
+    expect(turn!.attacks).toEqual([]);
+    expect(JSON.stringify([told, turn])).not.toMatch(/AC|\bhp\b|maxHp/);
+  });
+
+  it('does one tap once, however often it arrives', async () => {
+    const t = await ready(withGoblin());
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    await t.act('c0', t.swing, 'one');
+    const after = t.hp();
+    expect(await t.act('c0', t.swing, 'one')).toEqual([undefined]);
+    expect(t.hp()).toBe(after);
+    // A second tap is a second ask, and there is no action left for it.
+    expect(await t.act('c0', t.swing, 'two')).toEqual(['Your action is spent.']);
+  });
+
+  it('refuses another’s turn, a turn gone by and a target nobody offered', async () => {
+    const t = await ready(withGoblin());
+    const before = JSON.stringify(t.enc());
+    expect(await t.act('c1', t.swing)).toEqual(['It is not your turn.']);
+    expect(await t.act('c0', t.swing, 'old', '0:gone')).toEqual(['That turn is over.']);
+    expect(await t.act('c0', { ...t.swing, target: 'forged' } as Act)).toEqual([expect.stringMatching(/cannot reach/)]);
+    expect(JSON.stringify(t.enc())).toBe(before);
+  });
+
+  it('ends the turn, once, and the next ask from them is refused', async () => {
+    const t = await ready(withGoblin());
+    const key = t.view()!.board.turn!.key;
+    expect(await t.act('c0', { type: 'end' }, 'end')).toEqual([undefined]);
+    const { turnIndex } = t.enc();
+    expect(turnIndex).toBe(1);
+    await t.act('c0', { type: 'end' }, 'end', key);
+    expect(t.enc().turnIndex).toBe(1);
+    expect(await t.act('c0', { type: 'end' }, 'again', key)).toEqual(['It is not your turn.']);
+  });
+
+  it('takes a walk and the swing after it in order, neither losing the other', async () => {
+    const t = await ready(withGoblin());
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    const full = t.hp();
+    const turn = t.view()!.board.turn!.key;
+    await t.put({ rosterId: 'c0', to: { x: 3, y: 3 } }, { rosterId: 'c0', id: 'x', turn, act: t.swing });
+    expect(t.at('c0')).toEqual({ x: 3, y: 3 });
+    expect(t.play(0).turn).toMatchObject({ moved: 5, action: true });
+    expect(t.hp()).toBeLessThan(full);
+  });
+
+  it('offers and takes nothing with the switch off', async () => {
+    localStorage.setItem('dnd-forge:players-move:v1', '0');
+    try {
+      const t = table(withGoblin());
+      await vi.waitFor(() => expect(t.view()).not.toBeNull());
+      expect(t.view()!.board.turn).toBeNull();
+      expect(await t.act('c0', { type: 'end' })).toEqual([expect.stringMatching(/DM is taking the turns/)]);
+    } finally {
+      localStorage.clear();
+    }
   });
 });

@@ -11,6 +11,10 @@ import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
+import { newId } from '../storage';
+import type { ActAsk } from '../seatTurn';
+import { SeatTurn } from './SeatTurn';
+import { useSeatTurn } from './useSeatTurn';
 
 /** How long a step may go unanswered before the screen says so. */
 const PATIENCE_MS = 5000;
@@ -47,6 +51,7 @@ export function SeatBoard({
   running,
   linkUp,
   onStep,
+  onAct,
   refusal,
 }: {
   board: PlayersBoard;
@@ -56,6 +61,8 @@ export function SeatBoard({
   running: boolean;
   linkUp: boolean;
   onStep?: (ask: StepAsk) => void;
+  /** §173: ask to attack, cast or end the turn. */
+  onAct?: (ask: ActAsk) => void;
   refusal: { why: string } | null;
 }) {
   const [view, setView] = useState<'map' | 'tactical'>('map');
@@ -86,12 +93,25 @@ export function SeatBoard({
   const canWalk = !!onStep && board.moves && !!token && !token.down && (!running || myTurn);
   const tiles = myTurn ? board.steps!.tiles : [];
 
+  /* §173: the rest of the turn. The ask shares this screen's one line of
+     words and its one wait with a step, since only one can be out at a time. */
+  const turn = (myTurn && onAct && board.turn?.combatantId === combatantId && board.turn) || null;
+  const hand = useSeatTurn(turn, (act) => {
+    if (asking || !linkUp || !turn) return;
+    setNote(null);
+    setAsking(true);
+    onAct!({ rosterId, id: newId(), turn: turn.key, act });
+  });
+  const inHand = hand.option;
+
   // Arrived, or moved by the DM: either way the question is over.
   useEffect(() => {
     setAsking(false);
     setChosen(null);
     setNote(null);
-  }, [here, running, myTurn]);
+    hand.arm(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [here, running, myTurn, turn?.key, board.told?.id]);
   useEffect(() => {
     if (!refusal) return;
     setAsking(false);
@@ -124,8 +144,14 @@ export function SeatBoard({
     setAsking(true);
     onStep!({ rosterId, to });
   };
+  const aimAt = (id: string | undefined) => {
+    if (asking || !inHand) return;
+    setNote(id && hand.pick(id) ? null : `${inHand.label} cannot be aimed there.`);
+  };
   const choose = (at: Square) => {
-    if (!canWalk || asking) return;
+    if (asking) return;
+    if (inHand) return aimAt(board.tokens.find((t) => keyOf(t.at) === keyOf(at))?.id);
+    if (!canWalk) return;
     if (chosen && keyOf(chosen) === keyOf(at)) return step(at);
     setNote(null);
     if (keyOf(at) === here) return setChosen(null);
@@ -145,16 +171,22 @@ export function SeatBoard({
     sprung: board.sprung,
     gloom: board.gloom,
     zones: board.zones,
-    tokens: narrowed
+    tokens: (narrowed
       ? board.tokens.filter((t) => t.kind === 'character' || narrowed.has(keyOf(t.at)))
-      : board.tokens,
+      : board.tokens
+    ).map((t) => (inHand?.targets.includes(t.id) ? { ...t, targetable: true } : t)),
     fog: party ? { ...party, visible: narrowed ?? party.visible } : null,
-    reach: tiles,
-    cursor: chosen,
+    // §173: with something in hand the lit squares are who it can reach.
+    reach: inHand
+      ? board.tokens.filter((t) => inHand.targets.includes(t.id)).map(({ at }) => ({ at }))
+      : tiles,
+    cursor: inHand ? board.tokens.find((t) => t.id === hand.picks.at(-1))?.at : chosen,
     camera,
     onCamera: setCamera,
     focus: token?.at ?? null,
-    onPaint: canWalk ? choose : undefined,
+    onPaint: canWalk || inHand ? choose : undefined,
+    // A press on a token is the token's, and never reaches the ground under it.
+    onTokenClick: inHand ? aimAt : undefined,
   };
 
   const hint = !token
@@ -167,7 +199,9 @@ export function SeatBoard({
           ? 'You can move on your turn.'
           : asking
             ? 'Asking the DM’s screen…'
-            : chosen
+            : inHand
+              ? 'Tap somebody lit, or a name below.'
+              : chosen
               ? 'Tap the square again, or press the button.'
               : running
                 ? 'Tap a lit square to move there.'
@@ -235,7 +269,7 @@ export function SeatBoard({
       <p className="seat-board-say" role="status">
         {note ?? hint}
       </p>
-      {chosen && canWalk && (
+      {chosen && canWalk && !inHand && (
         <button
           className="btn btn-primary seat-roll-init"
           disabled={asking || !linkUp}
@@ -244,6 +278,12 @@ export function SeatBoard({
           {dashing ? 'Dash there' : 'Move there'}
         </button>
       )}
+      <SeatTurn
+        hand={hand}
+        told={board.told ?? null}
+        busy={asking || !linkUp}
+        names={Object.fromEntries(board.tokens.map((t) => [t.id, t.title]))}
+      />
     </Panel>
   );
 }

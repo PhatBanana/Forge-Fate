@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SeatBoard } from './SeatBoard';
 import { packSquares } from '../playersView';
 import type { PlayersBoard } from '../playersView';
+import type { SeatTurn } from '../seatTurn';
 
 /** §170. A small blank map, the player at 2,2 and an orc at 5,2. */
 const board = (over: Partial<PlayersBoard> = {}): PlayersBoard => ({
@@ -27,6 +28,7 @@ const board = (over: Partial<PlayersBoard> = {}): PlayersBoard => ({
 
 const mount = (over: Partial<Parameters<typeof SeatBoard>[0]> = {}) => {
   const onStep = vi.fn();
+  const onAct = vi.fn();
   const props = {
     board: board(),
     rosterId: 'c0',
@@ -34,6 +36,7 @@ const mount = (over: Partial<Parameters<typeof SeatBoard>[0]> = {}) => {
     running: true,
     linkUp: true,
     onStep,
+    onAct,
     refusal: null,
     ...over,
   };
@@ -46,7 +49,7 @@ const mount = (over: Partial<Parameters<typeof SeatBoard>[0]> = {}) => {
     fireEvent.pointerDown(map(), { clientX: x * 10 + 5, clientY: y * 10 + 5, button: 0 });
     fireEvent.pointerUp(map());
   };
-  return { onStep, tap, again: (next: Partial<typeof props>) => view.rerender(<SeatBoard {...props} {...next} />) };
+  return { onStep, onAct, tap, again: (next: Partial<typeof props>) => view.rerender(<SeatBoard {...props} {...next} />) };
 };
 
 const said = () => screen.getByRole('status').textContent;
@@ -131,5 +134,128 @@ describe('whose eyes', () => {
     expect(orc()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'The party' }));
     expect(orc()).not.toBeNull();
+  });
+});
+
+/** §173. The rest of the turn: choose, choose who, go. */
+describe('acting from the seat', () => {
+  afterEach(cleanup);
+
+  const turn = (over: Partial<SeatTurn> = {}): SeatTurn => ({
+    combatantId: 'me',
+    key: '1:me',
+    left: { action: true, bonus: true },
+    attacks: [{ id: '0', label: 'Longsword', targets: ['orc'] }],
+    spells: [
+      { id: 'bolt', label: 'Fire Bolt', level: 0, targets: ['orc'], ways: [{ slot: 0, level: 0, picks: 1 }] },
+      {
+        id: 'darts',
+        label: 'Magic Missile',
+        level: 1,
+        each: true,
+        targets: ['orc', 'elf'],
+        ways: [{ slot: 1, level: 1, picks: 3 }, { slot: 2, level: 2, picks: 4 }],
+      },
+    ],
+    ...over,
+  });
+  const acting = (over: Partial<PlayersBoard> = {}) =>
+    board({
+      turn: turn(),
+      tokens: [...board().tokens, { id: 'elf', label: 'E', at: { x: 7, y: 2 }, kind: 'monster', title: 'Elf' }],
+      ...over,
+    });
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('an attack takes a choice and two taps on the map', () => {
+    const { onAct, onStep, tap } = mount({ board: acting() });
+    press(/Longsword/);
+    tap(5, 2);
+    expect(onAct).not.toHaveBeenCalled();
+    tap(5, 2);
+    expect(onAct).toHaveBeenCalledWith({
+      rosterId: 'c0',
+      id: expect.any(String),
+      turn: '1:me',
+      act: { type: 'attack', attackId: '0', target: 'orc' },
+    });
+    expect(onStep).not.toHaveBeenCalled();
+  });
+
+  it('and a press on the token itself counts as one', () => {
+    const { onAct } = mount({ board: acting() });
+    press(/Longsword/);
+    const orc = document.querySelector('.dmap-token[data-at="5,2"]')!;
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(orc, { button: 0 });
+      fireEvent.pointerUp(orc);
+      fireEvent.click(orc);
+    }
+    expect(onAct).toHaveBeenCalledTimes(1);
+  });
+
+  it('or a name in the list and the button, and asks only once while it waits', () => {
+    const { onAct } = mount({ board: acting() });
+    press(/Fire Bolt/);
+    press('Orc');
+    press(/^Cast Fire Bolt: Orc/);
+    press(/^Cast Fire Bolt: Orc/);
+    expect(onAct).toHaveBeenCalledTimes(1);
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'cast', spellId: 'bolt', slot: 0, targets: ['orc'] });
+    expect(said()).toMatch(/asking/i);
+  });
+
+  it('will not aim where it cannot reach', () => {
+    const { onAct, tap } = mount({ board: acting() });
+    press(/Longsword/);
+    tap(7, 2);
+    tap(7, 2);
+    expect(onAct).not.toHaveBeenCalled();
+    expect(said()).toMatch(/cannot be aimed there/);
+  });
+
+  it('aims every dart, two at one of them, with the slot asked for', () => {
+    const { onAct } = mount({ board: acting() });
+    press(/Magic Missile/);
+    fireEvent.change(screen.getByLabelText('Which slot'), { target: { value: '2' } });
+    for (const name of [/^Orc/, /^Orc/, /^Elf/]) press(name);
+    expect((screen.getByRole('button', { name: /^Cast/ }) as HTMLButtonElement).disabled).toBe(true);
+    press(/^Elf/);
+    press(/^Cast/);
+    expect(onAct.mock.calls[0][0].act).toEqual({
+      type: 'cast',
+      spellId: 'darts',
+      slot: 2,
+      targets: ['orc', 'orc', 'elf', 'elf'],
+    });
+  });
+
+  it('asks before it ends the turn', () => {
+    const { onAct } = mount({ board: acting() });
+    press('End turn');
+    expect(onAct).not.toHaveBeenCalled();
+    press('End my turn');
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'end' });
+  });
+
+  it('says what happened, and puts the weapon down', () => {
+    const { again } = mount({ board: acting() });
+    press(/Longsword/);
+    press('Orc');
+    press(/^Attack with/);
+    again({
+      board: acting({
+        turn: turn({ attacks: [], left: { action: false, bonus: true } }),
+        told: { id: 'a', turn: '1:me', lines: ['Wren — Longsword 17: hit, 8 slashing to Orc.'] },
+      }),
+    });
+    expect(screen.getByRole('log').textContent).toMatch(/hit, 8 slashing/);
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeTruthy();
+    expect(said()).not.toMatch(/asking/i);
+  });
+
+  it('has nothing to press on somebody else’s turn', () => {
+    mount({ board: acting({ steps: { combatantId: 'other', tiles: [] }, turn: turn({ combatantId: 'other' }) }) });
+    expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
   });
 });

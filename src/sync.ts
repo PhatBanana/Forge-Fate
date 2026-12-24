@@ -8,6 +8,8 @@ import { applySeatRoll, isSeatRoll } from './seatRolls';
 import type { SeatRoll } from './seatRolls';
 import { isStepAsk, readBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
+import { isActAsk } from './seatTurn';
+import type { ActAsk } from './seatTurn';
 
 /**
  * §94: the wire between the table and its seats.
@@ -57,6 +59,8 @@ export type TableMessage =
   /** §170: seat → host - walk my character here. Asked, not done: the DM's
       screen runs its own rules on it and the answer is the next state. */
   | ({ kind: 'step' } & StepAsk)
+  /** §173: seat → host - attack, cast or end my turn. Asked like a step. */
+  | ({ kind: 'act' } & ActAsk)
   /** §170: host → seats - and why not, when it was not. */
   | { kind: 'refused'; rosterId: string; why: string }
   /**
@@ -200,8 +204,9 @@ export function hostApply(
        it and decides. It goes straight to the screen. */
     case 'answer':
     /* §170: a step needs the ground, the dice and the reactions, so it goes
-       to the battle screen, which has them. */
+       to the battle screen, which has them. §173: so does an act. */
     case 'step':
+    case 'act':
     case 'refused':
     case 'hello':
       return {};
@@ -235,6 +240,7 @@ export function seatApply(
     case 'roll':
     /* §170: another seat's step, or the answer to one - the screen's. */
     case 'step':
+    case 'act':
     case 'refused':
     case 'hello':
       return {};
@@ -465,6 +471,8 @@ export function isTableMessage(value: unknown): value is TableMessage {
       return typeof m.rosterId === 'string';
     case 'step':
       return isStepAsk(m);
+    case 'act':
+      return isActAsk(m);
     case 'refused':
       return typeof m.rosterId === 'string' && typeof m.why === 'string';
     case 'hello':
@@ -607,6 +615,8 @@ export interface SessionEvents {
   onBoard?(board: PlayersBoard | null): void;
   /** §170: a player wants to walk somewhere. Host-side only. */
   onStep?(ask: StepAsk): void;
+  /** §173: a player wants to attack, cast or end their turn. Host-side only. */
+  onAct?(ask: ActAsk): void;
   /** §170: the DM's screen said no to somebody. Seat-side only. */
   onRefused?(rosterId: string, why: string): void;
   /** §170: somebody out there is listening. Host-side only. */
@@ -710,6 +720,10 @@ export function tableSession(
       /* §143: a save's answers are the DM's to read. */
       if (message.kind === 'answer') events.onAnswer(message.rosterId, message.total);
       if (message.kind === 'step') events.onStep?.({ rosterId: message.rosterId, to: message.to });
+      if (message.kind === 'act') {
+        const { rosterId, id, turn, act } = message;
+        events.onAct?.({ rosterId, id, turn, act });
+      }
       if (message.kind === 'hello') {
         events.onHello?.();
         // The newcomer's answer: the whole truth, in four messages. §141's

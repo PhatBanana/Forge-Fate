@@ -1,4 +1,4 @@
-import { appendLog, recordDamage } from './encounter';
+import { appendLog, currentCombatant, isRunning, recordDamage } from './encounter';
 import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterReaction } from './monsterInstance';
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -10,8 +10,9 @@ import { applyDefences } from './engine/defences';
 import { exhaustionEffect } from './engine/exhaustion';
 import { COVER_AC, lineOfSight } from './engine/sight';
 import type { Cover, SightContext } from './engine/sight';
-import { describeOdds, oddsFor } from './engine/advantage';
+import { cannotAct, describeOdds, mayAttack, oddsFor } from './engine/advantage';
 import { grantsUnder, sideOf } from './zones';
+import { keyOf } from './terrain';
 import { flanked, heightAdvantage } from './engine/tactics';
 import { highGroundBonus } from './houseRules';
 import type { HouseRules } from './houseRules';
@@ -73,6 +74,34 @@ export interface StrikeContext {
   houseRules: HouseRules;
 }
 
+/**
+ * §173: whether whoever is up may aim at this one, by the rules every way of
+ * attacking shares: the token click, the queued plan and a player's own ask.
+ */
+export const mayTarget = (
+  view: FightView,
+  visible: ReadonlySet<string> | null,
+  target: Combatant | undefined,
+): target is Combatant => {
+  const active = currentCombatant(view.encounter);
+  return (
+    !!target &&
+    isRunning(view.encounter) &&
+    active?.kind === 'character' &&
+    target.kind === 'monster' &&
+    target.hp > 0 &&
+    !cannotAct(conditionsOf(view, active)) &&
+    // A charmed creature cannot attack whoever charmed it.
+    mayAttack(
+      { conditions: conditionsOf(view, active), conditionSources: sourcesOf(view, active) },
+      target.id,
+    ) &&
+    // The fog's rule, same as the aim chips: no attacking what the party
+    // cannot see, nor what is hidden in plain sight.
+    !(visible && (!target.at || !visible.has(keyOf(target.at)) || target.hidden))
+  );
+};
+
 export function strikesInto(
   view: FightView,
   ctx: StrikeContext,
@@ -80,7 +109,12 @@ export function strikesInto(
   who: { name: string; id?: string },
   strikes: Strike[],
   targetRef: Combatant,
-  opts?: { spendAction?: boolean },
+  opts?: {
+    spendAction?: boolean;
+    /** §173: each blow said for the players, who are not told what armour
+        class it had to beat or what the target shrugged off. */
+    tell?: (line: string) => void;
+  },
   rng: Rng = defaultRng,
 ): Roster {
   const maxOf = maxHpOf(view);
@@ -271,10 +305,12 @@ export function strikesInto(
       lines.push(
         `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: miss.`,
       );
+      opts?.tell?.(`${who.name} — ${strike.label} ${d20.total}: misses ${targetName}.`);
       continue;
     }
     let dealt = 0;
     const parts: string[] = [];
+    const felt: string[] = [];
     for (const part of strike.damage) {
       const parsed = parseNotation(part.dice);
       if (!parsed) continue;
@@ -292,6 +328,7 @@ export function strikesInto(
         defencesOf(view, target),
       );
       dealt += through.dealt;
+      if (through.dealt > 0) felt.push(`${through.dealt} ${part.type}`);
       parts.push(
         through.dealt === rolled.total
           ? `${rolled.total} ${part.type}`
@@ -304,6 +341,9 @@ export function strikesInto(
     if (crit && dealt > 0) anyCrit = true;
     lines.push(
       `${who.name} — ${strike.label} ${d20.total} vs AC ${effectiveAc}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
+    );
+    opts?.tell?.(
+      `${who.name} — ${strike.label} ${d20.total}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${felt.join(' + ') || 'no damage'} to ${targetName}.`,
     );
   }
 
