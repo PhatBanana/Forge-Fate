@@ -22,7 +22,7 @@ const board: PlayersBoard = {
   gloom: {},
   zones: [],
   tokens: [{ id: 'me', label: 'W', at: { x: 2, y: 2 }, kind: 'character', title: 'Wren' }],
-  fog: { visible: packSquares(found, 36, 27), explored: packSquares(found, 36, 27) },
+  fog: { visible: packSquares(found, { width: 36, height: 27 }), explored: packSquares(found, { width: 36, height: 27 }) },
   eyes: {},
   steps: { combatantId: 'me', tiles: [{ at: { x: 3, y: 2 } }] },
   moves: true,

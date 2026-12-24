@@ -108,7 +108,10 @@ import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
 import { TablePanel } from './TablePanel';
-import { playersView, stepsFor, whoSteps } from '../playersView';
+import { playersView, stepsFor, whoSteps, withLandings } from '../playersView';
+import { onStorey } from '../mapStorey';
+import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
+import { FloorPicker } from './FloorPicker';
 import type { PlayersView, StepAsk } from '../playersView';
 import { GroupSaves } from './GroupSaves';
 import { AskTheTable } from './AskTheTable';
@@ -624,6 +627,13 @@ export function TableTab({
    * mark; inert until summoned, and Escape puts it down like everything else.
    */
   const [boardAt, setBoardAt] = useState<Square | null>(null);
+  /** §178: the storey on screen. The board cursor comes along to it. */
+  const [storeyWanted, setStorey] = useState(0);
+  const goStorey = (next: number) => {
+    setStorey(next);
+    setHover(null);
+    setBoardAt((at) => at && onto(at, next));
+  };
   // §137: was the grab state; the doc lives on the `Tool` member now.
   // §137: was the light state; the doc lives on the `Tool` member now.
   // §137: was the mark-brush state; the doc lives on the `Tool` member now.
@@ -1429,12 +1439,27 @@ export function TableTab({
 
   const order = sortCombatants(encounter.combatants);
   const active = currentCombatant(encounter);
+  /* §178: the board shows one storey, and goes to whoever is up or picked. */
+  const storey = Math.min(storeyWanted, (dungeon.storeys ?? 1) - 1);
+  const follow = (at: Square | undefined) => {
+    if (at && storeyOf(at) !== storey) goStorey(storeyOf(at));
+  };
+  const whereToStart = (): Square =>
+    [active?.at, selected?.at].find((at) => at && storeyOf(at) === storey) ?? {
+      x: storey * STOREY + Math.floor(dungeon.width / 2),
+      y: Math.floor(dungeon.height / 2),
+    };
   const inFight = new Set(
     encounter.combatants.filter((c) => c.kind === 'character').map((c) => c.rosterId),
   );
 
   const selected =
     (selectedId ? encounter.combatants.find((c) => c.id === selectedId) : null) ?? active;
+
+  /* eslint-disable react-hooks/exhaustive-deps */
+  useEffect(() => follow(selected?.at), [selected?.id, selected?.at && storeyOf(selected.at)]);
+  useEffect(() => follow(active?.at), [active?.id, active?.at && storeyOf(active.at)]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   /* Resolved in the order they were opened, and quietly dropping any whose
      combatant has left the fight since. */
@@ -1587,7 +1612,7 @@ export function TableTab({
   const lighting = useMemo(
     () => sightLightingOf(encounter, dungeon),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [encounter.lights, encounter.combatants, encounter.ambientLight, dungeon.width, dungeon.height],
+    [encounter.lights, encounter.combatants, encounter.ambientLight, dungeon.width, dungeon.height, dungeon.storeys],
   );
   const { ambient, litAt, gloom } = lighting;
 
@@ -2623,9 +2648,14 @@ export function TableTab({
    * Row and column are counted from one. The grid is a thing on a table being
    * read aloud, not an array index.
    */
+  const leadsTo = (at: Square): string | null => {
+    const ends = stairsFrom(dungeon.flights, at).map((end) => storeyOf(end) + 1);
+    return ends.length ? `stairs to floor ${ends.sort().join(' and floor ')}` : null;
+  };
   const cursorSays = ((): string => {
     if (!boardAt) return '';
-    const where = `Row ${boardAt.y + 1}, column ${boardAt.x + 1}`;
+    const on = storeyOf(boardAt);
+    const where = `Row ${boardAt.y + 1}, column ${boardAt.x - on * STOREY + 1}${on ? `, floor ${on + 1}` : ''}`;
     const standing = encounter.combatants.find(
       (c) => c.at && c.at.x === boardAt.x && c.at.y === boardAt.y,
     );
@@ -2635,7 +2665,7 @@ export function TableTab({
     }
     const ground = TERRAIN_BY_KIND[(encounter.terrain ?? {})[keyOf(boardAt)]]?.label;
     const up = elevationAt(encounter.elevation ?? {}, boardAt);
-    return `${where} — ${ground ?? 'open ground'}${
+    return `${where} — ${leadsTo(boardAt) ?? ground ?? 'open ground'}${
       up ? `, ${up > 0 ? 'raised' : 'sunken'} ${Math.abs(up)}` : ''
     }`;
   })();
@@ -3443,7 +3473,9 @@ export function TableTab({
     if ('why' in who) return who.why;
     const { mover } = who;
     const key = keyOf(ask.to);
-    const known = partyVisible ? new Set([...(encounter.explored ?? []), ...partyVisible]) : null;
+    const known = partyVisible
+      ? withLandings([...(encounter.explored ?? []), ...partyVisible], dungeon.flights)
+      : null;
     if (encounter.combatants.some((c) => c.id !== mover.id && c.at && keyOf(c.at) === key)) {
       return 'Something is in the way.';
     }
@@ -4157,10 +4189,10 @@ export function TableTab({
   })();
   const bestShot = aimTargets.find((t) => t.foe) ?? aimTargets[0];
   /* §172: the Point button. The keyboard's square starts where the eye is. */
-  const pointer = usePointer(talk?.ping, dungeon, () => boardAt ?? active?.at ?? selected?.at);
+  const pointer = usePointer(talk?.ping, dungeon, () => boardAt ?? whereToStart());
   const hint = pointer.armed
     ? pointer.cursor
-      ? `Column ${pointer.cursor.x + 1}, row ${pointer.cursor.y + 1}. Enter points there — Esc cancels`
+      ? `C${placeName(pointer.cursor).slice(1)}. Enter points there — Esc cancels`
       : 'Click a square to point at it, or use the arrow keys and Enter — Esc cancels'
     : tool?.kind === 'aim'
     ? bestShot
@@ -4194,7 +4226,9 @@ export function TableTab({
   const heightAtHover = (() => {
     if (!hover) return '';
     const level = encounter.elevation?.[keyOf(hover)] ?? 0;
-    return level === 0 ? '0 ft' : `${level > 0 ? '+' : '-'}${Math.abs(level)} · ${Math.abs(level) * 5} ft`;
+    const height = level === 0 ? '0 ft' : `${level > 0 ? '+' : '-'}${Math.abs(level)} · ${Math.abs(level) * 5} ft`;
+    const stairs = leadsTo(hover);
+    return stairs ? `${height} · ${stairs}` : height;
   })();
 
   /* §108: the call is GroupSaves' own state; the fight math stays here,
@@ -4928,11 +4962,12 @@ export function TableTab({
             // machinery to prevent it was already here.
             focus: boardAt ?? (isRunning(encounter) ? (active?.at ?? null) : null),
           };
-          if (view === '3d') return <Board3D {...mapProps} lens={lens} strokes={tool?.kind === 'mark'} />;
+          const shown = onStorey(mapProps, storey);
+          if (view === '3d') return <Board3D {...shown} lens={lens} strokes={tool?.kind === 'mark'} />;
           return view === 'tactical' ? (
-            <GlIsoMap {...mapProps} orientation={facing} classic={classicLook} />
+            <GlIsoMap {...shown} orientation={facing} classic={classicLook} />
           ) : (
-            <DungeonMap {...mapProps} />
+            <DungeonMap {...shown} />
           );
         })()}
         {/*
@@ -4983,6 +5018,13 @@ export function TableTab({
               </button>
             )}
           </div>
+          <FloorPicker
+            storeys={dungeon.storeys}
+            storey={storey}
+            tokens={tokens}
+            pings={talk?.pings}
+            onPick={goStorey}
+          />
           <div className="hud-cam-row">
             <div className="seg">
               <button
@@ -5089,6 +5131,9 @@ export function TableTab({
                   // §85: first in the list under Space, because it is the one
                   // that makes the board itself reachable.
                   { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
+                  ...((dungeon.storeys ?? 1) > 1
+                    ? [{ keys: 'PgUp / PgDn', does: 'The next floor, or the one before' }]
+                    : []),
                   { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
                   { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
                   { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
@@ -5422,7 +5467,7 @@ export function TableTab({
                   {bearer
                     ? `carried by ${nameOf(bearer)}`
                     : light.at
-                      ? `at ${light.at.x},${light.at.y}`
+                      ? `at ${placeShort(light.at)}`
                       : 'nowhere'}
                   {light.out ? ' · out' : ''}
                 </span>
@@ -6710,18 +6755,12 @@ export function TableTab({
       if (step) {
         e.preventDefault();
         setBoardAt((was) => {
-          const from = was ?? active?.at ?? selected?.at ?? {
-            x: Math.floor(dungeon.width / 2),
-            y: Math.floor(dungeon.height / 2),
-          };
+          const from = was ?? whereToStart();
           // Summoned rather than moved on the first press: pressing an arrow
           // to *find* the cursor and having it already gone a square is how
           // you lose track of it.
           if (!was) return from;
-          return {
-            x: Math.min(dungeon.width - 1, Math.max(0, from.x + step[0])),
-            y: Math.min(dungeon.height - 1, Math.max(0, from.y + step[1])),
-          };
+          return nudge(dungeon, from, step);
         });
         return;
       }
@@ -6738,6 +6777,14 @@ export function TableTab({
 
       const STEP = 0.15;
       switch (e.key.toLowerCase()) {
+        case 'pageup':
+        case 'pagedown': {
+          const next = storey + (e.key === 'PageUp' ? 1 : -1);
+          if (next < 0 || next >= (dungeon.storeys ?? 1)) break;
+          e.preventDefault();
+          goStorey(next);
+          break;
+        }
         case 'w':
           pan(0, -STEP);
           break;

@@ -1,3 +1,4 @@
+import { storeyOf } from './storeys';
 import type { Dungeon, Room } from './dungeon';
 
 /**
@@ -101,7 +102,9 @@ export function planDeployment(
 
   const rooms = dungeon.rooms;
 
-  if (rooms.length === 0) {
+  // §178: the first storey with nothing built on it is a blank canvas however
+  // much is built above, and it is where everybody starts.
+  if (!rooms.some((room) => storeyOf(room) === 0)) {
     // The blank canvas: opposite corners of whatever floor is painted.
     seat(monsterIds, gridSquares(dungeon.width, dungeon.height, true));
     seat(partyIds, gridSquares(dungeon.width, dungeon.height, false));
@@ -127,7 +130,12 @@ export function planDeployment(
   // ring rather than stalling it.
   const ring = rooms
     .slice(1)
-    .sort((a, b) => roomDistance(b, rooms[0]) - roomDistance(a, rooms[0]))
+    // §178: the party's own storey fills first, or a small fight would start
+    // with every monster a floor away.
+    .sort(
+      (a, b) =>
+        storeyOf(a) - storeyOf(b) || roomDistance(b, rooms[0]) - roomDistance(a, rooms[0]),
+    )
     .map((room) => {
       const walk = roomSquares(room);
       return () => {

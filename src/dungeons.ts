@@ -3,6 +3,7 @@ import type { EncounterState, Square } from './encounter';
 import type { Monster } from './data/monsters';
 import type { DungeonLayout } from './engine/dungeon';
 import { hydrateLayout } from './engine/dungeon';
+import { dropStorey, storeyOf } from './engine/storeys';
 import type { ElevationMap, TerrainMap } from './terrain';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { newId } from './storage';
@@ -138,6 +139,25 @@ export function putDungeon(
 
 export function removeDungeon(list: SavedDungeon[], id: string): SavedDungeon[] {
   return list.filter((d) => d.id !== id);
+}
+
+/** §178: the last storey taken off, and everything that stood on it. */
+export function withoutLastStorey(map: DungeonMapFields): DungeonMapFields {
+  if (!map.layout) return map;
+  const layout = dropStorey(map.layout);
+  const stays = (at: { x: number }) => storeyOf(at) < (layout.storeys ?? 1);
+  const squares = <T>(all: Record<string, T> | undefined) => {
+    const kept = Object.entries(all ?? {}).filter(([key]) => stays({ x: Number(key.split(',')[0]) }));
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  };
+  const denizens = map.denizens?.filter((d) => !d.at || stays(d.at));
+  return {
+    ...map,
+    layout,
+    terrain: squares(map.terrain),
+    elevation: squares(map.elevation),
+    denizens: denizens?.length ? denizens : undefined,
+  };
 }
 
 /**

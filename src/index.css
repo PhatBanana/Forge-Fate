@@ -10787,3 +10787,16 @@ body:has(.hud-aim-row) .btl-tail {
     display: none;
   }
 }
+
+/* §178: how many stand on each floor, and somebody pointing at one you are
+   not looking at. */
+.floors sup {
+  margin-left: 3px;
+  font-size: 0.7em;
+  opacity: 0.8;
+}
+
+.floors button.is-called,
+.hud-cam .floors button.is-called {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

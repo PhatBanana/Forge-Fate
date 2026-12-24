@@ -1,6 +1,7 @@
 import type { Square } from '../encounter';
 import type { Dungeon } from './dungeon';
 import { corridorSquares } from './dungeon';
+import { onMap, stairsFrom, storeyOf } from './storeys';
 import { TERRAIN_BY_KIND, keyOf } from '../terrain';
 import type { ElevationMap, TerrainMap } from '../terrain';
 
@@ -87,17 +88,18 @@ const groundAt = (ctx: SightContext, at: Square): number =>
 /**
  * Open ground on a generated map is room, corridor or painted floor; the rest
  * is rock. A blank grid - no rooms - is all open, because there is nothing
- * drawn to be inside of.
+ * drawn to be inside of. §178: asked of each storey by itself.
  */
 export function walkable(ctx: SightContext, at: Square): boolean {
   // The map's edge is the map's edge on every kind of map. Before this
   // check, a blank map was open in every direction without end - and the
   // uncapped walk the ruler runs on would explore it forever, freezing the
   // whole screen the moment a token was selected on a zero-room arena.
-  if (at.x < 0 || at.y < 0 || at.x >= ctx.dungeon.width || at.y >= ctx.dungeon.height) {
-    return false;
-  }
-  if (ctx.dungeon.rooms.length === 0) return true;
+  if (!onMap(ctx.dungeon, at)) return false;
+  // §178: a landing is floor, whatever was or was not built around it.
+  if (stairsFrom(ctx.dungeon.flights, at).length) return true;
+  const storey = storeyOf(at);
+  if (!ctx.dungeon.rooms.some((r) => storeyOf(r) === storey)) return true;
   if (ctx.terrain[keyOf(at)] === 'floor') return true;
   if (
     ctx.dungeon.rooms.some(
@@ -146,6 +148,8 @@ export function lineSquares(from: Square, to: Square): { at: Square; t: number }
 }
 
 export function lineOfSight(ctx: SightContext, from: Square, to: Square): SightResult {
+  // §178: a floor is in the way, and so is the ceiling of the one below.
+  if (storeyOf(from) !== storeyOf(to)) return { visible: false, blockedBy: to, cover: 'none' };
   const eyeFrom = groundAt(ctx, from) + EYE;
   const eyeTo = groundAt(ctx, to) + EYE;
 

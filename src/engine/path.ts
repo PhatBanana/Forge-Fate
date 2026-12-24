@@ -1,6 +1,7 @@
 import type { Square } from '../encounter';
 import type { SightContext } from './sight';
 import { walkable } from './sight';
+import { stairsFrom } from './storeys';
 import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
 import { squareCost } from './movement';
 import type { MoveConditions, Mover } from './movement';
@@ -150,6 +151,23 @@ export function walkMap(
     const current = frontier.shift()!;
     if (current.cost > (best.get(keyOf(current.at)) ?? Infinity)) continue;
 
+    const enter = (next: Square, cost: number) => {
+      const total = current.cost + cost;
+      if (total > feet) return;
+      const key = keyOf(next);
+      if (total >= (best.get(key) ?? Infinity)) return;
+      best.set(key, total);
+      prev.set(key, keyOf(current.at));
+      frontier.push({ at: next, cost: total });
+    };
+
+    // §178: up or down the stairs to the next storey is one step. Stairs are
+    // not a climb, so the landing is priced from nowhere in particular.
+    for (const next of stairsFrom(ctx.dungeon.flights, current.at)) {
+      const cost = entryCost(ctx, null, next, overlays, walker);
+      if (cost !== null) enter(next, cost);
+    }
+
     for (const step of STEPS) {
       const next = { x: current.at.x + step.x, y: current.at.y + step.y };
       const cost = entryCost(ctx, current.at, next, overlays, walker);
@@ -164,13 +182,7 @@ export function walkMap(
         if (shoulderA === null && shoulderB === null) continue;
       }
 
-      const total = current.cost + cost;
-      if (total > feet) continue;
-      const key = keyOf(next);
-      if (total >= (best.get(key) ?? Infinity)) continue;
-      best.set(key, total);
-      prev.set(key, keyOf(current.at));
-      frontier.push({ at: next, cost: total });
+      enter(next, cost);
     }
   }
 

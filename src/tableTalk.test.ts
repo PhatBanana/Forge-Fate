@@ -31,8 +31,8 @@ const board = (over: Partial<PlayersBoard> = {}): PlayersBoard => ({
   zones: [],
   tokens: [],
   fog: {
-    visible: packSquares(['2,2'], 36, 27),
-    explored: packSquares(['2,2', '3,2', '4,2'], 36, 27),
+    visible: packSquares(['2,2'], { width: 36, height: 27 }),
+    explored: packSquares(['2,2', '3,2', '4,2'], { width: 36, height: 27 }),
   },
   eyes: {},
   steps: null,

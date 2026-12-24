@@ -3,6 +3,8 @@ import type { Corridor, Dungeon, DungeonLayout, MapSize } from './engine/dungeon
 import { cannotAct, mayApproach } from './engine/advantage';
 import { visibleFrom } from './engine/fog';
 import type { LightLevel } from './engine/light';
+import { onMap, squaresOf, stairsFrom, storeyOf, STOREY } from './engine/storeys';
+import type { Extent } from './engine/storeys';
 import type { SightContext } from './engine/sight';
 import { conditionsOf, sourcesOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -86,18 +88,20 @@ export interface PlayersView {
 
 /** A set of squares as one bit each. A party of five on the large map is
     five sets of three thousand, sent on every step. */
-export function packSquares(keys: Iterable<string>, width: number, height: number): string {
-  const bytes = new Uint8Array(Math.ceil((width * height) / 8));
+export function packSquares(keys: Iterable<string>, size: Extent): string {
+  const { width, height, storeys = 1 } = size;
+  const bytes = new Uint8Array(Math.ceil((width * height * storeys) / 8));
   for (const key of keys) {
     const [x, y] = key.split(',').map(Number);
-    if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const i = y * width + x;
+    if (!onMap(size, { x, y })) continue;
+    const storey = storeyOf({ x });
+    const i = (storey * height + y) * width + (x - storey * STOREY);
     bytes[i >> 3] |= 1 << (i & 7);
   }
   return btoa(String.fromCharCode(...bytes));
 }
 
-export function unpackSquares(packed: string, width: number, height: number): Set<string> {
+export function unpackSquares(packed: string, size: Extent): Set<string> {
   const out = new Set<string>();
   let raw = '';
   try {
@@ -105,8 +109,10 @@ export function unpackSquares(packed: string, width: number, height: number): Se
   } catch {
     return out; // Not a set of squares; nobody sees anything by it.
   }
-  for (let i = 0; i < width * height; i++) {
-    if ((raw.charCodeAt(i >> 3) >> (i & 7)) & 1) out.add(`${i % width},${Math.floor(i / width)}`);
+  let i = 0;
+  for (const at of squaresOf(size)) {
+    if ((raw.charCodeAt(i >> 3) >> (i & 7)) & 1) out.add(keyOf(at));
+    i++;
   }
   return out;
 }
@@ -137,6 +143,40 @@ function knownRuns(corridor: Corridor, known: ReadonlySet<string>): Corridor[] {
   }
   close();
   return runs;
+}
+
+/**
+ * §178: what the party has found, and the far end of every staircase in it.
+ *
+ * Seeing stairs is knowing they go somewhere. Without the landing nobody
+ * could be offered the first step onto a storey nobody has been to.
+ */
+export function withLandings(
+  found: Iterable<string>,
+  flights: Dungeon['flights'],
+): Set<string> {
+  const known = new Set(found);
+  for (const f of flights ?? []) {
+    const ends = [f, ...stairsFrom([f], f)].map(keyOf);
+    if (ends.some((end) => known.has(end))) for (const end of ends) known.add(end);
+  }
+  return known;
+}
+
+/** §178: no more storeys than they know of, or a phone would say how deep the
+    place goes. */
+function knownStoreys(
+  dungeon: Dungeon,
+  known: ReadonlySet<string> | null,
+): Pick<DungeonLayout, 'storeys' | 'flights'> {
+  const flights = (dungeon.flights ?? []).filter((f) => !known || known.has(keyOf(f)));
+  let storeys = dungeon.storeys ?? 1;
+  if (known) {
+    let last = 0;
+    for (const key of known) last = Math.max(last, storeyOf({ x: Number(key.slice(0, key.indexOf(','))) }));
+    storeys = Math.min(storeys, last + 1);
+  }
+  return storeys > 1 ? { storeys, flights: flights.map(({ x, y }) => ({ x, y })) } : {};
 }
 
 /**
@@ -172,6 +212,7 @@ export function knownLayout(
       ? dungeon.corridors.flatMap((c) => knownRuns(c, known))
       : dungeon.corridors.map((c) => ({ points: c.points })),
     doors: dungeon.doors.filter(isKnown).map(({ x, y, locked }) => ({ x, y, locked })),
+    ...knownStoreys(dungeon, known),
     // Sprung ones only, and without the note: that is the DM's to read out.
     traps: dungeon.traps
       .filter((t) => sprung.includes(keyOf(t)) && isKnown(t))
@@ -311,27 +352,29 @@ export function playersView({
 }): PlayersView {
   const { encounter, roster } = view;
   const { width, height } = sight.dungeon;
-  const known = visible ? new Set([...(encounter.explored ?? []), ...visible]) : null;
+  const known = visible
+    ? withLandings([...(encounter.explored ?? []), ...visible], sight.dungeon.flights)
+    : null;
   const byId = new Map(encounter.combatants.map((c) => [c.id, c]));
 
+  const layout = knownLayout(sight.dungeon, known, encounter.sprung ?? []);
+  const size: Extent = { width, height, storeys: layout.storeys };
   const eyes: Record<string, string> = {};
   if (visible) {
     for (const c of encounter.combatants) {
       if (c.kind !== 'character' || hpNowOf(view, c) <= 0) continue;
       const own = eyesOf(view, c);
       if (own) {
-        eyes[c.rosterId] = packSquares(visibleFrom(sight, [own], width, height, litAt), width, height);
+        eyes[c.rosterId] = packSquares(visibleFrom(sight, [own], width, height, litAt), size);
       }
     }
   }
 
   const art = encounter.mapArt;
   const found = new Set<string>();
-  for (let x = 0; art && x < width; x++) {
-    for (let y = 0; y < height; y++) {
-      const key = `${x},${y}`;
-      if ((!known || known.has(key)) && !secret?.has(key)) found.add(key);
-    }
+  for (const at of art ? squaresOf(sight.dungeon) : []) {
+    const key = keyOf(at);
+    if ((!known || known.has(key)) && !secret?.has(key)) found.add(key);
   }
 
   const active = currentCombatant(encounter);
@@ -343,7 +386,7 @@ export function playersView({
     board: {
       ...(art && { art: mapNameOf(art) }),
       size: encounter.mapSize ?? 'medium',
-      layout: knownLayout(sight.dungeon, known, encounter.sprung ?? []),
+      layout,
       terrain: only(encounter.terrain, known),
       elevation: only(encounter.elevation, known),
       sprung: (encounter.sprung ?? []).filter((key) => !known || known.has(key)),
@@ -363,7 +406,7 @@ export function playersView({
       }),
       fog:
         visible && known
-          ? { visible: packSquares(visible, width, height), explored: packSquares(known, width, height) }
+          ? { visible: packSquares(visible, size), explored: packSquares(known, size) }
           : null,
       eyes,
       steps: walker

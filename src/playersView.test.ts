@@ -207,7 +207,7 @@ describe('the place, as far as it is known', () => {
     const terrain = Object.fromEntries([1, 2, 3, 4, 5, 6].map((x) => [`${x},4`, 'wall' as const]));
     const { board } = share(fight((e) => ({ ...e, terrain })));
     const { width, height } = boardDungeon(board);
-    const [mine, theirs] = ['c0', 'c1'].map((id) => unpackSquares(board.eyes[id], width, height));
+    const [mine, theirs] = ['c0', 'c1'].map((id) => unpackSquares(board.eyes[id], { width, height }));
     expect(mine.has('4,2')).toBe(true);
     expect(theirs.has('4,2')).toBe(false);
     expect(theirs.has('2,6')).toBe(true);
@@ -267,8 +267,8 @@ describe('the board off the wire', () => {
 
   it('packs squares and gives them back', () => {
     const keys = new Set(['0,0', '7,0', '8,0', '35,26', '12,13']);
-    expect(unpackSquares(packSquares(keys, 36, 27), 36, 27)).toEqual(keys);
-    expect(unpackSquares('not base64!', 36, 27)).toEqual(new Set());
+    expect(unpackSquares(packSquares(keys, { width: 36, height: 27 }), { width: 36, height: 27 })).toEqual(keys);
+    expect(unpackSquares('not base64!', { width: 36, height: 27 })).toEqual(new Set());
   });
 
   it('refuses what is not a board, and drops the parts that are not', () => {
@@ -289,5 +289,50 @@ describe('the board off the wire', () => {
     expect(poisoned.gloom).toEqual({});
     expect(poisoned.eyes).toEqual({});
     expect(poisoned.steps!.tiles).toEqual([]);
+  });
+});
+
+describe('§178: more than one storey', () => {
+  /** A cellar under the west room, stairs at 4,4, and the ogre down there. */
+  const storeyed = (flights: { x: number; y: number }[], fog = true) =>
+    fight((enc) => {
+      const deep = placeCombatant(enc, named(enc, 'Ogre').id, { x: 1005, y: 5 });
+      return {
+        ...deep,
+        mapLayout: {
+          ...LAYOUT,
+          rooms: [...LAYOUT.rooms, { id: 4, x: 1002, y: 2, w: 6, h: 6 }],
+          storeys: 3,
+          flights,
+        },
+      };
+    }, fog);
+
+  it('says nothing of a storey until its stairs are seen', () => {
+    const { board, roster } = share(storeyed([{ x: 22, y: 18 }]));
+    expect(board.layout).not.toHaveProperty('storeys');
+    expect(board.layout).not.toHaveProperty('flights');
+    expect(JSON.stringify([board, roster.encounter])).not.toMatch(/"x":1\d\d\d/);
+  });
+
+  it('seeing stairs is knowing where they come out, and nothing around it', () => {
+    const { board } = share(storeyed([{ x: 4, y: 4 }]));
+    // Two, not three: the deepest is nobody's business yet.
+    expect(board.layout).toMatchObject({ storeys: 2, flights: [{ x: 4, y: 4 }] });
+    expect(board.layout.rooms.find((r) => r.id === 4)).toEqual({ id: 4, x: 1004, y: 4, w: 1, h: 1 });
+    expect(board.tokens.some((t) => /Ogre/.test(t.title))).toBe(false);
+    const { explored, visible } = readBoard(JSON.parse(JSON.stringify(board)))!.fog!;
+    const size = { width: 36, height: 27, storeys: 2 };
+    expect([...unpackSquares(explored, size)].filter((key) => key.startsWith('10'))).toEqual(
+      expect.arrayContaining(['1004,4']),
+    );
+    expect(unpackSquares(visible, size).has('1004,4')).toBe(false);
+  });
+
+  it('and the first step onto it can be asked for', () => {
+    const roster = storeyed([{ x: 4, y: 4 }]);
+    const { board } = share(updateEncounter(roster, running(activeEncounter(roster))));
+    expect(board.steps!.tiles.map((t) => `${t.at.x},${t.at.y}`)).toContain('1004,4');
+    expect(board.steps!.tiles.some((t) => t.at.x > 1004)).toBe(false);
   });
 });

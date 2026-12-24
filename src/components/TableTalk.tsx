@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MOODS, moodName } from '../ambience';
+import { placeName } from '../engine/storeys';
 import type { Mood } from '../ambience';
 import { CHAT_LIMIT, DICE, MAX_DICE, MAX_MODIFIER, rollName, showsLine } from '../tableTalk';
 import type { ChatLine, TableRoll } from '../tableTalk';
@@ -289,7 +290,7 @@ export function TalkOverlay({ talk }: { talk: TableTalkHandle }) {
         </p>
       )}
       <p className="sr-only" aria-live="polite">
-        {ping ? `${ping.by} points at column ${ping.at.x + 1}, row ${ping.at.y + 1}` : ''}
+        {ping ? `${ping.by} points at ${placeName(ping.at)}` : ''}
       </p>
     </div>
   );

@@ -11,6 +11,9 @@ import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera } from '../engine/camera';
 import { isoProjection } from '../engine/iso';
 import type { Camera } from '../engine/camera';
 import { MAP_SIZES } from '../engine/dungeon';
+import { placeName, squaresOf, storeyOf, STOREY } from '../engine/storeys';
+import { keysOn, onStorey } from '../mapStorey';
+import { FloorPicker } from './FloorPicker';
 import type { ArtPiece } from '../mapArt';
 import type { Square } from '../encounter';
 import { boardDungeon, unpackSquares } from '../playersView';
@@ -35,7 +38,7 @@ const PATIENCE_MS = 5000;
 
 /** Looking at what has been found so far, with a square of margin. A dungeon
     fitted whole to a phone is a postage stamp in a field of dark. */
-function framing(known: Set<string> | undefined, width: number, height: number): Camera {
+function framing(known: Set<string> | null | undefined, width: number, height: number): Camera {
   if (!known?.size) return WHOLE_MAP;
   const at = [...known].map((key) => key.split(',').map(Number));
   const [x0, x1] = [Math.min(...at.map((s) => s[0])) - 1, Math.max(...at.map((s) => s[0])) + 2];
@@ -96,21 +99,36 @@ export function SeatBoard({
   const [note, setNote] = useState<string | null>(null);
 
   const { width, height } = MAP_SIZES[board.size];
+  const storeys = board.layout.storeys ?? 1;
+  const extent = useMemo(() => ({ width, height, storeys }), [width, height, storeys]);
   const dungeon = useMemo(() => boardDungeon(board), [board]);
   const party = useMemo(
     () =>
       board.fog && {
-        visible: unpackSquares(board.fog.visible, width, height),
-        explored: unpackSquares(board.fog.explored, width, height),
+        visible: unpackSquares(board.fog.visible, extent),
+        explored: unpackSquares(board.fog.explored, extent),
       },
-    [board.fog, width, height],
+    [board.fog, extent],
   );
-  const [camera, setCamera] = useState(() => framing(party?.explored, width, height));
+  const token = board.tokens.find((t) => t.id === combatantId);
+  /* §178: the storey on screen, which follows this seat's own token. */
+  const stands = token ? storeyOf(token.at) : 0;
+  const [storeyWanted, setStorey] = useState(stands);
+  const storey = Math.min(storeyWanted, storeys - 1);
+  const known = (on: number) => party && keysOn(party.explored, on);
+  const [camera, setCamera] = useState(() => framing(known(storey), width, height));
+  const goStorey = (next: number) => {
+    setStorey(next);
+    if (view === 'map') setCamera(framing(known(next), width, height));
+  };
+  useEffect(() => {
+    if (stands !== storey) goStorey(stands);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stands]);
   const own = board.eyes[rosterId];
-  const eyes = useMemo(() => (own ? unpackSquares(own, width, height) : null), [own, width, height]);
+  const eyes = useMemo(() => (own ? unpackSquares(own, extent) : null), [own, extent]);
   const narrowed = mine && party && eyes ? eyes : null;
 
-  const token = board.tokens.find((t) => t.id === combatantId);
   const here = token && keyOf(token.at);
   const myTurn = running && !!combatantId && board.steps?.combatantId === combatantId;
   const canWalk = !!onStep && board.moves && !!token && !token.down && (!running || myTurn);
@@ -135,14 +153,11 @@ export function SeatBoard({
   const lay = useMemo(() => {
     if (!area || isRooted(area) || !token) return [];
     const out: { at: Square }[] = [];
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        const at = { x, y };
-        if ((!party || party.explored.has(keyOf(at))) && mayPlace(sight, area, token.at, area.range ?? Infinity, at)) out.push({ at });
-      }
+    for (const at of squaresOf(extent)) {
+      if ((!party || party.explored.has(keyOf(at))) && mayPlace(sight, area, token.at, area.range ?? Infinity, at)) out.push({ at });
     }
     return out;
-  }, [area, sight, party, token, width, height]);
+  }, [area, sight, party, token, extent]);
   const inside = area && placed ? caughtIn(sight, area, placed, combatantId!, board.tokens.filter((t) => t.kind === 'character' || !t.down)).map((t) => t.id) : [];
 
   // Arrived, or moved by the DM: either way the question is over.
@@ -177,9 +192,10 @@ export function SeatBoard({
     write(VIEW_KEY, next);
     // It has a camera of its own.
     if (next === '3d') return;
-    if (next === 'map') return setCamera(framing(party?.explored, width, height));
-    const proj = isoProjection(dungeon, board.elevation, board.terrain, turn);
-    setCamera(token ? centreOn({ ...WHOLE_MAP, scale: 2 }, proj.frame, proj.centreOf(token.at)) : WHOLE_MAP);
+    if (next === 'map') return setCamera(framing(known(storey), width, height));
+    const { dungeon: floor, elevation = {}, terrain = {}, focus } = shown;
+    const proj = isoProjection(floor, elevation, terrain, turn);
+    setCamera(focus ? centreOn({ ...WHOLE_MAP, scale: 2 }, proj.frame, proj.centreOf(focus)) : WHOLE_MAP);
   };
 
   const zoomBy = (by: number) => {
@@ -218,7 +234,10 @@ export function SeatBoard({
         talk.ping(at);
       }),
     { width, height },
-    () => token?.at,
+    () =>
+      token && stands === storey
+        ? token.at
+        : { x: storey * STOREY + (width >> 1), y: height >> 1 },
   );
   const choose = (at: Square) => {
     if (pointer.armed) return pointer.point(at);
@@ -285,9 +304,11 @@ export function SeatBoard({
         : undefined,
   };
 
+  const shown = onStorey(props, storey);
+
   const hint = pointer.armed
     ? pointer.cursor
-      ? `Column ${pointer.cursor.x + 1}, row ${pointer.cursor.y + 1}. Enter points there.`
+      ? `C${placeName(pointer.cursor).slice(1)}. Enter points there.`
       : 'Tap a square to point at it, or use the arrow keys and Enter.'
     : !token
     ? 'You are not on the map yet. The DM places you.'
@@ -321,11 +342,11 @@ export function SeatBoard({
     <Panel title="The map">
       <div className="seat-board">
         {view === '3d' ? (
-          <Board3D {...props} lens={lens} />
+          <Board3D {...shown} lens={lens} />
         ) : view === 'tactical' ? (
-          <GlIsoMap {...props} orientation={facing} />
+          <GlIsoMap {...shown} orientation={facing} />
         ) : (
-          <DungeonMap {...props} />
+          <DungeonMap {...shown} />
         )}
       </div>
       <div className="seat-board-bar">
@@ -342,6 +363,7 @@ export function SeatBoard({
             </button>
           ))}
         </span>
+        <FloorPicker storeys={storeys} storey={storey} tokens={board.tokens} pings={talk?.pings} onPick={goStorey} />
         <span className="seg" role="group" aria-label="Zoom">
           <button
             type="button"

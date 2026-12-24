@@ -22,6 +22,7 @@ import {
   addRoom,
   corridorSquares,
   dungeonFrom,
+  generateDungeon,
   layoutOf,
   randomSeed,
   removeCorridorAt,
@@ -29,6 +30,9 @@ import {
   cycleDoor,
 } from '../engine/dungeon';
 import type { DungeonLayout, MapSize } from '../engine/dungeon';
+import { MAX_STOREYS, addStorey, placeShort, toggleStairs } from '../engine/storeys';
+import { onStorey } from '../mapStorey';
+import { FloorPicker } from './FloorPicker';
 import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
 import type { Camera } from '../engine/camera';
 import { TERRAIN, paint, step } from '../terrain';
@@ -39,6 +43,7 @@ import {
   putDungeon,
   removeDungeon,
   saveDungeons,
+  withoutLastStorey,
 } from '../dungeons';
 import type { DungeonMapFields } from '../dungeons';
 
@@ -227,6 +232,7 @@ export function DungeonsTab({
     | 'door'
     | 'hidden'
     | 'trap'
+    | 'flight'
     | 'erase-arch'
     | 'monster'
     | null
@@ -307,6 +313,25 @@ export function DungeonsTab({
   );
   const bounds = MAP_SIZES[draft.mapSize];
 
+  /* §178: the storey being drawn on. Every tool works on squares, and the
+     squares say which storey they are on, so none of the tools has to know. */
+  const [storeyWanted, setStoreyWanted] = useState(0);
+  const storeys = dungeon.storeys ?? 1;
+  const storey = Math.min(storeyWanted, storeys - 1);
+  const setStorey = (next: number) => {
+    setAnchor(null);
+    setStretch(null);
+    setHover(null);
+    setStoreyWanted(next);
+  };
+  const buildStorey = (planned: boolean) => {
+    const plan = planned
+      ? generateDungeon(`${draft.mapSeed}, floor ${storeys + 1}`, { rooms: draft.mapRooms, ...bounds })
+      : undefined;
+    stepDraft({ ...draft, layout: addStorey(editable(draft), plan) });
+    setStorey(storeys);
+  };
+
   /*
     §73: the first architectural edit materialises the generated layout into
     the draft, and from then on the rooms are values being edited rather than
@@ -355,6 +380,10 @@ export function DungeonsTab({
     */
     if (brush === 'hidden') {
       setDraft((prev) => ({ ...prev, layout: toggleHidden(editable(prev), at) }));
+      return;
+    }
+    if (brush === 'flight') {
+      setDraft((prev) => ({ ...prev, layout: toggleStairs(editable(prev), at) }));
       return;
     }
     if (brush === 'trap') {
@@ -447,7 +476,7 @@ export function DungeonsTab({
   }, [anchor, stretch, brush]);
 
   const architecture: {
-    id: 'room' | 'corridor' | 'door' | 'hidden' | 'trap' | 'erase-arch';
+    id: 'room' | 'corridor' | 'door' | 'hidden' | 'trap' | 'flight' | 'erase-arch';
     label: string;
     title: string;
   }[] = [
@@ -456,6 +485,15 @@ export function DungeonsTab({
     { id: 'door', label: 'Door', title: 'Click a square inside a room: once for a door, again to bar it, again to take it away.' },
     { id: 'hidden', label: 'Hidden', title: 'Click a room to hide it. A hidden room is not on the battle map at all until you reveal it there.' },
     { id: 'trap', label: 'Trap', title: 'Click any square to arm or disarm a trap. It is invisible on the battle map until somebody walks onto it.' },
+    ...(storeys > 1
+      ? [
+          {
+            id: 'flight' as const,
+            label: 'Floor stairs',
+            title: 'Click a square to join it to the same square on the next floor, or on the one before if this is the last. Click again to take the stairs away.',
+          },
+        ]
+      : []),
     { id: 'erase-arch', label: 'Erase', title: 'Click to remove — a door first, then the room under the click, then any corridor through it.' },
   ];
 
@@ -484,41 +522,40 @@ export function DungeonsTab({
     ],
   }));
 
+  const mapProps = onStorey(
+    {
+      dungeon,
+      tokens: denizenTokens,
+      art,
+      terrain: draft.terrain,
+      elevation: draft.elevation,
+      zones: ghost,
+      onPaint: paintAt,
+      onHover: setHover,
+      cursor: brush ? hover : null,
+    },
+    storey,
+  );
+
   return (
     <div className="dgn">
       <div className="dgn-stage">
         <div className="map-stage">
           {solid ? (
             <Board3D
-              dungeon={dungeon}
+              {...mapProps}
               authoring
-              tokens={denizenTokens}
-              art={art}
-              terrain={draft.terrain}
-              elevation={draft.elevation}
-              zones={ghost}
-              onPaint={paintAt}
               onPaintEnd={paintEnd}
-              onHover={setHover}
-              cursor={brush ? hover : null}
               strokes={!!brush}
               lens={lens}
             />
           ) : (
           <DungeonMap
-            dungeon={dungeon}
-            art={art}
+            {...mapProps}
             /* §81: the author's view - hidden rooms dashed, every trap marked.
                The battle screen passes nothing and sees what the table sees. */
             authoring
-            tokens={denizenTokens}
-            terrain={draft.terrain}
-            elevation={draft.elevation}
-            zones={ghost}
-            onPaint={paintAt}
             onPaintEnd={paintEnd}
-            onHover={setHover}
-            cursor={brush ? hover : null}
             camera={camera}
             onCamera={setCamera}
           />
@@ -547,6 +584,7 @@ export function DungeonsTab({
                 </button>
               </div>
             )}
+            <FloorPicker storeys={storeys} storey={storey} tokens={denizenTokens} onPick={setStorey} />
             <div className="hud-cam-row">
               <div className="seg">
                 <button
@@ -587,6 +625,8 @@ export function DungeonsTab({
                   ? 'Click a room to hide it from the battle map · click again to unhide'
                 : brush === 'trap'
                   ? 'Click any square to arm a trap · click it again to disarm'
+                : brush === 'flight'
+                  ? `Click a square to join it to floor ${storey + 2 > storeys ? storey : storey + 2} · click again to take the stairs away`
                 : brush === 'erase-arch'
                   ? 'Click a door, room or corridor to remove it'
                   : brush
@@ -764,10 +804,54 @@ export function DungeonsTab({
               <button
                 className="btn btn-sm dgn-wide"
                 title="Drop the hand-built layout and let the seed generate again"
-                onClick={() => setDraft((prev) => ({ ...prev, layout: undefined }))}
+                onClick={() => {
+                  // What stood on the other floors goes with them.
+                  let ground = draft;
+                  while ((ground.layout?.storeys ?? 1) > 1) ground = withoutLastStorey(ground);
+                  stepDraft({ ...ground, layout: undefined });
+                }}
               >
                 Back to the generator
               </button>
+            )}
+          </section>
+
+          <section className="dgn-panel">
+            <h2>Floors</h2>
+            <p className="dgn-note">
+              {storeys > 1
+                ? `${storeys} floors, and you are drawing floor ${storey + 1}. Floor stairs join a square to the same square on the next one.`
+                : 'One floor. Another can be the storey above or the level below.'}
+              {storeys > 1 && draft.art && ' The picture lies on floor 1.'}
+            </p>
+            {storeys < MAX_STOREYS && (
+              <div className="dgn-pair">
+                {draft.mapRooms > 0 && (
+                  <button
+                    className="btn btn-sm"
+                    title="Laid out by the generator, with stairs to it already in"
+                    onClick={() => buildStorey(true)}
+                  >
+                    Add a floor
+                  </button>
+                )}
+                <button
+                  className="btn btn-sm"
+                  title="Open ground until you draw a room on it"
+                  onClick={() => buildStorey(false)}
+                >
+                  Add an empty floor
+                </button>
+              </div>
+            )}
+            {storeys > 1 && (
+              <ConfirmButton
+                label={`Remove floor ${storeys}`}
+                confirmLabel="Really remove"
+                className="dgn-wide"
+                title="The last floor, with everything on it"
+                onConfirm={() => stepDraft(withoutLastStorey(draft))}
+              />
             )}
           </section>
 
@@ -904,7 +988,7 @@ export function DungeonsTab({
                   <li key={index}>
                     <b>{monstersById.get(d.monsterId)?.name ?? d.monsterId}</b>
                     <span className="dgn-meta">
-                      {d.at ? `standing at ${d.at.x},${d.at.y}` : 'wandering — placed on deploy'}
+                      {d.at ? `standing at ${placeShort(d.at)}` : 'wandering — placed on deploy'}
                     </span>
                     <span className="dgn-row-actions">
                       <button

@@ -123,7 +123,7 @@ describe('whose eyes', () => {
 
   it('starts with the character’s own and can show the party’s', () => {
     const all = ['2,2', '3,2', '5,2'];
-    const pack = (keys: string[]) => packSquares(keys, 36, 27);
+    const pack = (keys: string[]) => packSquares(keys, { width: 36, height: 27 });
     mount({
       board: board({
         fog: { visible: pack(all), explored: pack(all) },
@@ -317,5 +317,34 @@ describe('acting from the seat', () => {
   it('has nothing to press on somebody else’s turn', () => {
     mount({ board: acting({ steps: { combatantId: 'other', tiles: [] }, turn: turn({ combatantId: 'other' }) }) });
     expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
+  });
+});
+
+describe('§178: more than one floor', () => {
+  afterEach(cleanup);
+  const layout = { rooms: [], corridors: [], doors: [], traps: [], storeys: 2, flights: [{ x: 3, y: 2 }] };
+  const floor = (n: number) => screen.getByRole('button', { name: new RegExp(`^Floor ${n}`) });
+
+  it('takes the stairs by choosing where they come out, and the board goes along', () => {
+    const upstairs = { steps: { combatantId: 'me', tiles: [{ at: { x: 1003, y: 2 } }] }, layout };
+    const { onStep, tap, again } = mount({ board: board(upstairs) });
+    expect(floor(1)).toHaveAccessibleName('Floor 1, 2 here');
+    fireEvent.click(floor(2));
+    tap(3, 2);
+    tap(3, 2);
+    expect(onStep).toHaveBeenCalledWith({ rosterId: 'c0', to: { x: 1003, y: 2 } });
+    fireEvent.click(floor(1));
+    again({
+      board: board({
+        ...upstairs,
+        tokens: [{ id: 'me', label: 'W', at: { x: 1003, y: 2 }, kind: 'character', title: 'Wren' }],
+      }),
+    });
+    expect(floor(2)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('has no floors to pick from on a map with one', () => {
+    mount();
+    expect(screen.queryByRole('group', { name: 'Floor' })).toBeNull();
   });
 });

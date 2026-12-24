@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
+import { nudge } from '../engine/storeys';
 import type { Square } from '../encounter';
 
 /**
@@ -53,7 +54,7 @@ export function usePointer(
   ping: ((at: Square) => void) | undefined,
   size: { width: number; height: number },
   /** Where the keyboard's square first appears. */
-  start: () => Square | null | undefined,
+  start: () => Square,
 ) {
   const [armed, setArmed] = useState(false);
   const [cursor, setCursor] = useState<Square | null>(null);
@@ -76,16 +77,8 @@ export function usePointer(
       const { cursor, point, size, start } = latest.current;
       const move = ARROWS[e.key];
       if (move) {
-        const from = cursor ?? start() ?? { x: size.width >> 1, y: size.height >> 1 };
         // The first press finds it; the next one moves it.
-        setCursor(
-          cursor
-            ? {
-                x: Math.min(size.width - 1, Math.max(0, from.x + move[0])),
-                y: Math.min(size.height - 1, Math.max(0, from.y + move[1])),
-              }
-            : from,
-        );
+        setCursor(cursor ? nudge(size, cursor, move) : start());
       } else if (e.key === 'Escape') {
         setArmed(false);
         setCursor(null);

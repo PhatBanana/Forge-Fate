@@ -369,3 +369,46 @@ describe('the camera keys', () => {
     expect(screen.getByLabelText(/name this dungeon/i)).toHaveValue('wasd+');
   });
 });
+
+describe('§178: more than one floor', () => {
+  const stairs = () =>
+    [...document.querySelectorAll('.dmap-terrain title')].filter((t) => t.textContent === 'Stairs').length;
+
+  it('adds one laid out and joined, draws on it, and takes it off again', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    expect(screen.queryByRole('group', { name: 'Floor' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add a floor' }));
+    expect(screen.getByRole('button', { name: 'Floor 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(stairs()).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Pillar' }));
+    giveMapABox();
+    fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
+    fireEvent.pointerUp(mapSvg());
+    expect(document.querySelector('.dmap-t-pillar')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Floor 1' }));
+    expect(document.querySelector('.dmap-t-pillar')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Remove floor 2' }));
+    await user.click(screen.getByRole('button', { name: 'Really remove' }));
+    expect(screen.queryByRole('group', { name: 'Floor' })).toBeNull();
+    expect(stairs()).toBe(0);
+    // The pillar went with the floor it stood on.
+    expect(screen.queryByRole('button', { name: /clear all/i })).not.toBeInTheDocument();
+  });
+
+  it('joins an empty floor with the stairs tool, and keeps both when saved', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    await user.click(screen.getByRole('button', { name: 'Add an empty floor' }));
+    await user.click(screen.getByRole('button', { name: 'Floor stairs' }));
+    giveMapABox();
+    fireEvent.pointerDown(mapSvg(), { clientX: 55, clientY: 45 });
+    fireEvent.pointerUp(mapSvg());
+    await user.type(screen.getByLabelText(/name/i), 'Tower');
+    await user.click(screen.getByRole('button', { name: /^save/i }));
+    const { layout } = JSON.parse(localStorage.getItem('dnd-forge:dungeons:v1')!).dungeons[0].map;
+    expect(layout).toMatchObject({ storeys: 2, flights: [{ x: 5, y: 4 }] });
+  });
+});

@@ -1,3 +1,5 @@
+import { MAX_STOREYS, STOREY, storeyOf } from './storeys';
+
 /**
  * A dungeon, from a seed.
  *
@@ -114,6 +116,10 @@ export interface Dungeon {
   doors: Door[];
   /** §81. Empty on a generated map: the generator authors no furniture. */
   traps: Trap[];
+  /** §178: how many storeys, when more than one. See `storeys.ts`. */
+  storeys?: number;
+  /** §178: stairs between storeys, each by its lower-numbered end. */
+  flights?: { x: number; y: number }[];
 }
 
 export interface DungeonOptions {
@@ -360,6 +366,9 @@ export interface DungeonLayout {
    * keep - the same reason `terrain` and `elevation` are optional on a fight.
    */
   traps?: Trap[];
+  /** §178: as on `Dungeon`. */
+  storeys?: number;
+  flights?: { x: number; y: number }[];
 }
 
 /** The generated architecture, materialised for editing. */
@@ -369,6 +378,10 @@ export function layoutOf(dungeon: Dungeon): DungeonLayout & { traps: Trap[] } {
     corridors: dungeon.corridors.map((c) => ({ points: c.points.map((p) => ({ ...p })) })),
     doors: dungeon.doors.map((d) => ({ ...d })),
     traps: dungeon.traps.map((t) => ({ ...t })),
+    ...((dungeon.storeys ?? 1) > 1 && {
+      storeys: dungeon.storeys,
+      flights: (dungeon.flights ?? []).map((f) => ({ ...f })),
+    }),
   };
 }
 
@@ -425,9 +438,10 @@ export function addRoom(
   b: { x: number; y: number },
   bounds: { width: number; height: number },
 ): DungeonLayout {
-  const x0 = Math.max(0, Math.min(a.x, b.x));
+  const left = storeyOf(a) * STOREY;
+  const x0 = Math.max(left, Math.min(a.x, b.x));
   const y0 = Math.max(0, Math.min(a.y, b.y));
-  const x1 = Math.min(bounds.width - 1, Math.max(a.x, b.x));
+  const x1 = Math.min(left + bounds.width - 1, Math.max(a.x, b.x));
   const y1 = Math.min(bounds.height - 1, Math.max(a.y, b.y));
   if (x1 < x0 || y1 < y0) return layout;
   const room: Room = { id: 0, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
@@ -535,5 +549,10 @@ export function hydrateLayout(raw: unknown): DungeonLayout | null {
     y: t.y,
     note: typeof (t as Trap).note === 'string' ? (t as Trap).note : undefined,
   }));
-  return { rooms, corridors, doors, traps };
+  const storeys = Math.min(MAX_STOREYS, Math.floor(num(layout.storeys) ? layout.storeys : 1));
+  if (storeys < 2) return { rooms, corridors, doors, traps };
+  const flights = (Array.isArray(layout.flights) ? layout.flights : [])
+    .filter(point)
+    .map(({ x, y }) => ({ x, y }));
+  return { rooms, corridors, doors, traps, storeys, flights };
 }

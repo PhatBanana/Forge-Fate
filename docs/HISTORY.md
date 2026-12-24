@@ -10139,3 +10139,47 @@ Not here: the Worker, which still keeps nothing. Characters outside the table's
 roster and the app's own settings are what the backup file is for.
 
 Gates: `scratchpad/run177.mjs`, two devices and a real relay.
+
+## 178. More than one floor
+
+A dungeon was one sheet of paper. A tower, a cellar or a mine had to be drawn as
+islands on the same grid, or as two saved dungeons with the fight carried across.
+
+**A square still has a column and a row, and the floor is part of the column.**
+Floor 2 starts at column 1000 and floor 3 at 2000. The other way was a third
+number on every square, which is every key, every saved token, every message and
+some hundreds of places that build a square by hand, each of them a place to
+forget it. This way they carry it already. No map is wider than 64, so an aura, a
+torch or a sword on one floor is thousands of feet from the next without being
+told. An old save is a map with one floor.
+
+**Two rules had to be taught.** Sight stops at a floor. A flight of stairs joins a
+square to the same square on the next floor, for one step, and stairs are not a
+climb. Reach, the ruler, a monster's plan for its turn and a player's lit squares
+all come from that one walk, so they all take the stairs.
+
+**The three views were not.** `mapStorey.ts` hands the plan, the tactical view and
+the 3D board one floor slid back to column nought, and slides their answers out
+again. None of them has heard of floors.
+
+**In the workshop**: *Add a floor* lays one out from the seed with the stairs to
+it already in, *Add an empty floor* gives open ground, and *Floor stairs* joins
+two. Up or down is the DM's to say, since no rule asks.
+
+**At the table** the board goes to whoever is up or picked. Each floor's button
+counts who is there, and lights when somebody points at a square on it. Page Up
+and Page Down change floor.
+
+**What a player is told.** A floor exists for them once they have seen stairs to
+it. Then they know the landing and nothing round it, which is enough to be
+offered the first step. A floor beyond that is not on their device.
+
+The party starts on the first floor, and wandering monsters fill it before any
+other.
+
+Not here: a picture lies on the first floor only. Nobody can fall, fly or shoot
+through a hole from one floor to the next, and a fight across the stairs means
+taking them.
+
+Gates: `scratchpad/run178.mjs`, the workshop, then a DM and a phone over a real
+relay.

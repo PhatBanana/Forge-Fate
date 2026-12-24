@@ -4,6 +4,8 @@ import { sensesFor, sensesForMonster } from './engine/senses';
 import { lineOfSight } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { visibleFrom } from './engine/fog';
+import { squaresOf } from './engine/storeys';
+import type { Extent } from './engine/storeys';
 import { inZone } from './zones';
 import { keyOf } from './terrain';
 import type { Square, Combatant, EncounterState } from './encounter';
@@ -72,16 +74,13 @@ function gloomMap(
   litAt: (at: Square) => LightLevel,
   ambient: LightLevel,
   litCount: number,
-  width: number,
-  height: number,
+  size: Extent,
 ): Record<string, 'dim' | 'dark' | 'magical-dark'> {
   if (ambient === 'bright' && !litCount) return {};
   const out: Record<string, 'dim' | 'dark' | 'magical-dark'> = {};
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const level = litAt({ x, y });
-      if (level !== 'bright') out[keyOf({ x, y })] = level;
-    }
+  for (const at of squaresOf(size)) {
+    const level = litAt(at);
+    if (level !== 'bright') out[keyOf(at)] = level;
   }
   return out;
 }
@@ -189,10 +188,10 @@ export interface Lighting {
 
 export function lightingOf(
   encounter: EncounterState,
-  size: { width: number; height: number },
+  size: Extent,
 ): Lighting {
   const lights = lightsInPlay(encounter.lights ?? [], encounter.combatants);
   const ambient = ambientOf(encounter);
   const litAt = litLookup(lights, ambient);
-  return { lights, ambient, litAt, gloom: gloomMap(litAt, ambient, lights.length, size.width, size.height) };
+  return { lights, ambient, litAt, gloom: gloomMap(litAt, ambient, lights.length, size) };
 }

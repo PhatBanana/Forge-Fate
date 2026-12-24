@@ -248,6 +248,10 @@ square by square on the plan or straight onto the 3D board. Or lay a battle map
 you already own under the grid. With the fog on, players are only sent the parts
 of it they have found.
 
+**More than one floor.** Add a storey above or a level below, laid out for you or
+drawn by hand, and join them with stairs. The board follows whoever is up from
+floor to floor. A player's device hears of a floor when they find the stairs.
+
 **Terrain, and height.** Paint pillars, rocks, trees, water and rubble onto
 squares; raise a ledge or sink a pit in steps. It all lives with the fight, so
 the battlefield you set survives a refresh. Walls, pillars, rocks and trees

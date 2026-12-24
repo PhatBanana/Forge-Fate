@@ -1,6 +1,7 @@
 import { rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { MAP_SIZES } from './engine/dungeon';
+import { onMap } from './engine/storeys';
 import type { Square } from './encounter';
 import { unpackSquares } from './playersView';
 import type { PlayersBoard } from './playersView';
@@ -162,9 +163,9 @@ export const tidy = (text: string): string =>
 
 /** Whether the party's own map has this square: on the board, and found. */
 export function knownSquare(board: PlayersBoard, at: Square): boolean {
-  const { width, height } = MAP_SIZES[board.size];
-  if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) return false;
-  return !board.fog || unpackSquares(board.fog.explored, width, height).has(keyOf(at));
+  const size = { ...MAP_SIZES[board.size], storeys: board.layout.storeys };
+  if (!onMap(size, at)) return false;
+  return !board.fog || unpackSquares(board.fog.explored, size).has(keyOf(at));
 }
 
 /**
