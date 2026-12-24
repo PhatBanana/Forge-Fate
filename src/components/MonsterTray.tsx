@@ -8,7 +8,7 @@ import { routinesFor, strikeOf } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
-import { saveAttackOf } from '../engine/saveAttack';
+import { breathsOf, saveAttackOf } from '../engine/saveAttack';
 import type { Casting } from '../fightSpells';
 import { casterOf } from '../monsterSpells';
 import type { MonsterSpell } from '../monsterSpells';
@@ -138,7 +138,8 @@ export function MonsterCommandMenu({
     return { ok: left > 0, badge: `${left}/${usage.times}` };
   };
 
-  const use = (ability: MonsterAbility) => {
+  /** `whole` is the ability it is spent from, for one breath out of two (§207). */
+  const use = (ability: MonsterAbility, whole = ability) => {
     const note =
       ability.save && ability.toHit === undefined
         ? `${combatant.label}: ${ability.name} — DC ${ability.save.dc} ${ability.save.ability.toUpperCase()}${
@@ -149,7 +150,7 @@ export function MonsterCommandMenu({
         : `${combatant.label} uses ${ability.name}`;
     const eruption = onCast ? saveAttackOf(ability) : null;
     if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
-    onUse(ability, note, slotFor(ability));
+    onUse(whole, note, slotFor(whole));
   };
 
   /** What an ability can cast inside a turn. One that recharges stays a line in
@@ -392,26 +393,26 @@ export function MonsterCommandMenu({
                   key={ability.name}
                   type="button"
                   className="hud-act hud-act-sub"
-                  title={`Roll a d6 at the start of the turn; ${ability.usage} brings it back`}
+                  title={`Rolled for as its turn starts. ${ability.usage} brings it back; press to roll again`}
                   onClick={() => rechargeRoll(ability, usage.min)}
                 >
                   {ability.name}: roll recharge
                 </button>
               );
             }
-            return (
+            return breathsOf(ability).map((one) => (
               <button
-                key={ability.name}
+                key={one.name}
                 type="button"
-                {...availability('hud-act', ability.desc, whySpent(slotFor(ability)))}
+                {...availability('hud-act', one.desc, whySpent(slotFor(ability)))}
                 disabled={!ok}
-                onClick={() => use(ability)}
+                onClick={() => use(one, ability)}
               >
-                {ability.name}
-                {ability.save && <em>DC {ability.save.dc}</em>}
+                {one.name}
+                {one.save && <em>DC {one.save.dc}</em>}
                 {badge && <em>{badge}</em>}
               </button>
-            );
+            ));
           })}
           <button type="button" className="cmd-back" onClick={() => setSub(null)}>
             ‹ Back

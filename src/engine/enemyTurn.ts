@@ -62,16 +62,19 @@ export interface Spot {
   cost: number;
 }
 
-/** §206: a spell it would cast, from where, and what is expected of it. */
+/** §206: a spell it would cast, or since §207 a breath, from where, and what is expected of it. */
 export interface CastPlan extends Spot {
   /** The ability that lists it, and the spell. */
   ability: string;
-  spellId: string;
+  /** Absent for a breath or a burst, which is the ability itself (§207). */
+  spellId?: string;
   label: string;
   /** Absent for a cantrip. */
   level?: number;
   /** Absent for what it can cast all day. */
   left?: number;
+  /** "Recharge 5-6", for one that has to come back. */
+  recharge?: string;
   /** Where its ground lies, for one that has some. */
   placed?: { at: Square; angle: number };
   targetIds: string[];
@@ -330,14 +333,15 @@ export function planTurn(input: TurnInput): TurnPlan {
     if (cast.kills > lethal || (cast.kills === lethal && cast.dealt > Math.min(expected, hp))) {
       const named = (ids: string[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
       const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
+      const verb = cast.spellId ? 'casts' : 'uses';
       const names = named(cast.targetIds);
       const on = listed(names);
-      const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`].filter(Boolean).join(', ');
+      const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`, cast.recharge?.toLowerCase() ?? ''].filter(Boolean).join(', ');
       return {
         ...(cast.cost > 0 ? { move: { to: cast.at, cost: cast.cost, dash: false } } : {}),
         strikes: [],
         cast,
-        reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and casts` : 'Casts'} ${cast.label} on ${on}${cost ? ` (${cost})` : ''}${
+        reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and ${verb}` : `${verb[0].toUpperCase()}${verb.slice(1)}`} ${cast.label} on ${on}${cost ? ` (${cost})` : ''}${
           cast.kills ? `, which should drop ${cast.kills === names.length ? (names.length > 1 ? 'them all' : 'them') : cast.kills === 1 ? 'one of them' : `${cast.kills} of them`}` : ''
         }.${cast.also ? ` ${listed(named(cast.also))}, down or hidden, would be caught in it too.` : ''}`,
       };

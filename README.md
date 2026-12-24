@@ -199,8 +199,9 @@ somebody with a Shield they could cast, or an Uncanny Dodge, the damage waits
 while they are asked, on their phone or on the DM's screen. So does a spell with
 a Counterspell in the room, whichever side is casting: a monster casts what its
 stat block lists, out of its own slots. **Run it**, which plays a monster's turn
-in one press, picks a damaging spell when that does more than its weapons, and
-says which and on whom before you press it.
+in one press, picks a damaging spell or a breath weapon when that does more than its
+weapons, and says which and on whom before you press it. A breath that has been
+used is rolled for as its owner's turn starts.
 
 Ending a turn is the other half. When the order comes round to a character, the
 app gives them back their action, bonus action, reaction and movement — the rule

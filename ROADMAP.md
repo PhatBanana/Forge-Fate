@@ -185,7 +185,7 @@ checked in the code, not recalled.
   a hit and on a monster's save (§200), by hit points and on standing ground, and
   Fear's second save (§201), damage that comes later, Sculpt Spells, Empowered
   Evocation and legendary saves (§202), Shield, Uncanny Dodge and Parry (§204),
-  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206), and which cantrip Agonizing Blast is for (§198).
+  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206) and breathing (§207), and which cantrip Agonizing Blast is for (§198).
 - `[ ]` **What those still leave to the table.** Each is a small one, and the section
   named says why it was left:
   - **Breaking out** of a Web or Black Tentacles has no button. **S**. §201.
@@ -197,8 +197,9 @@ checked in the code, not recalled.
     ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
   - **The rest of the reactions**: Hellish Rebuke, Deflect Missiles and Deflect Attacks,
     Defensive Duelist, Riposte, and a counter to a Counterspell. **M**. §204, §205.
-  - **What "Run it" leaves alone**: breath weapons, spells that hold, heal or stay on the
-    ground, and a 5.2 dragon's spell in place of one attack. **M**. §206.
+  - **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
+    ground, a save against one creature, a burst for a bonus action, and a breath or a
+    spell in place of one attack of a Multiattack. **M**. §206, §207.
   - **Two casters' Spirit Guardians** over one creature both bite. **S**. §202.
   - **Natural Recovery** and Nature's Sanctuary. **S**. §199.
 - `[–]` **Four rules ruled out on purpose** — mounted and underwater combat,

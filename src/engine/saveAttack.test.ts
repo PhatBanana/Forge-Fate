@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Monster, MonsterAbility } from '../data/monsters';
 import { parseNotation } from './dice';
-import { saveAttackOf } from './saveAttack';
+import { breathsOf, saveAttackOf } from './saveAttack';
 import m2014 from '../data/srd/srd-2014-monsters.json';
 import m2024 from '../data/srd/srd-2024-monsters.json';
 
@@ -60,5 +60,24 @@ describe('a save attack read off the stat block', () => {
       }
     }
     expect(missed).toEqual([]);
+  });
+
+  it('§207: takes 5.1’s "Breath Weapons" as the two they are', () => {
+    const [fire, sleep] = breathsOf(named('Adult Brass Dragon', 'Breath Weapons', old));
+    expect(fire).toMatchObject({ name: 'Fire Breath', usage: 'Recharge 5-6', save: { ability: 'dex', dc: 18 }, damage: [{ dice: '13d6', type: 'fire' }] });
+    expect(saveAttackOf(fire)).toMatchObject({ area: { shape: 'line', feet: 60, self: true }, effect: { half: true, many: true } });
+    expect(sleep).toMatchObject({ name: 'Sleep Breath', save: { ability: 'con' } });
+    expect(sleep.damage).toBeUndefined();
+    const metal = old.filter((m) => m.actions.some((a) => a.name === 'Breath Weapons'));
+    expect(metal).toHaveLength(20);
+    for (const m of metal) {
+      const both = breathsOf(m.actions.find((a) => a.name === 'Breath Weapons')!);
+      expect(both, m.id).toHaveLength(2);
+      const first = saveAttackOf(both[0]);
+      expect(first?.area, m.id).toBeTruthy();
+      expect(parseNotation(first!.effect.rolls[0].dice), m.id).toBeTruthy();
+    }
+    const bite = named('Adult Brass Dragon', 'Bite', old);
+    expect(breathsOf(bite)).toEqual([bite]);
   });
 });

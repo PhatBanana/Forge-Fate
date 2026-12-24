@@ -23,6 +23,7 @@ import {
   shatter,
   sparedBy,
   weakTo,
+  isShaken,
 } from './fightAfflictions';
 import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
 import type { SaveOdds } from './fightSaves';
@@ -219,7 +220,7 @@ export function arrive(
 
     // §200: a stat block's own condition may have been had, or got over.
     const back = !spell && hold ? heldBack(seen, target, { by: by.id, label, hold }) : null;
-    if (back && !rolled.length) {
+    if (back && (!rolled.length || isShaken(seen, id, by.id, label, hold))) {
       out = say(out, `${name} — ${back}.`);
       tell?.(`${name} is unaffected.`, id);
       continue;

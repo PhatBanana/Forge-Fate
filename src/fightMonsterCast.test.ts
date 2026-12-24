@@ -9,11 +9,13 @@ import type { Actor, Spot } from './engine/enemyTurn';
 import { feetBetween } from './engine/enemyTurn';
 import { routineOptions } from './engine/strikes';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { bestCast, castPlanned, castReach } from './fightMonsterCast';
+import { bestCast, castPlanned, castReach, rechargeAtStart } from './fightMonsterCast';
 import { acOf, hpNowOf } from './fightFacts';
 import { Unanswered } from './fightReact';
 import { fixtureMonster, monsterFixture, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
+import fixture2024 from './data/srd/srd-2024-monsters.json';
+import type { Monster } from './data/monsters';
 
 /** §206: what "Run it" casts. One open room, a caster at the west end. */
 const dungeon = generateDungeon('x', { rooms: 0, width: 30, height: 16 });
@@ -196,5 +198,97 @@ describe('the plan, done', () => {
       if (cast) expect(castPlanned(viewOf(r), r, mage(r).id, cast, field, () => 0.5), m.id).not.toBeNull();
     }
     expect(slow).toEqual([]);
+  });
+});
+
+/** §207: the same, for what comes out of a dragon. */
+describe('a breath', () => {
+  const blocks2024 = (fixture2024 as unknown as { records: Monster[] }).records;
+  const breath = (id: string, party: Square[] = [{ x: 9, y: 8 }, { x: 10, y: 8 }], friends: Square[] = [], to: Partial<MonsterCombatant> = {}) => {
+    const r = table(id, party, friends, alter(to));
+    return { r, cast: choose(r) };
+  };
+
+  it('is taken when it does more than the claws, and spent', () => {
+    const { r, cast } = breath('adult-red-dragon');
+    expect(cast).toMatchObject({ ability: 'Fire Breath', label: 'Fire Breath', recharge: 'Recharge 5-6' });
+    expect(cast!.spellId).toBeUndefined();
+    expect(cast!.targetIds).toHaveLength(2);
+    expect(plan(r).reason).toMatch(/^(Moves \d+ ft and uses|Uses) Fire Breath on c0 and c1 \(recharge 5-6\)/);
+    const next = castPlanned(viewOf(r), r, mage(r).id, cast!, field, () => 0.5)!;
+    expect(mage(next)).toMatchObject({ actionSpent: true, recharge: { 'Fire Breath': false } });
+    expect(next.entries.every((e) => e.play.currentHp !== null)).toBe(true);
+    expect(choose(next)).toBeNull();
+    expect(castPlanned(viewOf(next), next, mage(next).id, cast!, field, () => 0.5)).toBeNull();
+    // It may be back by its next turn, so the wash still shows it.
+    expect(castReach(viewOf(next), mage(next))).toBe(60);
+  });
+
+  it('goes round its own side', () => {
+    expect(breath('adult-red-dragon', [{ x: 9, y: 8 }], [{ x: 8, y: 8 }, { x: 9, y: 7 }, { x: 9, y: 9 }]).cast).toBeNull();
+  });
+
+  it('is one of a metallic dragon’s two, and spends both', () => {
+    const { r, cast } = breath('adult-gold-dragon');
+    expect(cast).toMatchObject({ ability: 'Breath Weapons', label: 'Fire Breath' });
+    const next = castPlanned(viewOf(r), r, mage(r).id, cast!, field, () => 0.5)!;
+    expect(mage(next).recharge).toEqual({ 'Breath Weapons': false });
+    expect(activeEncounter(next).log!.map((l) => l.text).join()).toMatch(/uses Fire Breath\./);
+  });
+
+  it('comes back on its die, at the start of a turn', () => {
+    const spent = breath('adult-red-dragon', undefined, undefined, { recharge: { 'Fire Breath': false } }).r;
+    const at = (d6: number) => rechargeAtStart(viewOf(spent), spent, mage(spent).id, () => (d6 - 0.5) / 6);
+    expect(mage(at(4)).recharge).toEqual({ 'Fire Breath': false });
+    expect(activeEncounter(at(4)).log!.map((l) => l.text).join()).toMatch(/rolls recharge for Fire Breath: 4 — not yet/);
+    expect(mage(at(5)).recharge).toEqual({ 'Fire Breath': true });
+    const ready = breath('adult-red-dragon').r;
+    expect(rechargeAtStart(viewOf(ready), ready, mage(ready).id, () => 0)).toBe(ready);
+  });
+
+  it('leaves the ones that want a hand, and lets "each enemy" miss its friends', () => {
+    const picks = (id: string, friends: Square[] = []) => {
+      const block = blocks2024.find((m) => m.id === `2024:${id}`)!;
+      const r = table('goblin', [{ x: 5, y: 8 }], friends);
+      const v = { ...viewOf(r, '2024'), monsterById: () => block };
+      const c = mage(r);
+      return { r, v, cast: bestCast(v, sight, c, [v.encounter.combatants[1].id], [{ at: c.at!, cost: 0 }]) };
+    };
+    for (const id of ['kraken', 'gelatinous-cube', 'sphinx-of-valor', 'water-elemental']) expect(picks(id).cast, id).toBeNull();
+    expect(picks('giant-ape').cast).toMatchObject({ label: 'Boulder Toss' });
+    const { r, v, cast } = picks('rakshasa', [{ x: 4, y: 8 }]);
+    expect(cast).toMatchObject({ label: 'Baleful Command' });
+    const next = castPlanned(v, r, mage(r).id, cast!, field, () => 0.1)!;
+    expect(next.entries[0].play.currentHp).not.toBeNull();
+    const pal = activeEncounter(next).combatants[2] as MonsterCombatant;
+    expect(pal.hp).toBe(pal.maxHp);
+  });
+
+  it('is not wasted on whoever has shaken it off, and its dice leave them alone', () => {
+    const block = blocks2024.find((m) => m.id === '2024:ghost')!;
+    const r = table('goblin', [{ x: 5, y: 8 }]);
+    const seen = (on: Roster) => ({ ...viewOf(on, '2024'), monsterById: () => block });
+    const pick = (on: Roster) => bestCast(seen(on), sight, mage(on), [activeEncounter(on).combatants[1].id], [{ at: mage(on).at!, cost: 0 }]);
+    const visage = pick(r)!;
+    expect(visage.label).toBe('Horrific Visage');
+    const saved = castPlanned(seen(r), r, mage(r).id, visage, field, () => 0.99)!;
+    expect(activeEncounter(saved).shaken).toHaveLength(1);
+    expect(pick(saved)).toBeNull();
+    const again = castPlanned(seen(saved), saved, mage(saved).id, visage, field, () => 0.01)!;
+    expect(again.entries).toEqual(saved.entries);
+    expect(activeEncounter(again).log!.map((l) => l.text).join()).toMatch(/has shaken off Horrific Visage/);
+  });
+
+  it('is found on every block that has one with dice', () => {
+    for (const [ruleset, blocks] of [['2014', [...monsterFixture.values()]], ['2024', blocks2024]] as const) {
+      for (const block of blocks) {
+        if (!block.actions.some((a) => /breath/i.test(a.name) && /\d+d\d+\)? \w+ damage|\d+d\d+\) \w+ damage/i.test(a.desc))) continue;
+        const r = table('goblin', [{ x: 5, y: 8 }]);
+        const v = { ...viewOf(r, ruleset), monsterById: () => ({ ...block, traits: [], actions: block.actions.filter((a) => /breath/i.test(a.name)) }) };
+        const cast = bestCast(v, sight, mage(r), [v.encounter.combatants[1].id], [{ at: { x: 3, y: 8 }, cost: 0 }]);
+        // The half-dragon's is of the type its owner chose, which the block does not say.
+        if (block.id !== '2024:half-dragon' && !/Weakening/.test(cast?.label ?? '')) expect(cast?.label, block.id).toMatch(/Breath/);
+      }
+    }
   });
 });

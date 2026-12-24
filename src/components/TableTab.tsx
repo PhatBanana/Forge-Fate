@@ -196,7 +196,7 @@ import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
 import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
-import { bestCast, castPlanned, castReach, payMonsterCast } from '../fightMonsterCast';
+import { bestCast, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
@@ -3580,7 +3580,7 @@ export function TableTab({
     // lost hold of it must not get one last bite.
     updated = settleAfflictions(fight, settled, updated, defaultRng);
     if (began && !resumed && isRunning(next)) {
-      const opened = updated;
+      const opened = rechargeAtStart(fight, updated, began.id, defaultRng);
       updated = turnEdge(fight, opened, began.id, 'start', defaultRng);
       updated = guardiansAtEdge(fight, updated, began.id, 'start', defaultRng, strikeContext);
       const ready = settleAfflictions(fight, opened, updated, defaultRng);

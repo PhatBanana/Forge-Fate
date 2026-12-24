@@ -143,13 +143,17 @@ export function shakeOff(roster: Roster, on: string, by: string, label: string):
   return enc.shaken?.includes(key) ? roster : updateEncounter(roster, { ...enc, shaken: [...(enc.shaken ?? []), key] });
 }
 
+/** Whether they are done with this one for the day, and with its dice too (§207). */
+export const isShaken = (view: FightView, on: string, by: string, label: string, hold: SpellHold | undefined): boolean =>
+  !!hold?.once && !!view.encounter.shaken?.includes(shakenKey(on, by, label));
+
 /** §200: why a monster's condition has nothing to add to what has already happened. */
 export function heldBack(
   view: FightView,
   c: Combatant,
   { by, label, hold }: { by: string; label: string; hold: SpellHold },
 ): string | null {
-  if (hold.once && view.encounter.shaken?.includes(shakenKey(c.id, by, label))) return `has shaken off ${label}`;
+  if (isShaken(view, c.id, by, label, hold)) return `has shaken off ${label}`;
   const has = conditionsOf(view, c);
   const own = view.encounter.afflictions?.find((a) => a.on === c.id && a.by === by && a.label === label);
   if (own) return `already ${listed(own.conditions)}`;

@@ -65,3 +65,25 @@ describe('a monster that casts', () => {
     expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spellcasting' }), expect.objectContaining({ level: 3 }), 'actionSpent');
   });
 });
+
+/** §207: 5.1's metallic dragons keep two breaths in one ability. */
+describe('a dragon with two breaths', () => {
+  it('offers each, resolves the one pressed, and spends them together', () => {
+    const monster = fixtureMonster('adult-silver-dragon');
+    const combatant = addMonster(emptyEncounter(), monster).combatants[0] as MonsterCombatant;
+    const onCast = vi.fn();
+    const onUse = vi.fn();
+    const { container } = render(
+      <MonsterCommandMenu
+        monster={monster} combatant={combatant} onAim={vi.fn()} onUse={onUse} onCast={onCast}
+        onRecharge={vi.fn()} running={false} onRefund={vi.fn()}
+      />,
+    );
+    const press = (name: RegExp) => fireEvent.click(within(container).getByRole('button', { name }));
+    press(/^Abilities/);
+    expect(within(container).getByRole('button', { name: /^Paralyzing Breath/ })).toBeTruthy();
+    press(/^Cold Breath/);
+    expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ label: 'Cold Breath', area: { shape: 'cone', feet: 60, self: true } }));
+    expect(onUse).toHaveBeenCalledWith(expect.objectContaining({ name: 'Breath Weapons' }), expect.stringMatching(/Cold Breath — DC 20 CON, 13d8 cold/), 'actionSpent');
+  });
+});

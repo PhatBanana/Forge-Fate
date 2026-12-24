@@ -11054,3 +11054,37 @@ cornered creature still turns to fight without being told how.
 
 Gates: `scratchpad/run206.mjs`, a mage run twice with the player on a phone and on a desktop: a cone
 let through and shaped around the goblin beside its target, and a spell countered.
+
+## 207. "Run it" breathes
+
+§206 left a dragon walking up to the party to bite one of them, with its breath ready.
+
+**A breath is weighed with the spells**, by the same `bestCast`: the average, by the chance of it, on
+everybody it can catch from any square it can reach, and never on its own side. So is any other action
+that burns or crushes an area at once: an ankheg's Acid Spray, a planetar's Holy Burst, a storm giant's
+lightning, a giant ape's boulder. Where the text says "each enemy", its friends may stand in it. The
+card says "Uses Fire Breath on Vex (recharge 5-6)". Nobody is asked to counter one, and Magic
+Resistance does not help against it.
+
+**The recharge rolls itself.** The rule is a d6 at the start of each of the monster's turns, and it was
+a button the DM had to remember. Ending the turn before now rolls it and logs the number, inside the
+same undo. The button is still there. The danger wash counts a spent breath, since it may be back by
+the time it matters.
+
+**5.1's metallic dragons have two breaths in one ability**, with the save and the dice only in the
+prose, so pressing it did nothing but spend it. `breathsOf` reads each of them. The menu shows two
+buttons, and either spends the use they share.
+
+**What the review found.** A 2024 ghost went on hurting somebody whose save had made them immune to its
+visage: the immunity was kept, and only the condition looked at it. That was so from the menu too. And
+a sphinx whose roar reaches 300 feet took most of a second to decide it could see nobody.
+
+Not done. A breath that only paralyzes, slows, blinds or puts to sleep stays on the menu, as a Hold
+Person does. So do Whelm, Engulf, Fling, 5.1's kraken storm and the sphinx's Third Roar, which each
+want a choice. A save against one creature, such as a naga's spittle, is not planned. A chimera or a
+5.2 metallic dragon may breathe in place of one attack, and the plan has it do one or the other. The
+2024 half-dragon's breath is of a type its block does not say. A line ten feet wide is drawn five wide.
+
+Gates: `scratchpad/run207.mjs`, a red and a silver dragon against one sorcerer, with the player on a
+phone and on a desktop: a breath landed and spent, a 4 that does not bring it back, a 6 that does, and
+the silver one's two buttons. Every block in both editions was also run once and its choice read.

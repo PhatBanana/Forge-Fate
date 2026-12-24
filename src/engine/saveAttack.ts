@@ -53,6 +53,28 @@ function groundOf(desc: string): SaveAttack['area'] | null {
   return cube ? { shape: 'cube', feet: cube, self: false } : null;
 }
 
+/**
+ * §207: 5.1's metallic dragons have one ability that says "uses one of the
+ * following breath weapons", with the save and the dice only in the prose. Each
+ * of them by itself, and anything else as it is. The use they share is the
+ * ability's: spend that one, whichever was breathed.
+ */
+export function breathsOf(ability: MonsterAbility): MonsterAbility[] {
+  if (!/^Breath Weapons/.test(ability.name)) return [ability];
+  const found = ability.desc.split('\n').flatMap((part): MonsterAbility[] => {
+    const [, name, desc] = /^([A-Z][a-z]+ Breath)\. (.+)$/.exec(part) ?? [];
+    const [, dc, save] = /DC (\d+) (\w+) saving throw/.exec(desc ?? '') ?? [];
+    if (!name || !dc) return [];
+    const [, dice, type] = /taking \d+ \(([^)]+)\) (\w+) damage/.exec(desc) ?? [];
+    return [{
+      name, desc, usage: ability.usage,
+      save: { ability: save.slice(0, 3).toLowerCase(), dc: Number(dc), onSuccess: dice ? 'half' : 'none' },
+      ...(dice ? { damage: [{ dice: dice.replace(/ /g, ''), type }] } : {}),
+    }];
+  });
+  return found.length ? found : [ability];
+}
+
 /** Null when it is not one, or when the save gives neither damage nor a condition read. */
 export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const { save, damage, desc = '' } = ability;
