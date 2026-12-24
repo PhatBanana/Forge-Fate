@@ -492,7 +492,7 @@ The code and the project's own writing are in the **public domain**, under the
 The rules text is not ours to give away. Everything in `src/data/srd`, every
 **Full description** and the rules facts drawn from the SRD stay under CC-BY-4.0,
 so a copy that includes them has to keep the attribution below. The packages it
-is built with keep their own licences.
+is built with keep their own licences, listed in `licences.md` beside the built app.
 
 ## Attribution
 

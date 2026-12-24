@@ -41,6 +41,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
   },
   build: {
+    // The libraries inside are MIT, which asks that its notice travels along.
+    license: { fileName: 'licences.md' },
     /*
       Rollup applies one warning limit to every chunk, which stopped saying
       anything useful once `srd-2014-text` became a deliberate 524 kB that is
