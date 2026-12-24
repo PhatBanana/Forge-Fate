@@ -34,12 +34,17 @@ describe('a save attack read off the stat block', () => {
 
   it('refuses damage that comes later, or only to some', () => {
     for (const [monster, ability] of [
-      ['Behir', 'Swallow'], ['Vrock', 'Spores'], ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
+      ['Behir', 'Swallow'], ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
     ]) {
       const found = now.find((m) => m.name === monster)!;
       const from = [...found.actions, ...(found.bonusActions ?? []), ...(found.legendary ?? [])];
       expect(saveAttackOf(from.find((a) => a.name === ability)!), ability).toBeNull();
     }
+    // §200: spores poison at once. What the poison deals later is still not rolled.
+    expect(saveAttackOf(named('Vrock', 'Spores', now))?.effect).toMatchObject({
+      rolls: [],
+      inflicts: { conditions: ['poisoned'] },
+    });
   });
 
   it('finds the ground under every cone, line, sphere and emanation in the bestiary', () => {

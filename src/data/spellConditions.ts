@@ -12,7 +12,7 @@ import type { Spell } from './spells';
  * what brings the save on. Left out on purpose:
  *
  * - Command, Confusion, Slow, Banishment: what they do is not a condition.
- * - Ensnaring Strike, Ray of Sickness: they ride on a hit.
+ * - Ensnaring Strike: it rides on a hit. Ray of Sickness does too, below.
  *
  * What is left to the table is what the map cannot see: shaking a sleeper
  * awake, tearing free of the vines,
@@ -159,6 +159,22 @@ const ONLY_2024: Record<string, Inflicts> = {
 
 export const inflictsOf = (spell: Pick<Spell, 'id'>, ruleset: Ruleset): Inflicts | undefined =>
   (ruleset === '2024' ? ONLY_2024 : ONLY_2014)[spell.id] ?? BOTH[spell.id];
+
+/** §200: a condition that comes with the hit. No save means nothing is rolled. */
+export type OnHit = Omit<Inflicts, 'save'> & { save?: Ability };
+
+/** SRD 5.1 has no spell that does this to whoever its attack roll hits. */
+const ON_HIT: Record<Ruleset, Record<string, OnHit>> = {
+  '2014': {},
+  '2024': {
+    'ray-of-sickness': { conditions: ['poisoned'], lasts: 'your next turn ends' },
+    'conjure-fey': { conditions: ['frightened'], lasts: 'your next turn starts' },
+  },
+};
+
+export const onHitOf = (spell: Pick<Spell, 'id'>, ruleset: Ruleset): OnHit | undefined => ON_HIT[ruleset][spell.id];
+
+export const onHitSpells = (ruleset: Ruleset): string[] => Object.keys(ON_HIT[ruleset]);
 
 /** Every spell with a row in this edition, for the audit. */
 export const inflictingSpells = (ruleset: Ruleset): string[] => [

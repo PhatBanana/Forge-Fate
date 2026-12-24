@@ -8,6 +8,8 @@ import { rollConcentration } from './fightSaves';
 import { relentless } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
+import { landRider, withRider } from './fightHits';
+import { now } from './fightAfflictions';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
@@ -124,6 +126,18 @@ export function strikesInto(
   },
   rng: Rng = defaultRng,
 ): Roster {
+  const up = activeEncounter(updated).combatants.find((c) => c.id === who.id);
+  const block = up?.kind === 'monster' ? view.monsterById(up.monsterId) : undefined;
+  if (block) strikes = strikes.map((s) => withRider(block, s));
+  // §200: one blow at a time where one can put a condition on, so the next meets it.
+  if (strikes.length > 1 && strikes.some((s) => s.inflicts)) {
+    // The one Attack action is paid for once, however many blows it has.
+    const after = opts && { ...opts, spendAction: false };
+    return strikes.reduce(
+      (out, strike, i) => strikesInto(now(view, out), ctx, out, who, [strike], targetRef, i ? after : opts, rng),
+      updated,
+    );
+  }
   const maxOf = maxHpOf(view);
   /*
     §132: hit points come off `updated` - the roster this composed write is
@@ -295,6 +309,8 @@ export function strikesInto(
   */
   let anyCrit = false;
   let hits = 0;
+  // §200: the blows that landed and bring something with them.
+  const riders: Strike[] = [];
   // §185: a hit with the pact weapon, for Lifedrinker now and a smite after.
   const nowUp = turnKeyOf(enc);
   const blade = attacker?.kind === 'character' ? view.buildOf(attacker.rosterId)?.pactBlade : undefined;
@@ -411,6 +427,7 @@ export function strikesInto(
       }
     }
     totalDamage += dealt;
+    if (hit && strike.inflicts) riders.push(strike);
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
     lines.push(
@@ -540,8 +557,12 @@ export function strikesInto(
     const { helping: _used, ...turn } = helped.play.turn;
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
-  return settleMarks(view, next);
+  if (who.id) {
+    for (const strike of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell);
   }
+  // Last: a rider can cost somebody the concentration that held a mark.
+  return settleMarks(view, next);
+}
 
 /** Everything they can swing, either side of the table, for the
     questions that are about reach rather than about choosing. */

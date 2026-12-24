@@ -132,6 +132,8 @@ it('reads Wing Attack from the legendary stat block and rolls it as a save', () 
   if (casting.effect.kind !== 'save') return;
   const next = arrive(viewOf(roster), roster, { by: who, label: casting.label, spell: false, effect: casting.effect }, [target.id], () => 0);
   expect(activeEncounter(next).log?.map((line) => line.text).join('\n')).toMatch(/DEX save .*DC 22.*takes 10/);
+  // §200 reads the rest of the sentence, so the wings knock people down as well.
+  expect(casting.effect.inflicts?.conditions).toEqual(['prone']);
 });
 
 // ------------------------------------------------------- where the order matters

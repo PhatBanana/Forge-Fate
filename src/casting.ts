@@ -13,7 +13,7 @@ import { discipleOfLife } from './engine/healing';
 import { isInnate } from './innateSorcery';
 import { isRaging } from './rage';
 import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
-import { inflictsOf } from './data/spellConditions';
+import { inflictsOf, onHitOf } from './data/spellConditions';
 import { hitPointSpellOf } from './data/hitPointSpells';
 import { zoneConditionOf } from './data/zoneConditions';
 
@@ -88,11 +88,13 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   const innate = isInnate(play, spell, source);
   const castingMod = source?.mod ?? 0;
   const inflicts = inflictsOf(spell, ctx.build.ruleset);
+  const onHit = onHitOf(spell, ctx.build.ruleset);
   const dc = source ? source.saveDc + (innate ? 1 : 0) : null;
   const hp = hitPointSpellOf(spell.id, ctx.build.ruleset, slotLevel, dc);
   const zone = zoneConditionOf(spell.id, ctx.build.ruleset);
   const at = {
     ...(inflicts ? { inflicts } : {}),
+    ...(onHit ? { onHit } : {}),
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod,

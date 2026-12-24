@@ -194,8 +194,14 @@ export interface Affliction {
   lasting?: true;
   /** Ends with the caster's concentration. */
   concentration?: true;
-  /** Counted down at this edge of the caster's turn. */
-  clock?: { at: 'start' | 'end'; left: number };
+  /** Counted down at this edge of the caster's turn, or of the sufferer's when `theirs`. */
+  clock?: { at: 'start' | 'end'; left: number; theirs?: true };
+  /** §200: the DC to break a monster's grip. */
+  escape?: number;
+  /** §200: what holds once it has worsened. */
+  after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
+  /** §200: over once, it cannot be done to them again. See `shaken`. */
+  once?: true;
 }
 
 export interface EncounterState {
@@ -274,6 +280,8 @@ export interface EncounterState {
   /** §167: the conditions spells are holding on people, and what ends them. */
   afflictions?: Affliction[];
   marks?: import('./fightMarks').Mark[];
+  /** §200: who has shaken off whose gaze or wail, as `on:by:label`. */
+  shaken?: string[];
   /**
    * §81: the secret rooms this party has found, by room id.
    *

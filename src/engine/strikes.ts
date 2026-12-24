@@ -1,6 +1,7 @@
 import type { Monster, MonsterAbility } from '../data/monsters';
 import { signed } from '../format';
 import type { Attack } from './attacks';
+import type { Rider } from './spellEffects';
 
 /**
  * A monster's attacks, in a shape something other than a button can read.
@@ -55,6 +56,8 @@ export interface Strike {
   halfOnMiss?: boolean;
   /** §202: the first damage roll that lands in this casting. */
   evocationBonus?: number;
+  /** §200: what hitting also does to them. A stat block's is added at the swing. */
+  inflicts?: Rider;
   /**
    * The gear id of the ammunition this consumes, when it consumes any.
    *

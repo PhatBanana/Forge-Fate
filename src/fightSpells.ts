@@ -12,7 +12,18 @@ import { combatantName } from './hitPoints';
 import { defencesOf, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
-import { afflict, dropConcentration, listed, now, releaseHeldBy, shatter, sparedBy, weakTo } from './fightAfflictions';
+import {
+  afflict,
+  dropConcentration,
+  heldBack,
+  landedAs,
+  now,
+  releaseHeldBy,
+  shakeOff,
+  shatter,
+  sparedBy,
+  weakTo,
+} from './fightAfflictions';
 import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
 import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
@@ -188,6 +199,14 @@ export function arrive(
     let verdict = '';
     let failed = false;
 
+    // §200: a stat block's own condition may have been had, or got over.
+    const back = !spell && hold ? heldBack(seen, target, { by: by.id, label, hold }) : null;
+    if (back && !rolled.length) {
+      out = say(out, `${name} — ${back}.`);
+      tell?.(`${name} is unaffected.`, id);
+      continue;
+    }
+
     if (effect.kind === 'save') {
       if (spared?.includes(id)) {
         out = say(out, `${name} — automatically saves, no damage (Sculpt Spells).`);
@@ -203,6 +222,7 @@ export function arrive(
       const save = rollSave(odds, effect.ability, effect.dc, rng);
       verdict = ` ${save.text},`;
       failed = !save.pass;
+      if (!failed && hold?.once) out = shakeOff(out, id, by.id, label);
       if (hold?.jolts === 'with the save' && failed) out = dropConcentration(out, target);
       if (hold?.jolts === 'con save' && concentrates(out, target)) {
         const grip = saveOddsFor(seen, out, target, 'con', { spell });
@@ -233,12 +253,12 @@ export function arrive(
     // put on after the damage: a corpse is not blinded.
     const falls = target.kind === 'monster' && hpNowIn(seen, out, target) <= dealt;
     const held =
-      failed && hold && effect.kind === 'save' && !falls && !sparedBy(seen, target, hold)
+      failed && hold && effect.kind === 'save' && !falls && !back && !sparedBy(seen, target, hold)
         ? afflict(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold })
         : null;
     const does = [
       ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
-      ...(held?.landed.length ? [listed(held.landed)] : effect.kind === 'save' && effect.rollOnly
+      ...(held?.landed.length ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
         ? [failed ? 'fails the save' : 'passes the save'] : rolled.length ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);

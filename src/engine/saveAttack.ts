@@ -3,6 +3,7 @@ import type { SpellArea } from '../data/spellAreas';
 import type { Ability } from '../types';
 import type { SpellEffect } from './spellEffects';
 import type { Casting } from '../fightSpells';
+import { saveRiderOf } from './monsterHolds';
 
 /**
  * A dragon's breath, as something the fight can resolve. §166.
@@ -41,8 +42,10 @@ function groundOf(desc: string): SaveAttack['area'] | null {
     find(/line(?: of \w+)? that is (\d+) ft\. long/i);
   if (line) return { shape: 'line', feet: line, self: true };
   // Before the burst around it: a thrown bolt also says how far "of it" it goes.
-  const ball = find(/(\d+)-foot[- ]radius/i) || find(/within (\d+) (?:ft\.|feet) of that point/i);
-  if (ball) return { shape: 'sphere', feet: ball, self: false };
+  // §200: a cloud that "extends out from" the creature is its own, not thrown.
+  const ball =
+    find(/(\d+)-foot[- ]radius/i) || find(/within (\d+) (?:ft\.|feet) of (?:that point|the flash)/i);
+  if (ball) return { shape: 'sphere', feet: ball, self: /extends out from the/i.test(desc) };
   const around =
     find(/(\d+)-foot Emanation/i) || find(/within (\d+) (?:ft\.|feet) of /i);
   if (around) return { shape: 'sphere', feet: around, self: true };
@@ -50,13 +53,16 @@ function groundOf(desc: string): SaveAttack['area'] | null {
   return cube ? { shape: 'cube', feet: cube, self: false } : null;
 }
 
-/** Null when it is not one, or when its damage is not the save's to give. */
+/** Null when it is not one, or when the save gives neither damage nor a condition read. */
 export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const { save, damage, desc = '' } = ability;
-  if (!save || !damage?.length || ability.toHit !== undefined) return null;
-  if (!AT_ONCE.some((pattern) => pattern.test(desc))) return null;
+  if (!save || ability.toHit !== undefined) return null;
+  const atOnce = !!damage?.length && AT_ONCE.some((pattern) => pattern.test(desc));
+  // §200: a gaze or a wail has a condition and no dice, or dice that come later.
+  const hold = saveRiderOf(ability)?.hold;
+  if (!atOnce && !hold) return null;
 
-  const many = /\beach (?:\w+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
+  const many = /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
   const area = many ? groundOf(desc) : null;
   return {
     effect: {
@@ -64,8 +70,9 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       ability: save.ability as Ability,
       dc: save.dc,
       half: /half as much damage|Success: Half damage/i.test(desc),
-      rolls: damage,
+      rolls: atOnce ? damage : [],
       many,
+      ...(hold ? { inflicts: hold } : {}),
     },
     ...(area ? { area } : {}),
   };

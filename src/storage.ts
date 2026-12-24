@@ -237,6 +237,7 @@ function hydrateEncounter(
     zones: hydrateZones(parsed.zones),
     marks: hydrateMarks(parsed.marks),
     afflictions: hydrateAfflictions(parsed.afflictions, present),
+    shaken: Array.isArray(parsed.shaken) ? parsed.shaken.filter((x) => typeof x === 'string') : undefined,
     delayed: Array.isArray(parsed.delayed) ? parsed.delayed.filter((id) => present.has(id)) : undefined,
     // §73: a hand-built architecture, believed only as far as it verifies.
     mapLayout: hydrateLayout(parsed.mapLayout) ?? undefined,
