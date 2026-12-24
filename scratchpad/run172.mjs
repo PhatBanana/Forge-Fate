@@ -147,6 +147,8 @@ for (const [device, options, theme] of [
 
   // ------------------------------------------------------------- chat
   await talk.scrollIntoViewIfNeeded();
+  // §186: an empty chat starts folded.
+  if (await player.locator('.talk details').first().evaluate((d) => !d.open)) await player.locator('.talk summary').first().click();
   await talk.getByLabel('Message').fill('I listen at the door.');
   await talk.getByRole('button', { name: 'Send' }).click();
   await player.waitForTimeout(500);

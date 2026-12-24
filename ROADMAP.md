@@ -228,6 +228,9 @@ written and is not now.
 - `[x]` **Rage in a fight, both editions** — §183.
 - `[x]` **Invocations and subclass spells, checked** — §184.
 - `[x]` **Eldritch Smite and Lifedrinker in a fight** — §185.
+- `[x]` **The flow of a fight, and the Builder on a phone** — §186.
+- `[ ]` **Whether a monster has acted.** **S**. Its menu counts feet and nothing else, so its
+  commands never dim the way a character's do.
 
 ### 12. The virtual tabletop — `[~]` **the goal; most of it is in**
 

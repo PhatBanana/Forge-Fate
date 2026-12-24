@@ -234,6 +234,7 @@ import type { DelveMonster } from '../engine/delve';
 import type { IntentSegment } from '../engine/foresight';
 import type { Actor } from '../engine/enemyTurn';
 import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
+import { cameraOn, fightGround } from '../fightFrame';
 import type { Camera } from '../engine/camera';
 import { DungeonMap } from './DungeonMap';
 import type { Token } from './DungeonMap';
@@ -568,6 +569,15 @@ export function TableTab({
     else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
   };
   const fitView = () => (view === '3d' ? lens.current?.fit() : setCamera(WHOLE_MAP));
+  /** What the board last drew, which is what the camera may be aimed by. */
+  const drawn = useRef<MapCoreProps | null>(null);
+  /** §186: close in on the fight, rather than on all the ground there is. */
+  const fitFight = () => {
+    if (!drawn.current) return;
+    const ground = fightGround(drawn.current);
+    if (view === '3d') lens.current?.fit(ground ?? undefined);
+    else setCamera(cameraOn(ground, drawn.current, view === 'tactical', facing));
+  };
   const pan = (right: number, down: number) => {
     if (view === '3d') lens.current?.pan(right, -down);
     else setCamera((c) => panBy(c, right, down));
@@ -1443,6 +1453,19 @@ export function TableTab({
 
   const order = sortCombatants(encounter.combatants);
   const active = currentCombatant(encounter);
+  /*
+    §186: a fight opens on the fight. Again on another view, facing or floor,
+    since none of them share a drawing and a camera aimed in one points at
+    nothing in particular in the next. In between it is the DM's to move, and
+    the board follows whoever is up on its own (see `useMapCamera`).
+  */
+  const fightKey = isRunning(encounter)
+    ? `${view}/${view === 'tactical' ? facing : 0}/${storeyWanted}/${encounter.mapSeed}`
+    : null;
+  useEffect(() => {
+    if (fightKey !== null) fitFight();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fightKey]);
   /* §178: the board shows one storey, and goes to whoever is up or picked. */
   const storey = Math.min(storeyWanted, (dungeon.storeys ?? 1) - 1);
   const follow = (at: Square | undefined) => {
@@ -4978,6 +5001,7 @@ export function TableTab({
             focus: boardAt ?? (isRunning(encounter) ? (active?.at ?? null) : null),
           };
           const shown = onStorey(mapProps, storey);
+          drawn.current = shown;
           if (view === '3d') return <Board3D {...shown} lens={lens} strokes={tool?.kind === 'mark'} />;
           return view === 'tactical' ? (
             <GlIsoMap {...shown} orientation={facing} classic={classicLook} />
@@ -4985,198 +5009,6 @@ export function TableTab({
             <DungeonMap {...shown} />
           );
         })()}
-        {/*
-          Everything about how the table is looking at the board, in one place
-          on the board itself.
-
-          The view toggle used to live inside the Field drawer, behind two
-          clicks and below two checkboxes, which is a strange home for the
-          control you reach for most often in a fight - and it was not findable
-          at all if you did not already know it was there. It belongs beside
-          the zoom, since both answer the same question.
-
-          Stacked rather than in a row: the hint floats along the top centre of
-          the stage, and a single wide strip of controls would run into it.
-        */}
-        <div className="hud-cam">
-          <div className="seg" role="group" aria-label="Map view">
-            <button
-              type="button"
-              className={view === 'map' ? 'is-on' : ''}
-              aria-pressed={view === 'map'}
-              aria-label="Plan view"
-              title="Top-down. The view that prints."
-              onClick={() => setView('map')}
-            >
-              Plan
-            </button>
-            <button
-              type="button"
-              className={view === 'tactical' ? 'is-on' : ''}
-              aria-pressed={view === 'tactical'}
-              aria-label="Tactical view"
-              title="Isometric, the way Tactics draws a battlefield"
-              onClick={() => setView('tactical')}
-            >
-              Tactical
-            </button>
-            {canUseWebGl() && (
-              <button
-                type="button"
-                className={view === '3d' ? 'is-on' : ''}
-                aria-pressed={view === '3d'}
-                aria-label="3D view"
-                title="The board in 3D. Drag to turn it, scroll to come closer, middle-drag to slide."
-                onClick={() => setView('3d')}
-              >
-                3D
-              </button>
-            )}
-          </div>
-          <FloorPicker
-            storeys={dungeon.storeys}
-            storey={storey}
-            tokens={tokens}
-            pings={talk?.pings}
-            onPick={goStorey}
-          />
-          <div className="hud-cam-row">
-            <div className="seg">
-              <button
-                type="button"
-                onClick={() => zoomBy(1 / 1.3)}
-                disabled={view !== '3d' && camera.scale <= 1}
-                aria-label="Zoom out"
-              >
-                −
-              </button>
-              <button type="button" onClick={fitView} aria-label="Fit the whole map">
-                Fit
-              </button>
-              <button
-                type="button"
-                onClick={() => zoomBy(1.3)}
-                disabled={view !== '3d' && camera.scale >= MAX_SCALE}
-                aria-label="Zoom in"
-              >
-                +
-              </button>
-            </div>
-            {view !== '3d' && <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>}
-          </div>
-          {view === '3d' && (
-            <div className="seg" role="group" aria-label="Turn the board">
-              <button type="button" aria-label="Turn left" title="Turn the board — Q" onClick={() => lens.current?.turn(-Math.PI / 4)}>
-                ⟲
-              </button>
-              <button type="button" aria-label="Turn right" title="Turn the board — E" onClick={() => lens.current?.turn(Math.PI / 4)}>
-                ⟳
-              </button>
-            </div>
-          )}
-          {/* Only where facing means something. The flat map has none. */}
-          {view === 'tactical' && (
-            <div className="seg">
-              <button
-                type="button"
-                aria-label="Rotate the camera"
-                title="Rotate a quarter turn — Q and E do the same"
-                onClick={() => setFacing((f) => (f + 1) % 4)}
-              >
-                Rotate ⟳
-              </button>
-              {/* §66. Offered only where it changes anything: a browser
-                  without WebGL is already classic, and a toggle that could
-                  not toggle would be a lie. */}
-              {canUseWebGl() && (
-                <button
-                  type="button"
-                  aria-label="Classic look"
-                  aria-pressed={classicLook}
-                  className={classicLook ? 'is-on' : ''}
-                  /* §79 said this was the keyboard-friendly map, because it
-                     was: the canvas could not be driven without a mouse.
-                     §85's cursor works in both views, so the claim narrows
-                     to the half that is still true - the canvas cannot name
-                     its tokens to a reader, and it cannot print. */
-                  title="The vector board instead of the PS1 renderer — the screen-reader-friendly map, and the view that prints"
-                  onClick={() => chooseLook(!classicLook)}
-                >
-                  Classic
-                </button>
-              )}
-            </div>
-          )}
-          {/*
-            §88: the two futures, beside the camera because they answer the
-            same question the view toggle does - how the table is looking at
-            the board. Offered before the fight starts on purpose: placing
-            the party against the wash is the deployment phase every tactics
-            game runs, and the one moment the warning is cheapest to heed.
-          */}
-          <div className="seg">
-            <button
-              type="button"
-              aria-pressed={showDanger}
-              className={showDanger ? 'is-on' : ''}
-              title="Wash every square an enemy could reach and strike on its next turn — reach, not a promise of a clear shot"
-              onClick={() => setShowDanger((was) => !was)}
-            >
-              Danger
-            </button>
-            <button
-              type="button"
-              aria-pressed={showIntents}
-              className={showIntents ? 'is-on' : ''}
-              title="Draw what each enemy will do when its turn comes — the walk dashed, the strike solid, the expected damage over its target"
-              onClick={() => setShowIntents((was) => !was)}
-            >
-              Intents
-            </button>
-          </div>
-          {/* §172: beside Keys, so the column is no taller over the board. */}
-          <div className="hud-cam-row">
-            <div className="seg">
-              <ShortcutsHelp
-                open={keysOpen}
-                onOpen={() => setKeysOpen(true)}
-                onClose={() => setKeysOpen(false)}
-                shortcuts={[
-                  { keys: 'Space or N', does: 'End the turn' },
-                  // §85: first in the list under Space, because it is the one
-                  // that makes the board itself reachable.
-                  { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
-                  ...((dungeon.storeys ?? 1) > 1
-                    ? [{ keys: 'PgUp / PgDn', does: 'The next floor, or the one before' }]
-                    : []),
-                  { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
-                  { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
-                  { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
-                  { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
-                  { keys: 'Alt+click', does: 'Point at a square for everybody - or press Point, then click or use the arrows and Enter' },
-                  { keys: 'W A S D', does: 'Pan the camera' },
-                  { keys: '+ / −', does: 'Zoom in and out' },
-                  { keys: '0', does: 'Fit the whole map' },
-                  { keys: 'Q / E', does: 'Rotate the tactical view a quarter turn' },
-                  { keys: '?', does: 'Open this list' },
-                ]}
-              />
-            </div>
-            {talk && (
-              <div className="seg">
-                <button
-                  type="button"
-                  className={pointer.armed ? 'is-on' : ''}
-                  aria-pressed={pointer.armed}
-                  title="Point at a square for everybody to see — Alt+click does the same"
-                  onClick={pointer.toggle}
-                >
-                  Point
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
         {/* §79: the one-line reminder stays on the glass; the full list
             moved into the Keys dialog, which a keyboard and a finger can
             actually reach - the old legend was aria-hidden with
@@ -5198,6 +5030,207 @@ export function TableTab({
             Space ends the turn · Esc cancels · ? shows every key
           </div>
         )}
+      </div>
+  );
+
+  /*
+    Everything about how the table is looking at the board, in one place.
+
+    The view toggle used to live inside the Field drawer, behind two clicks,
+    which is a strange home for the control you reach for most often in a fight.
+    §34 put it on the board's top left corner, over the squares there, and rooms
+    are numbered from the top left. §186 moved it into the right-hand column,
+    which the board already makes room for.
+  */
+  const viewTools = (
+      <div className="hud-cam btl-view">
+        <div className="seg" role="group" aria-label="Map view">
+          <button
+            type="button"
+            className={view === 'map' ? 'is-on' : ''}
+            aria-pressed={view === 'map'}
+            aria-label="Plan view"
+            title="Top-down. The view that prints."
+            onClick={() => setView('map')}
+          >
+            Plan
+          </button>
+          <button
+            type="button"
+            className={view === 'tactical' ? 'is-on' : ''}
+            aria-pressed={view === 'tactical'}
+            aria-label="Tactical view"
+            title="Isometric, the way Tactics draws a battlefield"
+            onClick={() => setView('tactical')}
+          >
+            Tactical
+          </button>
+          {canUseWebGl() && (
+            <button
+              type="button"
+              className={view === '3d' ? 'is-on' : ''}
+              aria-pressed={view === '3d'}
+              aria-label="3D view"
+              title="The board in 3D. Drag to turn it, scroll to come closer, middle-drag to slide."
+              onClick={() => setView('3d')}
+            >
+              3D
+            </button>
+          )}
+        </div>
+        <FloorPicker
+          storeys={dungeon.storeys}
+          storey={storey}
+          tokens={tokens}
+          pings={talk?.pings}
+          onPick={goStorey}
+        />
+        <div className="hud-cam-row">
+          <div className="seg">
+            <button
+              type="button"
+              onClick={() => zoomBy(1 / 1.3)}
+              disabled={view !== '3d' && camera.scale <= 1}
+              aria-label="Zoom out"
+            >
+              −
+            </button>
+            <button type="button" onClick={fitView} aria-label="Fit the whole map">
+              Fit
+            </button>
+              <button
+                type="button"
+                onClick={fitFight}
+                disabled={!encounter.combatants.some((c) => c.at)}
+                aria-label="Close in on the fight"
+                title="Close in on the fight — F"
+              >
+                Fight
+              </button>
+            <button
+              type="button"
+              onClick={() => zoomBy(1.3)}
+              disabled={view !== '3d' && camera.scale >= MAX_SCALE}
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+          </div>
+          {view !== '3d' && <span className="hud-zoom-n">{camera.scale.toFixed(1)}×</span>}
+        </div>
+        {view === '3d' && (
+          <div className="seg" role="group" aria-label="Turn the board">
+            <button type="button" aria-label="Turn left" title="Turn the board — Q" onClick={() => lens.current?.turn(-Math.PI / 4)}>
+              ⟲
+            </button>
+            <button type="button" aria-label="Turn right" title="Turn the board — E" onClick={() => lens.current?.turn(Math.PI / 4)}>
+              ⟳
+            </button>
+          </div>
+        )}
+        {/* Only where facing means something. The flat map has none. */}
+        {view === 'tactical' && (
+          <div className="seg">
+            <button
+              type="button"
+              aria-label="Rotate the camera"
+              title="Rotate a quarter turn — Q and E do the same"
+              onClick={() => setFacing((f) => (f + 1) % 4)}
+            >
+              Rotate ⟳
+            </button>
+            {/* §66. Offered only where it changes anything: a browser
+                without WebGL is already classic, and a toggle that could
+                not toggle would be a lie. */}
+            {canUseWebGl() && (
+              <button
+                type="button"
+                aria-label="Classic look"
+                aria-pressed={classicLook}
+                className={classicLook ? 'is-on' : ''}
+                /* §79 said this was the keyboard-friendly map, because it
+                   was: the canvas could not be driven without a mouse.
+                   §85's cursor works in both views, so the claim narrows
+                   to the half that is still true - the canvas cannot name
+                   its tokens to a reader, and it cannot print. */
+                title="The vector board instead of the PS1 renderer — the screen-reader-friendly map, and the view that prints"
+                onClick={() => chooseLook(!classicLook)}
+              >
+                Classic
+              </button>
+            )}
+          </div>
+        )}
+        {/*
+          §88: the two futures, beside the camera because they answer the
+          same question the view toggle does - how the table is looking at
+          the board. Offered before the fight starts on purpose: placing
+          the party against the wash is the deployment phase every tactics
+          game runs, and the one moment the warning is cheapest to heed.
+        */}
+        <div className="seg">
+          <button
+            type="button"
+            aria-pressed={showDanger}
+            className={showDanger ? 'is-on' : ''}
+            title="Wash every square an enemy could reach and strike on its next turn — reach, not a promise of a clear shot"
+            onClick={() => setShowDanger((was) => !was)}
+          >
+            Danger
+          </button>
+          <button
+            type="button"
+            aria-pressed={showIntents}
+            className={showIntents ? 'is-on' : ''}
+            title="Draw what each enemy will do when its turn comes — the walk dashed, the strike solid, the expected damage over its target"
+            onClick={() => setShowIntents((was) => !was)}
+          >
+            Intents
+          </button>
+        </div>
+        {/* §172: beside Keys, so the column is no taller over the board. */}
+        <div className="hud-cam-row">
+          <div className="seg">
+            <ShortcutsHelp
+              open={keysOpen}
+              onOpen={() => setKeysOpen(true)}
+              onClose={() => setKeysOpen(false)}
+              shortcuts={[
+                { keys: 'Space or N', does: 'End the turn' },
+                // §85: first in the list under Space, because it is the one
+                // that makes the board itself reachable.
+                { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
+                ...((dungeon.storeys ?? 1) > 1
+                  ? [{ keys: 'PgUp / PgDn', does: 'The next floor, or the one before' }]
+                  : []),
+                { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
+                { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
+                { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
+                { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
+                { keys: 'Alt+click', does: 'Point at a square for everybody - or press Point, then click or use the arrows and Enter' },
+                { keys: 'W A S D', does: 'Pan the camera' },
+                { keys: '+ / −', does: 'Zoom in and out' },
+                  { keys: '0', does: 'Fit the whole map' },
+                  { keys: 'F', does: 'Close in on the fight' },
+                { keys: 'Q / E', does: 'Rotate the tactical view a quarter turn' },
+                { keys: '?', does: 'Open this list' },
+              ]}
+            />
+          </div>
+          {talk && (
+            <div className="seg">
+              <button
+                type="button"
+                className={pointer.armed ? 'is-on' : ''}
+                aria-pressed={pointer.armed}
+                title="Point at a square for everybody to see — Alt+click does the same"
+                onClick={pointer.toggle}
+              >
+                Point
+              </button>
+            </div>
+          )}
+        </div>
       </div>
   );
 
@@ -6353,11 +6386,11 @@ export function TableTab({
         <div className="rail-plan">
           <div className="rail-plan-head">
             <span className="hud-k">Its turn</span>
-            <button className="btn btn-sm btn-primary" onClick={runPlan}>
-              Run it
-            </button>
           </div>
           <p className="rail-plan-why">{enemyPlan.reason}</p>
+          <button className="hud-advance" onClick={runPlan}>
+            Run it
+          </button>
         </div>
       )}
 
@@ -6434,6 +6467,7 @@ export function TableTab({
           }}
           onLog={(text) => setEncounter(appendLog(encounter, `${nameOf(selected)} ${text}`))}
           onHide={() => rollHide(selected)}
+          moveSpent={isRunning(encounter) && (selected.moved ?? 0) >= speedOf(selected)}
         />
       )}
 
@@ -6833,6 +6867,9 @@ export function TableTab({
         case '0':
           fitView();
           break;
+        case 'f':
+          fitFight();
+          break;
         default:
           // `=` is the unshifted key `+` lives on, and `_` the one `-` does.
           if (e.key === '+' || e.key === '=') {
@@ -7074,6 +7111,7 @@ export function TableTab({
         */}
         <div className="btl-right">
           <div className="btl-turn">{turnPanel}</div>
+          {viewTools}
           <HudPanel
             id="cockpit"
             title={selectedTitle}

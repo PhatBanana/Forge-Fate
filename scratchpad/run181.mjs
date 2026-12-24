@@ -84,6 +84,9 @@ const sit = async (options, theme, name) => {
   const start = page.getByRole('button', { name: /take a seat/i }).first();
   if (await start.count()) await start.click();
   await page.getByRole('button', { name: `Sit as ${name}` }).click();
+  await page.locator('.talk').waitFor();
+  // §186: an empty chat starts folded.
+  if (await page.locator('.talk details').first().evaluate((d) => !d.open)) await page.locator('.talk summary').first().click();
   await page.waitForTimeout(900);
   return page;
 };

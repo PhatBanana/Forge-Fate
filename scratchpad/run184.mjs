@@ -44,6 +44,9 @@ for (const [shot, options, theme] of [
   await page.waitForTimeout(800);
   await page.getByRole('button', { name: /build a character/i }).first().click();
   await page.waitForTimeout(800);
+  // §186: on a phone the readings are behind a button.
+  const more = page.locator('.gbar-more-btn');
+  if (await more.isVisible()) await more.click();
   await page.getByRole('button', { name: /dense page/i }).first().click();
   await page.waitForTimeout(800);
   // Every folded section open, so the text is on the page whatever the layout.

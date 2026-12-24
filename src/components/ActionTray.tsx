@@ -14,6 +14,7 @@ import {
   maySpend,
   pressOn,
   slotsLeft,
+  movementLeft,
 } from '../play';
 import { defaultRng, parseNotation, rollD20, rollDamage, rollNotation } from '../engine/dice';
 import type { Spell } from '../data/spells';
@@ -49,6 +50,11 @@ import { innateLabel, innateNote, innateSorcery, startInnate } from '../innateSo
  * through the same machinery the rail's Hide button uses.
  */
 
+
+/** §186: what a spent pip leaves: free ones, and what an Attack action not yet
+    used up can still pay for. */
+const FREE = new Set(['Move', 'Stand up', 'Let go']);
+const SWINGS = new Set(['Attack', 'Shove', 'Trip', 'Grapple']);
 
 export function CommandMenu({
   ctx,
@@ -410,12 +416,32 @@ export function CommandMenu({
     else if (!standing) onClose();
   };
 
-  const item = (label: string, onPick: () => void, hint?: string, count?: number) => (
-    <button key={label} type="button" className="cmd-item" title={hint} onClick={onPick}>
-      {label}
-      {count !== undefined && <em>{count}</em>}
-    </button>
-  );
+  /*
+    §186: dimmed, not refused. The pip gives itself back on a press, and a table
+    with an Action Surge or a ruling of its own should not have to argue.
+  */
+  const swingsLeft = slot === 'action' ? (play.turn.swings ?? 0) : 0;
+  const slotName = slot === 'bonus' ? 'Bonus action' : 'Action';
+  const whySpent = (label: string) => {
+    if (label === 'Move') return movementLeft(play, ctx.speed.total) <= 0 ? 'No movement left' : null;
+    if (FREE.has(label) || !play.turn[slotKey] || (SWINGS.has(label) && swingsLeft > 0)) return null;
+    return `${slotName} spent`;
+  };
+  const item = (label: string, onPick: () => void, hint?: string, count?: number) => {
+    const spent = whySpent(label);
+    return (
+      <button
+        key={label}
+        type="button"
+        className={`cmd-item${spent ? ' is-spent' : ''}`}
+        title={spent ? `${spent}. ${hint ?? ''}` : hint}
+        onClick={onPick}
+      >
+        {label}
+        {count !== undefined && <em>{count}</em>}
+      </button>
+    );
+  };
 
   // §169: the same clause the monsters' menu reads.
   const held = cannotAct(play.conditions);
@@ -445,12 +471,32 @@ export function CommandMenu({
       aria-label={`Spend the ${slot === 'bonus' ? 'bonus action' : 'action'} on`}
       onKeyDown={onKey}
     >
+      {!!onHit?.length && (
+        <div className="cmd-hit" role="group" aria-label="You hit">
+          <b>You hit. Add to it?</b>
+          {onHit.map(({ label, act }) => (
+            <button
+              key={label}
+              type="button"
+              className="hud-act"
+              title="Added to the hit just made. It takes no action."
+              onClick={() => { act(); done(); }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {sub === null && (
         <>
+          {play.turn[slotKey] && (
+            <p className="cmd-note">
+              {slotName} spent{swingsLeft > 0 ? `, ${swingsLeft} more attack${swingsLeft > 1 ? 's' : ''}` : ''}.
+              Press its button above to give it back.
+            </p>
+          )}
           {slot === 'bonus' && rage?.why && <p className="cmd-note">Rage: {rage.why}.</p>}
           <div className="cmd-grid">
-            {onHit?.map(({ label, act }) =>
-              item(label, () => { act(); done(); }, 'Added to the hit just made. It takes no action.'))}
             {slot === 'action' && onMoveCommand &&
               item(
                 'Move',

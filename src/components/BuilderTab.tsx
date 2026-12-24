@@ -8,7 +8,7 @@ import { CLASSES_BY_ID, classesFor, subclassLevelFor, subclassName, subclassSour
 import { featById, featsFor } from '../data/feats';
 import { RACES_BY_ID, raceLineages } from '../data/races';
 import { BACKGROUNDS_BY_ID, backgroundsFor } from '../data/backgrounds';
-import { SECTION_LABEL, SECTIONS, openChoicesBySection, sectionSummary, waitingChoices } from './sections';
+import { SECTION_LABEL, SECTIONS, openChoicesBySection, sectionSummary, rowFor, waitingChoices } from './sections';
 import { PendingBand } from './PendingBand';
 import { GuidedFlow, LevelUpReport, RankedOption, ReviewFindings } from './GuidedFlow';
 import { guidedStepsFor } from './flowSteps';
@@ -234,6 +234,20 @@ export function BuilderTab({
     working and moving on does not leave a trail of open cards behind you.
   */
   const [stepIx, setStepIx] = useState(0);
+  /* §186: where "Next choice" last went, and a count that says it went again. */
+  const lastPlace = useRef<string | null>(null);
+  const [jump, setJump] = useState(0);
+  useEffect(() => {
+    if (!jump) return;
+    const at = lastPlace.current;
+    const to =
+      view === 'flow'
+        ? document.querySelector('.flow-step')
+        : (document.querySelector(`[data-choice="${at}"]`) ?? document.getElementById(`section-${at}`));
+    to?.scrollIntoView?.({ block: 'start' });
+    to?.querySelector<HTMLElement>('.crow-toggle, h2')?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump]);
   const [openWhy, setOpenWhy] = useState<Record<string, boolean>>({});
   /* This level's hit die face, once rolled - the same state `LevelUpPanel`
      holds for its own copy of the report, and for the same reason. */
@@ -401,6 +415,28 @@ export function BuilderTab({
     of this character uses. There is no second model of the character in the
     flow, which is the only way the two halves of one screen can agree.
   */
+  /** §186: on to the next one, round again from the last. */
+  const nextStep = () => {
+    const at = Math.min(stepIx, steps.length - 1);
+    const next = [...steps.keys()].map((i) => (at + 1 + i) % steps.length).find((i) => steps[i].kind === 'choice');
+    if (next === undefined) return;
+    setStepIx(next);
+    setJump((n) => n + 1);
+  };
+  const nextRow = () => {
+    // By place rather than by choice: skills and languages are one row.
+    const places = waitingChoices(ctx).map((c) => ({ section: c.section, row: rowFor(c.id) }));
+    const name = (p: (typeof places)[number]) => p.row ?? p.section;
+    const names = [...new Set(places.map(name))];
+    if (!names.length) return;
+    const next = names[(names.indexOf(lastPlace.current ?? '') + 1) % names.length];
+    lastPlace.current = next;
+    const place = places.find((p) => name(p) === next)!;
+    setSection(place.section);
+    if (place.row) setPicker(place.row);
+    setJump((n) => n + 1);
+  };
+
   if (view === 'flow') {
     const step = steps[Math.min(stepIx, steps.length - 1)];
     const ranked =
@@ -408,7 +444,7 @@ export function BuilderTab({
 
     return (
       <div className="flow-main">
-        <PendingBand ctx={ctx} current={section} onGoTo={setSection} />
+        <PendingBand ctx={ctx} current={section} onGoTo={setSection} onNext={nextStep} />
 
         <GuidedFlow
           steps={steps}
@@ -703,7 +739,7 @@ export function BuilderTab({
   */
   return (
     <div className="flow-main">
-      <PendingBand ctx={ctx} current={section} onGoTo={setSection} />
+      <PendingBand ctx={ctx} current={section} onGoTo={setSection} onNext={nextRow} />
       {/*
         §138's contract, stated where the reader is standing. Two readings of
         one character rather than two modes is a claim the screen has to make

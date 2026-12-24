@@ -114,6 +114,19 @@ export function centreOn(camera: Camera, frame: Frame, at: { x: number; y: numbe
   });
 }
 
+/** The closest look that still has every one of these points in it. */
+export function frameOn(frame: Frame, points: { x: number; y: number }[]): Camera {
+  if (!points.length || !frame.w || !frame.h) return WHOLE_MAP;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return centreOn(
+    { ...WHOLE_MAP, scale: Math.min(MAX_SCALE, frame.w / (x1 - x0 || 1), frame.h / (y1 - y0 || 1)) },
+    frame,
+    { x: (x0 + x1) / 2, y: (y0 + y1) / 2 },
+  );
+}
+
 /** Whether a point in the drawing's units is inside what the camera sees. */
 export function isVisible(camera: Camera, frame: Frame, at: { x: number; y: number }): boolean {
   const view = viewBoxFor(camera, frame);

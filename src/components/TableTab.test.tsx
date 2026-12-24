@@ -118,6 +118,8 @@ const party = () => rosterOf(fighter(), wizard());
 */
 const mapEl = () => document.querySelector('.dmap') as SVGSVGElement;
 const boxMap = () => {
+  // §186: a fight opens close in. These aim by the square on the whole map.
+  fireEvent.keyDown(window, { key: '0' });
   mapEl().getBoundingClientRect = () =>
     ({ left: 0, top: 0, width: 480, height: 360, right: 480, bottom: 360, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
 };
@@ -1142,6 +1144,7 @@ describe('line of sight', () => {
 describe('areas of effect', () => {
   const mapSvg2 = () => document.querySelector('.dmap') as SVGSVGElement;
   const giveBox = () => {
+    fireEvent.keyDown(window, { key: '0' });
     mapSvg2().getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 480, height: 360, right: 480, bottom: 360, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
   };
@@ -1907,6 +1910,7 @@ describe('the pointer’s loop', () => {
     expect(view.encounter.combatants[0].at).toEqual({ x: 10, y: 10 });
 
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     await armMove(user);
 
     // Two squares east is ten feet, tracked on the combatant itself - and the
@@ -2837,6 +2841,24 @@ describe('the pointer’s loop', () => {
       expect(vb()).toBe('0 0 672 504');
     });
 
+    it('§186: opens a fight close in on it, and F comes back to it', async () => {
+      const user = userEvent.setup();
+      await openMap(user);
+      expect(vb()).toBe('0 0 672 504');
+      await user.click(screen.getByRole('button', { name: /start the fight/i }));
+      const close = vb();
+      expect(nums()[2]).toBeLessThan(672);
+      fireEvent.keyDown(window, { key: '0' });
+      expect(vb()).toBe('0 0 672 504');
+      fireEvent.keyDown(window, { key: 'f' });
+      expect(vb()).toBe(close);
+      await user.click(screen.getByRole('button', { name: 'Fit the whole map' }));
+      await user.click(screen.getByRole('button', { name: 'Close in on the fight' }));
+      expect(vb()).toBe(close);
+      // And the controls are beside the board now, not on it.
+      expect(document.querySelector('.map-stage .hud-cam')).toBeNull();
+    });
+
     it('stops offering Zoom in at the limit', async () => {
       const user = userEvent.setup();
       await openMap(user);
@@ -3238,6 +3260,7 @@ describe('the ground bites back', () => {
       { target: { value: '30' } },
     );
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     const rail = document.querySelector('.rail-monster .cmd-menu') as HTMLElement;
     await user.click(within(rail).getByRole('button', { name: /^Ready/ }));
     await user.click(screen.getByRole('button', { name: /end turn/i }));
@@ -3289,6 +3312,7 @@ describe('the ground bites back', () => {
       target: { value: '30' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     await user.click(
       within(document.querySelector('.pcard .cmd-menu') as HTMLElement).getByRole('button', {
         name: /^Move/,
@@ -3336,6 +3360,7 @@ describe('the ground bites back', () => {
       target: { value: '30' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
 
     const cockpit = () => document.querySelector('.pcard .cmd-menu') as HTMLElement;
     await user.click(within(cockpit()).getByRole('button', { name: /^Disengage/ }));
@@ -3466,6 +3491,7 @@ describe('the enemy turn', () => {
       target: { value: goblinFirst ? '30' : '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
   };
 
   const plan = () => document.querySelector('.rail-plan');
@@ -3609,6 +3635,7 @@ describe('shoving, and the ledge behind them', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     return { view, name };
   };
 
@@ -3652,6 +3679,7 @@ describe('shoving, and the ledge behind them', () => {
     boxMap();
     fireEvent.pointerDown(mapEl(), { clientX: 30.5 * 10, clientY: 10.5 * 10 });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
 
     await armShove(user, 'Shove');
     await user.click(document.querySelector('.dmap-token.monster') as Element);
@@ -3747,6 +3775,7 @@ describe('grappling, and getting free', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     return { view, name };
   };
 
@@ -4074,6 +4103,7 @@ describe('light and darkness', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
 
     boxMap();
     await user.click(document.querySelector('.dmap-token.monster') as Element);
@@ -4210,6 +4240,7 @@ describe('surprise', () => {
     await user.click(within(rowFor(name)).getByRole('button', { name: new RegExp(`Show ${name} in the rail`) }));
     fireEvent.pointerDown(mapEl(), { clientX: 10.5 * 10, clientY: 10.5 * 10 });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
 
     const menu = document.querySelector('.pcard .cmd-menu') as HTMLElement;
     await user.click(within(menu).getByRole('button', { name: /^Move/ }));
@@ -4268,6 +4299,7 @@ describe('the optional rules', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     return { view, name };
   };
 
@@ -4491,6 +4523,7 @@ describe('conditions that change the dice', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     return { view, name };
   };
 
@@ -4653,6 +4686,7 @@ describe('frightened, of something in particular', () => {
       target: { value: '30' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
 
     const armMove = async () => {
       const menu = document.querySelector('.rail-monster .cmd-menu') as HTMLElement;
@@ -4714,6 +4748,7 @@ describe('the trackers that were only ever watched', () => {
       target: { value: '1' },
     });
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     return { view, name };
   };
 
@@ -4745,6 +4780,7 @@ describe('the trackers that were only ever watched', () => {
       'burning-ground',
     );
     await user.click(screen.getByRole('button', { name: /place on map/i }));
+    fireEvent.keyDown(window, { key: '0' });
     const svg = document.querySelector('.dmap') as SVGSVGElement;
     svg.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 480, height: 360, right: 480, bottom: 360, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
@@ -4873,6 +4909,7 @@ describe('what the dungeon was hiding', () => {
     expect(view.encounter.combatants[0].at).toEqual({ x: 3, y: 5 });
 
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
+    boxMap();
     // An armed trap is not drawn for the table - that is what armed means.
     expect(document.querySelector('.dmap-trap')).toBeNull();
 

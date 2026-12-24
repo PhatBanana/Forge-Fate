@@ -110,6 +110,11 @@ describe('moving from the seat', () => {
     }
   });
 
+  it('§186: pins the turn, and only the turn', () => {
+    mount();
+    expect(document.querySelector('.seat-dock')!.className).not.toContain('is-up');
+  });
+
   it('roams outside a fight', () => {
     const { onStep, tap } = mount({ running: false, board: board({ steps: null }) });
     tap(20, 20);

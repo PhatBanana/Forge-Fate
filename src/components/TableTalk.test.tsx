@@ -96,6 +96,17 @@ describe('the chat', () => {
     expect(log('seat')).toContain('DM It creaks');
   });
 
+  it('§186: is one line in a seat until there is something to read, with a count', () => {
+    const { say, section, handles } = mountTable();
+    const fold = section('seat').querySelector('details')!;
+    expect(fold.open).toBe(false);
+    say('dm', 'It creaks');
+    expect(handles.seat.unread).toBe(1);
+    expect(fold.querySelector('.talk-badge')!.textContent).toBe('1');
+    // The log is folded away, so the bubble is what says it out loud.
+    expect(section('seat').querySelector('.talk-bubble')!.getAttribute('role')).toBe('status');
+  });
+
   /** §181: both pages' keys told, the way joining does it. */
   const keyed = async () => {
     const table = mountTable();

@@ -52,6 +52,7 @@ export function MonsterCommandMenu({
   onEscapeGrapple,
   onReleaseGrapple,
   onStance,
+  moveSpent = false,
 }: {
   monster: Monster;
   combatant: MonsterCombatant;
@@ -68,6 +69,8 @@ export function MonsterCommandMenu({
   /** Arm move mode on the battlefield - walking is the monster's own
       per-turn budget, so this logs nothing and spends nothing. */
   onMove?: () => void;
+  /** §186: its feet are used up. The only thing on this menu that is counted. */
+  moveSpent?: boolean;
   /** Roll Stealth and hide, through the battlefield's own machinery. */
   onHide?: () => void;
   /** Arm a shove or a grapple; the next click on a combatant resolves the contest. */
@@ -124,12 +127,21 @@ export function MonsterCommandMenu({
     onRecharge(ability, rolled >= min, rolled);
   };
 
-  const item = (label: string, onPick: () => void, hint?: string, count?: number) => (
-    <button key={label} type="button" className="cmd-item" title={hint} onClick={onPick}>
-      {label}
-      {count !== undefined && <em>{count}</em>}
-    </button>
-  );
+  const item = (label: string, onPick: () => void, hint?: string, count?: number) => {
+    const spent = label === 'Move' && moveSpent;
+    return (
+      <button
+        key={label}
+        type="button"
+        className={`cmd-item${spent ? ' is-spent' : ''}`}
+        title={spent ? 'No movement left' : hint}
+        onClick={onPick}
+      >
+        {label}
+        {count !== undefined && <em>{count}</em>}
+      </button>
+    );
+  };
 
   /*
     §169: held fast, there is nothing on this menu to do. Said rather than

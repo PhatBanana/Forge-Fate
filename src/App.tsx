@@ -1,6 +1,7 @@
 import { adoptKeptRoom, publishKeptView, useKeptView } from './keep';
 import type { RelayConfig } from './sync';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { flush, onSaveTrouble, saveTrouble } from './persist';
 import type { SaveTrouble } from './persist';
 import { backupDueNow, downloadBackup } from './backup';
@@ -261,6 +262,37 @@ function readShare(): { build: Build | null; error: string | null } {
  * backwards for somebody. Two states, one of them pressed, has no such
  * ambiguity - and `aria-pressed` says which to a screen reader.
  */
+/**
+ * §186: on a phone the bar is one row, and everything but the way out folds
+ * behind a button that says which reading is up. On anything wider this draws
+ * nothing of its own: the button is hidden and the wrapper has no box.
+ */
+function GbarMore({ label, children }: { label?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  return (
+    <span className={`gbar-more${open ? ' is-open' : ''}`} ref={box}>
+      <button type="button" className="btn btn-sm gbar-more-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label ?? 'Display'} <span aria-hidden="true">▾</span>
+      </button>
+      <span className="gbar-more-body">{children}</span>
+    </span>
+  );
+}
+
 function ThemeToggle({
   choice,
   onChange,
@@ -1158,6 +1190,7 @@ export default function App() {
                 and sheet that §35's correction added - two buttons that each
                 went one way, replaced by one control that shows where you are
                 while it offers where else you could be. */}
+            <GbarMore label={tab === 'builder' || tab === 'sheet' ? VIEW_BUTTONS.find((b) => b.view === view)?.label : undefined}>
             {(tab === 'builder' || tab === 'sheet') && (
               <span className="gbar-views" role="group" aria-label="How to read this character">
                 {VIEW_BUTTONS.map((b) => (
@@ -1198,15 +1231,16 @@ export default function App() {
                     two controls doing the same trip. */}
               </>
             )}
+            {/* §78: the theme lived only on the title and setup screens, so
+                switching it from a desk screen meant a trip home. It rides
+                the bar every screen already wears. */}
+            <ThemeToggle choice={themeChoice} onChange={chooseTheme} />
+            </GbarMore>
             {(tab === 'builder' || tab === 'sheet') && (
               <button className="btn btn-sm" onClick={() => setTab('table')}>
                 Battle →
               </button>
             )}
-            {/* §78: the theme lived only on the title and setup screens, so
-                switching it from a desk screen meant a trip home. It rides
-                the bar every screen already wears. */}
-            <ThemeToggle choice={themeChoice} onChange={chooseTheme} />
           </span>
         </header>
       )}

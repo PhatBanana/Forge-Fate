@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { World } from '../board3d/world';
 import { canUseWebGl } from '../engine/gl/context';
 import { boundsOf, clampOrbit, fitOrbit, panOrbit, squaresPerPixel, turnTowards } from '../engine/orbit';
+import type { Bounds } from '../engine/orbit';
 import type { Orbit } from '../engine/orbit';
 import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
@@ -39,7 +40,8 @@ export interface Lens {
   zoom(by: number): void;
   turn(by: number): void;
   pan(right: number, up: number): void;
-  fit(): void;
+  /** All of the board, or this much of it. */
+  fit(on?: Bounds): void;
 }
 
 interface Board3DProps extends MapCoreProps {
@@ -139,11 +141,11 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
     [bounds, draw],
   );
 
-  const fit = useCallback(() => {
+  const fit = useCallback((on?: Bounds) => {
     const box = canvas.current?.getBoundingClientRect();
     if (!box?.height) return;
     const yaw = goal.current?.yaw ?? 0;
-    goal.current = fitOrbit(bounds(), box.width / box.height, yaw);
+    goal.current = fitOrbit(on ?? bounds(), box.width / box.height, yaw);
     draw();
   }, [bounds, draw]);
 

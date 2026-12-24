@@ -3,6 +3,9 @@ import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told }
 
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
+/** §186: added to a hit already made, so offered ahead of the next thing. */
+const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain']);
+
 /** What the free ones cost, when it is not feet. */
 const costs: Partial<Record<DeedOption['id'], string>> = {
   release: 'costs nothing',
@@ -25,6 +28,7 @@ export function SeatTurn({
   names,
   inside = [],
   onAimAt,
+  feet,
 }: {
   hand: SeatTurnHand;
   told: Told | null;
@@ -36,6 +40,8 @@ export function SeatTurn({
   inside?: string[];
   /** Put it where this one is, or point it at them. */
   onAimAt?: (id: string) => void;
+  /** Movement left, when it is known. */
+  feet?: number;
 }) {
   const { turn, option, spell, deed, item, way, limit, each, picks, ending, area, placed, wants } = hand;
   // The board's names have a friend's hit points after them.
@@ -158,16 +164,34 @@ export function SeatTurn({
       </button>
     );
   };
+  const offer = (one: DeedOption) =>
+    choice(one, costs[one.id] ?? (one.free ? 'movement' : ''), () =>
+      hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
+    );
+  const added = turn.deeds.filter((one) => ADDED.has(one.id));
+  const others = turn.deeds.filter((one) => !ADDED.has(one.id));
   return (
     <section className="seat-turn" aria-label="Your turn">
       {outcome}
+      <div className="seat-turn-top">
       <p className="seat-turn-ask">
         {turn.held
           ? `${turn.held}: you cannot act.`
           : `Action ${
               turn.left.action ? 'ready' : turn.swings ? `spent, ${turn.swings} more attack${turn.swings > 1 ? 's' : ''}` : 'spent'
             } · bonus action ${turn.left.bonus ? 'ready' : 'spent'}`}
+        {!turn.held && feet !== undefined && ` · ${feet} ft left`}
       </p>
+      <button className="btn seat-turn-end" disabled={busy} onClick={() => hand.arm({ kind: 'end' })}>
+        End turn
+      </button>
+      </div>
+      {added.length > 0 && (
+        <div className="seat-turn-list seat-turn-hit" role="group" aria-label="You hit">
+          <b>You hit</b>
+          {added.map(offer)}
+        </div>
+      )}
       {turn.attacks.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Attacks">
           {turn.attacks.map((one) => choice(one, '', () => hand.arm({ kind: 'attack', id: one.id })))}
@@ -182,13 +206,9 @@ export function SeatTurn({
           )}
         </div>
       )}
-      {turn.deeds.length > 0 && (
+      {others.length > 0 && (
         <div className="seat-turn-list" role="group" aria-label="Other actions">
-          {turn.deeds.map((one) =>
-            choice(one, costs[one.id] ?? (one.free ? 'movement' : ''), () =>
-              hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
-            ),
-          )}
+          {others.map(offer)}
         </div>
       )}
       {turn.items.length > 0 && (
@@ -203,9 +223,6 @@ export function SeatTurn({
           {turn.blocked!.filter((b) => b.why === why).map((b) => b.label).join(', ')}: {why}.
         </p>
       ))}
-      <button className="btn seat-turn-end" disabled={busy} onClick={() => hand.arm({ kind: 'end' })}>
-        End turn
-      </button>
     </section>
   );
 }

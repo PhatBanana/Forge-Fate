@@ -50,6 +50,7 @@ export function PendingBand({
   ctx,
   current,
   onGoTo,
+  onNext,
 }: {
   ctx: BuildContext;
   /**
@@ -60,6 +61,8 @@ export function PendingBand({
   current?: Section;
   /** Take me to the section that makes this choice. */
   onGoTo: (section: Section) => void;
+  /** §186: take me to the next thing still waiting, whatever section it is in. */
+  onNext: () => void;
 }) {
   const open = openChoicesBySection(ctx);
   const waiting = SECTIONS.filter((entry) => open[entry.id] > 0);
@@ -68,6 +71,12 @@ export function PendingBand({
   return (
     <nav className="flow-pending" aria-label="Sections of this character">
       <span className="flow-pending-count">{left === 0 ? 'all answered' : `${left} waiting`}</span>
+      {left > 0 && (
+        <button type="button" className="btn btn-sm btn-primary flow-pending-next" onClick={onNext}>
+          Next choice
+        </button>
+      )}
+      <span className="flow-pending-pills">
       {SECTIONS.map((entry) => {
         const count = open[entry.id];
         return (
@@ -95,6 +104,7 @@ export function PendingBand({
           </a>
         );
       })}
+      </span>
       <span
         className="flow-pending-dpr"
         title="Sustained damage per round, at this build's target AC"

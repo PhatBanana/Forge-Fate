@@ -20,6 +20,7 @@ import { describeIntent, intentFor } from '../seats';
 import type { Intent, Seat } from '../seats';
 import type { ArtPiece } from '../mapArt';
 import { keyOf } from '../terrain';
+import { movementLeft } from '../play';
 import type { PlayState } from '../play';
 import { lastRelayUrl } from '../sync';
 import { performRoll, rollOptionsFor } from '../seatRolls';
@@ -394,6 +395,7 @@ export function SeatTab({
           linkUp={linkUp}
           onStep={onStep}
           onAct={onAct}
+          feet={movementLeft(entry.play, ctx.speed.total)}
           refusal={refusal}
           talk={talk}
         />

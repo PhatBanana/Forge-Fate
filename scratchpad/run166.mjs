@@ -62,6 +62,8 @@ for (const theme of ['dark', 'light']) {
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /start the fight/i }).first().click();
+  // §186: it opens on the fight, and this one is spread over the map.
+  await page.getByRole('button', { name: 'Fit the whole map' }).click();
   await page.waitForTimeout(600);
 
   const bar = page.locator('.hud-aim-row');

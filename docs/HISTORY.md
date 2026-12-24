@@ -10396,3 +10396,44 @@ SRD 5.1 for 2014 and SRD 5.2 for 2024.
 
 Gates: `scratchpad/run185.mjs`, a warlock on a phone, one on the DM's menu, and a slashing
 group save on a raging barbarian. It misses on a natural 1, so a rare run wants repeating.
+
+## 186. The flow of a fight
+
+Nine changes from looking at the screens rather than the code, all of them about reaching the
+next thing to press.
+
+**A player's turn is pinned under the map on a phone.** Attacks and End turn were below the
+map and its controls, so every turn began with a scroll. They are a bar at the foot of the
+screen now, a row to each kind of thing, with the feet left beside the action. When the turn
+arrives the map is brought up above it, unless somebody is typing. The bar lets go while a
+text field has the keyboard. End turn sits beside the state of the turn on every screen.
+
+**A fight opens on the fight.** The DM's board opened on the whole map, which for a room in a
+corner was a corner. It closes in on the party, the rooms they stand in and any living
+monster within sixty feet of them, in all three views. Not on every monster: a stocked
+dungeon would frame as the dungeon. It is worked out from what is being drawn, so it cannot
+point at something the screen is keeping quiet about. After that the camera is the DM's, and
+follows whoever is up only once they leave the window, as it always has. Fight, or F, comes
+back to it.
+
+**The view controls are beside the board.** §34 floated them over the top left corner, which
+is where rooms start. The right-hand column already had the board's leave to be there.
+
+**A spent action dims what it paid for.** Dimmed and still pressable: the pip gives itself
+back, and a table with a ruling of its own should not have to argue with a menu. A swing still
+owed keeps Attack, Shove, Trip and Grapple lit. Monsters are not counted this way, because
+nothing records that one has acted. What a hit can add is in a strip of its own, on the DM's
+menu and in the seat.
+
+**An open drawer is clear.** The log covered the bottom of it and the hint covered its close
+button. Both stand to its right. On an upright tablet the board was centred behind the
+cockpit, and is above it now.
+
+**Smaller ones.** A monster's Run it is the main button on its turn. A seat's chat is one line
+until there is something in it, and a line that arrives while it is folded is read aloud from
+the bubble. On a phone the desk bar is one row with the rest behind a button, and the
+Builder's sections are one row that slides. The score bar is under a name rather than over
+it. Next choice goes to each waiting choice in turn.
+
+Gates: `scratchpad/run186.mjs`, a phone, a DM at a desk and on a tablet, and the Builder on a
+phone.

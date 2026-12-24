@@ -7,7 +7,7 @@ import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
 import { read, write } from '../persist';
 import type { MapCoreProps } from './mapContract';
-import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera } from '../engine/camera';
+import { MAX_SCALE, WHOLE_MAP, centreOn, clampCamera, frameOn } from '../engine/camera';
 import { isoProjection } from '../engine/iso';
 import type { Camera } from '../engine/camera';
 import { MAP_SIZES } from '../engine/dungeon';
@@ -43,11 +43,7 @@ function framing(known: Set<string> | null | undefined, width: number, height: n
   const at = [...known].map((key) => key.split(',').map(Number));
   const [x0, x1] = [Math.min(...at.map((s) => s[0])) - 1, Math.max(...at.map((s) => s[0])) + 2];
   const [y0, y1] = [Math.min(...at.map((s) => s[1])) - 1, Math.max(...at.map((s) => s[1])) + 2];
-  return clampCamera({
-    cx: (x0 + x1) / 2 / width,
-    cy: (y0 + y1) / 2 / height,
-    scale: Math.min(MAX_SCALE, width / (x1 - x0), height / (y1 - y0)),
-  });
+  return frameOn({ x0: 0, y0: 0, w: width, h: height }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
 }
 
 /**
@@ -70,6 +66,7 @@ export function SeatBoard({
   linkUp,
   onStep,
   onAct,
+  feet,
   refusal,
   talk,
 }: {
@@ -84,6 +81,8 @@ export function SeatBoard({
   onStep?: (ask: StepAsk) => void;
   /** §173: ask to attack, cast or end the turn. */
   onAct?: (ask: ActAsk) => void;
+  /** Movement they have left this turn. */
+  feet?: number;
   refusal: { why: string } | null;
   /** §172: absent where there is no table to point at. */
   talk?: TableTalkHandle;
@@ -159,6 +158,16 @@ export function SeatBoard({
     return out;
   }, [area, sight, party, token, extent]);
   const inside = area && placed ? caughtIn(sight, area, placed, combatantId!, board.tokens.filter((t) => t.kind === 'character' || !t.down)).map((t) => t.id) : [];
+
+  /* §186: on a phone the turn is pinned to the bottom of the screen, so the
+     map has to be what is above it. Not while they are typing. */
+  const boardBox = useRef<HTMLDivElement>(null);
+  const turnKey = turn?.key;
+  useEffect(() => {
+    if (!turnKey || !window.matchMedia?.('(max-width: 1099px)').matches) return;
+    if (document.activeElement?.matches('input, textarea, select')) return;
+    boardBox.current?.scrollIntoView({ block: 'start' });
+  }, [turnKey]);
 
   // Arrived, or moved by the DM: either way the question is over.
   useEffect(() => {
@@ -342,7 +351,7 @@ export function SeatBoard({
 
   return (
     <Panel title="The map">
-      <div className="seat-board">
+      <div className="seat-board" ref={boardBox}>
         {view === '3d' ? (
           <Board3D {...shown} lens={lens} />
         ) : view === 'tactical' ? (
@@ -420,6 +429,7 @@ export function SeatBoard({
           </span>
         )}
       </div>
+      <div className={`seat-dock${turn ? ' is-up' : ''}`}>
       <p className="seat-board-say" role="status">
         {note ?? hint}
       </p>
@@ -439,7 +449,9 @@ export function SeatBoard({
         names={Object.fromEntries(board.tokens.map((t) => [t.id, t.title]))}
         inside={inside}
         onAimAt={aimAt}
+        feet={feet}
       />
+      </div>
     </Panel>
   );
 }

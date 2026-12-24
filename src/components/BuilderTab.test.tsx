@@ -433,6 +433,22 @@ describe('what is still waiting', () => {
     expect(links.some((l) => l.className.includes('is-waiting'))).toBe(true);
   });
 
+  it('§186: goes to each waiting place in turn, and round again', async () => {
+    const user = userEvent.setup();
+    setup(fighter(5));
+    const next = within(rail()).getByRole('button', { name: 'Next choice' });
+    const seen: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      await user.click(next);
+      const row = document.querySelector('[data-choice] [aria-expanded="true"]')?.closest('[data-choice]');
+      seen.push(`${rail().querySelector('[aria-current]')!.getAttribute('href')} ${row?.getAttribute('data-choice') ?? ''}`);
+    }
+    const places = new Set(seen);
+    expect(places.size).toBeGreaterThan(2);
+    // Twelve presses over fewer places than that has come back to the first.
+    expect(seen.lastIndexOf(seen[places.size - 1])).toBeGreaterThan(places.size - 1);
+  });
+
   it('totals the same choices it lists', () => {
     // One source, `openChoicesBySection`, so the headline and the pills cannot
     // disagree - and this is what says so.

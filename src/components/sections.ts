@@ -275,6 +275,19 @@ export function waitingChoices(ctx: BuildContext): WaitingChoice[] {
 }
 
 /**
+ * §186: which row of the dense page answers a choice, by its `data-choice`.
+ * Undefined for the ones answered by fields that are always on the page.
+ */
+export function rowFor(id: string): string | undefined {
+  if (id.startsWith('option:')) return `class-option-${id.slice('option:'.length)}`;
+  if (id === 'skills' || id === 'expertise' || id === 'languages') return 'proficiencies';
+  if (id === 'cantrips' || id === 'spells' || id === 'prepared') return 'spells';
+  if (id === 'loadout') return 'defenses';
+  if (id === 'asi') return 'next-picks';
+  return undefined;
+}
+
+/**
  * How many choices each section is still waiting on.
  *
  * The two 2024-only ones were missing for a while, which meant a 2024 Fighter

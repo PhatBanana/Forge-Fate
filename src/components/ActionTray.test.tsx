@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CommandMenu } from './ActionTray';
 import { deriveBuild } from '../engine/character';
@@ -24,7 +24,12 @@ function setup(
   build: Build,
   initial: PlayState = emptyPlay(),
   slot: 'action' | 'bonus' = 'action',
-  extra: { silenced?: boolean; onStandUp?: { feet: number; act: () => void } } = {},
+  extra: {
+    silenced?: boolean;
+    onStandUp?: { feet: number; act: () => void };
+    onMoveCommand?: () => void;
+    onHit?: { label: string; act: () => void }[];
+  } = {},
 ) {
   let play = initial;
   let current = build;
@@ -442,5 +447,46 @@ describe('the menu of somebody who cannot act (§169)', () => {
     setup(fighter(), { ...emptyPlay(), conditions: ['stunned'] });
     expect(screen.getByText(/^Stunned: no actions/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Attack/ })).toBeNull();
+  });
+});
+
+describe('§186: what is left of a turn', () => {
+  const spentPlay = (swings: number, moved = 0): PlayState => {
+    const play = emptyPlay();
+    return { ...play, turn: { ...play.turn, action: true, swings, moved } };
+  };
+  const dimmed = (name: RegExp) => screen.getByRole('button', { name }).className.includes('is-spent');
+
+  it('dims what a spent action no longer pays for, and only that', () => {
+    setup(fighter(5), spentPlay(0), 'action', { onMoveCommand: vi.fn() });
+    expect(dimmed(/^Attack/)).toBe(true);
+    expect(dimmed(/^Dash/)).toBe(true);
+    expect(dimmed(/^Move/)).toBe(false);
+    expect(screen.getByText(/Action spent/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dash/ })).toBeEnabled();
+  });
+
+  it('leaves Attack lit while the action still owes a swing', () => {
+    setup(fighter(5), spentPlay(1), 'action', { onMoveCommand: vi.fn() });
+    expect(dimmed(/^Attack/)).toBe(false);
+    expect(dimmed(/^Dash/)).toBe(true);
+    expect(screen.getByText(/1 more attack\b/)).toBeInTheDocument();
+  });
+
+  it('dims Move when the feet are gone, and nothing on a fresh turn', () => {
+    setup(fighter(5), { ...spentPlay(0, 500), turn: { ...emptyPlay().turn, moved: 500 } }, 'action', { onMoveCommand: vi.fn() });
+    expect(dimmed(/^Move/)).toBe(true);
+    expect(dimmed(/^Attack/)).toBe(false);
+    expect(screen.queryByText(/Action spent/)).toBeNull();
+  });
+
+  it('sets what a hit can add apart from the rest, in a submenu too', async () => {
+    const user = userEvent.setup();
+    const act = vi.fn();
+    setup(fighter(5), spentPlay(1), 'action', { onHit: [{ label: 'Eldritch Smite 6d8', act }] });
+    await user.click(screen.getByRole('button', { name: /^Attack/ }));
+    const hit = screen.getByRole('group', { name: 'You hit' });
+    await user.click(within(hit).getByRole('button', { name: 'Eldritch Smite 6d8' }));
+    expect(act).toHaveBeenCalledOnce();
   });
 });

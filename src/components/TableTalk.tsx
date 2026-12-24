@@ -37,7 +37,8 @@ export function TableTalk({
   linkUp?: boolean;
 }) {
   const dm = talk.side === 'dm';
-  const [open, setOpen] = useState(true);
+  // §186: a log with nothing in it is a block of nothing on a phone.
+  const [open, setOpen] = useState(() => dm || talk.lines.some((line) => showsLine(line, talk.side, talk.me)));
   const [text, setText] = useState('');
   const [to, setTo] = useState('');
   const [whisper, setWhisper] = useState(false);
@@ -92,7 +93,7 @@ export function TableTalk({
         <summary>
           Chat{talk.unread > 0 && !open ? <b className="talk-badge">{talk.unread}</b> : null}
         </summary>
-        <div className="talk-log" ref={log} role="log" aria-live="polite" aria-label="Table chat" tabIndex={0}>
+        <div className={`talk-log${lines.length ? '' : ' is-empty'}`} ref={log} role="log" aria-live="polite" aria-label="Table chat" tabIndex={0}>
           {lines.map((line) => (
             <p key={line.id} className={line.secret ? 'is-secret' : line.to ? 'is-whisper' : ''}>
               <b>{line.by}</b>
@@ -277,10 +278,10 @@ export function TalkOverlay({ talk }: { talk: TableTalkHandle }) {
     <div className="talk-over">
       {shown && <RollCard key={shown.id} roll={shown} onClose={dismissRoll} />}
       {notice && showsLine(notice, talk.side, talk.me) && (
-        // In a seat the log is on the page and reads it out; this is the sighted copy.
+        // In a seat an open log reads it out itself; this is the sighted copy.
         <p
           className={`talk-bubble${notice.to ? ' is-whisper' : ''}`}
-          {...(talk.side === 'dm' ? { role: 'status' } : { 'aria-hidden': true })}
+          {...(talk.side === 'dm' || talk.unread ? { role: 'status' } : { 'aria-hidden': true })}
         >
           <b>{notice.by}</b>
           {notice.to && <i> (whisper)</i>}: {notice.text}
