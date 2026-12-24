@@ -55,6 +55,7 @@ export function MonsterCommandMenu({
   moveSpent = false,
   running,
   onRefund,
+  actionLost,
 }: {
   monster: Monster;
   combatant: MonsterCombatant;
@@ -74,6 +75,7 @@ export function MonsterCommandMenu({
   moveSpent?: boolean;
   running: boolean;
   onRefund: (slot: MonsterTurnSlot) => void;
+  actionLost?: 'action' | 'both';
   /** Roll Stealth and hide, through the battlefield's own machinery. */
   onHide?: (slot: MonsterTurnSlot) => void;
   /** Arm a shove or a grapple; the next click on a combatant resolves the contest. */
@@ -174,7 +176,7 @@ export function MonsterCommandMenu({
     start of a turn whether or not anybody can breathe it.
   */
   const held = cannotAct(combatant.conditions);
-  if (held) {
+  if (held || actionLost) {
     const walks = onMove && speedUnderConditions(1, combatant.conditions) > 0;
     const spent = announced.flatMap((ability) => {
       const usage = parseUsage(ability.usage);
@@ -182,10 +184,17 @@ export function MonsterCommandMenu({
     });
     return (
       <div className="cmd-menu" role="menu" aria-label={`${combatant.label}'s actions`}>
-        <p className="cmd-note">{held}: no actions, bonus actions or reactions.</p>
+        <p className="cmd-note">
+          {held ? `${held}: no actions, bonus actions or reactions.`
+            : actionLost === 'both' ? 'Stinking Cloud: no actions or bonus actions this turn.'
+            : 'Stinking Cloud: retching takes the action this turn.'}
+        </p>
         <div className="cmd-grid">
           {walks && item('Move', () => onMove(), 'It can still walk — it cannot do anything else', undefined, null)}
           {onReleaseGrapple && item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding', undefined, null)}
+          {!held && actionLost === 'action' && monster.bonusActions?.map((ability) =>
+            gate(ability).ok && item(ability.name, () => use(ability), ability.desc, undefined, 'bonusActionSpent'),
+          )}
           {spent.map(({ ability, min }) =>
             item(`${ability.name}: roll recharge`, () => rechargeRoll(ability, min), `${ability.usage} brings it back`, undefined, null),
           )}

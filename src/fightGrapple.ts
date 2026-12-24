@@ -26,6 +26,7 @@ import { grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor
 import { monsterMod } from './data/monsters';
 import type { FightView } from './fightFacts';
 import { movementLeftFor, speedOf, standUpCostFor } from './fightMovement';
+import { crossSpellZones } from './fightSpellZones';
 import { biteZone } from './fightZones';
 import { nothingHappened } from './fightEvents';
 import type { Resolution } from './fightEvents';
@@ -281,10 +282,11 @@ export function resolveGrab(
     `shoves ${them} back five feet${drop > 0 ? `, off a ${drop} ft drop` : ''}.`,
     enc,
     (r) => {
-      if (!dice) return r;
+      const crossed = crossSpellZones(view, r, target.id, [target.at!, to], rng).roster;
+      if (!dice) return crossed;
       let out = biteZone(
         view,
-        r,
+        crossed,
         target.id,
         {
           id: `fall-${target.id}`,

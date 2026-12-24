@@ -1,5 +1,6 @@
 import type { Combatant, EncounterState, Square } from './encounter';
 import type { Ability } from './types';
+import { zoneConditionOf } from './data/zoneConditions';
 
 
 /**
@@ -150,8 +151,18 @@ export interface ZoneEffect {
   surface?: SurfaceKind;
 }
 
+export interface ZoneConditionSource {
+  id: import('./data/zoneConditions').ZoneSpellId;
+  ruleset: import('./types').Ruleset;
+  by: string;
+  dc: number;
+  /** §201: Shared by entry and the turn edge when the spell says once. */
+  seen?: { turn: string; targets: string[] };
+}
+
 export interface Zone {
   id: string;
+  condition?: ZoneConditionSource;
   /** "Wall of fire", "Web" - whatever the DM calls it out loud. */
   label: string;
   shape: ZoneShape;
@@ -532,7 +543,7 @@ export function removeZone(encounter: EncounterState, id: string): EncounterStat
 export function tickZones(encounter: EncounterState): EncounterState {
   if (!encounter.zones?.length) return encounter;
   const zones = encounter.zones
-    .map((z) => (z.rounds === undefined ? z : { ...z, rounds: z.rounds - 1 }))
+    .map((z) => (z.rounds === undefined || (z.condition && encounter.combatants.some((c) => c.id === z.condition?.by)) ? z : { ...z, rounds: z.rounds - 1 }))
     .filter((z) => z.rounds === undefined || z.rounds > 0);
   return { ...encounter, zones: zones.length ? zones : undefined };
 }
@@ -584,6 +595,15 @@ function hydrateEffect(parsed: unknown): ZoneEffect | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+function hydrateCondition(raw: ZoneConditionSource | undefined): ZoneConditionSource | undefined {
+  if (!raw || (raw.ruleset !== '2014' && raw.ruleset !== '2024') || typeof raw.by !== 'string' ||
+      !Number.isFinite(raw.dc) || !zoneConditionOf(raw.id, raw.ruleset)) return undefined;
+  const seen = raw.seen;
+  return { id: raw.id, ruleset: raw.ruleset, by: raw.by, dc: raw.dc,
+    ...(typeof seen?.turn === 'string' && Array.isArray(seen.targets) && seen.targets.every((id) => typeof id === 'string')
+      ? { seen } : {}) };
+}
+
 /** Stored zones, made safe to render - the start-up discipline. */
 export function hydrateZones(parsed: unknown): Zone[] | undefined {
   if (!Array.isArray(parsed)) return undefined;
@@ -605,6 +625,6 @@ export function hydrateZones(parsed: unknown): Zone[] | undefined {
         Number.isFinite(zone.tint)
       );
     })
-    .map((zone) => ({ ...zone, effect: hydrateEffect(zone.effect) }));
+    .map((zone) => ({ ...zone, condition: hydrateCondition(zone.condition), effect: hydrateEffect(zone.effect) }));
   return zones.length ? zones : undefined;
 }

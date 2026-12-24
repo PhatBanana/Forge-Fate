@@ -20,6 +20,7 @@ import { lineOfSight } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
 import { preferredReach, strikeOfLine } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from './casting';
+import { placeSpellZone } from './fightSpellZones';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
 import { frenzyAttack, frenzyStrike, strikeFor } from './rage';
@@ -84,7 +85,7 @@ const feetOf = (spell: Spell): number => {
 /** §176: the ground this one is put on. What is thrown at somebody is still
     thrown at somebody, whatever it does where it lands. */
 const groundFor = ({ effect, area }: Casting, spell: Spell): GroundOption | null => {
-  if (!area || effect.kind !== 'save') return null;
+  if (!area || !['save', 'hp', 'zone'].includes(effect.kind)) return null;
   const range = feetOf(spell);
   return { ...area, ...(Number.isFinite(range) ? { range } : {}) };
 };
@@ -95,12 +96,16 @@ const groundFor = ({ effect, area }: Casting, spell: Spell): GroundOption | null
  * grid cannot draw. Those have damage and no count.
  */
 function picksOf({ effect, area }: Casting): number | null {
-  if (area && effect.kind !== 'strikes') return effect.kind === 'save' ? 1 : null;
+  if (area && effect.kind !== 'strikes') return ['save', 'hp', 'zone'].includes(effect.kind) ? 1 : null;
   switch (effect.kind) {
     case 'strikes':
       return effect.strikes.length;
     case 'sure':
       return effect.times;
+    case 'hp':
+      return effect.rule.word === 'divine' ? Infinity : 1;
+    case 'zone':
+      return null;
     case 'heal':
       return effect.targets;
     case 'save':
@@ -345,6 +350,7 @@ export function takeAct(
   const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
   let roster = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
 
+  if (effect.kind === 'zone') return { why: 'Place that spell on the map.' };
   if (effect.kind === 'strikes') {
     effect.strikes.forEach((strike, i) => {
       roster = strikesInto(now(view, roster), field, roster, who, [strike], targets[i], { tell }, rng);
@@ -406,14 +412,18 @@ function layGround(
   const who = { name: combatantName(me, view.roster), id: me.id };
   const spell = spellOf(ctx, option.id);
   const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
-  if (effect.kind !== 'save') return { why: 'You cannot do that now.' };
+  if (effect.kind !== 'save' && effect.kind !== 'hp' && effect.kind !== 'zone') return { why: 'You cannot do that now.' };
   const caught = caughtIn(field.sight, area, placed, me.id, view.encounter.combatants).filter((c) =>
     c.kind === 'monster' ? c.hp > 0 : mendable(view, c),
   );
   const seen = new Set(caught.filter((c) => isKnownTo(c, field.visible)).map((c) => c.id));
   const lines: string[] = [];
   const paid = payInto(view, { ctx, entry, who: who.name }, spell, way, rng);
-  const roster = arrive(
+  const ids = caught.map((c) => c.id);
+  const roster = effect.kind === 'zone'
+    ? placeSpellZone(view, paid, who.id, spell.name, effect, placed, ids, rng,
+        (line, about) => void (about && seen.has(about) && lines.push(line)))
+    : arrive(
     now(view, paid),
     paid,
     {
@@ -425,7 +435,7 @@ function layGround(
       // Said the same whether it caught nobody or somebody they cannot see.
       tell: (line, about) => void (about && seen.has(about) && lines.push(line)),
     },
-    caught.map((c) => c.id),
+    ids,
     rng,
   );
   return {

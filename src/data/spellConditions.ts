@@ -11,14 +11,11 @@ import type { Spell } from './spells';
  * Only conditions the app has are here, and only where casting the spell is
  * what brings the save on. Left out on purpose:
  *
- * - Web, Sleet Storm, Stinking Cloud: ground that asks when you walk into it.
  * - Command, Confusion, Slow, Banishment: what they do is not a condition.
- * - Power Word Stun, Divine Word, and 2014's Sleep and Color Spray: they go by
- *   hit points rather than, or as well as, by a save.
  * - Ensnaring Strike, Ray of Sickness: they ride on a hit.
  *
  * What is left to the table is what the map cannot see: shaking a sleeper
- * awake, tearing free of the vines, running out of sight of the thing you fear,
+ * awake, tearing free of the vines,
  * walking where Compulsion points.
  *
  * Every row is checked against its own edition's text in
@@ -41,6 +38,8 @@ export interface Inflicts {
   morePerSlot?: true;
   /** They save again at this edge of each of their turns, and a pass ends it. */
   repeat?: 'start' | 'end';
+  /** §201: Fear only asks again from behind cover that breaks sight. */
+  repeatOutOfSight?: true;
   /** What failing that later save costs. */
   hurts?: { dice: string; type: string; perSlot?: string };
   /** It takes this many passes or failures to settle, rather than one pass. */
@@ -93,7 +92,7 @@ const BOTH: Record<string, Inflicts> = {
     repeat: 'end', morePerSlot: true,
   },
   'hold-person': { save: 'wis', conditions: ['paralyzed'], only: 'humanoid', repeat: 'end', morePerSlot: true },
-  fear: { save: 'wis', conditions: ['frightened'] },
+  fear: { save: 'wis', conditions: ['frightened'], repeatOutOfSight: true },
   'hypnotic-pattern': { save: 'wis', conditions: ['charmed', 'incapacitated'], together: true, rooted: true, onDamage: 'ends' },
   'dominate-beast': { ...DOMINATE, only: 'beast', longerFrom: 9 },
   'dominate-person': { ...DOMINATE, only: 'humanoid', longerFrom: 6 },
@@ -145,7 +144,6 @@ const ONLY_2024: Record<string, Inflicts> = {
   suggestion: { save: 'wis', conditions: ['charmed'], onDamage: 'ends' },
   'charm-monster': { save: 'wis', conditions: ['charmed'], wary: true, onDamage: 'ends', morePerSlot: true },
   compulsion: { save: 'wis', conditions: ['charmed'], targets: Infinity },
-  'evards-black-tentacles': { save: 'str', conditions: ['restrained'] },
   contagion: { save: 'con', conditions: ['poisoned'], repeat: 'end', need: 3 },
   'hold-monster': { save: 'wis', conditions: ['paralyzed'], repeat: 'end', morePerSlot: true },
   eyebite: {

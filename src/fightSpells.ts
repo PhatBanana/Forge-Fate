@@ -17,6 +17,7 @@ import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
 import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
+import { landHitPointSpell } from './fightHitPointSpells';
 
 /**
  * §166: a spell arriving.
@@ -36,13 +37,16 @@ import type { Cover } from './engine/sight';
  */
 
 /** Everything but the strikes, which have a resolver of their own. */
-export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>;
+export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>
+  | { kind: 'hp'; rule: import('./data/hitPointSpells').HitPointSpell };
+
+export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number };
 
 /** A casting on its way to the battle screen, before anybody is chosen. */
 export interface Casting {
   /** "Fireball", "Fire Breath". */
   label: string;
-  effect: SpellEffect;
+  effect: Extract<SpellEffect, { kind: 'strikes' }> | ArrivingEffect | ZoneCasting;
   /** False for a breath weapon, which Magic Resistance does not answer. */
   spell: boolean;
   /** The ground it covers; `self` when that ground starts at the caster. */
@@ -128,6 +132,8 @@ export function arrive(
   if (spell) roster = targetIds.reduce((r, id) => shatter(view, r, id), roster);
   const targets = targetIds.flatMap((id) => standing(roster, id) ?? []);
   if (!targets.length) return say(roster, `${by.name} — ${label} catches nobody.`);
+
+  if (effect.kind === 'hp') return landHitPointSpell(view, roster, { by, label, effect, spell, tell }, targets, rng);
 
   if (effect.kind === 'heal') {
     const parsed = parseNotation(effect.dice);

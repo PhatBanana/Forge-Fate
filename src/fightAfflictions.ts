@@ -15,6 +15,10 @@ import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
 import { rollSave, saveOddsFor } from './fightSaves';
+import { canSeeFrom } from './fightSight';
+import type { SightContext } from './engine/sight';
+import { inZone } from './zones';
+import { zoneConditionOf } from './data/zoneConditions';
 
 /**
  * §167: a condition a spell put on somebody, and everything that takes it off.
@@ -103,7 +107,7 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
 }
 
 /** Which of its conditions can land on this one at all. */
-function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'conditions' | 'together'>): string[] {
+export function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'conditions' | 'together'>): string[] {
   if (c.kind !== 'monster') {
     const ctx = ragingAs(view, c);
     const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play;
@@ -155,10 +159,14 @@ export function afflict(
   view: FightView,
   roster: Roster,
   target: Combatant,
-  { by, label, dc, spell, hold }: { by: string; label: string; dc: number; spell: boolean; hold: SpellHold },
+  { by, label, dc, spell, hold, zone, noAction, untilTurnEnd }: {
+    by: string; label: string; dc: number; spell: boolean; hold: SpellHold;
+    zone?: Affliction['zone']; noAction?: Affliction['noAction']; untilTurnEnd?: true;
+  },
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
-  if (!landed.length) return { roster, landed };
+  const onlyRider = !hold.conditions.length && (hold.rooted || noAction);
+  if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
   let out = applyConditions(view, roster, target, landed, by);
   // What they already had from something else is not this spell's to take off.
@@ -166,7 +174,8 @@ export function afflict(
   // when the last of them does.
   const spells = afflictionsIn(roster).filter((a) => a.on === target.id).flatMap((a) => a.conditions);
   const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id)));
-  if (!mine.length) return { roster: out, landed };
+  // A timed rider can still apply when the condition was already present.
+  if (!mine.length && !onlyRider && !noAction) return { roster: out, landed };
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
@@ -188,6 +197,9 @@ export function afflict(
     passes: 0,
     fails: 0,
     ...(hold.repeat ? { repeat: hold.repeat } : {}),
+    ...(hold.repeatOutOfSight ? { repeatOutOfSight: true as const } : {}),
+    ...(zone ? { zone } : {}),
+    ...(noAction ? { noAction } : {}),
     ...(hold.hurts ? { hurts: { dice: hold.hurts.dice, type: hold.hurts.type } } : {}),
     ...(hold.need ? { need: hold.need } : {}),
     ...(hold.worsens ? { worsens: hold.worsens } : {}),
@@ -197,7 +209,7 @@ export function afflict(
     ...(hold.brittle ? { brittle: true as const } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),
-    ...(clock ? { clock } : {}),
+    ...(untilTurnEnd ? { clock: { at: 'end' as const, left: 1 } } : clock ? { clock } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
   return { roster: withAfflictions(out, [...afflictionsIn(out), made]), landed };
@@ -216,6 +228,7 @@ function end(view: FightView, roster: Roster, a: Affliction, why: string): Roste
     if (!other) off.push(id);
   }
   const name = combatantName(c, out);
+  if (!a.conditions.length) return say(out, `${a.label} lets go of ${name} — ${why}.`);
   return say(
     out,
     off.length
@@ -287,14 +300,22 @@ export function turnEdge(
   id: string,
   edge: 'start' | 'end',
   rng: Rng,
+  sight?: SightContext,
 ): Roster {
   let out = roster;
+  const enc = activeEncounter(out);
+  if (edge === 'start' && enc.zones?.some((z) => z.condition?.by === id && z.rounds !== undefined)) {
+    const zones = enc.zones.flatMap((z) =>
+      z.condition?.by !== id || z.rounds === undefined ? [z] : z.rounds > 1 ? [{ ...z, rounds: z.rounds - 1 }] : [],
+    );
+    out = updateEncounter(out, { ...enc, zones: zones.length ? zones : undefined });
+  }
   for (const { id: which } of afflictionsIn(roster)) {
     const a = afflictionsIn(out).find((x) => x.id === which);
     if (!a) continue;
     // Whoever cast it keeps its time. When they have left the fight, the
     // creature it is on does, or a minute would never be up.
-    if ((find(out, a.by) ? a.by : a.on) === id && a.clock?.at === edge) {
+    if ((a.noAction || !find(out, a.by) ? a.on : a.by) === id && a.clock?.at === edge) {
       if (a.clock.left <= 1) {
         const c = find(out, a.on);
         if (a.lasting && !a.repeat && c) {
@@ -310,8 +331,12 @@ export function turnEdge(
       out = withAfflictions(out, afflictionsIn(out).map((x) => (x.id === which ? ticked : x)));
     }
     const fresh = afflictionsIn(out).find((x) => x.id === which)!;
-    if (fresh.on === id && fresh.repeat === edge) {
-      const c = find(out, id);
+    if (fresh.on !== id) continue;
+    const c = find(out, id);
+    const caster = fresh.repeatOutOfSight ? find(out, fresh.by) : undefined;
+    const outOfSight = edge === 'end' && sight && c?.at && caster?.at &&
+      !canSeeFrom(now(view, out), sight, c)(caster.id);
+    if (fresh.repeat === edge || outOfSight) {
       // Nobody rolls for a corpse.
       if (c && (c.kind === 'character' || hpNowIn(now(view, out), out, c) > 0)) {
         out = saveAgain(view, out, fresh, rng);
@@ -352,7 +377,7 @@ function freeTheGone(view: FightView, before: Roster, after: Roster): Roster {
 }
 
 /** Whether whoever cast it is still in any state to hold it. */
-function isHeld(view: FightView, roster: Roster, a: Affliction): boolean {
+function isHeld(view: FightView, roster: Roster, a: Pick<Affliction, 'by' | 'label'>): boolean {
   const caster = find(roster, a.by);
   if (!caster || hpNowIn(now(view, roster), roster, caster) <= 0) return false;
   if (conditionsOf(now(view, roster), caster).some((id) => INCAPACITATING.includes(id))) return false;
@@ -362,23 +387,41 @@ function isHeld(view: FightView, roster: Roster, a: Affliction): boolean {
   );
 }
 
+/** A concentration lost before another zone's bite cannot give it one last turn. */
+export function settleSpellZones(view: FightView, roster: Roster): Roster {
+  const enc = activeEncounter(roster);
+  const zones = enc.zones?.filter((z) => !z.condition ||
+    !zoneConditionOf(z.condition.id, z.condition.ruleset)?.concentration ||
+    isHeld(view, roster, { by: z.condition.by, label: z.label }),
+  );
+  return zones && zones.length !== enc.zones?.length
+    ? updateEncounter(roster, { ...enc, zones: zones.length ? zones : undefined }) : roster;
+}
+
 /** After any write: what the change has ended. */
 export function settleAfflictions(view: FightView, before: Roster, after: Roster, rng: Rng): Roster {
   const old = new Set(afflictionsIn(before).map((a) => a.id));
-  let out = freeTheGone(view, before, after);
+  let out = settleSpellZones(view, freeTheGone(view, before, after));
   for (const { id } of afflictionsIn(after)) {
     const a = afflictionsIn(out).find((x) => x.id === id);
     if (!a) continue;
     const c = find(out, a.on);
     // The creature left, or somebody took the condition off by hand.
     const still = c ? conditionsOf(now(view, out), c).filter((x) => a.conditions.includes(x)) : [];
-    if (!still.length) {
+    if (!c || (a.conditions.length > 0 && !still.length)) {
       out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id));
       continue;
     }
     if (a.together && !still.includes(a.conditions[0])) {
       out = end(view, out, { ...a, conditions: still }, `no longer ${says(a.conditions[0])}`);
       continue;
+    }
+    if (a.zone) {
+      const zone = activeEncounter(out).zones?.find((z) => z.id === a.zone?.id);
+      if (!zone || (a.zone.whileInside && (!c?.at || !inZone(zone, c.at)))) {
+        out = end(view, out, a, zone ? 'left the area' : 'the area is gone');
+        continue;
+      }
     }
     if (a.concentration && !isHeld(view, out, a)) {
       out = end(view, out, a, 'concentration ended');

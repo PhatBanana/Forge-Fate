@@ -197,6 +197,8 @@ export function placeZone(zones: Zone[], incoming: Zone): SurfaceOutcome {
           label: preset.label,
           rounds: preset.rounds,
           effect: preset.effect,
+          // §201: what the spell asked of people burned with it.
+          condition: undefined,
         });
         continue;
       }

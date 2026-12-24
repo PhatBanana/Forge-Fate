@@ -7,11 +7,11 @@ import { chromium } from 'playwright-core';
   the DM says no and then yes, and the first phone finds its chair gone.
 
   Serve the build first:
-    npx vite preview --port 4212
+    npx vite preview --port 4180
 */
 const EXE = process.env.CHROME ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
-const BASE = 'http://localhost:4212';
-const PORT = 4312;
+const BASE = `http://localhost:${process.env.BASE_PORT ?? 4180}`;
+const PORT = 4391;
 const problems = [];
 const say = (ok, what) => { console.log(`${ok ? '  ok ' : ' FAIL'}  ${what}`); if (!ok) problems.push(what); };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
