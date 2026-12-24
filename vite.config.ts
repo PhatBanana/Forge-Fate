@@ -70,6 +70,8 @@ export default defineConfig({
           `vendor` is React, for the same reason and more so.
         */
         manualChunks: (id: string) => {
+          // §171: the 3D library is fetched by the 3D board and nobody else.
+          if (/\/node_modules\/three\//.test(id)) return 'three';
           if (id.includes('/node_modules/')) return 'vendor';
           /*
             Four SRD fixtures are excluded before the `data` rule can claim them.

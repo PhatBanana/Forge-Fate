@@ -31,6 +31,15 @@ export interface MapZone {
   ghost?: boolean;
 }
 
+/** Somebody pointing at a square (§172): a ring that spreads and fades. */
+export interface MapPing {
+  /** Unique per ping, so pointing at the same square twice is two rings. */
+  id: string;
+  at: Square;
+  /** Who pointed, written beside it. */
+  by: string;
+}
+
 /** What every projection of the battlefield answers. */
 export interface MapCoreProps {
   dungeon: Dungeon;
@@ -64,6 +73,9 @@ export interface MapCoreProps {
   /** Fog of war: what the party sees now, and what it has seen before.
       Squares in neither set are dark; explored-but-unseen are dim. */
   fog?: { visible: Set<string>; explored: Set<string> } | null;
+  /** Squares being pointed at right now. The caller drops them when they
+      have had their few seconds; a renderer only draws what it is given. */
+  pings?: MapPing[];
   /** How dark each square is, by key - only the ones that are not
       bright. Under the fog: the fog is what the party knows, the gloom
       is what is there. */
