@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Panel } from './shared';
 import { PlayCard } from './PlayCard';
 import { SeatBoard } from './SeatBoard';
+import { SeatReaction } from './SeatReaction';
 import { TableTalk } from './TableTalk';
 import type { TableTalkHandle } from './useTableTalk';
 import { PlanComposer } from './PlanComposer';
@@ -343,6 +344,9 @@ export function SeatTab({
   return (
     <div className={`stack seat${board ? ' has-board' : ''}`}>
       {offline}
+      {board?.asks && onAct && (
+        <SeatReaction asks={board.asks} told={board.told} rosterId={entry.id} linkUp={linkUp} refusal={refusal} onAct={onAct} />
+      )}
       <Panel title={name} subtitle="Your seat at the table.">
         <p className={`seat-status${away === 0 ? ' is-up' : ''}`}>{status}</p>
         {running && encounter.round > 0 && (

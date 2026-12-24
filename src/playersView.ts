@@ -11,7 +11,7 @@ import type { FightView } from './fightFacts';
 import { walkPlanFor } from './fightMovement';
 import type { WalkPlan } from './fightMovement';
 import { eyesOf } from './fightSight';
-import { currentCombatant, isRunning, sortCombatants } from './encounter';
+import { currentCombatant, isRunning, sortCombatants, turnKeyOf } from './encounter';
 import type { Combatant, EncounterState, Square } from './encounter';
 import type { Roster } from './storage';
 import { waysHere } from './ways';
@@ -24,6 +24,8 @@ import { mapNameOf } from './mapArt';
 import type { FoundArt } from './mapArt';
 import { readTold, readTurn } from './seatTurn';
 import type { SeatTurn, Told } from './seatTurn';
+import { forSeats, readQuestions } from './seatReactions';
+import type { Question, SeatQuestion } from './seatReactions';
 
 /**
  * §170: the fight as the players may know it.
@@ -71,6 +73,8 @@ export interface PlayersBoard {
   turn?: SeatTurn | null;
   /** §173: what the last thing a player asked for came to, while that turn lasts. */
   told?: Told | null;
+  /** §196: reactions somebody is being asked about on another's turn. */
+  asks?: SeatQuestion[];
 }
 
 export interface Step {
@@ -336,6 +340,7 @@ export function playersView({
   secret,
   turn = null,
   told = null,
+  asks = null,
 }: {
   view: FightView;
   /** The true ground, secret rooms already out. */
@@ -351,6 +356,7 @@ export function playersView({
   secret?: ReadonlySet<string>;
   turn?: SeatTurn | null;
   told?: Told | null;
+  asks?: Question[] | null;
 }): PlayersView {
   const { encounter, roster } = view;
   const { width, height } = sight.dungeon;
@@ -431,7 +437,10 @@ export function playersView({
         : null,
       moves,
       turn: moves ? turn : null,
-      told: told && told.turn === turn?.key ? told : null,
+      /* §196: a reaction is told on a monster's turn, whose key would name a
+         monster they may not know of. */
+      told: told && told.turn === turnKeyOf(encounter) ? { ...told, turn: turn?.key ?? told.id } : null,
+      ...(moves && asks?.length && { asks: forSeats(asks) }),
     },
   };
 }
@@ -535,6 +544,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     ...(isText(raw.art) && { art: raw.art }),
     turn: readTurn(raw.turn),
     told: readTold(raw.told),
+    asks: readQuestions(raw.asks),
   };
 }
 

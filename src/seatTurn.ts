@@ -113,13 +113,15 @@ export type Act =
   | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square }
   | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
   | { type: 'use'; itemId: string; target: string }
+  /** §196: on somebody else's turn, so it names the question and not a turn. */
+  | { type: 'react'; question: string; take: boolean }
   | { type: 'end' };
 
 export interface ActAsk {
   rosterId: string;
   /** Made fresh for each tap, so the same one arriving twice is done once. */
   id: string;
-  /** The `SeatTurn.key` it was made from. */
+  /** The `SeatTurn.key` it was made from, or for a reaction the question's id. */
   turn: string;
   act: Act;
 }
@@ -130,6 +132,8 @@ export interface Told {
   id: string;
   turn: string;
   lines: string[];
+  /** §196: the questions it came of, when somebody was asked on another's turn. */
+  asked?: string[];
 }
 
 // ----------------------------------------------------------- off the wire
@@ -157,6 +161,8 @@ function isAct(v: unknown): v is Act {
       return isDeed(v.deed) && orNone(v.target, isId);
     case 'use':
       return isId(v.itemId) && isId(v.target);
+    case 'react':
+      return isId(v.question) && typeof v.take === 'boolean';
     case 'end':
       return true;
     default:
@@ -224,5 +230,5 @@ export function readTurn(v: unknown): SeatTurn | null {
 
 export const readTold = (v: unknown): Told | null =>
   isObject(v) && isId(v.id) && isId(v.turn) && Array.isArray(v.lines)
-    ? { id: v.id, turn: v.turn, lines: v.lines.filter(isText) }
+    ? { id: v.id, turn: v.turn, lines: v.lines.filter(isText), ...(isIds(v.asked) ? { asked: v.asked } : {}) }
     : null;

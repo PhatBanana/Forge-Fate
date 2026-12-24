@@ -262,7 +262,7 @@ export interface Done {
 export function takeAct(
   view: FightView,
   field: Field,
-  ask: Pick<ActAsk, 'rosterId'> & { act: Exclude<Act, { type: 'end' }> },
+  ask: Pick<ActAsk, 'rosterId'> & { act: Exclude<Act, { type: 'end' | 'react' }> },
   rng: Rng = defaultRng,
 ): Done | { why: string } {
   const turn = turnFor(view, field);
