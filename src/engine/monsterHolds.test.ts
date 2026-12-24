@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import type { Monster } from '../data/monsters';
+import { CONDITIONS_BY_ID } from '../data/conditions';
+import { onHitOf, onHitSpells } from '../data/spellConditions';
+import m2014 from '../data/srd/srd-2014-monsters.json';
+import m2024 from '../data/srd/srd-2024-monsters.json';
+import text2014 from '../data/srd/srd-2014-text.json';
+import text2024 from '../data/srd/srd-2024-text.json';
+import type { Ruleset } from '../types';
+import { riderOf, saveRiderOf } from './monsterHolds';
+import type { Rider } from './spellEffects';
+
+/** §200: the parser against every stat block in both SRDs. */
+const EDITIONS: Ruleset[] = ['2014', '2024'];
+const bestiary = {
+  '2014': (m2014 as unknown as { records: Monster[] }).records,
+  '2024': (m2024 as unknown as { records: Monster[] }).records,
+};
+
+const NAMES_A_CONDITION =
+  /\b(blinded|charmed|deafened|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/i;
+
+const abilities = EDITIONS.flatMap((ruleset) =>
+  bestiary[ruleset].flatMap((m) =>
+    [...m.actions, ...(m.bonusActions ?? []), ...(m.legendary ?? []), ...(m.reactions ?? [])].map((ability) => ({
+      ruleset,
+      name: `${ruleset} ${m.name} | ${ability.name}`,
+      ability,
+      hit: ability.toHit !== undefined,
+      read: (ability.toHit !== undefined ? riderOf(ability) : saveRiderOf(ability)) as Rider | null,
+    })),
+  ),
+);
+
+const named = (name: string) => {
+  const found = abilities.find((a) => a.name === name);
+  if (!found) throw new Error(`no ability ${name}`);
+  return found;
+};
+
+/** One read on one line, so that a change to any of them shows in a diff. */
+const line = ({ name, read }: { name: string; read: Rider | null }) => {
+  const { conditions, concentration: _, save, ...rest } = read!.hold;
+  const said = read!.dc === undefined ? 'no save' : `DC ${read!.dc} ${save}`;
+  const more = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
+  return `${name}: ${conditions.join('+')}, ${said}${more}`;
+};
+
+describe('the conditions read off monster stat blocks', () => {
+  it('pins how many are read and how many are left to the DM', () => {
+    const counted = Object.fromEntries(
+      EDITIONS.flatMap((ruleset) =>
+        [true, false].map((hit) => {
+          const mine = abilities.filter(
+            (a) => a.ruleset === ruleset && a.hit === hit && NAMES_A_CONDITION.test(a.ability.desc ?? ''),
+          );
+          const read = mine.filter((a) => a.read).length;
+          return [`${ruleset} ${hit ? 'attacks' : 'save attacks'}`, { read, left: mine.length - read }];
+        }),
+      ),
+    );
+    expect(counted).toEqual({
+      '2014 attacks': { read: 47, left: 28 },
+      '2014 save attacks': { read: 35, left: 63 },
+      '2024 attacks': { read: 65, left: 31 },
+      '2024 save attacks': { read: 58, left: 42 },
+    });
+  });
+
+  it('reads each of them as it did when it was checked by eye', () => {
+    expect(abilities.filter((a) => a.read).map(line).sort()).toMatchSnapshot();
+  });
+
+  it('only ever says what the words say', () => {
+    const wrong = abilities.flatMap(({ name, read, ability }) => {
+      if (!read) return [];
+      const desc = (ability.desc ?? '').toLowerCase();
+      const all = [...read.hold.conditions, ...(read.hold.worsens ?? [])];
+      const bad = all.filter((id) => !CONDITIONS_BY_ID[id] || !desc.includes(id));
+      if (read.dc !== undefined && !desc.includes(`dc ${read.dc}`)) bad.push(`DC ${read.dc}`);
+      if (read.hold.escape && !desc.includes(`escape dc ${read.hold.escape}`)) bad.push('escape DC');
+      return bad.length ? [`${name}: ${bad.join()}`] : [];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('reads a ghoul in both editions, elves and all', () => {
+    expect(named('2014 Ghoul | Claws').read).toEqual({
+      dc: 10,
+      hold: { conditions: ['paralyzed'], spares: ['elf', 'undead'], rounds: 10, repeat: 'end', save: 'con', concentration: false },
+    });
+    expect(named('2024 Ghoul | Claw').read).toEqual({
+      dc: 10,
+      hold: { conditions: ['paralyzed'], spares: ['undead', 'elf'], theirs: true, save: 'con', concentration: false },
+    });
+  });
+
+  it('reads two saves deep', () => {
+    expect(named('2014 Cockatrice | Bite').read?.hold).toMatchObject({ need: 1, worsens: ['petrified'] });
+    expect(named('2024 Adult Silver Dragon | Paralyzing Breath').read?.hold).toMatchObject({
+      conditions: ['incapacitated'],
+      worsens: ['paralyzed'],
+      after: { repeat: 'end', rounds: 10 },
+    });
+    expect(named('2024 Brass Dragon Wyrmling | Sleep Breath').read?.hold).toMatchObject({
+      worsens: ['unconscious'],
+      after: { rounds: 10, onDamage: 'ends' },
+    });
+  });
+
+  it('leaves to the DM what it cannot be sure of', () => {
+    for (const name of [
+      '2014 Drow | Hand Crossbow', // worse if the save fails by five
+      '2014 Giant Spider | Bite', // only at 0 hit points
+      '2014 Death Dog | Bite', // a disease
+      '2014 Mummy | Dreadful Glare', // worse if the save fails by five
+      '2014 Harpy | Luring Song',
+      '2014 Tarrasque | Frightful Presence', // disadvantage if in sight
+      '2024 Boar | Gore', // only after a charge
+      '2024 Mimic | Pseudopod', // escaping it is harder than the number
+      '2024 Giant Frog | Swallow',
+      '2024 Elephant | Trample', // needs them prone already
+    ]) {
+      expect(named(name).read, name).toBeNull();
+    }
+  });
+
+  it('refuses a sentence it has not been taught, and a number that disagrees', () => {
+    const claws = named('2014 Ghoul | Claws').ability;
+    expect(riderOf({ ...claws, desc: `${claws.desc} It also turns them inside out.` })).toBeNull();
+    const roar = named('2024 Lion | Roar').ability;
+    expect(saveRiderOf({ ...roar, save: { ...roar.save!, dc: roar.save!.dc + 1 } })).toBeNull();
+  });
+});
+
+/** The spells that hit and leave something behind, straight from their text. */
+describe('the conditions a spell attack brings', () => {
+  const words = {
+    '2014': (text2014 as unknown as { records: { spells: Record<string, string[]> } }).records.spells,
+    '2024': (text2024 as unknown as { records: { spells: Record<string, string[]> } }).records.spells,
+  };
+
+  it('has exactly the ones each SRD describes', () => {
+    for (const ruleset of EDITIONS) {
+      const said = Object.entries(words[ruleset]).flatMap(([key, prose]) => {
+        const found = /On a hit, [^.]*\bhas the (\w+) condition until the (start|end) of your next turn/.exec(prose.join(' '));
+        return found
+          ? [[key.replace(/ /g, '-'), { conditions: [found[1].toLowerCase()], lasts: `your next turn ${found[2]}s` }]]
+          : [];
+      });
+      const ours = onHitSpells(ruleset).map((id) => [id, onHitOf({ id }, ruleset)]);
+      expect(Object.fromEntries(ours), ruleset).toEqual(Object.fromEntries(said));
+    }
+  });
+});

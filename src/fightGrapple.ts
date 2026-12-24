@@ -331,8 +331,12 @@ export function escapeGrapple(
   let success: boolean;
   let roll: string;
   const [str, dex] = eitherOf(view, c);
-  if (rulesetOf(view, grappler) === '2024') {
-    const dc = grabDcFor(view, grappler);
+  // §200: a stat block prints its own DC, and both editions check against it.
+  const printed = view.encounter.afflictions?.find(
+    (a) => a.on === c.id && a.by === grappler.id && a.conditions[0] === GRAPPLED,
+  )?.escape;
+  if (printed !== undefined || rulesetOf(view, grappler) === '2024') {
+    const dc = printed ?? grabDcFor(view, grappler);
     const out = escapeCheck(dc, str.bonus, dex.bonus, rng, { str: str.up, dex: dex.up });
     success = out.success;
     roll = `${out.escapeeUsed} ${out.roll} vs DC ${dc}`;

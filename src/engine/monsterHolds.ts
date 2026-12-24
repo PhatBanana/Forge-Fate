@@ -1,0 +1,381 @@
+import type { MonsterAbility } from '../data/monsters';
+import type { Ability } from '../types';
+import type { Rider, SpellHold } from './spellEffects';
+
+/**
+ * §200: the condition a monster's attack or save attack puts on somebody, read
+ * off the stat block's own words.
+ *
+ * The whole of what follows the damage has to be accounted for, sentence by
+ * sentence, or nothing is read. A wrong condition in a fight is worse than none,
+ * so a clause this file has not been taught leaves the ability to the DM, as it
+ * was. `monsterHolds.test.ts` pins which are read and which are not.
+ *
+ * Some sentences are recognised and not acted on: damage that comes round every
+ * turn, lost healing, who else may be grabbed. The condition is right without
+ * them, and the stat block still says them.
+ */
+
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number };
+/** Returning false refuses the whole ability. */
+type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
+
+const CONDITION =
+  '(?:blinded|charmed|deafened|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)';
+const LIST = `(${CONDITION}(?: and ${CONDITION})*)`;
+const ABILITY = '(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)';
+const SIZE = '(Tiny|Small|Medium|Large|Huge)';
+const DAMAGE = String.raw`\d+(?: \([^)]*\))? [a-z]+ damage(?: plus \d+(?: \([^)]*\))? [a-z]+ damage)*`;
+const TURNS = 'at the end of each of its turns';
+
+/** How long it says it lasts. Kept as one group so each place can ask for it. */
+const UNTIL =
+  '(' +
+  [
+    ' for 1 minute, until it takes damage, or until it ends its turn with the [a-z ]+? out of line of sight',
+    ' for (?:1|10) minutes?',
+    ' for 1 hour',
+    ' for 24 hours',
+    " until the (?:start|end) of the [a-z ]+?'s next turn",
+    ' until the end of its next turn',
+    ' until the grapple ends',
+    String.raw` until the web is destroyed(?: \([^)]*\))?`,
+    ' until the rope is destroyed, the erinyes uses a Bonus Action to release the target, or the erinyes uses Entangling Rope again',
+    ' until the aboleth dies or (?:until it )?is on a different plane of existence(?: from the target)?',
+    ' until freed by the greater restoration spell or other magic',
+  ].join('|') +
+  ')?';
+
+const COUNT: Record<string, number> = { two: 2, four: 4, six: 6, ten: 10 };
+const SHORT: Record<string, Ability> = {
+  strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha',
+};
+
+const add = (d: Draft, list: string) => {
+  for (const id of list.toLowerCase().split(' and ')) if (!d.conditions.includes(id)) d.conditions.push(id);
+};
+
+/** A second condition that goes when the first does. */
+const hang = (d: Draft, id: string): boolean => {
+  if (!d.conditions.length) return false;
+  add(d, id);
+  d.together = true;
+  return true;
+};
+
+const lasting = (d: Draft, said: string | undefined) => {
+  if (!said) return;
+  if (/out of line of sight/.test(said)) d.onDamage = 'ends';
+  if (/for 1 minute/.test(said)) d.rounds = 10;
+  else if (/for 10 minutes/.test(said)) d.rounds = 100;
+  else if (/for 1 hour/.test(said)) d.rounds = 600;
+  else if (/until the start of the/.test(said)) d.lasts = 'your next turn starts';
+  else if (/until the end of the/.test(said)) d.lasts = 'your next turn ends';
+  else if (/until the end of its next turn/.test(said)) d.theirs = true;
+};
+
+const save = (d: Draft, dc: string, ability: string) => {
+  d.dc = Number(dc);
+  d.save = SHORT[ability.toLowerCase()];
+};
+
+const clause = (source: string, run: Clause[1]): Clause => [new RegExp(`^${source}`, 'i'), run];
+const skip = (source: string): Clause => clause(source, () => {});
+
+const repeats = (_: RegExpExecArray, d: Draft) => {
+  d.repeat = 'end';
+};
+
+/** Two saves deep: a cockatrice, a gorgon. */
+const toStone = (d: Draft) => {
+  add(d, 'restrained');
+  Object.assign(d, { repeat: 'end', need: 1, worsens: ['petrified'] });
+};
+
+const CLAUSES: Clause[] = [
+  // ---- who it applies to
+  clause(`If the target is a ${SIZE} or smaller creature, `, (m, d) => void (d.upTo = m[1])),
+  clause(`If the target is ${SIZE} or smaller, `, (m, d) => void (d.upTo = m[1])),
+  clause('If the target is a creature(?: other than an? (elf|undead)(?: or (elf|undead))?)?, ', (m, d) => {
+    const spared = [m[1], m[2]].filter(Boolean).map((s) => s.toLowerCase());
+    if (spared.length) d.spares = spared;
+  }),
+  clause("If the target is a creature that isn't an Undead or elf, ", (_, d) => void (d.spares = ['undead', 'elf'])),
+  clause('If the target is a non-Undead creature, ', (_, d) => void (d.spares = ['undead'])),
+  skip('it is subjected to the following effect\\.'),
+  skip('it must make the following saving throw\\.'),
+  clause(`${ABILITY} Saving Throw: DC (\\d+)\\.`, (m, d) => save(d, m[2], m[1])),
+  skip('the [a-z]+ pulls the target up to \\d+ feet straight toward itself, and '),
+
+  // ---- two stages
+  clause(
+    'First Failure: The target has the Restrained condition(?: and repeats the save|\\. The target repeats the save) at the end of its next turn if it is still Restrained, ending the effect on itself on a success\\. Second Failure: The target has the Petrified condition,? instead of the Restrained condition(?:, for 24 hours)?\\.',
+    (_, d) => toStone(d),
+  ),
+  clause(
+    `First Failure: The target has the Incapacitated condition until the end of its next turn, when it repeats the save\\. Second Failure: The target has the Paralyzed condition, and it repeats the save ${TURNS}, ending the effect on itself on a success\\. After 1 minute, it succeeds automatically\\.`,
+    (_, d) => {
+      add(d, 'incapacitated');
+      Object.assign(d, { repeat: 'end', need: 1, worsens: ['paralyzed'], after: { repeat: 'end', rounds: 10 } });
+    },
+  ),
+  clause(
+    'Failure: The target has the Incapacitated condition until the end of its next turn, at which point it repeats the save\\. Second Failure: The target has the Unconscious condition for (1|10) minutes?\\. This effect ends for the target if it takes damage or a creature within 5 feet of it takes an action to wake it\\.',
+    (m, d) => {
+      add(d, 'incapacitated');
+      const after = { rounds: Number(m[1]) * 10, onDamage: 'ends' as const };
+      Object.assign(d, { repeat: 'end', need: 1, worsens: ['unconscious'], after });
+    },
+  ),
+  clause(
+    '(?:and )?the target must succeed on a DC (\\d+) (Constitution) saving throw against being magically petrified\\. On a failed save, the creature begins to turn to stone and is restrained\\. It must repeat the saving throw at the end of its next turn\\. On a success, the effect ends\\. On a failure, the creature is petrified for 24 hours\\.',
+    (m, d) => {
+      save(d, m[1], m[2]);
+      toStone(d);
+    },
+  ),
+  clause(
+    'On a failed save, a target begins to turn to stone and is restrained\\. The restrained target must repeat the saving throw at the end of its next turn\\. On a success, the effect ends on the target\\. On a failure, the target is petrified until freed by the greater restoration spell or other magic\\.',
+    (_, d) => toStone(d),
+  ),
+
+  // ---- the failure itself
+  skip(`Failure: (?:${DAMAGE}(?:, and |\\. ))?`),
+  clause(
+    `(?:and )?(?:the target|it) has the ${LIST} conditions?(?: \\(escape DC (\\d+)\\))?` +
+      "( from (?:one of (two|four|six|ten) (?:claws|chains|pincers|tentacles|hands)|both (?:claws|talons|of the [a-z]+'s front claws)|all (?:four|eight) tentacles))?" +
+      UNTIL +
+      '(?:, and it has the (restrained) condition until the grapple ends)?' +
+      `(?:,? and (?:it )?repeats the save ${TURNS}, ending the effect on itself on a success)?` +
+      '(?:, at which point the chain disappears)?\\.',
+    (m, d) => {
+      add(d, m[1]);
+      if (m[2]) d.escape = Number(m[2]);
+      // "from one of two claws": that many at once, and no more.
+      if (m[4]) d.holds = COUNT[m[4].toLowerCase()];
+      lasting(d, m[5]);
+      if (/repeats the save/i.test(m[0])) d.repeat = 'end';
+      if (m[6]) return hang(d, m[6]);
+    },
+  ),
+  clause(
+    '(?:and )?the target is pushed up to \\d+ feet straight away from the [a-z]+ and has the (prone) condition\\.',
+    (m, d) => add(d, m[1]),
+  ),
+  clause(
+    '(?:and )?(?:the target|it) is grappled \\(escape DC (\\d+)\\)' +
+      `(?: if (?:it is a ${SIZE} or smaller creature and )?the [a-z]+ (isn't already (?:constricting|grappling) a creature|doesn't have two other creatures grappled))?` +
+      '(?:(?:, and the target is| and) restrained until (?:this|the) grapple ends)?\\.',
+    (m, d) => {
+      add(d, 'grappled');
+      d.escape = Number(m[1]);
+      if (m[2]) d.upTo = m[2];
+      if (m[3]) d.holds = /two other/.test(m[3]) ? 2 : 1;
+      if (/restrained/i.test(m[0])) return hang(d, 'restrained');
+    },
+  ),
+  clause(
+    '(?:and )?(?:the target|it|the creature) must (?:succeed on|make) a DC (\\d+) ' +
+      `${ABILITY} saving throw(?: against this magic)? or (?:take \\d+ \\([^)]*\\) [a-z]+ damage and )?` +
+      `(?:(?:be|become) (?:magically )?${LIST}(?: by the [a-z]+)?${UNTIL}|be knocked (prone)|be pushed up to \\d+ feet away from the [a-z ]+? and knocked (prone))\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      add(d, m[3] ?? m[5] ?? m[6]);
+      lasting(d, m[4]);
+    },
+  ),
+
+  // ---- what hangs on a grapple
+  clause(
+    'Until (?:this|the) grapple ends, (?:the (?:target|creature) (?:is restrained|has the restrained condition)' +
+      "(?:, and the [a-z]+ can't [a-z]+ another target|, and the [a-z]+ can't use its [a-z]+ on another target| and can't teleport" +
+      '| and takes \\d+ \\([^)]*\\) [a-z]+ damage at the start of each of its turns' +
+      "|, the [a-z]+ can automatically hit the target with its tail, and the [a-z]+ can't make tail attacks against other targets)?" +
+      "|the [a-z]+ can bite only the grappled creature and has advantage on attack rolls to do so|the [a-z]+ can't use its tentacles on another target)\\.",
+    (m, d) => {
+      if (!d.conditions.includes('grappled')) return false;
+      if (/another target|other targets|only the grappled/i.test(m[0])) d.holds = 1;
+      if (/restrained/i.test(m[0])) return hang(d, 'restrained');
+    },
+  ),
+  clause(
+    "While Grappled, the target has the Restrained condition(?: and can't be targeted by the [a-z]+'s Tail)?\\.",
+    (_, d) => d.conditions.includes('grappled') && hang(d, 'restrained'),
+  ),
+  clause(
+    'The [a-z]+ has (two|ten) (?:pincers|claws|tentacles), each of which can grapple (?:only )?one target\\.',
+    (m, d) => void (d.holds = COUNT[m[1].toLowerCase()]),
+  ),
+
+  // ---- saving again, and how long
+  clause(
+    `The (?:target|creature|poisoned target) can repeat the saving throw ${TURNS}, ending the effect on itself on a success\\.`,
+    repeats,
+  ),
+  clause(
+    `A (?:creature|frightened target|target) can repeat the saving throw ${TURNS}, ending the (?:effect|frightened condition) on (?:itself|it) on a success\\.`,
+    repeats,
+  ),
+  clause('At the end of each of its turns, the target repeats the save, ending the effect on itself on a success\\.', repeats),
+  clause('After 1 minute, it succeeds automatically\\.', (_, d) => {
+    if (!d.repeat) return false;
+    d.rounds = 10;
+  }),
+
+  // ---- what poison brings
+  clause('While Poisoned, the target has the Paralyzed condition\\.', (_, d) => hang(d, 'paralyzed')),
+  clause('Until this poison ends, the target is (unconscious|paralyzed)\\.', (m, d) => hang(d, m[1])),
+  clause(
+    `While Poisoned, the target can't regain Hit Points and takes ${DAMAGE} at the start of each of its turns, and it repeats the save ${TURNS}, ending the effect on itself on a success\\.`,
+    repeats,
+  ),
+  skip(`While (?:Poisoned|poisoned in this way), the target can't regain Hit Points(?:, and it takes ${DAMAGE} at the start of each of its turns)?\\.`),
+  skip("Until this poison ends, the target can't regain Hit Points\\."),
+  skip(`(?:While poisoned in this way, a target|While Poisoned, the target) takes ${DAMAGE} at the start of each of its turns\\.`),
+  skip('Emptying a (?:vial|flask) of holy water on the target (?:also )?ends the effect(?: on it| early)?\\.'),
+  skip("While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions\\."),
+  skip('The poison lasts until it is removed by the lesser restoration spell or similar magic\\.'),
+  skip('Another creature can use an action to shake the target awake\\.'),
+  skip('While Deafened, the target also has Disadvantage on ability checks and attack rolls\\.'),
+
+  // ---- charm
+  clause(
+    'Whenever the charmed target takes damage, the target can repeat the saving throw\\. On a success, the effect ends\\.',
+    (_, d) => void (d.onDamage = 'saves'),
+  ),
+  clause(
+    'The target repeats the save whenever it takes damage as well as after every 24 hours it spends at least 1 mile away from the aboleth, ending the effect on itself on a success\\.',
+    (_, d) => void (d.onDamage = 'saves'),
+  ),
+  // Only harm from the vampire's own side asks again, which a hit does not say.
+  skip(
+    "Each time the vampire or the vampire's companions do anything harmful to the target, it can repeat the saving throw, ending the effect on itself on a success\\. Otherwise, the effect lasts 24 hours or until [^.]*\\.",
+  ),
+  skip("The charmed target is under the aboleth's control and can't take reactions, and the aboleth and the target can communicate telepathically with each other over any distance\\."),
+  skip('No more than once every 24 hours, the target can also repeat the saving throw when it is at least 1 mile away from the aboleth\\.'),
+  skip('While Charmed, the target acts as an ally to the aboleth and is under its control while within 60 feet of it\\.'),
+  skip('In addition, the aboleth and the target can communicate telepathically with each other over any distance\\.'),
+  skip(
+    "The charmed target regards the vampire as a trusted friend to be heeded and protected\\. Although the target isn't under the vampire's control, it takes the vampire's requests or actions in the most favorable way it can, and it is a willing target for the vampire's bit attack\\.",
+  ),
+
+  // ---- once shaken off
+  clause(
+    "If a (?:creature|target)'s saving throw is successful or the effect ends for it, the (?:creature|target) is immune to (?:the|this) [a-z]+'s [a-z ]+? for the next 24 hours\\.",
+    (_, d) => void (d.once = 'over'),
+  ),
+  clause(
+    "If a creature's saving throw is successful, the creature is immune to the cloaker's moan for the next 24 hours\\.",
+    (_, d) => void (d.once = 'saved'),
+  ),
+  clause("Success: The target is immune to this [a-z]+'s [a-z' ]+? for (?:the next )?24 hours\\.", (_, d) => void (d.once = 'saved')),
+
+  // ---- said, and left to the stat block
+  skip('Success: Half damage(?: only)?(?:, and the target is pushed \\d+ feet straight away from the bulette)?\\.'),
+  skip('Success: The chain disappears\\.'),
+  skip("Failure or Success: The [a-z]+ can't take this action again until the start of its next turn\\."),
+  skip("On a successful save, the target takes half the bludgeoning damage and isn't stunned\\."),
+  skip('If the target is Large or smaller, the devil moves the target up to 30 feet straight toward itself\\.'),
+  skip('If the [a-z]+ sees its reflection in the Cone, the [a-z]+ must make this save\\.'),
+  skip('If the save fails by 5 or more, the target also ages 1d4 × 10 years\\.'),
+  skip('The aging effect can be reversed with a greater restoration spell, but only within 24 hours of it occurring\\.'),
+  skip('If the target is killed by this damage, it is absorbed into the mouther\\.'),
+  skip('The target dies if it is reduced to 0 Hit Points by this attack\\. Its body is then absorbed into the mouther, leaving only equipment behind\\.'),
+];
+
+/** Every last word accounted for, or nothing. */
+function consume(text: string, d: Draft): boolean {
+  let rest = text;
+  while (rest) {
+    let found: RegExpExecArray | null = null;
+    const hit = CLAUSES.find(([pattern]) => (found = pattern.exec(rest)));
+    if (!hit || hit[1](found!, d) === false) return false;
+    rest = rest.slice(found![0].length).trim();
+  }
+  return d.conditions.length > 0;
+}
+
+/** One spelling of the punctuation, and no full stops that are not sentences. */
+const tidy = (desc: string) => {
+  const text = desc.replace(/’/g, "'").replace(/\s+/g, ' ').replace(/\bft\./g, 'ft').replace(/ \./g, '.').trim();
+  return text.endsWith('.') ? text : `${text}.`;
+};
+
+const asRider = ({ save: ability, dc, ...rest }: Draft): Rider => ({
+  // Where nothing is rolled the ability is never asked for.
+  hold: { ...rest, save: ability ?? 'con', concentration: false },
+  ...(dc === undefined ? {} : { dc }),
+});
+
+/** What hitting with this also does, or null when it is nothing this can be sure of. */
+export function riderOf(ability: MonsterAbility): Rider | null {
+  if (ability.toHit === undefined || !ability.damage?.length) return null;
+  const after = new RegExp(`Hit: ${DAMAGE}(.*)$`, 'i').exec(tidy(ability.desc ?? ''))?.[1];
+  if (after === undefined) return null;
+  const draft: Draft = { conditions: [] };
+  if (!consume(after.replace(/^[.,]? ?/, ''), draft)) return null;
+  // Nobody repeats a save that was never given a number.
+  if (draft.repeat && draft.dc === undefined) return null;
+  return asRider(draft);
+}
+
+/** Who a save attack's own target line leaves out. False when it says something unread. */
+function targeting(said: string, d: Draft): boolean {
+  // What happens to their belongings does not say who is spared.
+  const targets = said.replace(" and each object that isn't being worn or carried", '');
+  const left = /isn't an? (undead|demon|aberration)\b|non-(undead)\b|\((demon)s succeed automatically\)/i.exec(targets);
+  if (left) d.spares = [(left[1] ?? left[2] ?? left[3]).toLowerCase()];
+  else if (/isn't|other than|succeed automatically/i.test(targets)) return false;
+  if (/\bhumanoid\b/i.test(targets)) {
+    if (/giant|beast/i.test(targets)) return false;
+    d.only = 'humanoid';
+  }
+  const size = new RegExp(`${SIZE} or smaller`).exec(targets)?.[1];
+  if (size) d.upTo = size;
+  return true;
+}
+
+/** A save that is about who walks where, which no button resolves. */
+const GROUND = /whenever|starts? (?:its|their) turn|\benters?\b|subjected|\bif\b/i;
+
+/**
+ * The condition a save attack puts on whoever fails, with the DC its own words
+ * give. Null when it has none, or when the words and the data disagree.
+ */
+export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
+  if (!ability.save || ability.toHit !== undefined) return null;
+  const sentences = tidy(ability.desc ?? '').split(/(?<=\.) (?=[A-Z])/);
+  const draft: Draft = { conditions: [] };
+  const newer = sentences.findIndex((s) => new RegExp(`^${ABILITY} Saving Throw: DC`).test(s));
+  const at = newer >= 0 ? newer : sentences.findIndex((s) => /\bmust (?:succeed on|make) a DC \d+/.test(s));
+  if (at < 0) return null;
+  const before = sentences.slice(0, at).join(' ');
+  if (GROUND.test(before)) return null;
+  let rest = sentences.slice(at).join(' ');
+
+  if (newer >= 0) {
+    const head = new RegExp(`^${ABILITY} Saving Throw: DC (\\d+), ([^.]*)\\. `).exec(rest);
+    if (!head || !targeting(head[3], draft)) return null;
+    save(draft, head[2], head[1]);
+    rest = rest.slice(head[0].length);
+  } else if (/^(?:Each|One)\b/.test(rest)) {
+    // "Each creature within 60 feet ... must succeed on a DC 13 ... or ..."
+    const head = /^(?:Each|One) ([^.]*?) (?=must (?:succeed on|make) a DC)/.exec(rest);
+    if (!head || !targeting(head[1], draft)) return null;
+    rest = `the target ${rest.slice(head[0].length)}`;
+    const bare = new RegExp(`^the target must (?:succeed on|make) a DC (\\d+) ${ABILITY} saving throw\\. `).exec(rest);
+    if (bare) {
+      save(draft, bare[1], bare[2]);
+      rest = rest.slice(bare[0].length);
+    }
+  } else {
+    // "The mummy targets one creature ... If the target can see the mummy, it must ..."
+    const aimed = before.indexOf('targets one');
+    if (aimed >= 0 && !targeting(before.slice(aimed), draft)) return null;
+    rest = rest.replace(/^If the target can see (?:the [a-z ]+?|her), /i, '');
+  }
+
+  if (!consume(rest, draft)) return null;
+  if (draft.dc !== ability.save.dc || draft.save !== ability.save.ability) return null;
+  return asRider(draft) as Required<Rider>;
+}

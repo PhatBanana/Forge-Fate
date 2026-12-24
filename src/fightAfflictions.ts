@@ -9,8 +9,9 @@ import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
+import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn, ragingAs } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, ragingAs, sizeOf, sourcesOf } from './fightFacts';
 import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
@@ -79,19 +80,26 @@ function setCondition(view: FightView, roster: Roster, c: Combatant, id: string,
 
 /** Why a spell does nothing to this one, before any die is rolled. */
 export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string | null {
+  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${listed(hold.conditions)}`;
   if (c.kind === 'character') {
     if (hold.only === 'beast') return 'not a beast';
     // Every species in either edition is a humanoid.
     const race = view.buildOf(c.rosterId)?.race;
-    const awake = /^elf\b/.test(race?.id ?? '') || race?.traits.some((t) => /immune to magical sleep|no need to [^.]*sleep/.test(t.text));
+    const elf = /^elf\b/.test(race?.id ?? '');
+    if (elf && hold.spares?.includes('elf')) return 'elves are unaffected';
+    const awake = elf || race?.traits.some((t) => /immune to magical sleep|no need to [^.]*sleep/.test(t.text));
     return hold.sleepless && awake ? 'does not sleep' : null;
   }
   const monster = view.monsterById(c.monsterId);
   if (!monster) return null;
   const type = monster.type.toLowerCase();
   if (hold.only && !type.includes(hold.only)) return `not a ${hold.only}`;
-  const spared = hold.spares?.find((t) => type.includes(t));
-  if (spared) return `${spared === 'undead' ? spared : `${spared}s`} are unaffected`;
+  const spared = hold.spares?.find((t) => `${type} ${monster.subtype ?? ''}`.toLowerCase().includes(t));
+  if (spared) return `${spared === 'undead' ? spared : spared === 'elf' ? 'elves' : `${spared}s`} are unaffected`;
+  // §200: the 2024 blocks do not say which fiends are demons.
+  if (hold.spares?.includes('demon') && type.includes('fiend') && !monster.subtype) {
+    return 'a demon is unaffected, and whether this is one is yours to say';
+  }
   if (hold.mindless !== undefined && monster.scores.int <= hold.mindless) return 'too mindless';
   if (hold.clever !== undefined && monster.scores.int >= hold.clever) return 'too clever';
   const awake =
@@ -115,6 +123,40 @@ function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'condition
   if (hold.together && immune.includes(hold.conditions[0])) return [];
   return hold.conditions.filter((id) => !immune.includes(id));
 }
+
+const shakenKey = (on: string, by: string, label: string) => `${on}:${by}:${label}`;
+
+/** §200: they have got over this one, for good. */
+export function shakeOff(roster: Roster, on: string, by: string, label: string): Roster {
+  const enc = activeEncounter(roster);
+  const key = shakenKey(on, by, label);
+  return enc.shaken?.includes(key) ? roster : updateEncounter(roster, { ...enc, shaken: [...(enc.shaken ?? []), key] });
+}
+
+/** §200: why a monster's condition has nothing to add to what has already happened. */
+export function heldBack(
+  view: FightView,
+  c: Combatant,
+  { by, label, hold }: { by: string; label: string; hold: SpellHold },
+): string | null {
+  if (hold.once && view.encounter.shaken?.includes(shakenKey(c.id, by, label))) return `has shaken off ${label}`;
+  const has = conditionsOf(view, c);
+  const own = view.encounter.afflictions?.find((a) => a.on === c.id && a.by === by && a.label === label);
+  if (own) return `already ${listed(own.conditions)}`;
+  if (hold.conditions.every((id) => id === 'prone' && has.includes(id))) return 'already prone';
+  if (hold.conditions[0] !== 'grappled') return null;
+  if (has.includes('grappled')) return 'already grappled';
+  // Off the map the screen lets go of a grapple as fast as it is made.
+  if (!c.at || !find(view.roster, by)?.at) return 'off the map, so the grapple is yours to keep';
+  const holding = view.encounter.combatants.filter(
+    (x) => conditionsOf(view, x).includes('grappled') && sourcesOf(view, x).grappled === by,
+  ).length;
+  return hold.holds !== undefined && holding >= hold.holds ? 'there is no grip free to grapple with' : null;
+}
+
+/** `grappled and restrained (escape DC 14)`. */
+export const landedAs = (hold: SpellHold, landed: string[]) =>
+  `${listed(landed)}${hold.escape && landed.includes('grappled') ? ` (escape DC ${hold.escape})` : ''}`;
 
 /** Whether a creature type has a harder time of it: undead, against sunlight. */
 export function weakTo(view: FightView, c: Combatant, hold: SpellHold | undefined): boolean {
@@ -164,8 +206,9 @@ export function afflict(
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
-  const clock =
-    hold.lasts === 'your next turn starts'
+  const clock = hold.theirs
+    ? { at: 'end' as const, left: currentCombatant(enc)?.id === target.id ? 2 : 1, theirs: true as const }
+    : hold.lasts === 'your next turn starts'
       ? { at: 'start' as const, left: 1 }
       : hold.lasts === 'your next turn ends'
         ? { at: 'end' as const, left: casterUp ? 2 : 1 }
@@ -192,6 +235,9 @@ export function afflict(
     ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),
     ...(clock ? { clock } : {}),
+    ...(hold.escape ? { escape: hold.escape } : {}),
+    ...(hold.after ? { after: hold.after } : {}),
+    ...(hold.once === 'over' ? { once: true as const } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
   return { roster: withAfflictions(out, [...afflictionsIn(out), made]), landed };
@@ -201,6 +247,7 @@ export function afflict(
 function end(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
   const rest = afflictionsIn(roster).filter((x) => x.id !== a.id);
   let out = withAfflictions(roster, rest);
+  if (a.once) out = shakeOff(out, a.on, a.by, a.label);
   const c = find(out, a.on);
   if (!c) return out;
   const off: string[] = [];
@@ -239,13 +286,21 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
     withAfflictions(out, afflictionsIn(out).map((x) => (x.id === a.id ? made : x)));
   if (a.need && next.fails >= need) {
     // Settled the other way: no more saves, and it may have got worse.
-    const { repeat: _repeat, worsens, ...settled } = next;
+    const { repeat: _repeat, worsens, after, ...settled } = next;
     if (!worsens) return put(settled);
     const worse = landing(view, c, { conditions: worsens });
     if (!worse.length) return end(view, out, a, `immune to being ${listed(worsens)}`);
     for (const id of a.conditions) out = setCondition(view, out, c, id, undefined);
     out = applyConditions(view, out, c, worse, a.by);
-    return say(put({ ...settled, conditions: worse }), `${combatantName(c, roster)} is ${listed(worse)}.`);
+    // §200: a breath that goes on asking once it has worsened, or runs a new clock.
+    const then: Affliction = {
+      ...settled,
+      conditions: worse,
+      ...(after?.repeat ? { repeat: after.repeat, need: undefined, passes: 0, fails: 0 } : {}),
+      ...(after?.rounds ? { clock: { at: 'start', left: after.rounds } } : {}),
+      ...(after?.onDamage ? { onDamage: after.onDamage } : {}),
+    };
+    return say(put(then), `${combatantName(c, roster)} is ${listed(worse)}.`);
   }
   out = put(next);
   if (!save.pass && a.hurts) {
@@ -288,7 +343,7 @@ export function turnEdge(
     if (!a) continue;
     // Whoever cast it keeps its time. When they have left the fight, the
     // creature it is on does, or a minute would never be up.
-    if ((find(out, a.by) ? a.by : a.on) === id && a.clock?.at === edge) {
+    if ((a.clock?.theirs || !find(out, a.by) ? a.on : a.by) === id && a.clock?.at === edge) {
       if (a.clock.left <= 1) {
         const c = find(out, a.on);
         if (a.lasting && !a.repeat && c) {

@@ -7243,6 +7243,7 @@ export function TableTab({
                       `, ${a.save.ability.toUpperCase()} save DC ${a.save.dc} at the ${a.repeat} of each turn${
                         a.need && a.need > 1 ? ` (${a.passes} passed, ${a.fails} failed of ${a.need})` : ''
                       }`}
+                    {a.escape && `, escape DC ${a.escape}`}
                     {a.concentration && '. Ends with concentration'}
                     {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}
                   </p>

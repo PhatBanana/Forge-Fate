@@ -1,7 +1,7 @@
 import type { Ability } from '../types';
 import type { Spell, SpellDamage } from '../data/spells';
 import { averageDice, cantripMultiplier, parseDice } from './dpr';
-import type { Inflicts } from '../data/spellConditions';
+import type { Inflicts, OnHit } from '../data/spellConditions';
 import type { Strike, StrikeRange } from './strikes';
 
 /**
@@ -95,6 +95,8 @@ export function damageRolls(spell: Spell, at: CastAt): SpellRoll[] {
 export interface Cast extends CastAt {
   /** The condition it brings, from `inflictsOf` in this caster's edition. */
   inflicts?: Inflicts;
+  /** §200: and the one its hit brings, from `onHitOf`. */
+  onHit?: OnHit;
   toHit: number | null;
   saveDc: number | null;
   /** Added to what each creature regains: a Life Cleric's Disciple of Life. */
@@ -110,6 +112,24 @@ export interface SpellHold extends Inflicts {
   concentration: boolean;
   /** Rounds it runs for, where the book counts it short enough to matter. */
   rounds?: number;
+  // §200: what stat blocks say and no spell's row does.
+  /** Its clock is the sufferer's next turn, not the caster's. */
+  theirs?: true;
+  /** A grapple's DC to get out of, and how many it can hold like this at once. */
+  escape?: number;
+  holds?: number;
+  /** The largest size it takes. */
+  upTo?: string;
+  /** Once saved against, or once it is over, this one cannot do it to them again. */
+  once?: 'saved' | 'over';
+  /** What holds once it has worsened. */
+  after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
+}
+
+/** §200: a condition that rides on a hit. No DC means nothing is rolled. */
+export interface Rider {
+  hold: SpellHold;
+  dc?: number;
 }
 
 /**
@@ -213,7 +233,16 @@ export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
 
   if (cast.toHit === null) return null;
   const range = reachOf(spell.range);
+  const { onHit } = cast;
+  const rider: Rider | undefined =
+    onHit && (!onHit.save || cast.saveDc !== null)
+      ? {
+          hold: holdOf(spell, cast, { ...onHit, save: onHit.save ?? 'con' }),
+          ...(onHit.save ? { dc: cast.saveDc! } : {}),
+        }
+      : undefined;
   const strike: Strike = {
+    ...(rider ? { inflicts: rider } : {}),
     label: spell.name,
     toHit: cast.toHit,
     damage: each,

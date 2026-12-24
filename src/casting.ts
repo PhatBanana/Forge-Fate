@@ -12,7 +12,7 @@ import { discipleOfLife } from './engine/healing';
 import { isInnate } from './innateSorcery';
 import { isRaging } from './rage';
 import { areaOf, clusterOf, fromCaster } from './data/spellAreas';
-import { inflictsOf } from './data/spellConditions';
+import { inflictsOf, onHitOf } from './data/spellConditions';
 
 /**
  * §173: what a cast is offered, costs and does, out of the command menu.
@@ -85,8 +85,10 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   const innate = isInnate(play, spell, source);
   const castingMod = source?.mod ?? 0;
   const inflicts = inflictsOf(spell, ctx.build.ruleset);
+  const onHit = onHitOf(spell, ctx.build.ruleset);
   const found = effectOf(spell, {
     ...(inflicts ? { inflicts } : {}),
+    ...(onHit ? { onHit } : {}),
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod,
