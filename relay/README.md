@@ -41,6 +41,28 @@ configuration, certificate included:
 The relay listens on 127.0.0.1 only, so open ports 80 and 443 and nothing else.
 Point the app at `wss://relay.example.com`.
 
+## In Docker
+
+For a server whose proxy runs in Docker too. Put `relay/compose.yaml` in a
+folder of its own, with the relay in `app/` beside it:
+
+    mkdir -p app data && sudo chown 1000:1000 data && sudo chmod 700 data
+    cp <this repo>/relay/{server,limits,keep}.mjs app/
+    docker run --rm -v "$PWD/app:/app" -w /app node:24-alpine npm install ws@8
+    echo "PROXY_NETWORK=<the network your proxy is on>" > .env
+    docker compose up -d
+
+It publishes no port. The proxy reaches it by name:
+
+    relay.example.com {
+        reverse_proxy forge-fate-relay:4390
+    }
+
+Keeping is on. `--proxied` tells the relay to count callers by the address the
+proxy passes on, so leave it out if anything else can reach the port. If the
+proxy itself sits behind Cloudflare, have it pass the real one:
+`header_up X-Forwarded-For {client_ip}`, with `trusted_proxies` set.
+
 ## Keeping a table (§174)
 
 The Node relay starts in forward-only mode. To turn on keeping, add
@@ -71,7 +93,7 @@ per minute per caller, and expiry after 90 days without a write to the room.
 Change these with `--view-limit`, `--table-limit`, `--picture-limit` and
 `--picture-total` (bytes), `--max-pictures`, `--max-rooms`,
 `--requests-per-minute`, and `--expiry-days`. Behind a proxy on the same
-machine a caller is the address the proxy passes on. Expired rooms are
+machine, or with `--proxied`, a caller is the address the proxy passes on. Expired rooms are
 swept daily, on startup, and when admitting a new room.
 
 Back up the data directory and preserve file modification times, which

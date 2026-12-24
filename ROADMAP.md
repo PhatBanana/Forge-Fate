@@ -239,8 +239,7 @@ A complete tabletop a remote group can play on, in the spirit of TaleSpire.
 - `[x]` **A building kit** — §175: furniture, floors, stairs, building in 3D, and
   a picture as the ground.
 - `[x]` **More than one floor** — §178.
-- `[ ]` **A picture for each floor.** **S**. A map names one picture, and it lies on
-  the first floor. The pieces sent to players would each have to say which.
+- `[x]` **A picture for each floor** — §179.
 - `[x]` **Attacks, spells and ending the turn from the seat** — §173.
 - `[x]` **The rest of a turn from the seat** — §176: spells on the ground, Extra
   Attack, and Dash, Dodge, Hide, Help and the others.

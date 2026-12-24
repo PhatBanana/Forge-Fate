@@ -250,7 +250,8 @@ of it they have found.
 
 **More than one floor.** Add a storey above or a level below, laid out for you or
 drawn by hand, and join them with stairs. The board follows whoever is up from
-floor to floor. A player's device hears of a floor when they find the stairs.
+floor to floor. A player's device hears of a floor when they find the stairs. Each
+floor can lie on a battle map of its own.
 
 **Terrain, and height.** Paint pillars, rocks, trees, water and rubble onto
 squares; raise a ledge or sink a pit in steps. It all lives with the fight, so

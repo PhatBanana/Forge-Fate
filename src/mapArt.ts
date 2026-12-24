@@ -1,6 +1,7 @@
 import { exportAll, KEY_PREFIX, read, remove, write } from './persist';
 import { MAP_SIZES } from './engine/dungeon';
 import type { MapSize } from './engine/dungeon';
+import { MAX_STOREYS, STOREY, storeyOf } from './engine/storeys';
 
 /**
  * §175: a picture for a map. The battle map somebody drew or bought, laid
@@ -18,11 +19,17 @@ import type { MapSize } from './engine/dungeon';
  * with every square the party has not found painted out before the piece is
  * encoded. A piece is sent when its found squares change and not otherwise,
  * so a step into a new room costs a phone a few pieces and not the map.
+ *
+ * ## A picture for each floor (§179)
+ *
+ * A map holds a list, at most one to a floor, and a picture lies where its
+ * floor does: floor 2's starts at column 1000 like everything else on it. The
+ * squares found and the pieces cut from them say which floor by where they are.
  */
 
 export interface MapArt {
   id: string;
-  /** Where it lies, in squares. A picture with a margin starts below zero. */
+  /** Where it lies, in squares. One with a margin starts before its floor does. */
   x: number;
   y: number;
   w: number;
@@ -47,19 +54,50 @@ const IS_JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export function hydrateArt(raw: unknown): MapArt | undefined {
+/**
+ * Which floor a picture is for. Not `storeyOf`: a margin puts its corner
+ * before its floor's own, but never half way to the floor below.
+ */
+export const floorOf = (art: { x: number }): number => Math.round(art.x / STOREY);
+
+/** The picture lying on one floor. */
+export const pictureOn = (arts: MapArt[] | undefined, floor: number): MapArt | undefined =>
+  arts?.find((art) => floorOf(art) === floor);
+
+/** One floor's picture replaced, or taken up. */
+export function layPicture(arts: MapArt[] | undefined, floor: number, art?: MapArt): MapArt[] | undefined {
+  const next = [...(arts ?? []).filter((a) => floorOf(a) !== floor), ...(art ? [art] : [])];
+  return next.length ? next : undefined;
+}
+
+/** What a save says lies under the map. Before §179 that was one picture, not a list. */
+export function hydrateArt(raw: unknown): MapArt[] | undefined {
+  let arts: MapArt[] | undefined;
+  for (const one of Array.isArray(raw) ? raw : [raw]) {
+    const art = hydratePicture(one);
+    if (art) arts = layPicture(arts, floorOf(art), art);
+  }
+  return arts;
+}
+
+export function hydratePicture(raw: unknown): MapArt | undefined {
   const art = raw as Partial<MapArt> | null | undefined;
   if (!art || typeof art.id !== 'string' || !/^[a-z0-9]{4,40}$/.test(art.id)) return undefined;
   const { id, x, y, w, h } = art;
   if (!isNumber(x) || !isNumber(y) || !isNumber(w) || !isNumber(h)) return undefined;
-  if (w < 1 || h < 1 || w > 400 || h > 400 || Math.abs(x) > 400 || Math.abs(y) > 400) return undefined;
+  const floor = floorOf({ x });
+  if (floor < 0 || floor >= MAX_STOREYS) return undefined;
+  if (w < 1 || h < 1 || w > 400 || h > 400 || Math.abs(x - floor * STOREY) > 400 || Math.abs(y) > 400) return undefined;
   return { id, x, y, w, h };
 }
 
-/** The DM's own copy, whole. Nothing when the picture is not on this device. */
-export function artOf(art: MapArt | undefined): ArtPiece[] | undefined {
-  const src = art && read(ART_KEY + art.id);
-  return src ? [{ src, x: art.x, y: art.y, w: art.w, h: art.h }] : undefined;
+/** The DM's own copies, whole. Nothing when no picture is on this device. */
+export function artOf(arts: MapArt[] | undefined): ArtPiece[] | undefined {
+  const pieces = (arts ?? []).flatMap(({ id, x, y, w, h }) => {
+    const src = read(ART_KEY + id);
+    return src ? [{ src, x, y, w, h }] : [];
+  });
+  return pieces.length ? pieces : undefined;
 }
 
 /** Every picture a kept table names, wherever in it the name is written. */
@@ -122,7 +160,7 @@ export function sizeFor(w: number, h: number): MapSize {
 
 export type ArtResult = { ok: true; art: MapArt } | { ok: false; error: string };
 
-/** Read a file, make it a size worth keeping, and keep it. */
+/** Read a file, make it a size worth keeping, and keep it. It lies on the first floor until moved. */
 export async function takeArt(file: File, across: number): Promise<ArtResult> {
   if (!file.type.startsWith('image/')) return { ok: false, error: 'That is not a picture.' };
   let picture: ImageBitmap;
@@ -163,10 +201,13 @@ export async function takeArt(file: File, across: number): Promise<ArtResult> {
 export interface ArtCut {
   /** The map it belongs to, so a late piece cannot land on the next one. */
   map: string;
-  /** Which piece: column and row, `PIECE` squares each. */
+  /** Which piece: column and row, `PIECE` squares each, counted across the floors. */
   at: [number, number];
   src: string;
 }
+
+/** Pieces from one floor's corner to the next's. */
+const FLOOR_PIECES = STOREY / PIECE;
 
 export const isArtCut = (raw: unknown): raw is ArtCut => {
   const cut = raw as Partial<ArtCut> | null;
@@ -175,28 +216,45 @@ export const isArtCut = (raw: unknown): raw is ArtCut => {
     typeof cut.map === 'string' &&
     Array.isArray(cut.at) &&
     cut.at.length === 2 &&
-    cut.at.every((n) => Number.isInteger(n) && n >= 0 && n < 32) &&
+    cut.at.every((n) => Number.isInteger(n) && n >= 0) &&
+    cut.at[0] < MAX_STOREYS * FLOOR_PIECES &&
+    cut.at[0] % FLOOR_PIECES < 32 &&
+    cut.at[1] < 32 &&
     typeof cut.src === 'string' &&
     // It becomes the address of an image, so it may only be an image.
     (cut.src === '' || IS_JPEG.test(cut.src))
   );
 };
 
-/** One name for a picture lying in one place. */
-export const mapNameOf = ({ id, x, y, w, h }: MapArt) => [id, x, y, w, h].join('_');
+/**
+ * One name for these pictures lying where they lie. Boiled down, because the
+ * players are sent it: spelled out it would say how many floors there are.
+ */
+export function mapNameOf(arts: MapArt[]): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (const char of arts.map(({ id, x, y, w, h }) => [id, x, y, w, h].join('_')).join('+')) {
+    const code = char.charCodeAt(0);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+    [a, b] = [a ^ (b >>> 15), b ^ (a >>> 13)];
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
 
-/** What the DM's screen hands over: the picture, and the squares found. */
+/** What the DM's screen hands over: the pictures, and the squares found. */
 export interface FoundArt {
-  art: MapArt;
+  art: MapArt[];
   squares: ReadonlySet<string>;
 }
 
 /** The found squares of each piece, by piece. The list doubles as its version. */
-export function foundByPiece({ art, squares }: FoundArt): Map<string, string[]> {
+export function foundByPiece({ art: arts, squares }: FoundArt): Map<string, string[]> {
   const out = new Map<string, string[]>();
+  const byFloor = new Map(arts.map((art) => [floorOf(art), art]));
   for (const key of squares) {
     const [x, y] = key.split(',').map(Number);
-    if (x + 1 <= art.x || y + 1 <= art.y || x >= art.x + art.w || y >= art.y + art.h) continue;
+    const art = byFloor.get(storeyOf({ x }));
+    if (!art || x + 1 <= art.x || y + 1 <= art.y || x >= art.x + art.w || y >= art.y + art.h) continue;
     const piece = `${Math.floor(x / PIECE)},${Math.floor(y / PIECE)}`;
     const found = out.get(piece);
     if (found) found.push(key);
@@ -244,10 +302,19 @@ export const openPicture = (src: string) =>
 export function artSender(send: (cut: ArtCut) => void, paint = cutPiece, open = openPicture) {
   let sent = new Map<string, string>();
   let name = '';
+  // One at a time: a floor's picture is some sixty megabytes once it is open.
   let picture: { id: string; image: HTMLImageElement } | null = null;
   let last: FoundArt | null = null;
   let want: FoundArt | null = null;
   let busy = false;
+
+  const opened = async (art: MapArt) => {
+    if (picture?.id === art.id) return picture.image;
+    const src = pictureOf(art.id);
+    const image = src ? await open(src).catch(() => null) : null;
+    if (image) picture = { id: art.id, image };
+    return image;
+  };
 
   const work = async () => {
     if (busy) return;
@@ -256,9 +323,6 @@ export function artSender(send: (cut: ArtCut) => void, paint = cutPiece, open = 
       while (want) {
         const now: FoundArt = want;
         want = null;
-        const src = artOf(now.art)?.[0].src;
-        if (!src) continue;
-        if (picture?.id !== now.art.id) picture = { id: now.art.id, image: await open(src) };
         const map = mapNameOf(now.art);
         if (map !== name) sent = new Map();
         name = map;
@@ -267,13 +331,19 @@ export function artSender(send: (cut: ArtCut) => void, paint = cutPiece, open = 
           const found = pieces.get(piece) ?? [];
           const version = found.join(' ');
           if (sent.get(piece) === version) continue;
-          sent.set(piece, version);
           const [column, row] = piece.split(',').map(Number);
-          send({ map, at: [column, row], src: found.length ? paint(picture.image, now.art, piece, found) : '' });
+          const art = pictureOn(now.art, storeyOf({ x: column * PIECE }));
+          let src = '';
+          if (found.length && art) {
+            const image = await opened(art);
+            // This floor's is not on the device, or will not open. The others may.
+            if (!image) continue;
+            src = paint(image, art, piece, found);
+          }
+          sent.set(piece, version);
+          send({ map, at: [column, row], src });
         }
       }
-    } catch {
-      // A picture that will not open is a map without one.
     } finally {
       busy = false;
     }

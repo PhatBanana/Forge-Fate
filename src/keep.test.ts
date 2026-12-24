@@ -62,7 +62,7 @@ const [mill, inn, old] = ['a1', 'b2', 'c3'].map((s) => s.repeat(10));
 const jpeg = (body: string) => 'data:image/jpeg;base64,' + body;
 const dungeon = (id: string, savedAt: number, art?: string) => ({
   id, name: id, savedAt,
-  map: { mapSeed: 's', mapSize: 'small', mapRooms: 0, ...(art ? { art: { id: art, x: 0, y: 0, w: 20, h: 20 } } : {}) },
+  map: { mapSeed: 's', mapSize: 'small', mapRooms: 0, ...(art ? { art: [{ id: art, x: 0, y: 0, w: 20, h: 20 }] } : {}) },
 });
 const drawers = (...list: unknown[]) => write('dnd-forge:dungeons:v1', JSON.stringify({ dungeons: list }));
 

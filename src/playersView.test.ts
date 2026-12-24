@@ -1,3 +1,4 @@
+import { mapNameOf } from './mapArt';
 import { describe, expect, it } from 'vitest';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
 import type { EncounterState, MonsterCombatant } from './encounter';
@@ -148,12 +149,13 @@ describe('what never leaves the DM’s screen', () => {
 });
 
 describe('the picture under the map (§175)', () => {
-  const art = { id: 'abcdef12', x: 0, y: 0, w: 30, h: 24 };
+  const art = [{ id: 'abcdef12', x: 0, y: 0, w: 30, h: 24 }];
   const withArt = (enc: EncounterState) => ({ ...enc, mapArt: art });
 
   it('is named on the board, and kept off the wire', () => {
     const { board, roster, art: found } = share(fight(withArt));
-    expect(board.art).toContain(art.id);
+    expect(board.art).toBe(mapNameOf(art));
+    expect(board.art).not.toContain('abcdef12');
     expect(activeEncounter(roster)).not.toHaveProperty('mapArt');
     expect(found!.squares.has('2,2')).toBe(true);
     // Round the corner, and in the vault.

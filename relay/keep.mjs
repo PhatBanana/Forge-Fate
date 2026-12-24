@@ -23,11 +23,13 @@ class RequestError extends Error {
  * Who is asking. Behind a proxy on the same machine every caller has the
  * proxy's address, and one noisy stranger would use up everybody's requests;
  * the proxy adds the real one last. From anywhere else the header is only
- * what the caller says about themselves, so it is not read.
+ * what the caller says about themselves, so it is not read - unless whoever
+ * runs this says a proxy is the only thing that can reach it (`--proxied`),
+ * which is how it is in a container.
  */
-export function callerOf(req) {
+export function callerOf(req, proxied = false) {
   const from = req.socket.remoteAddress ?? '';
-  if (!/^(127\.|::1$|::ffff:127\.)/.test(from)) return from;
+  if (!proxied && !/^(127\.|::1$|::ffff:127\.)/.test(from)) return from;
   const passedOn = String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim();
   return passedOn.slice(0, 64) || from;
 }
@@ -66,6 +68,7 @@ export function keepHandler({
   maxRooms = 100,
   expiryDays = 90,
   requestsPerMinute = 120,
+  proxied = false,
   now = Date.now,
 }) {
   let queued = Promise.resolve();
@@ -182,7 +185,7 @@ export function keepHandler({
       requests.clear();
       windowEnds = now() + WINDOW;
     }
-    const ip = callerOf(req);
+    const ip = callerOf(req, proxied);
     const count = requests.get(ip) ?? 0;
     if (count >= requestsPerMinute || (!count && requests.size >= 10_000) || pending >= 32) {
       return reply(res, 429);

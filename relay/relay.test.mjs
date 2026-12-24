@@ -379,4 +379,10 @@ describe('who the rate limit counts', () => {
     expect(asked('127.0.0.1')).toBe('127.0.0.1');
     expect(asked('8.8.8.8', '9.9.9.9')).toBe('8.8.8.8');
   });
+
+  it('is the one the proxy names wherever the proxy is, when told there is one', () => {
+    const req = { socket: { remoteAddress: '172.18.0.3' }, headers: { 'x-forwarded-for': '9.9.9.9' } };
+    expect(callerOf(req)).toBe('172.18.0.3');
+    expect(callerOf(req, true)).toBe('9.9.9.9');
+  });
 });

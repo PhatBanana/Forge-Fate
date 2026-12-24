@@ -1,0 +1,24 @@
+# The relay in a container, for a server whose web proxy runs in Docker too.
+# No published port: only something on the proxy's own network can reach it.
+# See README.md, "In Docker".
+services:
+  forge-fate-relay:
+    image: node:24-alpine
+    container_name: forge-fate-relay
+    restart: unless-stopped
+    user: node
+    working_dir: /app
+    command: ["node", "server.mjs", "--port", "4390", "--data", "/data", "--proxied"]
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 64
+    networks: [proxy]
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?the network your proxy is on}

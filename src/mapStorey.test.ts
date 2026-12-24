@@ -54,6 +54,15 @@ describe('one storey as a map', () => {
     ]);
   });
 
+  it('lays each floor its own picture, margin and all', () => {
+    const at = (src: string, x: number) => ({ src, x, y: 0, w: 20, h: 20 });
+    const art = [at('hall', -2), at('attic', 998.5)];
+    expect(onStorey({ ...props, art }, 0).art).toEqual([at('hall', -2)]);
+    expect(onStorey({ ...props, art }, 1).art).toEqual([at('attic', -1.5)]);
+    expect(onStorey({ ...props, art: [at('hall', 0)] }, 1).art).toBeUndefined();
+    expect(onStorey({ ...props, art }, 1).art).toBe(onStorey({ ...props, art }, 1).art);
+  });
+
   it('draws the stairs on both, and leaves the painted map alone', () => {
     expect(onStorey(props, 0).terrain).toEqual({ '2,2': 'pillar', '4,4': 'stairs' });
     expect(props.terrain).not.toHaveProperty(['4,4']);

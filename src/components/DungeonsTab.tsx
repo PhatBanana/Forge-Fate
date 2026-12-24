@@ -4,7 +4,7 @@ import { DungeonMap } from './DungeonMap';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
-import { artOf, hydrateArt, sizeFor, takeArt } from '../mapArt';
+import { artOf, floorOf, hydratePicture, layPicture, pictureOf, pictureOn, sizeFor, takeArt } from '../mapArt';
 import type { MapArt } from '../mapArt';
 import { toggleHidden, toggleTrap } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, record, recordStep, redo, undo } from '../undo';
@@ -30,7 +30,7 @@ import {
   cycleDoor,
 } from '../engine/dungeon';
 import type { DungeonLayout, MapSize } from '../engine/dungeon';
-import { MAX_STOREYS, addStorey, placeShort, toggleStairs } from '../engine/storeys';
+import { MAX_STOREYS, STOREY, addStorey, placeShort, toggleStairs } from '../engine/storeys';
 import { onStorey } from '../mapStorey';
 import { FloorPicker } from './FloorPicker';
 import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
@@ -274,13 +274,14 @@ export function DungeonsTab({
   const [artNote, setArtNote] = useState<string | null>(null);
   const layArt = async (file: File | undefined) => {
     if (!file) return;
+    const floor = storey; // Another may be on screen by the time it is read.
     setArtNote('Reading the picture…');
     const taken = await takeArt(file, MAP_SIZES[draft.mapSize].width);
     setArtNote(taken.ok ? null : taken.error);
     if (!taken.ok) return;
     setDraft((prev) => ({
       ...prev,
-      art: taken.art,
+      art: layPicture(prev.art, floor, { ...taken.art, x: floor * STOREY }),
       // The picture has the rooms on it already, so the generator's would lie
       // across them. Rooms somebody drew by hand are left alone.
       ...(prev.layout ? {} : { mapRooms: 0, mapSize: sizeFor(taken.art.w, taken.art.h) }),
@@ -288,11 +289,13 @@ export function DungeonsTab({
   };
   const moveArt = (change: Partial<MapArt>) =>
     setDraft((prev) => {
-      if (!prev.art) return prev;
-      const next = { ...prev.art, ...change };
+      const lying = pictureOn(prev.art, storey);
+      if (!lying) return prev;
+      const next = { ...lying, ...change };
       // One width, and the height follows, or the squares stop being square.
-      next.h = Math.round(((next.w * prev.art.h) / prev.art.w) * 100) / 100;
-      return { ...prev, art: hydrateArt(next) ?? prev.art };
+      next.h = Math.round(((next.w * lying.h) / lying.w) * 100) / 100;
+      const moved = hydratePicture(next);
+      return moved && floorOf(moved) === storey ? { ...prev, art: layPicture(prev.art, storey, moved) } : prev;
     });
   /* §175: the same tools on the same squares, on the plan or on the board. */
   const [solid, setSolid] = useState(false);
@@ -318,6 +321,7 @@ export function DungeonsTab({
   const [storeyWanted, setStoreyWanted] = useState(0);
   const storeys = dungeon.storeys ?? 1;
   const storey = Math.min(storeyWanted, storeys - 1);
+  const lying = pictureOn(draft.art, storey);
   const setStorey = (next: number) => {
     setAnchor(null);
     setStretch(null);
@@ -822,7 +826,6 @@ export function DungeonsTab({
               {storeys > 1
                 ? `${storeys} floors, and you are drawing floor ${storey + 1}. Floor stairs join a square to the same square on the next one.`
                 : 'One floor. Another can be the storey above or the level below.'}
-              {storeys > 1 && draft.art && ' The picture lies on floor 1.'}
             </p>
             {storeys < MAX_STOREYS && (
               <div className="dgn-pair">
@@ -856,7 +859,7 @@ export function DungeonsTab({
           </section>
 
           <section className="dgn-panel">
-            <h2>Picture</h2>
+            <h2>{storeys > 1 ? `Picture for floor ${storey + 1}` : 'Picture'}</h2>
             <input
               ref={chooser}
               type="file"
@@ -868,7 +871,7 @@ export function DungeonsTab({
                 e.target.value = '';
               }}
             />
-            {draft.art ? (
+            {lying ? (
               <>
                 <div className="dgn-pair dgn-trio">
                   {(
@@ -884,17 +887,17 @@ export function DungeonsTab({
                         type="number"
                         step={step}
                         aria-label={says}
-                        value={draft.art![field]}
+                        value={field === 'x' ? Math.round((lying.x - storey * STOREY) * 100) / 100 : lying[field]}
                         onChange={(e) => {
                           const value = Number(e.target.value);
-                          if (e.target.value !== '' && Number.isFinite(value)) moveArt({ [field]: value });
+                          if (e.target.value !== '' && Number.isFinite(value)) moveArt({ [field]: field === 'x' ? value + storey * STOREY : value });
                         }}
                       />
                     </label>
                   ))}
                 </div>
                 <p className="dgn-note">
-                  {art
+                  {pictureOf(lying.id)
                     ? 'Set Across until the grid sits on the picture’s own. Then paint Wall over its walls: that is what blocks sight and steps, and what stands up in 3D. With the fog on, players are only sent the parts they have found.'
                     : 'The picture is not on this device. It stays where it was added, or comes back with a full backup.'}
                 </p>
@@ -902,7 +905,7 @@ export function DungeonsTab({
                   <button className="btn btn-sm" onClick={() => chooser.current?.click()}>
                     Replace
                   </button>
-                  <button className="btn btn-sm" onClick={() => stepDraft({ ...draft, art: undefined })}>
+                  <button className="btn btn-sm" onClick={() => stepDraft({ ...draft, art: layPicture(draft.art, storey) })}>
                     Remove
                   </button>
                 </div>
@@ -910,7 +913,8 @@ export function DungeonsTab({
             ) : (
               <>
                 <p className="dgn-note">
-                  Lay a battle map you already have under the grid. It stays on this device.
+                  Lay a battle map you already have under {storeys > 1 ? 'this floor' : 'the grid'}. It stays on this
+                  device.
                 </p>
                 <button className="btn btn-sm dgn-wide" onClick={() => chooser.current?.click()}>
                   Add a picture

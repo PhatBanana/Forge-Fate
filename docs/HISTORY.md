@@ -10183,3 +10183,33 @@ taking them.
 
 Gates: `scratchpad/run178.mjs`, the workshop, then a DM and a phone over a real
 relay.
+
+## 179. A picture for each floor
+
+§178 left a battle map lying on the first floor whatever floor was on the table.
+The roadmap said each piece sent to players would have to say which floor it was
+for. It already does. A picture lies where its floor does, so floor 2's starts at
+column 1000, and so does every piece cut from it.
+
+**A map now holds a list**, at most one to a floor. A save with one picture is read
+as a list of one. A margin puts a picture's corner before its floor's, so the floor
+is the nearest one and not the one the corner is in.
+
+**In the workshop** the picture panel is about the floor on screen. A floor taken
+away takes its picture along.
+
+**What a player is told.** The name that says which map a piece belongs to used to
+spell out the picture and where it lay. For several that would count the floors for
+them, so it is boiled down to a few letters. They are sent one square of a floor
+they have only seen the stairs to: the landing, which they already knew.
+
+A picture missing from the DM's device costs its own floor and not the others, and
+is sent if it turns up. One is open at a time, because an open one is some sixty
+megabytes.
+
+**The relay in Docker.** `relay/compose.yaml` runs it beside a proxy that is in
+Docker too, with keeping on and no published port. The limit on requests counted
+callers by address, and there every caller had the proxy's. `--proxied` tells it to
+believe the proxy.
+
+Gates: `scratchpad/run179.mjs`, with everything a phone must not see painted magenta.

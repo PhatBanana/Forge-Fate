@@ -6,6 +6,7 @@ import {
   putDungeon,
   removeDungeon,
   saveDungeons,
+  withoutLastStorey,
 } from './dungeons';
 import type { DungeonMapFields } from './dungeons';
 import { emptyEncounter } from './encounter';
@@ -174,5 +175,25 @@ describe('denizens (§74)', () => {
       }),
     );
     expect(loadDungeons()[0].map.denizens).toEqual([{ monsterId: 'srd:goblin' }]);
+  });
+});
+
+describe('a picture for each floor (§179)', () => {
+  const hall = { id: 'abcdef12', x: -2, y: 0, w: 20, h: 10 };
+  const attic = { ...hall, id: 'abcdef34', x: 998 };
+  const tower = (): DungeonMapFields => ({
+    ...abbey(),
+    layout: { rooms: [], corridors: [], doors: [], storeys: 2 },
+    art: [hall, attic],
+  });
+
+  it('comes back from the drawer, and so does the one picture an older save had', () => {
+    saveDungeons(putDungeon(putDungeon([], 'Tower', tower()), 'Old', { ...abbey(), art: hall as never }));
+    expect(loadDungeons().map((d) => d.map.art)).toEqual([[hall, attic], [hall]]);
+  });
+
+  it('goes when its floor does', () => {
+    expect(withoutLastStorey(tower()).art).toEqual([hall]);
+    expect(withoutLastStorey({ ...tower(), art: [attic] }).art).toBeUndefined();
   });
 });

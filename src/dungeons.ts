@@ -7,7 +7,7 @@ import { dropStorey, storeyOf } from './engine/storeys';
 import type { ElevationMap, TerrainMap } from './terrain';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { newId } from './storage';
-import { hydrateArt } from './mapArt';
+import { floorOf, hydrateArt } from './mapArt';
 import type { MapArt } from './mapArt';
 import { read, write } from './persist';
 
@@ -35,8 +35,8 @@ export interface DungeonMapFields {
   elevation?: ElevationMap;
   /** §73: a hand-built architecture. Present, it wins over the generator. */
   layout?: DungeonLayout;
-  /** §175: a picture lying under the grid. */
-  art?: MapArt;
+  /** §175: the pictures lying under the grid, at most one to a floor. */
+  art?: MapArt[];
   /**
    * §74: the monsters that live here, saved with the place. An entry with a
    * square is a body standing on it; one without is a wanderer - loaded
@@ -151,8 +151,10 @@ export function withoutLastStorey(map: DungeonMapFields): DungeonMapFields {
     return kept.length ? Object.fromEntries(kept) : undefined;
   };
   const denizens = map.denizens?.filter((d) => !d.at || stays(d.at));
+  const art = map.art?.filter((a) => floorOf(a) < (layout.storeys ?? 1));
   return {
     ...map,
+    art: art?.length ? art : undefined,
     layout,
     terrain: squares(map.terrain),
     elevation: squares(map.elevation),

@@ -1,6 +1,7 @@
 import type { Square } from './encounter';
 import type { Dungeon } from './engine/dungeon';
 import { STOREY, onto, stairsFrom, storeyOf } from './engine/storeys';
+import { floorOf } from './mapArt';
 import { keyOf } from './terrain';
 import type { ElevationMap, TerrainMap } from './terrain';
 import type { Token } from './components/DungeonMap';
@@ -110,8 +111,10 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
     }),
     elevation: kept(elevation, `${storey}`, () => keyed(elevation, storey)),
     gloom: props.gloom && kept(props.gloom, `${storey}`, () => keyed(props.gloom!, storey)),
-    // The picture lies on the first floor.
-    art: storey === 0 ? props.art : undefined,
+    art: props.art && kept(props.art, `${storey}`, () => {
+      const pieces = props.art!.filter((p) => floorOf(p) === storey);
+      return pieces.length ? pieces.map((p) => ({ ...p, x: p.x - storey * STOREY })) : undefined;
+    }),
     sprung: props.sprung?.map((key) => localKey(key, storey)).filter((key) => key !== null),
     tokens: props.tokens?.filter((t) => is(t.at)).map(token),
     sight: pairs(props.sight),

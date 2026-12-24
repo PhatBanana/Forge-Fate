@@ -149,6 +149,8 @@ if (process.argv[1]?.endsWith('server.mjs')) {
     maxRooms: numberFlag('--max-rooms'),
     expiryDays: numberFlag('--expiry-days'),
     requestsPerMinute: numberFlag('--requests-per-minute'),
+    // Only when nothing but a proxy can reach this port.
+    proxied: process.argv.includes('--proxied'),
   };
   startRelay({ port, host, data, ...options });
   console.log(`relay listening on ws://${host ?? 'localhost'}:${port} - ${data ? "keeping enabled" : "rooms forward and forget"}`);
