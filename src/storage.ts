@@ -2,7 +2,7 @@ import { emptyDetails } from './types';
 import type { Build, Loadout, WeaponStyle } from './types';
 import { emptyPlay } from './play';
 import type { PlayState } from './play';
-import { emptyEncounter, removeCombatant } from './encounter';
+import { emptyEncounter, hydrateAfflictions, removeCombatant } from './encounter';
 import type { EncounterState } from './encounter';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { hydrateLayout } from './engine/dungeon';
@@ -217,6 +217,7 @@ function hydrateEncounter(
     terrain,
     elevation,
     zones: hydrateZones(parsed.zones),
+    afflictions: hydrateAfflictions(parsed.afflictions, present),
     // §73: a hand-built architecture, believed only as far as it verifies.
     mapLayout: hydrateLayout(parsed.mapLayout) ?? undefined,
     // §81: which secret rooms this party found and which traps it sprang.

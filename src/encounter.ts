@@ -5,6 +5,8 @@ import type { Monster } from './data/monsters';
 import type { Objective } from './engine/objective';
 import type { DelveState } from './engine/delve';
 import { initiativeMod } from './data/monsters';
+import { CONDITIONS_BY_ID } from './data/conditions';
+import type { Ability } from './types';
 
 /**
  * A fight, in turn order.
@@ -150,6 +152,37 @@ export interface MonsterCombatant {
 
 export type Combatant = CharacterCombatant | MonsterCombatant;
 
+/**
+ * §167: why somebody has a condition, when a spell gave it to them.
+ *
+ * The condition is where conditions live; this is what ends it. Read and
+ * written by `fightAfflictions.ts`.
+ */
+export interface Affliction {
+  id: string;
+  /** Combatant ids: who suffers it, and whose spell it is. */
+  on: string;
+  by: string;
+  /** The spell, by the name concentration knows it by. */
+  label: string;
+  conditions: string[];
+  save: { ability: Ability; dc: number; spell: boolean };
+  /** They save again at this edge of their own turn. */
+  repeat?: 'start' | 'end';
+  /** What failing that costs. */
+  hurts?: { dice: string; type: string };
+  passes: number;
+  fails: number;
+  /** Passes or failures it takes to settle. One pass when absent. */
+  need?: number;
+  worsens?: string[];
+  onDamage?: 'ends' | 'saves' | 'saves with advantage';
+  /** Ends with the caster's concentration. */
+  concentration?: true;
+  /** Counted down at this edge of the caster's turn. */
+  clock?: { at: 'start' | 'end'; left: number };
+}
+
 export interface EncounterState {
   /**
    * §89: what this fight is for, when it is for something other than the
@@ -221,6 +254,8 @@ export interface EncounterState {
    * their own round counts. See `zones.ts`.
    */
   zones?: import('./zones').Zone[];
+  /** §167: the conditions spells are holding on people, and what ends them. */
+  afflictions?: Affliction[];
   /**
    * §81: the secret rooms this party has found, by room id.
    *
@@ -301,6 +336,39 @@ export function sortCombatants(combatants: Combatant[]): Combatant[] {
   return [...combatants].sort(
     (a, b) => b.initiative - a.initiative || b.tieBreak - a.tieBreak,
   );
+}
+
+/**
+ * Afflictions out of storage or off the wire, believed only as far as they
+ * check out: one naming a condition or a combatant that is not there would be
+ * a thing the screen cannot show and nobody can end.
+ */
+export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affliction[] | undefined {
+  if (!Array.isArray(parsed)) return undefined;
+  const conditions = (x: unknown): x is string[] =>
+    Array.isArray(x) && x.length > 0 && x.every((id) => typeof id === 'string' && !!CONDITIONS_BY_ID[id]);
+  const kept = parsed.filter((x): x is Affliction => {
+    const a = x as Partial<Affliction> | null;
+    return (
+      !!a &&
+      typeof a === 'object' &&
+      typeof a.id === 'string' &&
+      typeof a.label === 'string' &&
+      typeof a.on === 'string' &&
+      typeof a.by === 'string' &&
+      present.has(a.on) &&
+      conditions(a.conditions) &&
+      (a.worsens === undefined || conditions(a.worsens)) &&
+      !!a.save &&
+      ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(a.save.ability) &&
+      Number.isFinite(a.save.dc) &&
+      Number.isFinite(a.passes) &&
+      Number.isFinite(a.fails) &&
+      (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
+      (a.clock === undefined || Number.isFinite(a.clock?.left))
+    );
+  });
+  return kept.length ? kept : undefined;
 }
 
 /** Whose turn it is, or null before the fight starts. */

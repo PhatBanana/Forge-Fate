@@ -5,9 +5,9 @@ import type { Spell } from './spells';
 /**
  * The ground a spell covers at the moment it is cast. §166.
  *
- * Only the spells that hurt somebody on casting are here, because this exists
- * to answer one question - who is standing in it - and a Web or a Silence is
- * already served by the battle screen's own area tool.
+ * Only the spells that do something to somebody on casting are here, because
+ * this exists to answer one question - who is standing in it - and a Web or a
+ * Silence is already served by the battle screen's own area tool.
  *
  * Cylinders and emanations are written as spheres: seen from above, which is
  * how the map sees everything, they are the same squares. A spell whose shape
@@ -29,9 +29,13 @@ const cone = (feet: number): SpellArea => ({ shape: 'cone', feet });
 const line = (feet: number): SpellArea => ({ shape: 'line', feet });
 
 const AREAS: Record<string, SpellArea> = {
+  entangle: cube(20),
+  grease: cube(10),
   'burning-hands': cone(15),
   thunderwave: cube(15),
   shatter: sphere(10),
+  fear: cone(30),
+  'hypnotic-pattern': cube(30),
   'call-lightning': sphere(5),
   fireball: sphere(20),
   'lightning-bolt': line(100),
@@ -49,8 +53,10 @@ const AREAS: Record<string, SpellArea> = {
   'wall-of-thorns': line(60),
   whirlwind: sphere(10),
   'incendiary-cloud': sphere(20),
+  earthquake: sphere(100),
   sunburst: sphere(60),
   'meteor-swarm': sphere(40),
+  weird: sphere(30),
 };
 
 /** Spells that cover ground on casting in 2024 and did not before. */
@@ -63,7 +69,8 @@ const AREAS_2024: Record<string, SpellArea> = {
   cloudkill: sphere(20),
   'blade-barrier': line(100),
   'conjure-celestial': sphere(10),
-  weird: sphere(30),
+  'color-spray': cone(15),
+  sleep: sphere(5),
 };
 
 export const areaOf = (spell: Spell, ruleset: Ruleset): SpellArea | undefined =>

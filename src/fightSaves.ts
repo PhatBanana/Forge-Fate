@@ -31,6 +31,11 @@ export interface SaveAsk {
   spell: boolean;
   /** What stands between them and where it came from. */
   cover?: Cover;
+  /** The conditions at stake, for whoever is hard to frighten or to charm. */
+  against?: string[];
+  /** Something about this one casting that tilts it, named for the log. */
+  up?: string;
+  down?: string;
 }
 
 export interface SaveOdds {
@@ -50,14 +55,26 @@ export interface SaveOdds {
 
 const HELPLESS = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
 
-/** Every named trait on them, from the stat block or from the species. */
-function traitsOf(view: FightView, c: Combatant): string[] {
-  if (c.kind === 'monster') return (view.monsterById(c.monsterId)?.traits ?? []).map((t) => t.name);
-  return (view.buildOf(c.rosterId)?.race.traits ?? []).map((t) => t.name);
+/** Every trait on them, from the stat block or from the species. */
+const traitsOf = (view: FightView, c: Combatant): { name: string; text: string }[] =>
+  c.kind === 'monster'
+    ? (view.monsterById(c.monsterId)?.traits ?? []).map((t) => ({ name: t.name, text: t.desc }))
+    : (view.buildOf(c.rosterId)?.race.traits ?? []);
+
+/**
+ * Traits that name the condition they resist, read from their own words:
+ * Brave, Fey Ancestry, a hydra's Multiple Heads. "Poison" is how the books
+ * say it when they mean being poisoned.
+ */
+function steadyAgainst(traits: { name: string; text: string }[], conditions: string[]): string | undefined {
+  return traits.find(({ text }) => {
+    const [, what] = /advantage on sav(?:es|ing throws) against ([^.]*)/i.exec(text) ?? [];
+    return what && conditions.some((id) => what.toLowerCase().includes(id === 'poisoned' ? 'poison' : id));
+  })?.name;
 }
 
 function hasEvasion(view: FightView, c: Combatant): boolean {
-  if (c.kind === 'monster') return traitsOf(view, c).includes('Evasion');
+  if (c.kind === 'monster') return traitsOf(view, c).some((t) => t.name === 'Evasion');
   return (view.buildOf(c.rosterId)?.features ?? []).some((f) => f.name === 'Evasion');
 }
 
@@ -67,7 +84,7 @@ export function saveOddsFor(
   roster: Roster,
   c: Combatant,
   ability: Ability,
-  { spell, cover = 'none' }: SaveAsk,
+  { spell, cover = 'none', against = [], up: helps, down: hinders }: SaveAsk,
 ): SaveOdds | null {
   const base = saveBonusFor(view, c, ability);
   if (base === null) return null;
@@ -83,10 +100,14 @@ export function saveOddsFor(
 
   const up: string[] = [];
   const down: string[] = [];
-  if (spell && traits.some((t) => /^(Greater )?Magic Resistance/.test(t))) up.push('Magic Resistance');
+  if (spell && traits.some((t) => /^(Greater )?Magic Resistance/.test(t.name))) up.push('Magic Resistance');
   // 2014's works against magic alone; 2024's against everything.
-  const cunning = traits.find((t) => /^Gnom(e|ish) Cunning/.test(t));
+  const cunning = traits.find((t) => /^Gnom(e|ish) Cunning/.test(t.name))?.name;
   if (cunning && !physical && ability !== 'con' && (spell || cunning.startsWith('Gnomish'))) up.push(cunning);
+  const steady = steadyAgainst(traits, against);
+  if (steady) up.push(steady);
+  if (helps) up.push(helps);
+  if (hinders) down.push(hinders);
   if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
   if (ability === 'dex' && conditions.includes('restrained')) down.push('restrained');
   if (tired.disadvantage) down.push('exhausted');

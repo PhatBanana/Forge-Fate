@@ -29,6 +29,7 @@ import { discipleOfLife } from '../engine/healing';
 import { strikeOfLine } from '../engine/strikes';
 import type { Strike } from '../engine/strikes';
 import { areaOf, fromCaster } from '../data/spellAreas';
+import { inflictsOf } from '../data/spellConditions';
 import type { Casting } from '../fightSpells';
 
 /**
@@ -263,7 +264,9 @@ export function CommandMenu({
   const resolves = (spell: Spell, slotLevel: number): Casting | null => {
     const { source } = sourceForSpell(spell, casting.sources, ctx.build.spellSources?.[spell.id]);
     const castingMod = source?.mod ?? 0;
+    const inflicts = inflictsOf(spell, ctx.build.ruleset);
     const effect = effectOf(spell, {
+      ...(inflicts ? { inflicts } : {}),
       slotLevel,
       characterLevel: ctx.totalLevel,
       castingMod,

@@ -9,9 +9,10 @@ import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
-import { defencesOf, maxHpOf } from './fightFacts';
+import { defencesOf, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
+import { afflict, listed, releaseHeldBy, sparedBy, weakTo } from './fightAfflictions';
 import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
 import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
@@ -58,19 +59,31 @@ export interface Arrival {
   coverAt?: (at: Square) => Cover;
 }
 
-/** What a target rolls against this, for the dice and for the percentage. */
+/**
+ * What a target rolls against this, for the dice and for the percentage.
+ * A string when there is nothing to roll: why the spell passes them by.
+ */
 export const oddsAgainst = (
   view: FightView,
   roster: Roster,
   target: Combatant,
-  { effect, spell, coverAt }: Pick<Arrival, 'spell' | 'coverAt'> & {
+  { effect, spell, coverAt, foe }: Pick<Arrival, 'spell' | 'coverAt'> & {
+    /** Whether they are on the other side from whoever cast it. */
+    foe?: boolean;
     effect: Extract<ArrivingEffect, { kind: 'save' }>;
   },
-): SaveOdds | null =>
-  saveOddsFor(view, roster, target, effect.ability, {
+): SaveOdds | string | null => {
+  const hold = effect.inflicts;
+  const spared = hold && !effect.rolls.length ? sparedBy(view, target, hold) : null;
+  if (spared) return spared;
+  return saveOddsFor(view, roster, target, effect.ability, {
     spell,
+    ...(hold ? { against: hold.conditions } : {}),
+    ...(hold?.wary && foe ? { up: 'fighting you' } : {}),
+    ...(weakTo(view, target, hold) ? { down: 'its nature' } : {}),
     cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
   });
+};
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -126,22 +139,31 @@ export function arrive(
   }
 
   const rolled = rollAll(effect.rolls, rng);
-  let out = say(
-    roster,
-    `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`,
+  const hold = effect.kind === 'save' ? effect.inflicts : undefined;
+  // One held spell at a time: casting it afresh lets go of the last ones.
+  let out = hold?.concentration ? releaseHeldBy(view, roster, by.id) : roster;
+  out = say(
+    out,
+    rolled.length
+      ? `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`
+      : `${by.name} — ${label}.`,
   );
+  const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
 
   for (const target of targets) {
     const name = combatantName(target, out);
     let amounts = rolled.map((r) => r.amount);
     const notes: string[] = [];
     let verdict = '';
+    let failed = false;
 
     if (effect.kind === 'save') {
-      const odds = oddsAgainst(view, out, target, { effect, spell, coverAt });
-      if (!odds) continue;
+      const odds = oddsAgainst(view, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
+      if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
+      if (!odds || typeof odds === 'string') continue;
       const save = rollSave(odds, effect.ability, effect.dc, rng);
       verdict = ` ${save.text},`;
+      failed = !save.pass;
       if (effect.half && odds.evasion) notes.push('Evasion');
       const share = shareTaken(odds.evasion, save.pass, effect.half);
       if (share === 0) amounts = amounts.map(() => 0);
@@ -161,7 +183,18 @@ export function arrive(
     });
 
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
-    out = say(out, `${name} —${verdict} ${dealt > 0 ? `takes ${dealt}` : 'no damage'}${aside}.`);
+    // Everything on one line, so the condition is decided before it is said and
+    // put on after the damage: a corpse is not blinded.
+    const falls = target.kind === 'monster' && hpNowIn(view, out, target) <= dealt;
+    const held =
+      failed && hold && effect.kind === 'save' && !falls && !sparedBy(view, target, hold)
+        ? afflict(view, out, target, { by: by.id, label, dc: effect.dc, spell, hold })
+        : null;
+    const does = [
+      ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
+      ...(held?.landed.length ? [listed(held.landed)] : rolled.length ? [] : ['unaffected']),
+    ].join(', ');
+    out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     out = landDamage(view, out, target, dealt, by.id, rng);
   }
   return out;

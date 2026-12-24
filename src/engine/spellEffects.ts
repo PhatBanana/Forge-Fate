@@ -1,6 +1,7 @@
 import type { Ability } from '../types';
 import type { Spell, SpellDamage } from '../data/spells';
 import { averageDice, cantripMultiplier, parseDice } from './dpr';
+import type { Inflicts } from '../data/spellConditions';
 import type { Strike, StrikeRange } from './strikes';
 
 /**
@@ -92,10 +93,23 @@ export function damageRolls(spell: Spell, at: CastAt): SpellRoll[] {
 
 /** Everything a caster brings to a casting that has to be resolved. */
 export interface Cast extends CastAt {
+  /** The condition it brings, from `inflictsOf` in this caster's edition. */
+  inflicts?: Inflicts;
   toHit: number | null;
   saveDc: number | null;
   /** Added to what each creature regains: a Life Cleric's Disciple of Life. */
   healBonus?: number;
+}
+
+/**
+ * A condition as this casting puts it on somebody: the table's row, with the
+ * slot worked in and the spell's own duration read.
+ */
+export interface SpellHold extends Inflicts {
+  /** It ends when the caster stops concentrating. */
+  concentration: boolean;
+  /** Rounds it runs for, where the book counts it short enough to matter. */
+  rounds?: number;
 }
 
 /**
@@ -106,7 +120,11 @@ export interface Cast extends CastAt {
  */
 export type SpellEffect =
   | { kind: 'strikes'; strikes: Strike[] }
-  | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean }
+  | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean;
+      /** What failing does besides the damage, which may be none at all. */
+      inflicts?: SpellHold;
+      /** The most creatures it may be pointed at, where the book counts. */
+      limit?: number }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */
   | { kind: 'sure'; rolls: SpellRoll[]; times: number }
   | { kind: 'heal'; dice: string; targets: number };
@@ -116,6 +134,21 @@ function reachOf(range: string): StrikeRange | undefined {
   const feet = /^(\d+) feet/.exec(range);
   if (feet) return { ranged: { normal: Number(feet[1]), long: Number(feet[1]) } };
   return /^(Touch|Self)/.test(range) ? { reach: 5 } : undefined;
+}
+
+const LASTS = { '1 minute': 10, '5 minutes': 50 } as const;
+
+function holdOf(spell: Spell, cast: Cast, row: Inflicts): SpellHold {
+  const { lasts, hurts } = row;
+  const own = lasts === '1 minute' || lasts === '5 minutes' ? LASTS[lasts] : undefined;
+  const rounds = own ?? (!lasts && /\b1 minute\b/.test(spell.duration) ? 10 : undefined);
+  return {
+    ...row,
+    // A blindness with its own clock outlives the beam that caused it.
+    concentration: spell.concentration && !lasts,
+    ...(rounds ? { rounds } : {}),
+    ...(hurts ? { hurts: { ...hurts, dice: grow(hurts.dice, hurts.perSlot, above(spell, cast)) } } : {}),
+  };
 }
 
 /**
@@ -138,11 +171,20 @@ export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
       targets: healing.targets ?? 1,
     };
   }
-  if (!damage) return null;
+  const lands = damage ? landsAs(damage) : null;
+  if (!damage || lands === 'later' || lands === 'table') {
+    // Nothing to roll yet, but there may be something to resist.
+    if (!cast.inflicts || cast.saveDc === null) return null;
+    const { save, targets = 1, morePerSlot } = cast.inflicts;
+    const limit = targets + (morePerSlot ? above(spell, cast) : 0);
+    return {
+      kind: 'save', ability: save, dc: cast.saveDc, half: false, rolls: [], many: limit > 1,
+      ...(Number.isFinite(limit) ? { limit } : {}),
+      inflicts: holdOf(spell, cast, cast.inflicts),
+    };
+  }
 
   const rolls = damageRolls(spell, cast);
-  const lands = landsAs(damage);
-  if (lands === 'later' || lands === 'table') return null;
 
   if (lands === 'save') {
     if (cast.saveDc === null) return null;
@@ -154,6 +196,7 @@ export function effectOf(spell: Spell, cast: Cast): SpellEffect | null {
       rolls,
       many: (damage.targets ?? 1) > 1,
       ...(damage.ignoresCover ? { ignoresCover: true } : {}),
+      ...(cast.inflicts ? { inflicts: holdOf(spell, cast, cast.inflicts) } : {}),
     };
   }
 

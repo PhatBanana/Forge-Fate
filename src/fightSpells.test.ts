@@ -7,6 +7,7 @@ import type { Roster } from './storage';
 import { arrive, halved, oddsAgainst } from './fightSpells';
 import type { ArrivingEffect } from './fightSpells';
 import { failChanceOf, rollSave, saveOddsFor } from './fightSaves';
+import type { SaveOdds } from './fightSaves';
 import { hpNowIn } from './fightFacts';
 import { charOf, fixtureMonster, monsterOf, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
@@ -195,13 +196,13 @@ describe('cover against a save', () => {
     const ogre = monsterOf(viewOf(roster));
     const at = { ...ogre, at: { x: 1, y: 1 } };
     const effect = fire(over) as Extract<ArrivingEffect, { kind: 'save' }>;
-    return oddsAgainst(viewOf(roster), roster, at, { effect, spell: true, coverAt })!;
+    return oddsAgainst(viewOf(roster), roster, at, { effect, spell: true, coverAt }) as SaveOdds;
   };
 
   it('is worth on a Dexterity save what it is worth to armor class', () => {
     const open = oddsAgainst(viewOf(table()), table(), monsterOf(viewOf(table())), {
       effect: fire() as Extract<ArrivingEffect, { kind: 'save' }>, spell: true,
-    })!;
+    }) as SaveOdds;
     expect(covered().bonus).toBe(open.bonus + 2);
     expect(covered().notes).toEqual(['half cover +2']);
   });

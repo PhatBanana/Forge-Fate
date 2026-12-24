@@ -186,6 +186,7 @@ import type { Strike } from './MonsterTray';
 import { routineOptions, routineReach, strikeOfLine } from '../engine/strikes';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
+import { listed, settleAfflictions, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
@@ -820,8 +821,11 @@ export function TableTab({
   const [history, setHistory] = useState<History<Roster>>(emptyHistory);
   const onChange = (next: Roster) => {
     if (next === roster) return;
+    // §167: whatever this change ends - a spell nobody is concentrating on
+    // any more, a sleeper who was just hit - ends in the same step.
+    const settled = settleAfflictions(fight, roster, next, defaultRng);
     setHistory((current) => recordStep(current, roster));
-    writeRoster(next);
+    writeRoster(settled);
   };
 
   /*
@@ -2302,7 +2306,8 @@ export function TableTab({
     if (tool?.kind !== 'cast') return 0;
     const { effect, area } = tool.casting;
     if (effect.kind === 'heal') return effect.targets;
-    return effect.kind === 'save' && (effect.many || area) ? Infinity : 1;
+    if (effect.kind !== 'save') return 1;
+    return area ? Infinity : (effect.limit ?? (effect.many ? Infinity : 1));
   })();
 
   /** Cover from where it bursts, or from the caster when it is pointed at somebody. */
@@ -2757,7 +2762,9 @@ export function TableTab({
           return [];
         }
         const odds =
-          effect.kind === 'save' ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: castCover }) : null;
+          effect.kind === 'save'
+            ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: castCover, foe: caster ? c.kind !== caster.kind : false })
+            : null;
         return [
           {
             id: c.id,
@@ -2765,8 +2772,11 @@ export function TableTab({
             foe: caster ? c.kind !== caster.kind : true,
             hp,
             chosen: tool.chosen.includes(c.id),
-            ...(odds && effect.kind === 'save' ? { fail: failChanceOf(odds, effect.dc) } : {}),
-            notes: odds?.notes ?? [],
+            // Why it passes them by, or else how likely it is to land.
+            spared: typeof odds === 'string' ? odds : undefined,
+            ...(odds && typeof odds !== 'string' && effect.kind === 'save'
+              ? { fail: failChanceOf(odds, effect.dc), notes: odds.notes }
+              : { fail: undefined, notes: [] }),
           },
         ];
       })
@@ -2778,8 +2788,10 @@ export function TableTab({
     if (tool?.kind !== 'cast') return '';
     const { effect } = tool.casting;
     if (effect.kind === 'heal') return `${effect.dice} back`;
-    const dice = effect.rolls.map((r) => `${r.dice} ${r.type}`).join(' + ');
-    return effect.kind === 'save' ? `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${dice}` : dice;
+    const does = effect.rolls.map((r) => `${r.dice} ${r.type}`);
+    if (effect.kind !== 'save') return does.join(' + ');
+    if (effect.inflicts) does.push(listed(effect.inflicts.conditions));
+    return `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${does.join(' + ')}`;
   })();
 
   /**
@@ -2873,6 +2885,8 @@ export function TableTab({
       const under = grantsUnder(encounter.zones, active.at, sideOf(active.kind));
       for (const dice of under.heals) base = healFromZone(base, active.id, dice);
     }
+    // And the spells on them get their save, the ones that run out run out.
+    if (isRunning(encounter) && active) base = turnEdge(fight, base, active.id, 'end', defaultRng);
     let encNow = activeEncounter(base);
 
     /*
@@ -3107,6 +3121,7 @@ export function TableTab({
     }
 
     updated = spendSurprise(updated);
+    if (began && isRunning(next)) updated = turnEdge(fight, updated, began.id, 'start', defaultRng);
 
     // The phase card: a round wrap announces the round, otherwise whoever
     // just came up. Keyed by seq so each advance replays the animation.
@@ -4491,6 +4506,33 @@ export function TableTab({
               </b>{' '}
               · {castLine} — Esc cancels
             </button>
+            {/* Blinded or deafened: the caster's choice, made before the save. */}
+            {tool.casting.effect.kind === 'save' &&
+              tool.casting.effect.inflicts?.either?.map((choice) => {
+                const { effect } = tool.casting;
+                if (effect.kind !== 'save' || !effect.inflicts) return null;
+                const hold = effect.inflicts;
+                return (
+                  <button
+                    key={choice.conditions.join()}
+                    type="button"
+                    className="hud-target"
+                    aria-pressed={hold.conditions.join() === choice.conditions.join()}
+                    onClick={() =>
+                      setTool({
+                        ...tool,
+                        casting: {
+                          ...tool.casting,
+                          // One choice's rider must not ride along with another.
+                          effect: { ...effect, inflicts: { ...hold, onDamage: undefined, ...choice } },
+                        },
+                      })
+                    }
+                  >
+                    {listed(choice.conditions)}
+                  </button>
+                );
+              })}
             {castTargets.map((t) => (
               <button
                 key={t.id}
@@ -4498,7 +4540,9 @@ export function TableTab({
                 className={`hud-target ${t.foe === (tool.casting.effect.kind === 'heal') ? 'is-friend' : ''}`}
                 aria-pressed={castLimit > 1 ? t.chosen : undefined}
                 title={
-                  t.fail === undefined
+                  t.spared
+                    ? `${t.name} — ${t.spared}`
+                    : t.fail === undefined
                     ? `${t.name} — ${t.hp.now} of ${t.hp.max} hit points`
                     : `${t.name} — ${Math.round(t.fail * 100)}% to fail the save${
                         t.notes.length ? ` (${t.notes.join('; ')})` : ''
@@ -4509,7 +4553,7 @@ export function TableTab({
                 <b>{t.name}</b>
                 {t.fail === undefined ? (
                   <span className="hud-exp">
-                    {t.hp.now}/{t.hp.max}
+                    {t.spared ?? `${t.hp.now}/${t.hp.max}`}
                   </span>
                 ) : (
                   <span className="hud-odds">{Math.round(t.fail * 100)}% fail</span>
@@ -6693,6 +6737,20 @@ export function TableTab({
             onDockChange={setCockpitDocked}
           >
             {planPanel}
+            {selected &&
+              (encounter.afflictions ?? [])
+                .filter((a) => a.on === selected.id)
+                .map((a) => (
+                  <p key={a.id} className="rail-held">
+                    <b>{a.label}</b>: {listed(a.conditions)}
+                    {a.repeat &&
+                      `, ${a.save.ability.toUpperCase()} save DC ${a.save.dc} at the ${a.repeat} of each turn${
+                        a.need && a.need > 1 ? ` (${a.passes} passed, ${a.fails} failed of ${a.need})` : ''
+                      }`}
+                    {a.concentration && '. Ends with concentration'}
+                    {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}
+                  </p>
+                ))}
             {selectedPanel}
           </HudPanel>
         </div>

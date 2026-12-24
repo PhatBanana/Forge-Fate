@@ -5818,7 +5818,7 @@ input.pcard-amount {
    enemy - the convention every player of the genre already reads. */
 .strip-tile {
   flex: 0 0 auto;
-  width: 118px;
+  width: 142px;
   display: grid;
   grid-template-columns: auto auto 1fr;
   gap: 0 6px;
@@ -5879,7 +5879,7 @@ input.pcard-amount {
 
 .strip-tile .strip-name {
   font-size: 12px;
-  line-height: 1.1;
+  line-height: 1.2;
   font-weight: 600;
   /* Two lines, because "Young Red Dragon 1" and "Young Red Dragon 2" both cut
      to "Young ..." and differ only in the part that went missing. */
@@ -6616,6 +6616,12 @@ input.pcard-amount {
 
 /* The condition quick-add, in the card. */
 .pcard-addcond,
+.rail-held {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .rail-conditions {
   display: flex;
   align-items: center;
@@ -6873,7 +6879,9 @@ input.pcard-amount {
 }
 
 .hud-aim-row .hud-aim-banner {
-  color: var(--accent);
+  /* The row is dark glass in both themes, and the light one's accent is a
+     brown that disappears into it. */
+  color: #e3b861;
 }
 
 .hud-aim-banner {
