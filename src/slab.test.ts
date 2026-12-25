@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DungeonMapFields } from './dungeons';
+import { STOREY } from './engine/storeys';
+import { buildOf, floorsFor, laySlab, slabSaid } from './slab';
+import type { SlabMap } from './slab';
+import { addCatalogue, loadCatalogue, readIndex, readSlab } from './slabText';
+import type { Catalogue, Piece } from './slabText';
+import { slabText } from './slabWrite.fixture';
+
+const KNOWN: Catalogue = {
+  floor: ['stone floor', 1, 1, 0.5, 1, 0, 0, 0],
+  grass: ['grass', 1, 2, 0.5, 2, 0, 0, 0],
+  wall: ['stone wall', 1, 1, 2, 0.5, 0, 0, 0],
+  corner: ['stone wall corner', 1, 1, 2, 1, 0, 0, 0],
+  stairs: ['wood stairs', 1, 1, 2, 1, 0, 0, 0],
+  roof: ['roof', 1, 2, 1, 2, 0, 0, 0],
+  door: ['oak door', 0, 1, 2, 0.2, 0, 1, 0],
+  table: ['long table', 0, 2, 1, 0.8, 0, 0.5, 0],
+  torch: ['wall torch', 0, 0.2, 0.4, 0.2, 0, 0, 0],
+};
+const put = (id: string, x: number, z: number, y = 0, turn = 0): Piece => ({ id, x, y, z, turn });
+const spread = (id: string, w: number, d: number, y = 0, by = 1) =>
+  Array.from({ length: w * d }, (_, i) => put(id, (i % w) * by, Math.floor(i / w) * by, y));
+const build = (pieces: Piece[], known = KNOWN) => buildOf(pieces, known)!;
+const draft = (parts: Partial<DungeonMapFields> = {}): DungeonMapFields => ({ mapSize: 'small', mapSeed: 's', mapRooms: 6, terrain: {}, ...parts }) as DungeonMapFields;
+
+describe('reading a slab (§222)', () => {
+  const id = '01234567-89ab-cdef-0123-456789abcdef'.replace(/-/g, '');
+
+  it('gives back every piece, where it is and how it is turned', async () => {
+    const pieces = [put(id, 0, 3.5, 12.25, 23), put(id, 2621.43, 2621.43, 2621.43, 6), put('f'.repeat(32), 1.5, 2, 0.5, 18)];
+    expect(await readSlab(await slabText(pieces))).toEqual(pieces);
+  });
+
+  it('takes it in the backquotes and line breaks it is shared with', async () => {
+    const text = await slabText([put(id, 1, 2)]);
+    expect(await readSlab(`\`\`\`${text.slice(0, 20)}\n${text.slice(20)}\`\`\`\n`)).toHaveLength(1);
+  });
+
+  it('turns down what is not one', async () => {
+    const good = await slabText([put(id, 1, 2)]);
+    for (const text of ['', 'hello', 'aGVsbG8=', good.slice(0, 30), await slabText([]), await slabText([put(id, 1, 2)], 1)]) {
+      expect(await readSlab(text)).toBeNull();
+    }
+  });
+});
+
+describe('the index.json', () => {
+  beforeEach(() => localStorage.clear());
+  const box = { m_Center: { x: 0, y: 1, z: 0 }, m_Extent: { x: 0.5, y: 1, z: 0.125 } };
+
+  it('keeps the name, the tags and the size, and adds pack to pack', () => {
+    const one = readIndex(`\uFEFF${JSON.stringify({ Tiles: [{ Id: 'AB-CD', Name: 'Wall', GroupTag: 'Castle', Tags: ['Stone'], ColliderBoundsBound: box }] })}`);
+    expect(one).toEqual({ abcd: ['wall | castle | stone', 1, 1, 2, 0.25, 0, 1, 0] });
+    expect(addCatalogue(one!)).toBe(1);
+    expect(addCatalogue(readIndex(JSON.stringify({ Props: [{ Id: 'ef', Name: 'Chair', ColliderBoundsBound: box }] }))!)).toBe(2);
+    expect(Object.keys(loadCatalogue())).toEqual(['abcd', 'ef']);
+  });
+
+  it('turns down what is not one', () => {
+    for (const text of ['', 'null', '[]', '{}', '{"Tiles":[{"Id":4}]}', '{"Tiles":[null]}']) expect(readIndex(text)).toBeNull();
+  });
+});
+
+describe('a build whose pieces are known', () => {
+  it('counts rows from the far end, as the map does', () => {
+    const { across, down, floors } = build([...spread('floor', 4, 3), put('table', 1, 2.5, 0.5)]);
+    expect([across, down]).toEqual([4, 3]);
+    // Two squares long, centred on x 1, in the row furthest from the start.
+    expect(floors[0].terrain).toMatchObject({ '0,0': 'table', '1,0': 'table', '2,0': 'floor', '0,2': 'floor' });
+  });
+
+  it('stands walls between squares, whichever way they are turned', () => {
+    const [floor] = build([...spread('floor', 4, 4), put('wall', 1, 1.75, 0.5), put('wall', 1.75, 0, 0.5, 6)]).floors;
+    expect(floor.walls).toHaveLength(2);
+    expect(floor.walls).toEqual(expect.arrayContaining([{ x: 1, y: 2, w: 1, h: 0 }, { x: 2, y: 3, w: 0, h: 1 }]));
+  });
+
+  it('puts a door in place of the wall it is in', () => {
+    const [floor] = build([...spread('floor', 4, 4), put('wall', 1.75, 0, 0.5, 6), put('wall', 1.75, 1, 0.5, 6), put('door', 2, 0.5, 0.5, 6)]).floors;
+    expect(floor.gates).toEqual([{ x: 2, y: 3, w: 0, h: 1 }]);
+    expect(floor.walls).toEqual([{ x: 2, y: 2, w: 0, h: 1 }]);
+  });
+
+  it('keeps heights, water-level to hill, as steps from the usual one', () => {
+    const [floor] = build([...spread('floor', 5, 2, 3), put('floor', 5, 0, 5), put('floor', 5, 1, 2)]).floors;
+    expect(floor.elevation).toEqual({ '5,1': 2, '5,0': -1 });
+  });
+
+  it('does not take a doorstep for a hill, or a table for a longer one', () => {
+    const [floor] = build([...spread('floor', 6, 2), ...spread('floor', 2, 1, 0.5), put('table', 4.5, 1.5, 0.5)]).floors;
+    expect(floor.elevation).toEqual({});
+    expect(Object.values(floor.terrain).filter((kind) => kind === 'table')).toHaveLength(2);
+  });
+
+  it('makes a second floor, stairs to it and a landing at their head', () => {
+    const upper = spread('floor', 4, 4, 2).filter((p) => p.x || p.z);
+    const map = build([...spread('floor', 4, 4), put('stairs', 0, 0, 0.5), ...upper, put('torch', 2.5, 2.5, 3.5), put('roof', 0, 0, 5)]);
+    expect(map.floors).toHaveLength(2);
+    expect(map.floors[0].flights).toEqual([{ x: 0, y: 3 }]);
+    expect(map.floors[1].terrain['0,3']).toBe('floor');
+    expect(map.floors.map((f) => f.lights.map((l) => l.at))).toEqual([[], [{ x: 2, y: 1 }]]);
+  });
+
+  it('leaves out a stranger and says so', () => {
+    const map = build([...spread('floor', 4, 3), put('mod', 1, 1)]);
+    expect(map).toMatchObject({ unknown: 1, guess: false });
+    expect(slabSaid(map, 1)).toMatch(/12 squares on 1 floor, .* 1 piece not in your index\.json was left out/);
+  });
+
+  it('is nothing when there is nowhere to stand', () => {
+    expect(buildOf([put('table', 1, 1)], KNOWN)).toBeNull();
+  });
+});
+
+describe('a build whose pieces are not known', () => {
+  it('finds the ground and the walls by where they sit', () => {
+    const walls = [0, 1, 2, 3].flatMap((i) => [put('b', i, 2.5, 0.5), put('b', 2.5, i, 0.5, 6)]);
+    const map = build([...spread('a', 6, 6), ...walls, put('c', 1.37, 2.81, 0.5, 5)], {});
+    expect(map.guess).toBe(true);
+    expect(Object.keys(map.floors[0].terrain)).toHaveLength(36);
+    expect(map.floors[0].walls.length).toBeGreaterThan(0);
+    expect(slabSaid(map, 1)).toMatch(/36 squares of ground.*check them/);
+  });
+
+  it('tells a floor over a floor from blocks of cliff', () => {
+    const walls = [0, 1, 2, 3, 4, 5].map((i) => put('b', i, 2.5, 0.5));
+    const inn = build([...spread('a', 6, 6), ...spread('a', 6, 6, 2.5), ...walls], {});
+    expect(inn.floors[0].walls).toEqual([{ x: 0, y: 3, w: 6, h: 0 }]);
+    const cliff = build([...spread('a', 6, 2), ...spread('a', 3, 1, 2), ...spread('a', 3, 1, 4)], {});
+    expect(cliff.floors[0].elevation).toEqual({ '0,1': 4, '1,1': 4, '2,1': 4 });
+  });
+
+  it('fills the gaps that two-square tiles leave, and goes no wider', () => {
+    const map = build([...spread('a', 3, 3, 0, 2).filter((_, i) => i % 2), ...spread('b', 3, 3, 0, 2).filter((_, i) => i % 2 === 0)], {});
+    const { terrain } = map.floors[0];
+    expect(Object.keys(terrain).length).toBeGreaterThanOrEqual(25);
+    for (const key of Object.keys(terrain)) expect(key.split(',').map(Number).every((n) => n >= 0 && n < 6)).toBe(true);
+  });
+});
+
+describe('laying it down', () => {
+  const two: SlabMap = build([...spread('floor', 4, 4), put('stairs', 0, 0, 0.5), ...spread('floor', 4, 4, 2.5).filter((p) => p.x || p.z)]);
+
+  it('takes the place of a floor, and adds its own above when that is the last', () => {
+    const laid = laySlab(draft(), two, 0);
+    expect(floorsFor(draft(), two, 0)).toBe(2);
+    expect(laid.layout).toMatchObject({ storeys: 2, flights: [{ x: 0, y: 3 }] });
+    expect(laid.layout!.rooms.map((r) => r.id)).toEqual([1, 2]);
+    expect(laid.terrain![`${STOREY + 1},1`]).toBe('floor');
+    expect(laid.mapRooms).toBe(0);
+  });
+
+  it('leaves the floors above it alone when there are some', () => {
+    const before = laySlab(draft(), two, 0);
+    const after = laySlab(before, build(spread('floor', 3, 3)), 0);
+    expect(floorsFor(before, two, 0)).toBe(1);
+    expect(after.layout!.storeys).toBe(2);
+    expect(after.terrain!['3,3']).toBeUndefined();
+    expect(after.terrain![`${STOREY + 1},1`]).toBe('floor');
+    // The stairs went with the floor they stood on.
+    expect(after.layout!.flights).toEqual([]);
+  });
+
+  it('cuts one that is too large, and says so', () => {
+    const map = build(spread('grass', 40, 4, 0, 2));
+    expect(Object.keys(map.floors[0].terrain).every((key) => Number(key.split(',')[0]) < 64)).toBe(true);
+    expect(slabSaid(map, 1)).toMatch(/80 by 8 squares. The part past 64 by 48 is left off/);
+  });
+});

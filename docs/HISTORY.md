@@ -12062,3 +12062,34 @@ the adventure with people yet, and no second reviewer has looked at this section
 
 Gates: `tsc -b` and `oxlint` clean, 4,182 tests, build inside its limit, and
 `scratchpad/run221.mjs`, which passes 14 checks on a phone and on a desktop.
+
+## 222. Builds from TaleSpire
+
+**Paste a slab.** People share TaleSpire builds as text. The Dungeons tab has a box for it. The build
+takes the place of the floor on screen, and one undo brings that back. One TaleSpire unit is one
+square. `src/slabText.ts` reads the text and `src/slab.ts` makes a map of it.
+
+**A slab does not say what its pieces are.** It gives each one an id, a place and a turn. The names and
+sizes are in an `index.json` in every TaleSpire install, and I found no published copy. So there are two ways in.
+
+- With your own `index.json`, chosen once and kept on the device, walls, doors, stairs, furniture and lights
+  are known by name. Upper floors come in, joined by their stairs.
+- Without it, only the places are left to go by. Tiles snap to half squares and props hardly ever do. A
+  wall is half a square deep, so it sits on a half square in one direction, and that direction turns with
+  it. That gives the ground, its height and most walls, on one floor. The note says to check them.
+
+**Tested on.** Ten slabs made by other people, for reading and for the second way. The first way has only met
+an index made here, because TaleSpire is not installed on this PC. The probe's first pictures showed
+three faults that its checks had passed over: the walls of a house of two floors were lost without an index, a
+doorstep counted as five feet up, and a table for two squares covered three.
+
+Sources for the format: Bouncyrock's DumbSlabStats and TaleWeaver-Community-AssetPack-Index-Format, and
+the citysmith and SlabelFish projects, all on GitHub. No code or file of theirs is in this repo.
+
+Not done. TaleSpire's models and creatures do not come across, and there is no picture. Anything past 64 by 48
+squares is cut, and a board shared as several slabs has to be brought in one at a time. The 3D board
+puts its own wall round the edge of the build, also when that is a garden. Railings and roofs are left
+out. Nothing goes back out to TaleSpire. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,204 tests, build inside its limit, and
+`scratchpad/run222.mjs`, which passes 15 checks in the workshop, on a phone and on a desktop.

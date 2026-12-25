@@ -255,6 +255,12 @@ steps. You can draw such walls and doors by hand too, with **Thin wall**. In a f
 DM opens and shuts the doors, and a shut one stops both sight and steps. A player beside
 a door opens it from their own device, unless the DM has locked it.
 
+**Builds from TaleSpire.** Paste a slab, the text people share their TaleSpire builds as,
+and it becomes a map: the ground, how high it is, and most walls. Show the app the
+`index.json` files from your own TaleSpire folder once, and doors, furniture, lights and
+upper floors come too. It takes one slab at a time, up to 64 by 48 squares. TaleSpire's own
+models stay in TaleSpire, so the build is drawn with the pieces this app has.
+
 **In three dimensions.** Press **3D** and the map is a board: walls, light and
 shadows, a miniature for every class and monster, and a camera you can turn, tilt
 and bring down to the table. Players get it on their own devices too, phones

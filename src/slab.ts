@@ -1,0 +1,529 @@
+import { MAP_SIZES } from './engine/dungeon';
+import type { DungeonLayout, Room } from './engine/dungeon';
+import { sideBetween, squaresOfSide, stretchesOf } from './engine/edges';
+import type { Gate, Stretch } from './engine/edges';
+import { LIGHT_KINDS } from './engine/light';
+import { MAX_STOREYS, STOREY, storeyOf } from './engine/storeys';
+import type { DungeonMapFields, FixedLight } from './dungeons';
+import { layPicture } from './mapArt';
+import { sizeFor } from './mapArtTake';
+import { guessed, phaseOf } from './slabText';
+import type { Catalogue, Piece } from './slabText';
+import { ELEVATION_MAX, ELEVATION_MIN, TERRAIN_BY_KIND, keyOf, squareOf } from './terrain';
+import type { TerrainKind, TerrainMap } from './terrain';
+import { crossed, nearest } from './uvtt';
+
+/**
+ * §222: a TaleSpire build as a map here.
+ *
+ * With the reader's own `index.json` every piece has a name and a size, and
+ * walls, doors, stairs, furniture and lights come out as themselves. Without
+ * it, the grid the pieces sit on still gives the ground, how high it is and
+ * most walls. That is a start to draw on, and the note says so.
+ *
+ * One TaleSpire unit is five feet, which is one square here. Its y is up. Its
+ * z runs the other way from this map's y, so rows are counted from the far end.
+ */
+
+// ----------------------------------------------------- a piece's part in it
+
+const ROOF = /\broof|\bshingle|\bthatch|\bgable|\bchimney/;
+const RAIL = /\brail|\bbanister|\bbalustrade|\bmerlon|\bbattlement|\bparapet|\bcrenel/;
+const OPENING = /\bdoor ?way|\bdoor ?frame|\barch(way|\b)|\bpassage/;
+const DOOR = /\bdoors?\b|\bgate\b|\bportcullis/;
+const TRAPDOOR = /\btrap ?door/;
+const STAIRS = /\bstair|\bsteps\b|\bladder/;
+const WALL = /\bwall/;
+
+/** What the top of a tile is made of. The first that fits. */
+const GROUND: [RegExp, TerrainKind][] = [
+  [/water|\briver|\blake\b|\bsea\b/, 'water'],
+  [/\brubble|\bdebris/, 'rubble'],
+  [/grass|\bmeadow|\bmoss/, 'grass'],
+  [/\bdirt|\bsoil|\bmud|\bsand|\bearth|\bswamp|\bfarmland/, 'earth'],
+  [/\bwood|\bplank|\btavern|\btimber|\bdeck\b/, 'planks'],
+];
+
+const PROPS: [RegExp, TerrainKind][] = [
+  [/\bbrazier|\bcamp ?fire|\bbonfire|\bfire ?pit/, 'brazier'],
+  [/\bbook ?(case|shel)|\bshelf|\bshelves|\bwardrobe|\bcupboard/, 'bookcase'],
+  [/\bbed\b|\bbunk|\bcot\b/, 'bed'],
+  [/\baltar/, 'altar'],
+  [/\bstatue/, 'statue'],
+  [/\bwell\b/, 'well'],
+  [/\bcart\b|\bwagon/, 'cart'],
+  [/\bchest\b/, 'chest'],
+  [/\bbarrel|\bkeg/, 'barrel'],
+  [/\bcrate/, 'crates'],
+  [/\bbench|\bpew\b/, 'bench'],
+  [/\btable|\bdesk|\bcounter\b/, 'table'],
+  [/\bpillar|\bcolumn/, 'pillar'],
+  [/\bstump|\brubble|\bdebris/, 'rubble'],
+  [/\btree|\bpine\b|\boak\b|\bbirch/, 'tree'],
+  [/\bbush|\bshrub|\bhedge/, 'bush'],
+  [/\bfence/, 'fence'],
+  [/\bboulder|\brocks?\b/, 'rock'],
+];
+
+const LIGHTS: [RegExp, string][] = [
+  [/\bcandle|\bcandelabra|\bchandelier/, 'candle'],
+  [/\blantern/, 'lantern'],
+  [/\blamp/, 'lamp'],
+  [/\btorch|\bsconce/, 'torch'],
+  [/\bbrazier|\bcamp ?fire|\bbonfire|\bfire ?(pit|place)|\bhearth/, 'fire'],
+];
+
+const find = <T>(all: [RegExp, T][], words: string): T | undefined => all.find(([is]) => is.test(words))?.[1];
+
+/** A piece as a box standing on the plan, turned. */
+interface Box {
+  words: string;
+  tile: boolean;
+  /** Its middle on the plan, and how high it reaches. */
+  x: number;
+  y: number;
+  bottom: number;
+  top: number;
+  /** Its own width and depth, and the way it is turned. */
+  w: number;
+  d: number;
+  cos: number;
+  sin: number;
+}
+
+const covers = (box: Box, x: number, y: number): boolean => {
+  const [dx, dy] = [x - box.x, y - box.y];
+  return Math.abs(dx * box.cos + dy * box.sin) <= box.w / 2 && Math.abs(dy * box.cos - dx * box.sin) <= box.d / 2;
+};
+
+/** How far it reaches along the plan, either way from its middle. */
+const reachOf = ({ w, d, cos, sin }: Pick<Box, 'w' | 'd' | 'cos' | 'sin'>) => ({
+  x: (Math.abs(w * cos) + Math.abs(d * sin)) / 2,
+  y: (Math.abs(w * sin) + Math.abs(d * cos)) / 2,
+});
+
+/** The line down the middle of its longer side. */
+const spine = ({ x, y, w, d, cos, sin }: Box) => {
+  const [dx, dy] = w >= d ? [(cos * w) / 2, (sin * w) / 2] : [(-sin * d) / 2, (cos * d) / 2];
+  return [{ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy }] as const;
+};
+
+/** Every piece whose asset is known, on a plan that starts at nought. */
+function boxesOf(pieces: Piece[], catalogue: Catalogue) {
+  const placed = pieces.flatMap((piece) => {
+    const asset = catalogue[piece.id];
+    if (!asset) return [];
+    const [words, tile, w, h, d, mx, my, mz] = asset;
+    const angle = (piece.turn * Math.PI) / 12;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const reach = reachOf({ w, d, cos, sin });
+    // A tile is placed by the corner of the space it takes up, turned as it is.
+    // A prop is placed by a point of its own, near its middle.
+    const x = piece.x + (tile ? reach.x : mx * cos + mz * sin);
+    const z = piece.z + (tile ? reach.y : mz * cos - mx * sin);
+    const bottom = piece.y + (tile ? 0 : my - h / 2);
+    return [{ words, tile: !!tile, x, z, bottom, top: bottom + h, w, d, cos, sin, reach }];
+  });
+  const tiles = placed.filter((p) => p.tile);
+  const on = (tiles.length ? tiles : placed).map((p) => ({
+    x0: p.x - p.reach.x, x1: p.x + p.reach.x, z0: p.z - p.reach.y, z1: p.z + p.reach.y, whole: Math.min(p.w, p.d) >= 0.9,
+  }));
+  const phase = phaseOf(on.filter((p) => p.whole).map((p) => ({ x: p.x0, z: p.z0 })));
+  const least = (all: number[], part: number) => Math.floor(all.reduce((a, b) => Math.min(a, b), Infinity) - part + 0.02) + part;
+  const most = (all: number[]) => all.reduce((a, b) => Math.max(a, b), -Infinity);
+  const left = least(on.map((p) => p.x0), phase.x);
+  const near = least(on.map((p) => p.z0), phase.z);
+  const across = Math.ceil(most(on.map((p) => p.x1)) - left - 0.02);
+  const down = Math.ceil(most(on.map((p) => p.z1)) - near - 0.02);
+  const boxes = placed.map(({ words, tile, x, z, bottom, top, w, d, cos, sin }): Box => ({
+    words, tile, x: x - left, y: down - (z - near), bottom, top, w, d, cos, sin,
+  }));
+  return { boxes, across, down };
+}
+
+// ----------------------------------------------------------- the whole build
+
+export interface SlabFloor {
+  terrain: TerrainMap;
+  /** Whole steps from the height most of the floor is at. */
+  elevation: Record<string, number>;
+  walls: Stretch[];
+  gates: Gate[];
+  lights: FixedLight[];
+  /** The squares with stairs to the floor after this one. */
+  flights: { x: number; y: number }[];
+  /** The largest clear oblong on it. A map with a room is solid where nothing is. */
+  room: { x: number; y: number; w: number; h: number };
+}
+
+export interface SlabMap {
+  across: number;
+  down: number;
+  floors: SlabFloor[];
+  /** Pieces whose asset is not known. */
+  unknown: number;
+  guess: boolean;
+}
+
+/** Somewhere to stand: how high it is, and what it is. */
+interface Stand {
+  top: number;
+  kind: TerrainKind;
+  /** The top of the stairs, where this is some. */
+  peak?: number;
+}
+
+const LARGEST = MAP_SIZES.large;
+/** Headroom, in squares. Under this, and it is the inside of something. */
+const CLEAR = 1;
+/** Fewer squares than this is a shelf or the top of a chimney. */
+const LEAST = 6;
+const MOST_LIGHTS = 200;
+const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+function standOn({ words, top, bottom }: Box): Stand {
+  if (STAIRS.test(words)) return { top: (top + bottom) / 2, kind: 'stairs', peak: top };
+  const wall = WALL.test(words) && !/\bfloor/.test(words) && top - bottom >= 0.9;
+  return { top, kind: wall ? 'wall' : (find(GROUND, words) ?? 'floor') };
+}
+
+/** Every place to stand in every square, from the lowest up. */
+function standsOf(tiles: Box[], across: number, down: number): Map<string, Stand[]> {
+  const over = new Map<string, Box[]>();
+  for (const box of tiles) {
+    const reach = reachOf(box);
+    for (let y = Math.max(0, Math.floor(box.y - reach.y)); y < Math.min(down, box.y + reach.y); y++) {
+      for (let x = Math.max(0, Math.floor(box.x - reach.x)); x < Math.min(across, box.x + reach.x); x++) {
+        // A hair off the middle, so two half tiles do not both claim it.
+        if (!covers(box, x + 0.51, y + 0.52)) continue;
+        const here = over.get(`${x},${y}`);
+        if (here) here.push(box);
+        else over.set(`${x},${y}`, [box]);
+      }
+    }
+  }
+  const out = new Map<string, Stand[]>();
+  for (const [key, boxes] of over) {
+    boxes.sort((a, b) => a.bottom - b.bottom || a.top - b.top);
+    const tops: Box[] = [];
+    for (const box of boxes) {
+      const last = tops.at(-1);
+      if (!last || box.bottom - last.top >= CLEAR) tops.push(box);
+      else if (box.top >= last.top) tops[tops.length - 1] = box;
+    }
+    out.set(key, tops.map(standOn));
+  }
+  return out;
+}
+
+/** The height most of a floor is at. */
+function commonHeight(stands: Iterable<Stand>): number {
+  const seen = new Map<number, number>();
+  for (const { top, kind } of stands) {
+    if (kind === 'wall' || kind === 'stairs') continue;
+    const at = Math.round(top * 2) / 2;
+    seen.set(at, (seen.get(at) ?? 0) + 1);
+  }
+  return [...seen].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
+}
+
+/** Whole steps up or down. Half of one is a doorstep, and is none. */
+const stepsUp = (by: number): number => Math.sign(by) * Math.round(Math.abs(by) - 0.01);
+
+/** The largest oblong of squares that are all open. */
+function largestRoom(isOpen: (x: number, y: number) => boolean, across: number, down: number) {
+  let best = { x: 0, y: 0, w: 0, h: 0 };
+  const above = Array<number>(across).fill(0);
+  for (let y = 0; y < down; y++) {
+    for (let x = 0; x < across; x++) above[x] = isOpen(x, y) ? above[x] + 1 : 0;
+    for (let x = 0; x < across; x++) {
+      let h = above[x];
+      for (let to = x; to < across && h; to++) {
+        h = Math.min(h, above[to]);
+        if (h * (to - x + 1) > best.w * best.h) best = { x, y: y - h + 1, w: to - x + 1, h };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Where the stairs on one floor come out on the next: the highest square of
+ * each flight that is beside the upper floor. Nothing is usually built over
+ * stairs, so that square is given a landing.
+ */
+function stairsUp(level: Map<string, Stand>, next?: Map<string, Stand>): { x: number; y: number }[] {
+  if (!next) return [];
+  const out: { x: number; y: number }[] = [];
+  const landings = new Map<string, Stand>();
+  const seen = new Set<string>();
+  for (const [start, { kind }] of level) {
+    if (kind !== 'stairs' || seen.has(start)) continue;
+    const queue = [start];
+    seen.add(start);
+    let best: { x: number; y: number; peak: number; top: number } | undefined;
+    for (let key = queue.pop(); key; key = queue.pop()) {
+      const { x, y } = squareOf(key);
+      const peak = level.get(key)!.peak!;
+      for (const [dx, dy] of [[0, 0], ...BESIDE]) {
+        const beside = `${x + dx},${y + dy}`;
+        const onto = next.get(beside);
+        if (onto && onto.kind !== 'wall' && Math.abs(onto.top - peak) <= 0.75 && peak > (best?.peak ?? -1)) {
+          best = { x, y, peak, top: onto.top };
+        }
+        if (level.get(beside)?.kind === 'stairs' && !seen.has(beside)) {
+          seen.add(beside);
+          queue.push(beside);
+        }
+      }
+    }
+    if (!best) continue;
+    out.push({ x: best.x, y: best.y });
+    landings.set(keyOf(best), { top: best.top, kind: 'floor' });
+  }
+  for (const [key, stand] of landings) if (!next.has(key) || next.get(key)!.kind === 'wall') next.set(key, stand);
+  return out;
+}
+
+/**
+ * Without names a tile of two squares by two can pass for one of one by one,
+ * and leaves gaps round it. A square with ground on two opposite sides is taken
+ * for ground too. It never makes the build wider.
+ */
+function closed(level: Map<string, Stand>, across: number, down: number): void {
+  for (let pass = 0; pass < 2; pass++) {
+    const more: [string, Stand][] = [];
+    for (let y = 0; y < down; y++) {
+      for (let x = 0; x < across; x++) {
+        if (level.has(`${x},${y}`)) continue;
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          const [a, b] = [level.get(`${x - dx},${y - dy}`), level.get(`${x + dx},${y + dy}`)];
+          if (!a || !b) continue;
+          more.push([`${x},${y}`, a.top < b.top ? a : b]);
+          break;
+        }
+      }
+    }
+    for (const [key, stand] of more) level.set(key, stand);
+  }
+}
+
+/** What each piece is for, by its name and its size. */
+function sorted(boxes: Box[]) {
+  const [ground, uprights, doors, corners, props]: Box[][] = [[], [], [], [], []];
+  for (const box of boxes) {
+    const { words, tile, w, d } = box;
+    const [thin, long, tall] = [Math.min(w, d), Math.max(w, d), box.top - box.bottom];
+    if (ROOF.test(words) || RAIL.test(words)) continue;
+    const opening = OPENING.test(words);
+    if (opening && thin <= 0.6) continue;
+    if (DOOR.test(words) && !opening && !TRAPDOOR.test(words) && tall >= 0.9) doors.push(box);
+    else if (STAIRS.test(words)) ground.push(box);
+    // Things hung on walls are called wall too, so a prop has to be in that group.
+    else if (!tile) (/\| wall\b/.test(words) && thin <= 0.6 && long >= 0.9 && tall >= 1.5 ? uprights : props).push(box);
+    else if (thin <= 0.6 && tall >= 0.9) {
+      if (long >= 0.9) uprights.push(box);
+    } else if (/\bcorner/.test(words) && WALL.test(words) && tall >= 0.9) corners.push(box);
+    else if (w * d >= 0.45) ground.push(box);
+  }
+  return { ground, uprights, doors, corners, props };
+}
+
+/** What the pieces make, floor by floor. Null when there is nowhere to stand. */
+export function buildOf(pieces: Piece[], known: Catalogue): SlabMap | null {
+  // A few strangers are from a mod. Mostly strangers is the wrong file, or none.
+  const strangers = pieces.filter((p) => !known[p.id]).length;
+  const guess = strangers * 2 > pieces.length;
+  const { boxes, ...size } = boxesOf(pieces, guess ? guessed(pieces) : known);
+  if (!boxes.length) return null;
+  const [across, down] = [Math.min(LARGEST.width, size.across), Math.min(LARGEST.height, size.down)];
+  const { ground, uprights, doors, corners, props } = sorted(boxes);
+
+  const stands = standsOf(ground, across, down);
+  const levels: Map<string, Stand>[] = [];
+  for (let n = 0; n < (guess ? 1 : MAX_STOREYS); n++) {
+    const level = new Map([...stands].flatMap(([key, all]) => (all[n] ? [[key, all[n]] as const] : [])));
+    if (!level.size || (n && level.size < LEAST)) break;
+    levels.push(level);
+  }
+  if (guess && levels[0]) closed(levels[0], across, down);
+  const flights = levels.map((level, n) => stairsUp(level, levels[n + 1]));
+
+  const floors = levels.map((level, n): SlabFloor => {
+    /** Does it stand on the floor between these squares, and reach past a waist? */
+    const stoodOn = (box: Box, side: string): boolean => {
+      const [a, b] = squaresOfSide(side).map((at) => level.get(keyOf(at)));
+      if (!a || !b) return false; // The floor ends here, and an end is a wall already.
+      const foot = Math.max(a.top, b.top);
+      return box.bottom <= foot + 0.6 && box.top >= foot + 0.9;
+    };
+    const sidesUnder = (box: Box, short = false) => {
+      const [from, to] = spine(box);
+      const over = crossed(from, to, across, down);
+      return (over.length || !short ? over : nearest(from, to, across, down)).filter((side) => stoodOn(box, side));
+    };
+    const walled = new Set(uprights.flatMap((box) => sidesUnder(box)));
+
+    // An L of wall does not say which way it is turned. The walls running into it do.
+    const straight = new Set(walled);
+    for (const box of corners) {
+      const [x, y] = [Math.floor(box.x), Math.floor(box.y)];
+      for (const [dx, dy] of BESIDE) {
+        const side = sideBetween({ x, y }, { x: x + dx, y: y + dy });
+        const goesOn = [-1, 1].some((by) => {
+          const from = { x: x + dy * by, y: y + dx * by };
+          return straight.has(sideBetween(from, { x: from.x + dx, y: from.y + dy }) ?? '');
+        });
+        if (side && goesOn && stoodOn(box, side)) walled.add(side);
+      }
+    }
+
+    const gates: Gate[] = [];
+    const hung = new Set<string>();
+    for (const box of doors) {
+      const sides = sidesUnder(box, true).filter((side) => !hung.has(side));
+      for (const side of sides) {
+        hung.add(side);
+        walled.delete(side);
+      }
+      gates.push(...stretchesOf(sides));
+    }
+
+    const terrain: TerrainMap = {};
+    const elevation: Record<string, number> = {};
+    const base = commonHeight(level.values());
+    for (const [key, { top, kind }] of level) {
+      terrain[key] = kind;
+      const steps = Math.min(ELEVATION_MAX, Math.max(ELEVATION_MIN, stepsUp(top - base)));
+      if (steps && kind !== 'wall') elevation[key] = steps;
+    }
+
+    const lights: FixedLight[] = [];
+    for (const box of props) {
+      const at = { x: Math.floor(box.x), y: Math.floor(box.y) };
+      const under = level.get(keyOf(at));
+      if (!under || under.kind === 'wall') continue;
+      const lit = find(LIGHTS, box.words);
+      const ceiling = levels[n + 1]?.get(keyOf(at))?.top ?? under.top + 4;
+      if (lit && box.bottom > under.top - 0.6 && box.bottom < ceiling - 0.6) {
+        const { label, bright, dim } = LIGHT_KINDS.find((kind) => kind.id === lit)!;
+        if (lights.length < MOST_LIGHTS && !lights.some((l) => keyOf(l.at) === keyOf(at))) lights.push({ label, at, bright, dim });
+      }
+      const kind = find(PROPS, box.words);
+      if (!kind || Math.max(box.w, box.d) < 0.4 || Math.abs(box.bottom - under.top) > 0.6) continue;
+      const squares = [at];
+      // A tree is its trunk. Anything else is every square it lies over the middle of.
+      const reach = kind === 'tree' ? { x: 0, y: 0 } : reachOf(box);
+      for (let y = Math.floor(box.y - reach.y); y < box.y + reach.y; y++) {
+        for (let x = Math.floor(box.x - reach.x); x < box.x + reach.x; x++) {
+          if (covers(box, x + 0.51, y + 0.52)) squares.push({ x, y });
+        }
+      }
+      for (const square of squares) {
+        const stand = level.get(keyOf(square));
+        const free = stand && stand.kind !== 'wall' && stand.kind !== 'stairs';
+        if (free && Math.abs(stand.top - under.top) < 0.6) terrain[keyOf(square)] = kind;
+      }
+    }
+
+    const open = (x: number, y: number) => {
+      const kind = terrain[`${x},${y}`];
+      return !!kind && !TERRAIN_BY_KIND[kind].blocksMovement;
+    };
+    const room = largestRoom(open, across, down);
+    return { terrain, elevation, walls: stretchesOf(walled), gates, lights, flights: flights[n], room };
+  });
+  // A floor with nowhere open on it is the tops of things, and so is all above it.
+  const shut = floors.findIndex(({ room }) => !room.w);
+  if (shut >= 0) floors.splice(shut);
+  if (!floors.length) return null;
+  return { ...size, floors, unknown: guess ? 0 : strangers, guess };
+}
+
+// ------------------------------------------------------------ laying it down
+
+const EMPTY: DungeonLayout = { rooms: [], corridors: [], doors: [] };
+
+/** How many of its floors go in when it is laid on this one. */
+export function floorsFor(draft: DungeonMapFields, map: SlabMap, floor: number): number {
+  // Its upper floors are new ones, so this has to be the last there is.
+  const last = floor === (draft.layout?.storeys ?? 1) - 1;
+  return last ? Math.min(map.floors.length, MAX_STOREYS - floor) : 1;
+}
+
+/** The build laid on one floor in place of what was there, and its upper floors after it. */
+export function laySlab(draft: DungeonMapFields, map: SlabMap, floor: number): DungeonMapFields {
+  const layout = draft.layout ?? EMPTY;
+  const count = floorsFor(draft, map, floor);
+  const ours = (at: { x: number }) => storeyOf(at) >= floor && storeyOf(at) < floor + count;
+  const others = <T extends { x: number }>(all: T[] | undefined) => (all ?? []).filter((at) => !ours(at));
+  const kept = <T>(all: Record<string, T> | undefined) => Object.entries(all ?? {}).filter(([key]) => !ours(squareOf(key)));
+
+  const rooms: Room[] = others(layout.rooms);
+  const alone = !rooms.length && (layout.storeys ?? 1) === 1;
+  const walls = others(layout.walls);
+  const gates = others(layout.gates);
+  // Stairs that touched this floor led somewhere that is no longer there.
+  const flights = (layout.flights ?? []).filter((f) => !ours(f) && !ours({ x: f.x + STOREY }));
+  const terrain = kept(draft.terrain);
+  const elevation = kept(draft.elevation);
+  const lights = (draft.lights ?? []).filter((l) => !ours(l.at));
+  let art = draft.art;
+  map.floors.slice(0, count).forEach((from, n) => {
+    const by = (floor + n) * STOREY;
+    const up = <T extends { x: number }>(at: T): T => ({ ...at, x: at.x + by });
+    const shifted = <T>(all: Record<string, T>) =>
+      Object.entries(all).map(([key, value]): [string, T] => [keyOf(up(squareOf(key))), value]);
+    rooms.push({ ...up(from.room), id: rooms.reduce((most, room) => Math.max(most, room.id), 0) + 1 });
+    walls.push(...from.walls.map(up));
+    gates.push(...from.gates.map(up));
+    if (n < count - 1) flights.push(...from.flights.map(up));
+    terrain.push(...shifted(from.terrain));
+    elevation.push(...shifted(from.elevation));
+    lights.push(...from.lights.map((l) => ({ ...l, at: up(l.at) })));
+    art = layPicture(art, floor + n);
+  });
+  const fits = sizeFor(map.across, map.down);
+  const larger = MAP_SIZES[fits].width > MAP_SIZES[draft.mapSize].width;
+  return {
+    ...draft,
+    mapSize: alone || larger ? fits : draft.mapSize,
+    mapRooms: draft.layout ? draft.mapRooms : 0,
+    layout: {
+      ...layout,
+      storeys: Math.max(layout.storeys ?? 1, floor + count),
+      rooms,
+      corridors: layout.corridors.filter((c) => !ours(c.points[0])),
+      doors: others(layout.doors),
+      ...(layout.traps && { traps: others(layout.traps) }),
+      walls,
+      gates,
+      flights,
+    },
+    terrain: Object.fromEntries(terrain),
+    elevation: elevation.length ? Object.fromEntries(elevation) : undefined,
+    lights: lights.length ? lights : undefined,
+    art,
+  };
+}
+
+const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** What came of it, for whoever pasted it. */
+export function slabSaid(map: SlabMap, floors: number): string {
+  const { across, down, guess, unknown } = map;
+  const count = (of: (floor: SlabFloor) => number) => map.floors.slice(0, floors).reduce((n, floor) => n + of(floor), 0);
+  const squares = some(count((f) => Object.keys(f.terrain).length), 'square');
+  const lights = count((f) => f.lights.length);
+  return [
+    guess
+      ? `Brought in ${squares} of ground. Heights and walls are worked out from where the pieces sit, so check them. Doors, furniture, lights and upper floors need TaleSpire's index.json.`
+      : `Brought in ${squares} on ${some(floors, 'floor')}, with ${some(count((f) => f.gates.length), 'door')} and ${some(lights, 'light')}.`,
+    ...(across > LARGEST.width || down > LARGEST.height
+      ? [`It is ${across} by ${down} squares. The part past ${LARGEST.width} by ${LARGEST.height} is left off.`]
+      : []),
+    ...(map.floors.length > floors ? ['Its upper floors only come in on the last floor of a dungeon.'] : []),
+    ...(unknown ? [`${some(unknown, 'piece')} not in your index.json ${unknown === 1 ? 'was' : 'were'} left out.`] : []),
+    ...(lights ? ['The lights show once the fight has its light set to dark.'] : []),
+  ].join(' ');
+}

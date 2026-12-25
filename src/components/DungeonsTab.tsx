@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmButton } from './shared';
 import { DungeonMap } from './DungeonMap';
 import { Board3D } from './Board3D';
+import type { SlabMap } from '../slab';
+import { SlabPanel } from './SlabPanel';
 import type { Lens } from './Board3D';
 import { turnSides } from '../engine/edges';
 import { canUseWebGl } from '../engine/gl/context';
@@ -291,6 +293,14 @@ export function DungeonsTab({
     setHistory((current) => recordStep(current, latest.current));
     writeDraft((prev) => layForeign(prev, map, floor, sizeFor(map.across, map.down), art));
     setArtNote([saidOf(map), ...(taken && !taken.ok ? [taken.error] : [])].join(' '));
+  };
+  /** §222: a TaleSpire build in place of one floor, as one step back. */
+  const layBuild = async (map: SlabMap, floor: number) => {
+    const { floorsFor, laySlab } = await import('../slab');
+    const floors = floorsFor(latest.current, map, floor);
+    setHistory((current) => recordStep(current, latest.current));
+    writeDraft((prev) => laySlab(prev, map, floor));
+    return floors;
   };
   const layArt = async (file: File | undefined) => {
     if (!file) return;
@@ -966,6 +976,8 @@ export function DungeonsTab({
               </p>
             )}
           </section>
+
+          <SlabPanel floor={storey} onLay={layBuild} />
 
           <section className="dgn-panel">
             <h2>Denizens</h2>

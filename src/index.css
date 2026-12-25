@@ -5764,6 +5764,23 @@ input.pcard-amount {
   color: rgba(242, 237, 226, 0.6);
 }
 
+/* §222: a slab is one long word. Nobody reads it, so it stays small. */
+.dgn-slab {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.dgn-panel details {
+  font-size: 12px;
+}
+
+.dgn-panel details > .dgn-note {
+  margin: 6px 0;
+}
+
 .dgn-field {
   display: flex;
   flex-direction: column;

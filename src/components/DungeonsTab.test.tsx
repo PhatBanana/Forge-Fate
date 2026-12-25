@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { slabText } from '../slabWrite.fixture';
 import { DungeonsTab } from './DungeonsTab';
 
 /**
@@ -463,5 +464,53 @@ describe('a map from another tool (§219)', () => {
     drag();
     expect(document.querySelector('.dmap-edge')).toBeNull();
     expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
+  });
+});
+
+describe('a TaleSpire slab (§222)', () => {
+  const floor = '0000000000000000000000000000f100';
+  const door = '0000000000000000000000000000d000';
+  const slab = () =>
+    slabText([
+      ...Array.from({ length: 24 }, (_, i) => ({ id: floor, x: i % 6, y: 0, z: Math.floor(i / 6), turn: 0 })),
+      { id: door, x: 2.75, y: 0.5, z: 1, turn: 6 },
+    ]);
+  const index = {
+    Tiles: [{ Id: floor, Name: 'Stone Floor', ColliderBoundsBound: { m_Center: {}, m_Extent: { x: 0.5, y: 0.25, z: 0.5 } } }],
+    Props: [{ Id: door, Name: 'Oak Door', ColliderBoundsBound: { m_Center: { x: 0, y: 1, z: 0 }, m_Extent: { x: 0.5, y: 1, z: 0.1 } } }],
+  };
+
+  it('is laid on the floor in one step, and undone in one', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    fireEvent.change(screen.getByLabelText('TaleSpire slab text'), { target: { value: await slab() } });
+    await user.click(screen.getByRole('button', { name: 'Bring it in' }));
+    expect(await screen.findByText(/Brought in 24 squares of ground\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('TaleSpire slab text')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
+  });
+
+  it('brings doors once it has been shown an index.json', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    const file = new File(['x'], 'index.json');
+    file.text = async () => JSON.stringify(index);
+    fireEvent.change(screen.getByLabelText('Choose TaleSpire index files'), { target: { files: [file] } });
+    expect(await screen.findByText(/^2 TaleSpire pieces known/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('TaleSpire slab text'), { target: { value: await slab() } });
+    await user.click(screen.getByRole('button', { name: 'Bring it in' }));
+    expect(await screen.findByText(/24 squares on 1 floor, with 1 door and 0 lights\./)).toBeInTheDocument();
+    expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
+  });
+
+  it('turns down other text and changes nothing', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    fireEvent.change(screen.getByLabelText('TaleSpire slab text'), { target: { value: 'hello there' } });
+    await user.click(screen.getByRole('button', { name: 'Bring it in' }));
+    expect(await screen.findByText(/not a TaleSpire slab/)).toBeInTheDocument();
+    expect(screen.getByLabelText('TaleSpire slab text')).toHaveValue('hello there');
+    expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
   });
 });

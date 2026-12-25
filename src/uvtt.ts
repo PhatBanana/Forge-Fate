@@ -51,7 +51,7 @@ const isPoint = (p: unknown): p is Point => {
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** The sides one straight piece of wall runs across, on a map this large. */
-function crossed(from: Point, to: Point, across: number, down: number): string[] {
+export function crossed(from: Point, to: Point, across: number, down: number): string[] {
   /* Moved by a hair, a different one each way, so a wall drawn exactly through
      the middles of squares falls on one side of them and not between. */
   const [a, b] = [from, to].map(({ x, y }) => ({ x: x + 1e-4, y: y + 2e-4 }));
@@ -71,7 +71,7 @@ function crossed(from: Point, to: Point, across: number, down: number): string[]
 }
 
 /** The side a door too short to cross any line sits on. */
-function nearest(a: Point, b: Point, across: number, down: number): string[] {
+export function nearest(a: Point, b: Point, across: number, down: number): string[] {
   const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
   const level = Math.abs(a.x - b.x) >= Math.abs(a.y - b.y);
   const at = level ? { x: Math.floor(x), y: Math.round(y) } : { x: Math.round(x), y: Math.floor(y) };
