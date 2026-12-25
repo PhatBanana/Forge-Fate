@@ -51,6 +51,8 @@ describe('the conditions spells cause, against both SRDs', () => {
     expect(wrong(({ row, prose }) => {
       const bad = every(row).filter((id) => !CONDITIONS_BY_ID[id] || !prose.includes(id));
       if (bad.length) return bad.join();
+      // §249: nobody resists a help, and nothing in these asks them to.
+      if (row.boon) return /must (make|succeed on) an? [a-z]+ saving throw/.test(prose) && 'a boon with a save';
       const save = NAMES[row.save];
       return !new RegExp(`${save} saving throw|saving throw of ${save}`).test(prose) && `no ${row.save} save`;
     })).toEqual([]);
@@ -101,6 +103,20 @@ describe('the conditions spells cause, against both SRDs', () => {
       if (row.acPenalty !== (ac ? Number(ac) : undefined)) return `ac penalty: ${row.acPenalty}`;
       if (row.dexPenalty !== (ac ? Number(ac) : undefined)) return `dex penalty: ${row.dexPenalty}`;
       return !!row.noReactions !== /can't (use|take) reactions/.test(prose) && 'no reactions';
+    })).toEqual([]);
+  });
+
+  it('§249: gives only what the text gives, and all of it', () => {
+    expect(wrong(({ row, prose }) => {
+      const d4 = /subtracts? (a d4|the number rolled|1d4)|must roll a d4 and subtract/.test(prose) ? -1
+        : /adds? (the number rolled|1d4)|roll a d4 and add/.test(prose) ? 1 : undefined;
+      if (row.d4 !== d4) return `d4: ${row.d4}, not ${d4}`;
+      const [, bonus] = /\+(\d) bonus to ac/.exec(prose) ?? [];
+      if (row.acBonus !== (bonus ? Number(bonus) : undefined)) return `ac bonus: ${row.acBonus}`;
+      const [, base] = /base ac becomes (\d+)/.exec(prose) ?? [];
+      if (row.acBase !== (base ? Number(base) : undefined)) return `base ac: ${row.acBase}`;
+      if (!!row.lit !== /outlined in/.test(prose)) return 'lit';
+      return !!row.fleeting !== /spell ends (early immediately after the target makes an attack|for a target that attacks)/.test(prose) && 'fleeting';
     })).toEqual([]);
   });
 

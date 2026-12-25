@@ -12896,3 +12896,40 @@ longer than an action is still not on the list. No second reviewer has looked at
 
 Gates: `tsc -b` and `oxlint` clean, 4,544 tests, build inside its limits with 10.3 kB of first
 paint to spare, and `scratchpad/run248.mjs` on a phone and a desktop with no console errors.
+
+## 249. Spells that help
+
+§248 let a player cast the common spells the app had no rules for. Seven of them now do what they
+say: Bless, Bane, Faerie Fire, Shield of Faith, Mage Armor, Invisibility and Greater Invisibility.
+
+**Bless and Bane** roll a d4 into every attack and saving throw, concentration and death saves
+included. The log names it, as in "Mace 19 vs AC 15 (Bless +3)". Two clerics blessing the same
+fighter still give one d4. The chance shown before an attack or a save counts it too.
+
+**Shield of Faith and Mage Armor** change the Armor Class that attacks are rolled against, and the
+number on the DM's card. Mage Armor does nothing for somebody in armor, a shield still counts on top
+of it, and it never lowers an Armor Class that was already better.
+
+**Faerie Fire** is a 20-foot cube with a Dexterity save. Attacks on whoever fails have advantage, as
+long as the attacker can see them, and being invisible stops helping.
+
+**Invisibility** ends when they attack or cast. Only the first swing of several has the advantage.
+Greater Invisibility stays. When nobody is left under the spell, its caster stops concentrating.
+The probe found that last part missing: the wizard was visible again and still concentrating.
+
+**On a player's screen** the helpful ones offer the party, with the caster on the list, and stop at
+the number of people the spell allows. A new test reads each spell's text in both editions and
+checks the d4, the bonus, the base Armor Class and what ends it against the app's table.
+
+Not done. Mage Armor lasts eight hours but goes when the fight is cleared, no clock runs outside a
+fight, and a player's own sheet does not show the new Armor Class. The app lets Mage Armor land on
+a monster that wears armor. A player can only pick characters for these, not a monster fighting on
+their side. A spell attack cast while invisible is rolled without advantage, because the casting has
+already ended the spell. Tables differ on that one. The percentage beside a target leaves out the
+advantage from Faerie Fire. Saves against a 2024 grapple or shove, and attacks on a web, do not get
+the d4. "Run it" never casts any of these, and the encounter forecast uses the Armor Class on the
+sheet. Misty Step, Haste and Darkness are still the DM's. No second reviewer has looked at this
+section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,568 tests, build inside its limits with 9.5 kB of first
+paint to spare, and `scratchpad/run249.mjs` on a phone and a desktop with no console errors.

@@ -13,7 +13,7 @@ import { keyOf } from './terrain';
 import { distanceBetween } from './encounter';
 import type { Square, Combatant, EncounterState } from './encounter';
 import { cannotAct } from './engine/advantage';
-import { conditionsOf, hpNowOf } from './fightFacts';
+import { conditionsOf, hpNowOf, isLit } from './fightFacts';
 import type { FightView } from './fightFacts';
 
 /**
@@ -192,7 +192,7 @@ export const crowding = (
 ): Combatant[] => {
   const { at } = me;
   if (!at || me.hidden !== undefined) return [];
-  const unseen = conditionsOf(view, me).includes('invisible');
+  const unseen = conditionsOf(view, me).includes('invisible') && !isLit(view, me.id);
   return view.encounter.combatants.filter((c) => {
     if (c.kind === me.kind || !c.at || distanceBetween(at, c.at) > 5) return false;
     if (hpNowOf(view, c) <= 0 || (c.kind === 'monster' && c.dormant)) return false;

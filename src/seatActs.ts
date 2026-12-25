@@ -37,7 +37,7 @@ import { hampersOf, now, settleAfflictions } from './fightAfflictions';
 import { movementLeftFor } from './fightMovement';
 import { sneakGone, tradesOf, withTrades } from './cunningPick';
 import { crowding, silencedAt } from './fightSight';
-import { arrive } from './fightSpells';
+import { arrive, helps } from './fightSpells';
 import type { Casting } from './fightSpells';
 import { mayTarget, strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
@@ -145,6 +145,7 @@ function spellOption(
   if (!mayCast(ctx, play, spell)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
   let kind: Casting['effect']['kind'] | undefined;
+  let mends = false;
   let area: GroundOption | null = null;
   let near: number | undefined;
   let unaimed = false;
@@ -161,6 +162,7 @@ function spellOption(
     if (!casting || !picks) return [];
     near = casting.near;
     kind = casting.effect.kind;
+    mends = helps(casting.effect);
     choices = choicesOf(casting.effect);
     hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
@@ -182,7 +184,6 @@ function spellOption(
     };
   }
   if (!ways.length) return unaimed ? 'unaimed' : null;
-  const mends = kind === 'heal';
   const targets = (guardians ? within(view, field, me, Infinity) : area ? [] : within(view, field, me, feetOf(spell)))
     .filter((c) => guardians ? c.id !== me.id : kind === 'mark' ? c.id !== me.id && hpNowOf(view, c) > 0 : mends ? mendable(view, c) : mayTarget(view, field.visible, c))
     .map((c) => c.id);

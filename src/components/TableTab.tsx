@@ -255,7 +255,8 @@ import { divineSmite, smiteOffers } from '../divineSmite';
 import { doMastery, masteryOffers } from '../mastery';
 import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
-import { arrive, oddsAgainst } from '../fightSpells';
+import { arrive, helps, oddsAgainst } from '../fightSpells';
+import { rollSwings, swingsOn, swingWorth } from '../fightSwings';
 import { landDamage } from '../fightDamage';
 import { dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
@@ -3300,9 +3301,10 @@ export function TableTab({
         const uphill =
           attacker?.at && c.at ? heightAdvantage(encounter.elevation ?? {}, attacker.at, c.at) : 0;
         const uphillBonus = highGroundBonus(houseRules, uphill);
+        const swing = swingWorth(swingsOn(encounter, attacker?.id));
         const chance = aim.strikes.length
           ? aim.strikes.reduce(
-              (sum, s) => sum + hitChance(s.toHit + uphillBonus, effectiveAc),
+              (sum, s) => sum + hitChance(s.toHit + uphillBonus + swing, effectiveAc),
               0,
             ) / aim.strikes.length
           : 0;
@@ -3313,7 +3315,7 @@ export function TableTab({
             const parsed = parseNotation(d.dice);
             return n + (parsed ? expectedTotal(parsed) : 0);
           }, 0);
-          return sum + hitChance(s.toHit, effectiveAc) * average;
+          return sum + hitChance(s.toHit + swing, effectiveAc) * average;
         }, 0);
         /*
           Rulings the map can see coming, noted rather than applied: the
@@ -3364,7 +3366,7 @@ export function TableTab({
     const { effect, spell } = tool.casting;
     if (effect.kind === 'zone') return [];
     const caster = encounter.combatants.find((c) => c.id === tool.casterId);
-    const mends = effect.kind === 'heal';
+    const mends = helps(effect);
     return encounter.combatants
       .flatMap((c) => {
         const hp = hpOf(c);
@@ -3430,6 +3432,7 @@ export function TableTab({
     // §213: some of them put on no condition, only what they take away.
     if (effect.inflicts?.conditions.length) does.push(listed(effect.inflicts.conditions));
     if (effect.inflicts) does.push(...hampersOf(effect.inflicts));
+    if (effect.inflicts?.boon) return does.join(' + ');
     if (effect.noSave) return `no save · ${does.join(' + ')}`;
     return `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${does.join(' + ')}`;
   })();
@@ -3725,8 +3728,9 @@ export function TableTab({
       if (!resumed && now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3 && !isStable(now.play)) {
         const d20 = rollD20(0, 'normal', defaultRng);
         noteDice(began.id, 'Death save', d20);
+        const swing = rollSwings(swingsOn(activeEncounter(updated), began.id), began.id, 'Death save', defaultRng);
         const { natural } = d20;
-        const roll = { total: d20.total, natural };
+        const roll = { total: d20.total + swing.total, natural };
         const after = applyDeathSaveRoll(now.play, roll, max);
         updated = updatePlay(updated, now.id, after);
         const said =
@@ -3734,14 +3738,14 @@ export function TableTab({
             ? 'a natural 20 — up on one hit point'
             : natural === 1
               ? 'a natural 1 — two failures'
-              : d20.total >= 10
+              : roll.total >= 10
                 ? 'a success'
                 : 'a failure';
         updated = updateEncounter(
           updated,
           appendLog(
             activeEncounter(updated),
-            `${nameOf(began)} rolls a death save: ${d20.total}, ${said}. (${after.deathSaves.successes}/3 up, ${after.deathSaves.failures}/3 down)`,
+            `${nameOf(began)} rolls a death save: ${roll.total}${swing.notes.length ? ` (${swing.notes.join(', ')})` : ''}, ${said}. (${after.deathSaves.successes}/3 up, ${after.deathSaves.failures}/3 down)`,
           ),
         );
       }

@@ -11,12 +11,13 @@ import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn, maxHpOf, sealedOff } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { drain, landDamage, takenOf } from './fightDamage';
 import {
   afflict,
   dropConcentration,
+  endFleeting,
   heldBack,
   landedAs,
   now,
@@ -60,6 +61,10 @@ export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>
   | { kind: 'hp'; rule: import('./data/hitPointSpells').HitPointSpell };
 
 export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number };
+
+/** §249: whether it is for your own side: healing, or something good to have on you. */
+export const helps = (effect: Casting['effect']): boolean =>
+  effect.kind === 'heal' || (effect.kind === 'save' && !!effect.inflicts?.boon);
 
 /** A casting on its way to the battle screen, before anybody is chosen. */
 export interface Casting {
@@ -159,7 +164,7 @@ const concentrates = (roster: Roster, c: Combatant) =>
 export function knows(view: FightView, roster: Roster, target: Combatant, casterId: string, { sight, litAt }: NonNullable<Arrival['asks']>): boolean {
   const live = { ...view, roster, encounter: activeEncounter(roster) };
   const caster = live.encounter.combatants.find((c) => c.id === casterId);
-  if (!caster || caster.hidden !== undefined || conditionsOf(live, caster).includes('invisible')) return false;
+  if (!caster || caster.hidden !== undefined || conditionsOf(live, caster).includes('invisible') && !isLit(live, casterId)) return false;
   if (conditionsOf(live, target).includes('blinded')) return false;
   if (!sight || !litAt || !caster.at || !target.at) return true;
   return canSeeFrom(live, sight, target)(caster.id) && lightSees(live, target, caster.at, litAt);
@@ -216,6 +221,8 @@ export function arrive(
   const hold = effect.kind === 'save' ? effect.inflicts : undefined;
   // One held spell at a time: casting it afresh lets go of the last ones.
   let out = hold?.concentration ? releaseHeldBy(view, roster, by.id) : roster;
+  // §249: before this lands, or a caster's own Invisibility would end itself.
+  if (spell || rolled.length) out = endFleeting(view, out, by.id, spell ? 'they cast a spell' : 'they did harm');
   const opening = rolled.length
     ? `${by.name} — ${label}: ${rolled.map((r) => `${r.amount} ${r.type}`).join(' + ')}.`
     : `${by.name} — ${label}.`;

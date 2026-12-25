@@ -110,6 +110,8 @@ export interface Exchange {
   crowded?: boolean;
   /** §236: a Vex from this attacker is on the target, and a Sap is on the attacker. */
   vexed?: boolean;
+  /** §249: the target is outlined by Faerie Fire, which helps whoever can see it. */
+  lit?: boolean;
   sapped?: boolean;
   /** §182: something about the attack itself, by name. */
   favoured?: string;
@@ -151,6 +153,9 @@ export function circumstances(exchange: Exchange): Circumstance[] {
   */
   if (exchange.flanking) out.push({ label: 'flanking', gives: 'advantage' });
   if (exchange.helped) out.push({ label: 'an ally is helping', gives: 'advantage' });
+  if (exchange.lit && exchange.attackerSeesTarget !== false && !has(attacker, 'blinded')) {
+    out.push({ label: 'Faerie Fire', gives: 'advantage' });
+  }
   if (exchange.vexed) out.push({ label: 'Vex', gives: 'advantage' });
   if (exchange.reckless) out.push({ label: 'Reckless Attack', gives: 'advantage' });
   if (exchange.targetReckless) out.push({ label: 'reckless target', gives: 'advantage' });

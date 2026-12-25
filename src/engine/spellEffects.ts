@@ -229,11 +229,12 @@ export function effectOf(spell: Spell, cast: Cast): Exclude<SpellEffect, { kind:
   const lands = damage ? landsAs(damage) : null;
   if (!damage || lands === 'later' || lands === 'table') {
     // Nothing to roll yet, but there may be something to resist.
-    if (!cast.inflicts || cast.saveDc === null) return null;
-    const { save, targets = 1, morePerSlot } = cast.inflicts;
+    if (!cast.inflicts || (cast.saveDc === null && !cast.inflicts.boon)) return null;
+    const { save, targets = 1, morePerSlot, boon } = cast.inflicts;
     const limit = targets + (morePerSlot ? above(spell, cast) : 0);
     return {
-      kind: 'save', ability: save, dc: cast.saveDc, half: false, rolls: [], many: limit > 1,
+      kind: 'save', ability: save, dc: cast.saveDc ?? 0, half: false, rolls: [], many: limit > 1,
+      ...(boon ? { noSave: true as const } : {}),
       ...(Number.isFinite(limit) ? { limit } : {}),
       inflicts: holdOf(spell, cast, cast.inflicts),
     };

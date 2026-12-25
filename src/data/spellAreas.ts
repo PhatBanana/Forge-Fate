@@ -32,6 +32,7 @@ const line = (feet: number): SpellArea => ({ shape: 'line', feet });
 const AREAS: Record<string, SpellArea> = {
   entangle: cube(20),
   grease: cube(10),
+  'faerie-fire': cube(20),
   'color-spray': cone(15),
   sleep: sphere(20),
   'burning-hands': cone(15),

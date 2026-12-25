@@ -14,7 +14,8 @@ import { relentless, shakeMonster } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { landRider, withRider } from './fightHits';
-import { now } from './fightAfflictions';
+import { endFleeting, now } from './fightAfflictions';
+import { rollSwings, swingsOn } from './fightSwings';
 import { landMastery, openingsFor, without } from './masteryHits';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
@@ -37,10 +38,13 @@ import type { Strike } from './engine/strikes';
 import type { LightLevel } from './engine/light';
 import { combatantName } from './hitPoints';
 import {
+  acBonusOn,
   acPenaltyOn,
+  baseAcOf,
   conditionsOf,
   defencesOf,
   exhaustionOf,
+  isLit,
   rulesetOf,
   sealedOff,
   sourcesOf,
@@ -199,10 +203,7 @@ function blowsInto(
   // before this one is already in it, and the old objects are stale.
   const target = enc.combatants.find((c) => c.id === targetRef.id) ?? targetRef;
   const targetName = combatantName(target, view.roster);
-  const targetAc =
-    target.kind === 'monster'
-      ? view.monsterById(target.monsterId)?.ac
-      : view.buildOf(target.rosterId)?.ac.total;
+  const targetAc = baseAcOf(now(view, updated), target);
   if (targetAc === undefined) return updated;
 
   // Cover the way 12.4 computes it, when both ends stand on the map: half
@@ -227,7 +228,8 @@ function blowsInto(
   const wasShielded = isShielded(updated, target);
   // §213: slowed, or choking on a dragon's breath, they are easier to hit.
   const penalty = acPenaltyOn(now(view, updated), target.id);
-  let effectiveAc = targetAc + targetGround.ac + (wasShielded ? SHIELD_AC : 0) - penalty;
+  const warded = acBonusOn(now(view, updated), target.id);
+  let effectiveAc = targetAc + targetGround.ac + (wasShielded ? SHIELD_AC : 0) + warded - penalty;
   /*
     High ground, applied only if the table said so. The steps come from the
     one function that decides who is uphill; whether they are worth anything
@@ -291,13 +293,20 @@ function blowsInto(
   const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
   const targetHas = new Set([...conditionsOf(view, target), ...(felled ? ['unconscious', 'prone'] : [])]);
   const attackerHas = new Set(attacker ? conditionsOf(view, attacker) : []);
-  if (attacker && sensesPast(view, attacker, target.at)) targetHas.delete('invisible');
-  if (sensesPast(view, target, attackerAt)) attackerHas.delete('invisible');
+  const lit = isLit(now(view, updated), target.id);
+  if (lit || (attacker && sensesPast(view, attacker, target.at))) targetHas.delete('invisible');
+  if ((attacker && isLit(now(view, updated), attacker.id)) || sensesPast(view, target, attackerAt)) attackerHas.delete('invisible');
   const helpless = ['paralyzed', 'unconscious'].some((id) => targetHas.has(id));
   const crowded = !!attacker && strikes.some((s) => isShot(s, feet)) && crowding(now(view, updated), ctx, attacker).length > 0;
 
+  // §249: Invisibility is gone after the first of these, unless something else hides them too.
+  const own = (enc.afflictions ?? []).filter((a) => a.on === attacker?.id && a.conditions.includes('invisible'));
+  const fades = own.length > 0 && own.every((a) => a.fleeting);
+  const swings = swingsOn(enc, attacker?.id);
+
   const exchange: Exchange = {
     targetReckless,
+    lit,
     attacker: {
       conditions: [...attackerHas],
       hidden: attacker?.hidden !== undefined,
@@ -355,6 +364,7 @@ function blowsInto(
     uphill > 0 ? (highGround ? `high ground +${highGround}` : 'high ground') : '',
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
     wasShielded ? `Shield +${SHIELD_AC}` : '',
+    warded ? `+${warded} AC from a spell` : '',
     penalty ? `−${penalty} AC` : '',
     attackerGround.toHit ? `+${attackerGround.toHit} to hit from the ground` : '',
     ...targetGround.notes,
@@ -414,8 +424,12 @@ function blowsInto(
 
   for (const [i, strike] of strikes.entries()) {
     const melee = !isShot(strike, feet);
+    const swinger = i > 0 && fades
+      ? { ...exchange.attacker, conditions: exchange.attacker.conditions.filter((id) => id !== 'invisible') }
+      : exchange.attacker;
     const odds = oddsFor({
       ...exchange,
+      attacker: swinger,
       helped: !!helper && i === 0,
       vexed: openings.vexed && i === 0,
       sapped: openings.sapped && i === 0,
@@ -430,14 +444,16 @@ function blowsInto(
     // Names every circumstance, including the ones that cancelled, and the die
     // that follows is the die it describes.
     const covered = cover === 'none' ? '' : `${cover === 'half' ? 'half' : 'three-quarters'} cover ${ducked ? `+${ducked}` : 'ignored'}`;
-    const said = [covered, ...rulings, duel ? `Defensive Duelist +${duel}` : '', describeOdds(odds)].filter(Boolean);
-    const ruling = said.length ? ` (${said.join(', ')})` : '';
-    const d20 = rollD20(
+    const rolled = rollD20(
       strike.toHit + highGround + attackerGround.toHit - wornDown,
       odds.mode,
       rng,
     );
-    noteDice(attacker?.id, `${strike.label} to hit`, d20);
+    noteDice(attacker?.id, `${strike.label} to hit`, rolled);
+    const swing = rollSwings(swings, attacker?.id, `${strike.label} to hit`, rng);
+    const d20 = { ...rolled, total: rolled.total + swing.total };
+    const said = [covered, ...rulings, duel ? `Defensive Duelist +${duel}` : '', ...swing.notes, describeOdds(odds)].filter(Boolean);
+    const ruling = said.length ? ` (${said.join(', ')})` : '';
     // The face of the die that *counted*. This read `d20.rolls[d20.kept]` until
     // §165, but `kept` is a face and not a position: under advantage a dropped 1
     // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
@@ -450,7 +466,7 @@ function blowsInto(
 
     // §204: before the damage is rolled, which is when the rule asks.
     const seen = !!attacker && attacker.hidden === undefined && exchange.targetSeesAttacker !== false &&
-      !exchange.target.conditions.includes('blinded') && !exchange.attacker.conditions.includes('invisible');
+      !exchange.target.conditions.includes('blinded') && !swinger.conditions.includes('invisible');
     // Nobody spends anything on a blow after the one that dropped them.
     const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
       (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
@@ -785,6 +801,7 @@ function blowsInto(
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   if (attacker && hpBefore > 0 && totalDamage > 0) next = sustained(view, next, attacker, target.id);
+  if (strikes.length) next = endFleeting(view, next, attacker?.id, 'they attacked');
   // Last: a rider can cost somebody the concentration that held a mark.
   return settleMarks(view, next);
 }

@@ -62,12 +62,18 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.oneAttack ? ['one attack a turn'] : []),
   ...(a.fumbles ? ['a spell with gestures fails 1 time in 4'] : []),
   ...(a.delays ? ['a spell of 1 action waits a turn on a d20 of 11 or more'] : []),
+  ...(a.d4 ? [`${a.d4 > 0 ? '+' : '−'}1d4 on attack rolls and saves`] : []),
+  ...(a.acBonus ? [`+${a.acBonus} AC`] : []),
+  ...(a.acBase ? [`AC ${a.acBase} + Dexterity without armor`] : []),
+  ...(a.lit ? ['attacks at them have advantage, and being invisible does not help'] : []),
+  ...(a.fleeting ? ['ends if they attack or cast a spell'] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
   a.within ? `swallowed${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
-    : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
+    : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC`
+      : a.d4 ? (a.d4 > 0 ? 'blessed' : 'baned') : a.lit ? 'outlined in light' : a.acBonus ? 'shielded' : a.acBase ? 'in magical armor' : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -260,7 +266,8 @@ export function afflict(
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
-    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays;
+    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays ||
+    hold.d4 || hold.acBonus || hold.acBase || hold.lit;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -326,6 +333,11 @@ export function afflict(
     ...(hold.oneAttack ? { oneAttack: true as const } : {}),
     ...(hold.fumbles ? { fumbles: true as const } : {}),
     ...(hold.delays ? { delays: true as const } : {}),
+    ...(hold.d4 ? { d4: hold.d4 } : {}),
+    ...(hold.acBonus ? { acBonus: hold.acBonus } : {}),
+    ...(hold.acBase ? { acBase: hold.acBase } : {}),
+    ...(hold.lit ? { lit: true as const } : {}),
+    ...(hold.fleeting ? { fleeting: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
@@ -336,7 +348,9 @@ export function afflict(
     ...(hold.once === 'over' ? { once: true as const } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
-  out = withAfflictions(out, [...afflictionsIn(out), made]);
+  // §249: nobody concentrates on Mage Armor, so a second one takes the first one's place here.
+  const kept = afflictionsIn(out).filter((a) => !(hold.boon && !hold.concentration && a.on === target.id && a.label === label));
+  out = withAfflictions(out, [...kept, made]);
   return { roster: hold.within ? ungrip(view, out, target) : out, landed };
 }
 
@@ -766,6 +780,10 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
       if (caster && play && play.concentratingOn === a.label) out = dropConcentration(out, caster);
       continue;
     }
+    if (a.fleeting && old.has(id) && castSince(before, after, c)) {
+      out = letGo(view, out, a, 'they cast a spell');
+      continue;
+    }
     // §210: whichever door the healing came by.
     if (a.noHeal && old.has(id)) out = unmend(view, before, out, a, c);
     if (a.onDamage && old.has(id)) {
@@ -782,6 +800,33 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
   // One ending can bring on another - a caster turned to stone lets go - so it
   // is asked again until nothing changes. Only the first pass counts the hits.
   return out === after ? after : settleAfflictions(view, out, out, rng);
+}
+
+/** §249: whether a character cast something between the two. A monster's goes through `arrive`. */
+function castSince(before: Roster, after: Roster, c: Combatant): boolean {
+  if (c.kind !== 'character') return false;
+  const rolls = (r: Roster) => r.entries.find((e) => e.id === c.rosterId)?.play.rolls ?? [];
+  const old = new Set(rolls(before).map((r) => r.id));
+  return rolls(after).some((r) => r.label.startsWith('Cast ') && !old.has(r.id));
+}
+
+/** §249: Invisibility, once whoever has it does something that gives them away. */
+export function endFleeting(view: FightView, roster: Roster, on: string | undefined, why: string): Roster {
+  return afflictionsIn(roster)
+    .filter((a) => a.on === on && a.fleeting)
+    .reduce((out, a) => letGo(view, out, a, why), roster);
+}
+
+/** End it, and the concentration with it once nobody is left under the spell. */
+function letGo(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
+  const out = end(view, roster, a, why);
+  const caster = find(out, a.by);
+  if (!caster || !a.concentration) return out;
+  if (afflictionsIn(out).some((x) => x.by === a.by && x.label === a.label)) return out;
+  const holding = caster.kind === 'monster'
+    ? caster.concentratingOn
+    : out.entries.find((e) => e.id === caster.rosterId)?.play.concentratingOn;
+  return holding === a.label ? dropConcentration(out, caster) : out;
 }
 
 /** Another spell is aimed at them, which some spells do not survive. */

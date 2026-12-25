@@ -79,12 +79,24 @@ export interface Hampers {
   fumbles?: true;
   /** §245: a spell of 1 action waits for their next turn on a d20 of 11 or more. */
   delays?: true;
+  /** §249: a d4 on every attack roll and save, added or taken off. */
+  d4?: 1 | -1;
+  /** §249: put on their AC, and a base AC to use instead when they wear no armor. */
+  acBonus?: number;
+  acBase?: number;
+  /** §249: attacks at them have advantage, and being invisible is no help to them. */
+  lit?: true;
+  /** §249: it ends once they attack or cast. */
+  fleeting?: true;
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }
 
 export interface Inflicts extends Hampers {
+  /** §249: only a placeholder when it is a boon. */
   save: Ability;
+  /** §249: a help to whoever has it, so it goes to your own side and nobody saves. */
+  boon?: true;
   conditions: string[];
   /**
    * Only the first condition is resisted, and the rest hang on it: Hypnotic
@@ -173,6 +185,13 @@ const BOTH: Record<string, Inflicts> = {
     save: 'wis', conditions: [], targets: 6, repeat: 'end',
     halfSpeed: true, acPenalty: 2, dexPenalty: 2, noReactions: true, oneKind: true, oneAttack: true,
   },
+  bless: { save: 'wis', boon: true, conditions: [], d4: 1, targets: 3, morePerSlot: true },
+  bane: { save: 'cha', conditions: [], d4: -1, targets: 3, morePerSlot: true },
+  'faerie-fire': { save: 'dex', conditions: [], lit: true },
+  'shield-of-faith': { save: 'wis', boon: true, conditions: [], acBonus: 2 },
+  'mage-armor': { save: 'wis', boon: true, conditions: [], acBase: 13 },
+  invisibility: { save: 'wis', boon: true, conditions: ['invisible'], fleeting: true, morePerSlot: true },
+  'greater-invisibility': { save: 'wis', boon: true, conditions: ['invisible'] },
 };
 
 const ONLY_2014: Record<string, Inflicts> = {

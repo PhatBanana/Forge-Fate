@@ -199,7 +199,7 @@ export const isDisengaged = (view: FightView, c: Combatant): boolean =>
   stanceOf(view, c) === 'disengage' || (c.kind === 'character' && !!playOf(view, c.rosterId)?.turn.disengaged);
 
 /** §213: the worst under each name, since a spell does not stack with itself, and the names summed. */
-const penaltyOn = (view: FightView, id: string, of: 'acPenalty' | 'dexPenalty'): number => {
+const penaltyOn = (view: FightView, id: string, of: 'acPenalty' | 'dexPenalty' | 'acBonus'): number => {
   const worst = new Map<string, number>();
   for (const a of view.encounter.afflictions ?? []) {
     if (a.on === id && a[of]) worst.set(a.label, Math.max(worst.get(a.label) ?? 0, a[of]!));
@@ -207,12 +207,35 @@ const penaltyOn = (view: FightView, id: string, of: 'acPenalty' | 'dexPenalty'):
   return [...worst.values()].reduce((sum, n) => sum + n, 0);
 };
 export const acPenaltyOn = (view: FightView, id: string): number => penaltyOn(view, id, 'acPenalty');
+export const acBonusOn = (view: FightView, id: string): number => penaltyOn(view, id, 'acBonus');
+
+/** §249: outlined by Faerie Fire, so nothing is gained by being invisible. */
+export const isLit = (view: FightView, id: string): boolean => !!view.encounter.afflictions?.some((a) => a.on === id && a.lit);
+
+/** §249: 13 and Dexterity instead of whatever going without armor gave them, if that is better. */
+function mageArmored(view: FightView, c: Combatant, ac: number): number {
+  const base = Math.max(0, ...(view.encounter.afflictions ?? []).map((a) => (a.on === c.id ? a.acBase ?? 0 : 0)));
+  if (!base) return ac;
+  if (c.kind === 'monster') return Math.max(ac, base + monsterMod(view.monsterById(c.monsterId)?.scores.dex ?? 10));
+  const built = view.buildOf(c.rosterId)?.ac;
+  if (built?.category !== 'none') return ac;
+  // The lines run base, Dexterity, then a second ability if the class adds one.
+  const [bare, , extra] = built.lines;
+  const second = extra && /^[A-Z]{3} modifier$/.test(extra.label) ? extra.value : 0;
+  return ac + Math.max(0, base - bare.value - second);
+}
+
+/** The armour class they brought, before anything that comes and goes but Mage Armor. */
+export const baseAcOf = (view: FightView, c: Combatant): number | undefined => {
+  const ac = c.kind === 'monster' ? view.monsterById(c.monsterId)?.ac : view.buildOf(c.rosterId)?.ac.total;
+  return ac === undefined ? undefined : mageArmored(view, c, ac);
+};
 
 /** Armour class as it stands, §204's Shield and §213's penalties included. */
 export const acOf = (view: FightView, c: Combatant): number | undefined => {
-  const ac = c.kind === 'monster' ? view.monsterById(c.monsterId)?.ac : view.buildOf(c.rosterId)?.ac.total;
+  const ac = baseAcOf(view, c);
   const shield = c.kind === 'monster' ? c.shield : playOf(view, c.rosterId)?.turn.shield;
-  return ac === undefined ? undefined : ac + (shield ? 5 : 0) - acPenaltyOn(view, c.id);
+  return ac === undefined ? undefined : ac + (shield ? 5 : 0) + acBonusOn(view, c.id) - acPenaltyOn(view, c.id);
 };
 
 /** Whether their one reaction is already gone. */

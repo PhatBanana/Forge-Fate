@@ -14,6 +14,8 @@ import type { Cover } from './engine/sight';
 import { grantsUnder, sideOf } from './zones';
 import { conditionsOf, exhaustionOf, hpNowIn, ragingAs, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
 import type { FightView } from './fightFacts';
+import { rollSwings, swingsOn } from './fightSwings';
+import type { Swing } from './fightSwings';
 
 /**
  * §166: a saving throw, asked once.
@@ -55,6 +57,8 @@ export interface SaveOdds {
    * evading anything - and in 2024 not while incapacitated at all.
    */
   evasion: boolean;
+  /** §249: the d4s of Bless and Bane, rolled with it. */
+  swings?: Swing[];
   /** Whose it is, so their dice can be shown (§226). */
   who?: string;
 }
@@ -132,8 +136,10 @@ export function saveOddsFor(
     up.length && !down.length ? 'advantage' : down.length && !up.length ? 'disadvantage' : 'normal';
   const fails = physical && helpless !== undefined;
   const sheltered = ability === 'dex' ? COVER_AC[cover] : 0;
+  const swings = swingsOn(activeEncounter(roster), c.id);
   return {
     who: c.id,
+    ...(swings.length && !fails ? { swings } : {}),
     bonus:
       base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered,
     mode,
@@ -161,13 +167,20 @@ export interface SaveResult {
   text: string;
 }
 
-export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng): SaveResult {
-  const why = odds.notes.length ? ` (${odds.notes.join('; ')})` : '';
-  const name = `${ability.toUpperCase()} save`;
-  if (odds.fails) return { total: null, pass: false, text: `${name} vs DC ${dc}${why}: FAIL` };
+const because = (notes: string[]) => (notes.length ? ` (${notes.join('; ')})` : '');
+
+function thrown(odds: Pick<SaveOdds, 'who' | 'bonus' | 'mode' | 'swings'>, name: string, rng: Rng) {
   const d20 = rollD20(odds.bonus, odds.mode, rng);
   noteDice(odds.who, name, d20);
-  const { total } = d20;
+  const swing = rollSwings(odds.swings ?? [], odds.who, name, rng);
+  return { total: d20.total + swing.total, notes: swing.notes };
+}
+
+export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng): SaveResult {
+  const name = `${ability.toUpperCase()} save`;
+  if (odds.fails) return { total: null, pass: false, text: `${name} vs DC ${dc}${because(odds.notes)}: FAIL` };
+  const { total, notes } = thrown(odds, name, rng);
+  const why = because([...odds.notes, ...notes]);
   const pass = total >= dc;
   return { total, pass, text: `${name} ${total} vs DC ${dc}${why}: ${pass ? 'pass' : 'FAIL'}` };
 }
@@ -184,17 +197,19 @@ export function rollConcentration(
   const up = ctx && concentrationAdvantageOf(ctx);
   const odds = saveOddsFor({ ...view, roster }, roster, target, 'con', { spell: false, up });
   const dc = concentrationDc(damage);
-  const d20 = rollD20(odds?.bonus ?? 0, odds?.mode ?? 'normal', rng);
-  noteDice(target.id, 'CON save', d20);
-  const roll = d20.total;
+  const { total: roll, notes } = thrown(odds ?? { who: target.id, bonus: 0, mode: 'normal' }, 'CON save', rng);
   const held = roll >= dc;
-  const why = odds?.notes.length ? ` (${odds.notes.join('; ')})` : '';
+  const why = because([...(odds?.notes ?? []), ...notes]);
   return { held, text: `CON save ${roll} vs DC ${dc}${why} to hold ${spell}: ${held ? 'holds' : 'LOST'}.` };
 }
 
 /** How likely they are to fail, for the number under the crosshair. */
 export function failChanceOf(odds: SaveOdds, dc: number): number {
   if (odds.fails) return 1;
+  const [swing, ...swings] = odds.swings ?? [];
+  if (swing) {
+    return [1, 2, 3, 4].reduce((sum, n) => sum + failChanceOf({ ...odds, swings, bonus: odds.bonus + swing.sign * n }, dc), 0) / 4;
+  }
   const fail = Math.min(1, Math.max(0, (dc - odds.bonus - 1) / 20));
   if (odds.mode === 'advantage') return fail * fail;
   return odds.mode === 'disadvantage' ? 1 - (1 - fail) * (1 - fail) : fail;
