@@ -128,6 +128,10 @@ export function healFromZone(
   if (!c || !parsed) return roster;
   const hp = hpIn(view, roster, c);
   if (!hp || hp.now <= 0 || hp.now >= hp.max) return roster;
+  // §210: asked here, since the same write may have just hurt them, and a
+  // before and after of the whole turn would not see the healing in it.
+  const curse = encNow.afflictions?.find((a) => a.on === c.id && a.noHeal);
+  if (curse) return updateEncounter(roster, appendLog(encNow, `${combatantName(c, roster)} regains nothing — ${curse.label}.`));
   const rolled = rollNotation(parsed, rng).total;
   const enc = appendLog(
     encNow,

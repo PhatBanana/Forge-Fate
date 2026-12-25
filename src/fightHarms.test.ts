@@ -6,13 +6,14 @@ import { generateDungeon } from './engine/dungeon';
 import { riderOf, saveRiderOf } from './engine/monsterHolds';
 import { strikeOf } from './engine/strikes';
 import { saveAttackOf } from './engine/saveAttack';
-import { settleAfflictions, turnEdge } from './fightAfflictions';
+import { settleAfflictions, stateOf, turnEdge } from './fightAfflictions';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import { douse, firesBy, letGo } from './fightGrapple';
+import { healFromZone } from './fightZones';
 import { arrive } from './fightSpells';
 import { strikesInto } from './fightStrike';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { heal } from './play';
+import { heal, toggleCondition } from './play';
 import { fixtureMonster, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
 import fixture2024 from './data/srd/srd-2024-monsters.json';
@@ -119,6 +120,53 @@ describe('damage that comes round', () => {
     expect(activeEncounter(twice).afflictions).toHaveLength(1);
     expect(log(twice)).toMatch(/already burning/);
     expect(activeEncounter(hydrateRoster(r)!).afflictions).toEqual(activeEncounter(r).afflictions);
+  });
+});
+
+describe('what the review of it found', () => {
+  /** A second one of whatever is on them, from another of its kind. */
+  const doubled = (r: Roster, dice: string): Roster => {
+    const enc = activeEncounter(r);
+    const [a] = enc.afflictions!;
+    return updateEncounter(r, { ...enc, afflictions: [a, { ...a, id: 'other', harms: { ...a.harms!, dice } }] });
+  };
+  const poisoned = (r: Roster) => updatePlay(r, 'c0', toggleCondition(r.entries[0].play, 'poisoned'));
+
+  it('bites once for two of the same thing, and it is the worse of them', () => {
+    const r = struck('pit-fiend', 'Bite');
+    expect(hp(edge(doubled(r, '6d6'), 'start'))).toBe(hp(r) - 6);
+    expect(hp(edge(doubled(r, '9d6'), 'start'))).toBe(hp(r) - 9);
+    expect(activeEncounter(edge(doubled(r, '6d6'), 'start')).afflictions).toHaveLength(2);
+  });
+
+  it('hangs on a poison they had already, and goes when that does', () => {
+    const r = struck('pit-fiend', 'Bite', 1, poisoned(table('pit-fiend')));
+    const [a] = activeEncounter(r).afflictions!;
+    expect(a).toMatchObject({ conditions: [], needs: ['poisoned'] });
+    expect(stateOf(a)).toBe('poisoned');
+    expect(activeEncounter(hydrateRoster(r)!).afflictions).toEqual([a]);
+    expect(hp(edge(r, 'start'))).toBe(hp(r) - 6);
+    expect(activeEncounter(settle(r, poisoned(r))).afflictions).toBeUndefined();
+    // Shaken off, it takes with it only what it brought.
+    const well = edge(r, 'end', 1, face(20));
+    expect(activeEncounter(well).afflictions).toBeUndefined();
+    expect(conditionsOf(see(well), who(well, 1))).toContain('poisoned');
+    expect(log(well)).toMatch(/still poisoned/);
+  });
+
+  it('is not healed by the ground it stands on, even by a wound in the same write', () => {
+    const r = struck('mummy', 'Rotting Fist');
+    const out = healFromZone(see(r), r, who(r, 1).id, '1d8');
+    expect(hp(out)).toBe(hp(r));
+    expect(log(out)).toMatch(/Basher regains nothing — Rotting Fist\./);
+  });
+
+  it('burns the dying and leaves the dead alone', () => {
+    const r = struck('fire-elemental', 'Touch');
+    const at = (failures: number) => updatePlay(r, 'c0', { ...r.entries[0].play, currentHp: 0, deathSaves: { successes: 0, failures } });
+    expect(edge(at(0), 'start').entries[0].play.deathSaves.failures).toBe(1);
+    const dead = at(3);
+    expect(edge(dead, 'start')).toBe(dead);
   });
 });
 

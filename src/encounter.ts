@@ -212,6 +212,8 @@ export interface Affliction {
   /** §210: damage at this edge of each of their turns, no healing, and a fire to put out. */
   harms?: { dice: string; type: string; at: 'start' | 'end' };
   noHeal?: true;
+  /** What they had already, by some other hand, that this hangs on: cured of it, they are rid of this. */
+  needs?: string[];
   douse?: 'anyone' | 'prone';
   /** §200: what holds once it has worsened. */
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
@@ -404,6 +406,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal) && Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.worsens === undefined || conditions(a.worsens)) &&
+      (a.needs === undefined || conditions(a.needs)) &&
       !!a.save &&
       ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(a.save.ability) &&
       Number.isFinite(a.save.dc) &&

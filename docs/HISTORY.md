@@ -11184,6 +11184,11 @@ The paper sheet away from the battle does not hold to it. A 2014 mound's Engulf,
 djinni's whirlwind and a rug of smothering are still read out, as is a hit point maximum that falls by the
 day.
 
+A review found four things, now fixed. Two vrocks' spores bit twice a turn, and now the worse of the two bites
+once. Somebody the DM had already marked as poisoned kept taking the damage after the poison was cured.
+Healing ground still healed somebody cursed if a wall of fire had burned them in the same turn. The dead went on
+burning, which the dying still do.
+
 Gates: `scratchpad/run210.mjs`, 2014 with the player on a phone and 2024 on a desktop: lit, burned, put
 out from their own screen, and a cursed friend who does not heal until the DM ends it.
 

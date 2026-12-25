@@ -4,7 +4,7 @@ import { setConditionSource, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { setPlayConditionSource, toggleCondition } from './play';
-import { parseNotation, rollNotation } from './engine/dice';
+import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
@@ -44,8 +44,8 @@ import { zoneConditionOf } from './data/zoneConditions';
 const says = (id: string) => (CONDITIONS_BY_ID[id]?.name ?? id).toLowerCase();
 export const listed = (ids: string[]) => ids.map(says).join(' and ');
 /** §210: what to call it, when it is no condition anybody has a name for. */
-export const stateOf = (a: Pick<Affliction, 'conditions' | 'douse' | 'noHeal'>): string =>
-  a.conditions.length ? listed(a.conditions) : a.douse ? 'burning' : a.noHeal ? 'cursed' : '';
+export const stateOf = (a: Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
+  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal ? 'cursed' : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -237,6 +237,7 @@ export function afflict(
   const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id)));
   // A timed rider can still apply when the condition was already present.
   if (!mine.length && !onlyRider && !noAction && !goesOn) return { roster: out, landed };
+  const needs = goesOn && !mine.length ? landed.filter((id) => id !== 'prone') : [];
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
@@ -273,6 +274,7 @@ export function afflict(
     ...(hold.web ? { web: hold.web } : {}),
     ...(hold.harms ? { harms: hold.harms } : {}),
     ...(hold.noHeal ? { noHeal: true as const } : {}),
+    ...(needs.length ? { needs } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),
@@ -299,6 +301,7 @@ export function end(view: FightView, roster: Roster, a: Affliction, why: string)
     if (!other) off.push(id);
   }
   const name = combatantName(c, out);
+  if (a.needs) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
   if (!a.conditions.length && stateOf(a)) return say(out, `${name} is no longer ${stateOf(a)} — ${a.label}, ${why}.`);
   if (!a.conditions.length) return say(out, `${a.label} lets go of ${name} — ${why}.`);
   return say(
@@ -376,6 +379,17 @@ export function rageEdge(view: FightView, roster: Roster, id: string): Roster {
   return ended ? say(out, `${combatantName(c, out)}'s rage runs out: nothing kept it going.`) : out;
 }
 
+/** Dead, and not only down: somebody dying at 0 still burns, and still saves. */
+const isDead = (view: FightView, roster: Roster, c: Combatant): boolean =>
+  c.kind === 'character'
+    ? (roster.entries.find((e) => e.id === c.rosterId)?.play.deathSaves.failures ?? 0) >= 3
+    : hpNowIn(now(view, roster), roster, c) <= 0;
+
+const typically = (a: Affliction): number => {
+  const parsed = a.harms && parseNotation(a.harms.dice);
+  return parsed ? expectedTotal(parsed) : 0;
+};
+
 /** One combatant's turn starts or ends: their saves, and the clocks on it. */
 export function turnEdge(
   view: FightView,
@@ -393,6 +407,7 @@ export function turnEdge(
     );
     out = updateEncounter(out, { ...enc, zones: zones.length ? zones : undefined });
   }
+  const bitten = new Set<string>();
   for (const { id: which } of afflictionsIn(roster)) {
     const a = afflictionsIn(out).find((x) => x.id === which);
     if (!a) continue;
@@ -417,15 +432,21 @@ export function turnEdge(
     if (fresh.on !== id) continue;
     const c = find(out, id);
     // §210: before the save at this same edge, which is about what comes after.
-    if (c && fresh.harms?.at === edge && (c.kind === 'character' || c.hp > 0)) {
-      out = hurtBy(view, out, fresh, c, fresh.harms, rng, `${combatantName(c, out)} — ${fresh.label}`);
+    // Two of the same thing do not add up: the worst of them bites, and once.
+    const kind = `${fresh.label} ${fresh.harms?.type}`;
+    if (c && fresh.harms?.at === edge && !bitten.has(kind) && !isDead(view, out, c)) {
+      bitten.add(kind);
+      const worst = afflictionsIn(out)
+        .filter((x) => x.on === id && x.label === fresh.label && x.harms?.at === edge && x.harms.type === fresh.harms!.type)
+        .reduce((most, x) => (typically(x) > typically(most) ? x : most), fresh);
+      out = hurtBy(view, out, worst, c, worst.harms!, rng, `${combatantName(c, out)} — ${fresh.label}`);
     }
     const caster = fresh.repeatOutOfSight ? find(out, fresh.by) : undefined;
     const outOfSight = edge === 'end' && sight && c?.at && caster?.at &&
       !canSeeFrom(now(view, out), sight, c)(caster.id);
     if (fresh.repeat === edge || outOfSight) {
       // Nobody rolls for a corpse.
-      if (c && (c.kind === 'character' || hpNowIn(now(view, out), out, c) > 0)) {
+      if (c && !isDead(view, out, c)) {
         out = saveAgain(view, out, fresh, rng);
       }
     }
@@ -516,7 +537,8 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
     const c = find(out, a.on);
     // The creature left, or somebody took the condition off by hand.
     const still = c ? conditionsOf(now(view, out), c).filter((x) => a.conditions.includes(x)) : [];
-    if (!c || (a.conditions.length > 0 && !still.length)) {
+    const cured = a.needs && c && !conditionsOf(now(view, out), c).some((x) => a.needs!.includes(x));
+    if (!c || cured || (a.conditions.length > 0 && !still.length)) {
       out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id));
       continue;
     }
