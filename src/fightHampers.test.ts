@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { castingOf } from './casting';
+import { castingOf, monsterCastingOf } from './casting';
 import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, placeCombatant } from './encounter';
 import { generateDungeon } from './engine/dungeon';
 import { riderOf, saveRiderOf } from './engine/monsterHolds';
@@ -9,6 +9,7 @@ import { hampersOf, releaseHeldBy, settleAfflictions, turnEdge } from './fightAf
 import { acOf, noReactionYet, saveBonusFor } from './fightFacts';
 import { speedOf } from './fightMovement';
 import { shieldFrom } from './fightReact';
+import { castersOf } from './monsterSpells';
 import { arrive } from './fightSpells';
 import type { ArrivingEffect } from './fightSpells';
 import { strikesInto } from './fightStrike';
@@ -115,6 +116,14 @@ describe('reading it off the stat blocks', () => {
     expect(casting.effect).toMatchObject({ kind: 'save', inflicts: { conditions: [], acPenalty: 2, theirs: true } });
     // Its AC only: no Dexterity save is mentioned.
     expect(casting.effect.kind === 'save' && casting.effect.inflicts?.dexPenalty).toBeFalsy();
+  });
+
+  it('reaches the 2024 golem, which casts the spell itself', () => {
+    const golem = block('2024', 'stone-golem');
+    const [list] = castersOf(golem, '2024');
+    expect(monsterCastingOf(golem, list, list.spells[0], '2024')!.effect).toMatchObject({
+      kind: 'save', dc: 17, inflicts: { halfSpeed: true, acPenalty: 2, dexPenalty: 2, noReactions: true },
+    });
   });
 
   it('says what else a failed save stops', () => {
