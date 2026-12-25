@@ -185,7 +185,7 @@ checked in the code, not recalled.
   a hit and on a monster's save (§200), by hit points and on standing ground, and
   Fear's second save (§201), damage that comes later, Sculpt Spells, Empowered
   Evocation and legendary saves (§202), Shield, Uncanny Dodge and Parry (§204),
-  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206) and breathing (§207), breaking out of a Web, an Entangle or the Tentacles (§208), a spider's web shot, torn and cut (§209), poison and fire that come round each turn (§210), and which cantrip Agonizing Blast is for (§198).
+  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206) and breathing (§207), breaking out of a Web, an Entangle or the Tentacles (§208), a spider's web shot, torn and cut (§209), poison and fire that come round each turn (§210), a monk's deflecting and Defensive Duelist (§211), two castings of one spell and Natural Recovery's slots (§212), and which cantrip Agonizing Blast is for (§198).
 - `[ ]` **What those still leave to the table.** Each is a small one, and the section
   named says why it was left:
   - **Burning a web** with a fire spell, and the attacks that deal no damage and are not
@@ -198,13 +198,13 @@ checked in the code, not recalled.
     AC, Hex's disadvantage on a check. **M**. §202.
   - **The 141 stat block abilities** that name a condition and are not read. Mostly
     ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-  - **The rest of the reactions**: Hellish Rebuke, Deflect Missiles and Deflect Attacks,
-    Defensive Duelist, Riposte, and a counter to a Counterspell. **M**. §204, §205.
+  - **The rest of the reactions**: Hellish Rebuke, Riposte, throwing back what a monk
+    deflects, and a counter to a Counterspell. **M**. §204, §205, §211.
   - **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
     ground, a save against one creature, a burst for a bonus action, and a breath or a
     spell in place of one attack of a Multiattack. **M**. §206, §207.
-  - **Two casters' Spirit Guardians** over one creature both bite. **S**. §202.
-  - **Natural Recovery** and Nature's Sanctuary. **S**. §199.
+  - **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a
+    spell with a use and not a slot, and Nature's Sanctuary. **M**. §199, §212.
 - `[–]` **Four rules ruled out on purpose** — mounted and underwater combat,
   chases, and massive damage. Listed once, under **Decisions on record**;
   they count toward "every line is a recorded decision" rather than toward

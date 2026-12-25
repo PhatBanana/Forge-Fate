@@ -11186,3 +11186,41 @@ day.
 
 Gates: `scratchpad/run210.mjs`, 2014 with the player on a phone and 2024 on a desktop: lit, burned, put
 out from their own screen, and a cursed friend who does not heal until the DM ends it.
+
+## 211. More to answer with
+
+§204 stopped a hit and asked whoever was hit what they would do about it. A monk and a duellist were not
+asked.
+
+**A monk deflects.** In 2014 that is Deflect Missiles, against a ranged weapon. In 2024 it is Deflect Attacks,
+against any attack that deals bludgeoning, piercing or slashing damage, and from 13th level any attack at
+all. The d10 is rolled once they have said yes, and what it takes comes off before resistance does. Neither
+edition says which kind of damage goes first when a blow deals two, so it goes in the order the attack lists
+them.
+
+**Defensive Duelist** is offered when it would turn a melee hit into a miss, and not otherwise. In 2024 the
+bonus stays up against melee attacks until their next turn, and is taken down where a Shield is. The feat is
+in neither SRD, so its wording comes from memory and was not checked against a source.
+
+Not done: throwing the missile back, and 2024's redirected blow. Hellish Rebuke, Riposte and a counter to a
+Counterspell still wait.
+
+Gates: `scratchpad/run211.mjs`, a monk on a phone turning an arrow in 2014 and a fighter on a desktop
+parrying a scimitar in 2024.
+
+## 212. One spell, cast twice
+
+**Two clerics' Spirit Guardians no longer both bite the same creature.** Two castings of one spell do not add
+up, and the most potent one applies. The app takes the higher average damage as the more potent, then the
+higher save DC. Once one has got a creature, the other leaves it alone for the rest of that turn. Conjure
+Woodland Beings, Web, Grease and Black Tentacles follow the same rule. Ground the DM drew by hand does not,
+whatever it is called.
+
+In 2024 the weaker of the two can still be the one that bites, if it reaches the creature first.
+
+**A Circle of the Land druid's Natural Recovery is counted**, from 2nd level in 2014 and 6th in 2024, the way
+a wizard's Arcane Recovery is: the use is tracked, and the slots are handed back on the slot tracker. The app
+does not check the total or the 5th level limit. The free Circle spell 2024 adds is not done, since nothing
+here can pay for a spell with a use in place of a slot.
+
+Gates: `src/spellStack.test.ts` and `src/engine/resources.test.ts`. Neither was tried in a browser.
