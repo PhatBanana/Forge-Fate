@@ -41,7 +41,7 @@ const named = (name: string) => {
 /** One read on one line, so that a change to any of them shows in a diff. */
 const line = ({ name, read }: { name: string; read: Rider | null }) => {
   const { conditions, concentration: _, save, ...held } = read!.hold;
-  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}) };
+  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}), ...(read!.drains ? { drains: read!.drains } : {}) };
   const said = read!.dc === undefined ? 'no save' : `DC ${read!.dc} ${save}`;
   const more = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
   return `${name}: ${conditions.join('+')}, ${said}${more}`;
@@ -61,10 +61,10 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 56, left: 19 },
+      '2014 attacks': { read: 59, left: 16 },
       '2014 save attacks': { read: 57, left: 41 },
       '2024 attacks': { read: 66, left: 30 },
-      '2024 save attacks': { read: 60, left: 40 },
+      '2024 save attacks': { read: 64, left: 36 },
     });
   });
 

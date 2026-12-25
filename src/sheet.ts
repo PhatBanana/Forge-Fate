@@ -4,7 +4,7 @@ import type { ShortRestReturn } from './engine/resources';
 import type { HeldResource } from './engine/resources';
 import { ammunitionCarried } from './engine/inventory';
 import type { AmmoStack } from './engine/inventory';
-import { ammoLeft, hitDiceLeft, hpNow, isFresh, resourceLeft, slotsLeft, slotsTotal } from './play';
+import { ammoLeft, hitDiceLeft, hpNow, isFresh, maxNow, resourceLeft, slotsLeft, slotsTotal } from './play';
 import type { PlayState } from './play';
 import type { ClassId } from './types';
 
@@ -76,6 +76,8 @@ export interface Sheet {
   hp: {
     now: number;
     max: number;
+    /** §238: the maximum before anything was drained off it. */
+    full: number;
     temp: number;
     /** At zero and making death saves. */
     down: boolean;
@@ -113,7 +115,8 @@ export function sheetOf(ctx: BuildContext, play: PlayState): Sheet {
   return {
     hp: {
       now: hpNow(play, max),
-      max,
+      max: maxNow(play, max),
+      full: max,
       temp: play.tempHp,
       down: hpNow(play, max) === 0,
       fresh: isFresh(play, max),

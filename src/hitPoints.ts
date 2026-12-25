@@ -1,7 +1,7 @@
 import { appendLog, isRunning, recordDamage } from './encounter';
 import { damageMonster, setDormant } from './monsterInstance';
 import type { Combatant, EncounterState } from './encounter';
-import { damage, heal, hpNow } from './play';
+import { damage, heal, hpNow, maxNow } from './play';
 import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 
@@ -41,7 +41,7 @@ export function hitPointsOf(
   if (combatant.kind === 'monster') return { now: combatant.hp, max: combatant.maxHp };
   const entry = roster.entries.find((e) => e.id === combatant.rosterId);
   const max = maxOf(combatant.rosterId);
-  return entry ? { now: hpNow(entry.play, max), max } : null;
+  return entry ? { now: hpNow(entry.play, max), max: maxNow(entry.play, max) } : null;
 }
 
 /** What to call them: a monster's label, a character's own name. */

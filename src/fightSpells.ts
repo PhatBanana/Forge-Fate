@@ -12,7 +12,7 @@ import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
 import { conditionsOf, defencesOf, hpNowIn, maxHpOf } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { landDamage } from './fightDamage';
+import { drain, landDamage, takenOf } from './fightDamage';
 import {
   afflict,
   dropConcentration,
@@ -274,6 +274,7 @@ export function arrive(
 
     // Resistance comes after the save, which is the order the rules give.
     let dealt = 0;
+    const took: Record<string, number> = {};
     amounts.forEach((amount, i) => {
       const through = applyDefences(
         amount,
@@ -281,6 +282,7 @@ export function arrive(
         defencesOf(seen, target),
       );
       dealt += through.dealt;
+      took[rolled[i].type] = (took[rolled[i].type] ?? 0) + through.dealt;
       for (const note of through.notes) if (!notes.includes(note)) notes.push(note);
     });
 
@@ -301,6 +303,11 @@ export function arrive(
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
     out = landDamage(view, out, target, dealt, by.id, rng);
+    const drains = effect.kind === 'save' ? effect.drains : undefined;
+    if (drains && (failed || drains.always)) {
+      const say = tell && ((line: string) => tell(line, id));
+      out = drain(view, out, standing(out, id) ?? target, by.id, takenOf(drains, took), drains, say);
+    }
   }
   return out;
 }

@@ -1,10 +1,10 @@
 import { appendLog } from './encounter';
 import type { Monster } from './data/monsters';
-import { riderOf } from './engine/monsterHolds';
+import { holdsNothing, riderOf } from './engine/monsterHolds';
 import type { Combatant } from './encounter';
 import { applyDefences } from './engine/defences';
 import type { Rider, SpellHold } from './engine/spellEffects';
-import { landDamage } from './fightDamage';
+import { drain, landDamage, takenOf } from './fightDamage';
 import { noteDice } from './fightDice';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -68,10 +68,15 @@ export function landRider(
   rng: Rng,
   /** Said for the players: whether they saved, not by how much or why not. */
   tell?: (line: string) => void,
+  /** §238: what the blow did, by type, after what they shrug off. */
+  took: Record<string, number> = {},
 ): Roster {
   const seen = now(view, roster);
   const target = activeEncounter(roster).combatants.find((c) => c.id === targetId);
   const rider = strike.inflicts;
+  const drained = rider?.drains && takenOf(rider.drains, took);
+  // §238: what bit it feeds all the same.
+  if (rider?.drains?.feeds && target?.kind === 'monster' && target.hp <= 0) return drain(view, roster, target, by, drained!, rider.drains, tell);
   // A corpse is not paralyzed.
   if (!rider || !target || (target.kind === 'monster' && hpNowIn(seen, roster, target) <= 0)) return roster;
   const { hold, dc, bites } = rider;
@@ -80,7 +85,9 @@ export function landRider(
   const name = combatantName(target, roster);
   const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), line));
 
-  const empty = !hold.conditions.length && !Object.keys(hold).some((k) => !['conditions', 'save', 'concentration'].includes(k));
+  const empty = holdsNothing(hold);
+  // Nothing was taken, so there is nothing to save against.
+  if (drained === 0 && empty) return roster;
   const no = sparedBy(seen, target, hold) ?? (spell ? null : heldBack(seen, target, { by, label, hold }));
   // §230: what cannot be poisoned can still be hurt by the poison, so it still saves.
   if (no && !bites) {
@@ -111,10 +118,16 @@ export function landRider(
       if (hold.once) out = shakeOff(out, targetId, by, label);
       return share ? out : say(out, `${name} — ${save.text} against ${label}.`);
     }
+    if (drained) {
+      out = say(out, `${name} — ${save.text} against ${label}.`);
+      out = drain(view, out, target, by, drained, rider.drains!, tell);
+    }
     if (empty) return out;
     if (no) return say(out, `${name} — ${no}.`);
     if (!share) verdict = ` ${save.text},`;
   }
+  if (drained && dc === undefined) out = drain(view, out, target, by, drained, rider.drains!, tell);
+  if (empty) return out;
   const held = afflict(now(view, out), out, target, { by, label, dc: dc ?? 0, spell, hold });
   // §210: a fire or a curse is no condition, and has landed all the same.
   if (!held.landed.length && held.roster === out) return out;

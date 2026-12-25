@@ -16,6 +16,9 @@ import {
   hpNow,
   isFresh,
   longRest,
+  loseMax,
+  maxNow,
+  restoreMax,
   isStable,
   recordDeathSave,
   restorePact,
@@ -977,3 +980,29 @@ describe('heroic inspiration', () => {
   });
 });
 
+
+describe('a maximum that has been drained (§238)', () => {
+  it('lowers what they have only as far as it must', () => {
+    const hurt = damage(emptyPlay(), 10, 40);
+    const drained = loseMax(hurt, 5, 40);
+    expect([hpNow(drained, 40), maxNow(drained, 40)]).toEqual([30, 35]);
+    expect(hpNow(loseMax(hurt, 25, 40), 40)).toBe(15);
+    expect(hpNow(loseMax(emptyPlay(), 5, 40), 40)).toBe(35);
+  });
+
+  it('is the most a cure can bring them to, and wounds stay when it is given back', () => {
+    const drained = loseMax(damage(emptyPlay(), 10, 40), 5, 40);
+    const healed = heal(drained, 99, 40);
+    expect(hpNow(healed, 40)).toBe(35);
+    expect(hpNow(restoreMax(healed, 40), 40)).toBe(35);
+    expect(hpNow(restoreMax(loseMax(emptyPlay(), 5, 40), 40), 40)).toBe(35);
+  });
+
+  it('keeps through a night only what a night does not mend', () => {
+    const both = loseMax(loseMax(emptyPlay(), 5, 40), 3, 40, true);
+    expect(maxNow(both, 40)).toBe(32);
+    expect(maxNow(longRest(both, {}), 40)).toBe(37);
+    expect(maxNow(longRest(longRest(both, {}), {}), 40)).toBe(37);
+    expect(maxNow(shortRest(both), 40)).toBe(32);
+  });
+});

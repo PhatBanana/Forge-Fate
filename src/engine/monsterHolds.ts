@@ -19,7 +19,7 @@ import { webOf } from './webs';
  * them, and the stat block still says them.
  */
 
-type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites'] };
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains'] };
 /** Returning false refuses the whole ability. */
 type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
 
@@ -215,7 +215,7 @@ const CLAUSES: Clause[] = [
 
   // ---- §230: a save for damage of its own
   clause(
-    `(?:and )?the target must (?:succeed on|make)(?: on)? a DC (\\d+) ${ABILITY} saving throw, taking \\d+ \\(([^)]*)\\) ([a-z]+) damage on a failed save, or half as much damage on a successful one\\.`,
+    `(?:and )?the target must (?:succeed on|make)(?: on)? a DC (\\d+) ${ABILITY} saving throw(?: against this magic)?, taking \\d+ \\(([^)]*)\\) ([a-z]+) damage on a failed save, or half as much damage on a successful one\\.`,
     (m, d) => {
       save(d, m[1], m[2]);
       bite(d, m[3], m[4], true);
@@ -236,6 +236,43 @@ const CLAUSES: Clause[] = [
     },
   ),
   skip('or \\d+ \\([^)]*\\) [a-z]+ damage if the swarm has half of its hit points or fewer\\.'),
+
+  // ---- §238: a hit point maximum that falls
+  clause(
+    `(?:the )?target must succeed on a DC (\\d+) ${ABILITY} saving throw or its hit point maximum is reduced by an amount equal to the damage taken\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      d.drains = {};
+    },
+  ),
+  clause(
+    `it must succeed on a DC (\\d+) ${ABILITY} saving throw or have its hit point maximum reduced by an amount equal to the damage taken\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      d.drains = {};
+    },
+  ),
+  clause(
+    "(Failure or Success: )?(?:and )?(?:the target's|its) hit point maximum (?:is reduced|decreases) by an amount equal to the (?:([a-z]+) )?damage taken" +
+      '(, and the vampire regains hit points equal to that amount)?\\.',
+    (m, d) => {
+      d.drains = {
+        ...(m[2] ? { type: m[2].toLowerCase() } : {}),
+        // Said of everyone, or after a save that only halves the damage.
+        ...(m[1] || d.bites?.half ? { always: true as const } : {}),
+        ...(m[3] ? { feeds: true as const } : {}),
+      };
+    },
+  ),
+  clause('Th(?:is|e) reduction lasts until the (?:creature|target) finishes a long rest\\.', (_, d) => !!d.drains),
+  clause('The reduction lasts until removed by the greater restoration spell or other magic\\.', (_, d) => {
+    if (!d.drains) return false;
+    d.drains.lasting = true;
+  }),
+  clause('The target dies if this (?:effect|attack) reduces its hit point maximum to 0\\.', (_, d) => !!d.drains),
+  // Who gets up again as a zombie is tomorrow night's business.
+  skip('A humanoid (?:slain|reduced to 0 hit points) (?:in this way|by this (?:attack|damage))(?: and then buried)? [^.]*\\.'),
+  skip('The wight can have no more than twelve zombies under its control at (?:one|a) time\\.'),
 
   // ---- §230: a touch, a tendril, a rug
   clause('The target is magically cursed for 1 hour\\.', (_, d) => void (d.rounds = 600)),
@@ -470,7 +507,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return !!d.bites || brings(d);
+  return !!d.bites || !!d.drains || brings(d);
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
@@ -479,12 +516,17 @@ const tidy = (desc: string) => {
   return text.endsWith('.') ? text : `${text}.`;
 };
 
-const asRider = ({ save: ability, dc, bites, ...rest }: Draft): Rider => ({
+const asRider = ({ save: ability, dc, bites, drains, ...rest }: Draft): Rider => ({
   // Where nothing is rolled the ability is never asked for.
   hold: { ...rest, save: ability ?? 'con', concentration: false },
   ...(dc === undefined ? {} : { dc }),
   ...(bites ? { bites } : {}),
+  ...(drains ? { drains } : {}),
 });
+
+/** Whether a hold is nothing but the save that came with it. */
+export const holdsNothing = (hold: SpellHold): boolean =>
+  !hold.conditions.length && !Object.keys(hold).some((k) => !['conditions', 'save', 'concentration'].includes(k));
 
 /** What hitting with this also does, or null when it is nothing this can be sure of. */
 export function riderOf(ability: MonsterAbility): Rider | null {
@@ -575,7 +617,7 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   if (!consume(rest, draft)) return null;
   // §230: a breath's damage is on the ability already, and is rolled from there.
   delete draft.bites;
-  if (!brings(draft)) return null;
+  if (!draft.drains && !brings(draft)) return null;
   if (draft.dc !== ability.save.dc || draft.save !== ability.save.ability) return null;
   return asRider(draft) as Required<Rider>;
 }

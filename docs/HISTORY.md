@@ -12500,3 +12500,33 @@ section.
 Gates: `tsc -b` and `oxlint` clean, 4,371 tests, build inside its limit with 22.4 kB of
 first paint to spare, and `scratchpad/run237.mjs` on a phone and a desktop with no console
 errors.
+
+## 238. Hit point maximums that fall
+
+A specter's touch did its damage and the rest was read out. Now the maximum comes down too.
+
+**Whose.** The specter, wight, wraith, clay golem, succubus and vampires, in both editions.
+Each keeps its own rule. Some allow a save, some do not, and a succubus's kiss takes the
+maximum whether or not the save halves the damage. A vampire counts only the necrotic part
+and heals by as much. Resistance comes off first, so whoever is immune loses nothing.
+
+**What it does to a character.** Their screen shows the lower maximum, and healing stops
+there. At nothing they are dead, with no saves to roll. A long rest gives it back. A 2014
+clay golem's needs a Greater Restoration, and "Restore to 44" on the sheet is for that. Their
+wounds stay when the maximum returns. Monsters lose theirs the same way.
+
+**The 2014 succubus had no button that rolled its kiss.** The licensed data gives its dice
+and leaves the save in the prose. It is now read from there.
+
+**The table panel loads when its drawer opens.** That moved it out of the battle screen's
+own file, which was just under its limit and is now 304.9 kB of 312.5.
+
+Not done. The losses that come by the day are still the DM's: a mummy's rot, a death dog's
+bite, an otyugh's and a night hag's. The kiss and the bite do not check that the target is
+charmed, grappled or willing. "Run it" chooses its blows by the damage and does not value
+the drain. When the DM swings, players see the number change and get no line about it. No
+second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,381 tests, build inside its limit with 21.2 kB of
+first paint to spare, and `scratchpad/run238.mjs` on a phone and a desktop with no console
+errors.

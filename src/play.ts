@@ -134,6 +134,10 @@ export interface PlayState {
    */
   currentHp: number | null;
   tempHp: number;
+  /** §238: what a wight or a wraith has taken off the maximum until a long rest,
+      and how much of it a night's sleep does not give back. */
+  maxLost?: number;
+  maxLostKept?: number;
   /** Hit dice spent, by class id, since a multiclass character has several kinds. */
   hitDiceSpent: Partial<Record<ClassId, number>>;
   /** Slots spent at each level; index 0 is 1st level. */
@@ -439,7 +443,35 @@ export function clearRolls(play: PlayState): PlayState {
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 /** Hit points right now, resolving the "at full" default against the maximum. */
+/**
+ * §238: the maximum as it stands. Every function here that is given a `max` is
+ * given the one the build works out, and takes this off it itself.
+ */
+export const maxNow = (play: Pick<PlayState, 'maxLost'>, max: number): number => Math.max(0, max - (play.maxLost ?? 0));
+
+/** §238: that much off the maximum. With none left they die, whatever else is true. */
+export function loseMax(play: PlayState, amount: number, max: number, lasting = false): PlayState {
+  const lost = Math.min(amount, maxNow(play, max));
+  if (lost <= 0) return play;
+  const next = {
+    ...play,
+    maxLost: (play.maxLost ?? 0) + lost,
+    ...(lasting ? { maxLostKept: (play.maxLostKept ?? 0) + lost } : {}),
+  };
+  return maxNow(next, max) > 0
+    ? next
+    : { ...endRage(next), currentHp: 0, tempHp: 0, deathSaves: { successes: 0, failures: 3 }, concentratingOn: undefined };
+}
+
+/** §238: and given back, by a Greater Restoration or the DM's say-so. */
+export function restoreMax(play: PlayState, max: number): PlayState {
+  const { maxLost: _lost, maxLostKept: _kept, ...rest } = play;
+  // Their wounds are still there: "at full" was at the maximum they had.
+  return { ...rest, currentHp: hpNow(play, max) };
+}
+
 export function hpNow(play: PlayState, max: number): number {
+  max = maxNow(play, max);
   return play.currentHp === null ? max : clamp(play.currentHp, 0, max);
 }
 
@@ -490,7 +522,7 @@ export function heal(play: PlayState, amount: number, max: number): PlayState {
   if (amount <= 0) return play;
   return {
     ...play,
-    currentHp: clamp(hpNow(play, max) + amount, 0, max),
+    currentHp: clamp(hpNow(play, max) + amount, 0, maxNow(play, max)),
     // Any healing brings you back up, and death saves stop mattering.
     deathSaves: { successes: 0, failures: 0 },
   };
@@ -776,6 +808,7 @@ export function longRest(
   return {
     currentHp: null,
     tempHp: 0,
+    ...(play.maxLostKept && { maxLost: play.maxLostKept, maxLostKept: play.maxLostKept }),
     hitDiceSpent,
     ...(landCircle && { landCircle }),
     slotsSpent: [],

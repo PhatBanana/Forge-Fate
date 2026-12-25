@@ -136,6 +136,19 @@ export interface Rider {
   /** §230: damage the save is for as well. `drops`: whoever it takes to 0 is
       stable, and poisoned and paralyzed for an hour. */
   bites?: { dice: string; type: string; half: boolean; drops?: true };
+  drains?: Drain;
+}
+
+/**
+ * §238: a hit point maximum that falls by the damage taken. `type` where only
+ * that part of it counts, `always` where the save makes no difference to it,
+ * `feeds` where the biter gets as much back, `lasting` where a rest is no cure.
+ */
+export interface Drain {
+  type?: string;
+  always?: true;
+  feeds?: true;
+  lasting?: true;
 }
 
 /**
@@ -151,6 +164,7 @@ export type SpellEffect =
       rollOnly?: true;
       /** What failing does besides the damage, which may be none at all. */
       inflicts?: SpellHold;
+      drains?: Drain;
       /** The most creatures it may be pointed at, where the book counts. */
       limit?: number }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */

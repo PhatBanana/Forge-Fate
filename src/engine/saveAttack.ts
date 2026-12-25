@@ -3,7 +3,7 @@ import type { SpellArea } from '../data/spellAreas';
 import type { Ability } from '../types';
 import type { SpellEffect } from './spellEffects';
 import type { Casting } from '../fightSpells';
-import { saveRiderOf } from './monsterHolds';
+import { holdsNothing, saveRiderOf } from './monsterHolds';
 
 /**
  * A dragon's breath, as something the fight can resolve. §166.
@@ -58,8 +58,15 @@ function groundOf(desc: string): SaveAttack['area'] | null {
  * following breath weapons", with the save and the dice only in the prose. Each
  * of them by itself, and anything else as it is. The use they share is the
  * ability's: spend that one, whichever was breathed.
+ *
+ * §238: and 5.1's succubus, whose kiss has its dice as data and its save only
+ * in the prose.
  */
 export function breathsOf(ability: MonsterAbility): MonsterAbility[] {
+  if (!ability.save && ability.toHit === undefined && ability.damage?.length) {
+    const [, dc, save] = /^[^.]*\. The target must make a DC (\d+) (\w+) saving throw against this magic, taking /.exec(ability.desc) ?? [];
+    if (dc) return [{ ...ability, save: { ability: save.slice(0, 3).toLowerCase(), dc: Number(dc), onSuccess: 'half' } }];
+  }
   if (!/^Breath Weapons/.test(ability.name)) return [ability];
   const found = ability.desc.split('\n').flatMap((part): MonsterAbility[] => {
     const [, name, desc] = /^([A-Z][a-z]+ Breath)\. (.+)$/.exec(part) ?? [];
@@ -81,7 +88,9 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   if (!save || ability.toHit !== undefined) return null;
   const atOnce = !!damage?.length && AT_ONCE.some((pattern) => pattern.test(desc));
   // §200: a gaze or a wail has a condition and no dice, or dice that come later.
-  const hold = saveRiderOf(ability)?.hold;
+  const rider = saveRiderOf(ability);
+  const hold = rider && !holdsNothing(rider.hold) ? rider.hold : undefined;
+  const drains = rider?.drains;
   if (!atOnce && !hold) return null;
 
   const many = /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
@@ -96,6 +105,7 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       rolls: atOnce ? damage : [],
       many,
       ...(hold ? { inflicts: hold } : {}),
+      ...(drains && atOnce ? { drains } : {}),
     },
     ...(area ? { area } : {}),
   };

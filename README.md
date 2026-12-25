@@ -323,7 +323,8 @@ and beams are aimed one at a time, healing lands on whoever you pick, and a slot
 tag beside a spell casts it from that slot. A dragon's breath weapon works the
 same way. A condition a spell causes goes on with the failed save, asks for the
 next save when its turn comes, and comes off when the save is made, the time runs
-out or the caster stops concentrating.
+out or the caster stops concentrating. A wight's or a vampire's drain comes off the
+hit point maximum, and a long rest gives it back.
 
 **Simulate the fight.** Beyond the expected-value forecast, run the encounter
 a thousand times: monster dice rolled for real through the app's dice engine,

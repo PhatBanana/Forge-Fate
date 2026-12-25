@@ -45,6 +45,7 @@ import {
   restoreSlot,
   setResourceSpent,
   setExhaustion,
+  restoreMax,
   setTempHp,
   shortRest,
   startOfEncounter,
@@ -313,7 +314,7 @@ export function CharacterSheet({
     corner of `ctx` holds its cap.
   */
   const sheet = sheetOf(ctx, play);
-  const max = sheet.hp.max;
+  const { max, full } = sheet.hp;
   const current = sheet.hp.now;
   const down = sheet.hp.down;
 
@@ -405,7 +406,7 @@ export function CharacterSheet({
     noteDice(undefined, `${className} hit die`, { groups: [{ die, values: [face] }], total: healed });
     const conPart = ctx.mods.con ? ` ${signed(ctx.mods.con)}` : '';
     logRoll(
-      heal(spendHitDie(play, classId, total), healed, max),
+      heal(spendHitDie(play, classId, total), healed, full),
       'hit-die',
       `${className} hit die`,
       { total: healed, working: `1d${die}: ${face}${conPart} = ${healed} healed` },
@@ -442,7 +443,7 @@ export function CharacterSheet({
     if (!parsed) return;
     const rolled = rollNotation(parsed, defaultRng);
     noteDice(undefined, resolved.name, rolled);
-    logRoll(heal(play, rolled.total, max), 'check', `${resolved.name}`, {
+    logRoll(heal(play, rolled.total, full), 'check', `${resolved.name}`, {
       total: rolled.total,
       working: `${rolled.working} healed`,
     });
@@ -825,6 +826,15 @@ export function CharacterSheet({
               <span className="cs-hp-max">
                 Maximum <b>{max}</b>
               </span>
+              {max < full && (
+                <button
+                  className="btn btn-sm"
+                  title={`${full - max} taken off the maximum. ${play.maxLostKept ? 'Greater Restoration gives it back.' : 'A long rest gives it back.'}`}
+                  onClick={() => onPlayChange(restoreMax(play, full))}
+                >
+                  Restore to {full}
+                </button>
+              )}
               <label className="cs-hp-current">
                 <input
                   type="number"
@@ -875,18 +885,18 @@ export function CharacterSheet({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') apply((n) => onPlayChange(damage(play, n, max)));
+                  if (e.key === 'Enter') apply((n) => onPlayChange(damage(play, n, full)));
                 }}
               />
               <button
                 className="btn btn-sm btn-danger"
-                onClick={() => apply((n) => onPlayChange(damage(play, n, max)))}
+                onClick={() => apply((n) => onPlayChange(damage(play, n, full)))}
               >
                 Damage
               </button>
               <button
                 className="btn btn-sm"
-                onClick={() => apply((n) => onPlayChange(heal(play, n, max)))}
+                onClick={() => apply((n) => onPlayChange(heal(play, n, full)))}
               >
                 Heal
               </button>

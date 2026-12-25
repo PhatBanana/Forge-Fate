@@ -1,9 +1,10 @@
 import { appendLog, recordDamage } from './encounter';
 import type { Combatant } from './encounter';
-import { damageMonster, setDormant } from './monsterInstance';
+import { damageMonster, lowerMonsterMax, setDormant } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { damage, hpNow } from './play';
+import { damage, hpNow, loseMax, maxNow } from './play';
+import type { Drain } from './engine/spellEffects';
 import type { PlayState } from './play';
 import type { Rng } from './engine/dice';
 import { combatantName } from './hitPoints';
@@ -32,20 +33,58 @@ export function relentless(
   if (!ctx || target.kind !== 'character' || !ctx.features.some((f) => f.name === 'Relentless Rage')) return null;
   const { play } = roster.entries.find((e) => e.id === target.rosterId)!;
   const max = ctx.hp.total;
+  const most = maxNow(play, max);
   const over = dealt - play.tempHp - hpNow(play, max);
-  if (over < 0 || over >= max || hpNow(play, max) === 0) return null;
+  if (over < 0 || over >= most || hpNow(play, max) === 0) return null;
   const odds = saveOddsFor(now, roster, target, 'con', { spell: false });
   if (!odds) return null;
   const tried = play.relentless ?? 0;
   const save = rollSave(odds, 'con', 10 + 5 * tried, rng);
   const level = ctx.slices.find((s) => s.klass.id === 'barbarian')!.entry.level;
-  const back = ctx.build.ruleset === '2024' ? Math.min(max, 2 * level) : 1;
+  const back = ctx.build.ruleset === '2024' ? Math.min(most, 2 * level) : 1;
   const down = { ...damage(play, dealt, max), relentless: tried + 1 };
   return {
     stands: save.pass,
     play: save.pass ? { ...down, currentHp: back, rage: play.rage, exhaustion: play.exhaustion } : down,
     line: `${combatantName(target, roster)} — Relentless Rage, ${save.text}${save.pass ? `, still up on ${back}` : ''}.`,
   };
+}
+
+/** §238: how much of a blow comes off the maximum: all of it, or its necrotic. */
+export const takenOf = ({ type }: Drain, took: Record<string, number>): number =>
+  Object.entries(took).reduce((sum, [one, n]) => (!type || one.toLowerCase() === type ? sum + n : sum), 0);
+
+/** §238: a hit point maximum that falls, and whatever took it feeding on it. */
+export function drain(
+  view: FightView, roster: Roster, target: Combatant, by: string, amount: number, { feeds, lasting }: Drain, tell?: (line: string) => void,
+): Roster {
+  if (amount <= 0) return roster;
+  const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), line));
+  const name = combatantName(target, roster);
+  let out = roster;
+  if (target.kind === 'monster') {
+    out = updateEncounter(out, lowerMonsterMax(activeEncounter(out), target.id, amount));
+    if (hpNowIn(view, roster, target) > 0) {
+      out = say(out, `${name} — hit point maximum down by ${amount}.`);
+      tell?.(`${name} withers.`);
+    }
+  } else {
+    const entry = out.entries.find((e) => e.id === target.rosterId);
+    if (!entry) return roster;
+    const max = maxHpOf(view)(entry.id);
+    const play = loseMax(entry.play, amount, max, !!lasting);
+    const dies = maxNow(play, max) === 0;
+    const line = `${name} — hit point maximum down by ${amount}, ${dies ? 'to nothing. They are dead' : `to ${maxNow(play, max)}`}.`;
+    out = say(updatePlay(out, entry.id, play), line);
+    tell?.(line);
+  }
+  const eater = activeEncounter(out).combatants.find((c) => c.id === by);
+  if (!feeds || eater?.kind !== 'monster' || eater.hp <= 0) return out;
+  const back = Math.min(amount, eater.maxHp - eater.hp);
+  if (!back) return out;
+  out = updateEncounter(out, damageMonster(activeEncounter(out), by, -back));
+  tell?.(`${eater.label} looks the better for it.`);
+  return say(out, `${eater.label} — ${back} hit points back.`);
 }
 
 /** §205: a monster holding a spell saves to keep it, as a character does. */

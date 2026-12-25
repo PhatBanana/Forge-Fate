@@ -80,4 +80,12 @@ describe('a save attack read off the stat block', () => {
     const bite = named('Adult Brass Dragon', 'Bite', old);
     expect(breathsOf(bite)).toEqual([bite]);
   });
+
+  it('§238: finds the save in 5.1’s Draining Kiss, and the maximum it takes in both', () => {
+    const [kiss] = breathsOf(named('Succubus/Incubus', 'Draining Kiss', old));
+    expect(saveAttackOf(kiss)?.effect).toMatchObject({ ability: 'con', dc: 15, half: true, many: false, drains: { always: true } });
+    expect(saveAttackOf(kiss)?.effect.inflicts).toBeUndefined();
+    const newer = saveAttackOf(named('Succubus', 'Draining Kiss', now));
+    expect(newer?.effect).toMatchObject({ half: true, drains: { always: true } });
+  });
 });

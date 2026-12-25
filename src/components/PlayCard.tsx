@@ -167,7 +167,9 @@ export function PlayCard({
           <span className="k">Hit points</span>
           <b className={down ? 'is-down' : ''}>
             {current}
-            <span className="of">/{max}</span>
+            <span className="of" title={max < hp.full ? `The maximum is ${hp.full}, and ${hp.full - max} of it is gone for now` : undefined}>
+              /{max}
+            </span>
           </b>
         </div>
         <div>
@@ -214,8 +216,8 @@ export function PlayCard({
             cockpit and the Order drawer speak it too. */}
         <DamageField
           label={`Damage or healing for ${ctx.build.name || 'this character'}`}
-          onDamage={(n) => onPlayChange(damage(play, n, max), { do: 'hurt', amount: n })}
-          onHeal={(n) => onPlayChange(heal(play, n, max), { do: 'heal', amount: n })}
+          onDamage={(n) => onPlayChange(damage(play, n, hp.full), { do: 'hurt', amount: n })}
+          onHeal={(n) => onPlayChange(heal(play, n, hp.full), { do: 'heal', amount: n })}
         />
       </div>
 

@@ -48,6 +48,18 @@ export function damageMonster(
   };
 }
 
+/** §238: that much off a monster's maximum, and it never has more than that left. */
+export function lowerMonsterMax(encounter: EncounterState, id: string, amount: number): EncounterState {
+  return {
+    ...encounter,
+    combatants: encounter.combatants.map((c) => {
+      if (c.id !== id || c.kind !== 'monster') return c;
+      const maxHp = Math.max(0, c.maxHp - amount);
+      return { ...c, maxHp, hp: Math.min(c.hp, maxHp) };
+    }),
+  };
+}
+
 /**
  * Set a monster's hit points directly, raising its maximum if the DM types a
  * larger number - which is how a DM makes this goblin the tough one, and is

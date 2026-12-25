@@ -353,7 +353,7 @@ function blowsInto(
   let anyCrit = false;
   let hits = 0;
   // §200: the blows that landed and bring something with them.
-  const riders: Strike[] = [];
+  const riders: { strike: Strike; took: Record<string, number> }[] = [];
   // §236: and a mastered weapon's hit, with what it dealt. Never two in a volley.
   let mastered: { strike: Strike; dealt: number } | undefined;
   // §185: a hit with the pact weapon, for Lifedrinker now and a smite after.
@@ -479,6 +479,7 @@ function blowsInto(
     if (firstStrengthHit) frenzyHit = true;
     let dealt = 0;
     let before = 0;
+    const took: Record<string, number> = {};
     const parts: string[] = [];
     const felt: string[] = [];
     const markType = mark?.spell === 'Hex' ? 'necrotic' : oldHunter ? strike.damage[0]?.type : 'force';
@@ -538,6 +539,7 @@ function blowsInto(
         defencesOf(view, target),
       );
       dealt += through.dealt;
+      took[part.type] = (took[part.type] ?? 0) + through.dealt;
       if (through.dealt > 0) felt.push(`${through.dealt} ${part.type}`);
       parts.push(
         through.dealt === rolled.total
@@ -564,7 +566,7 @@ function blowsInto(
       }
     }
     totalDamage += dealt;
-    if (hit && strike.inflicts) riders.push(strike);
+    if (hit && strike.inflicts) riders.push({ strike, took });
     if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
@@ -706,7 +708,7 @@ function blowsInto(
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
   if (who.id) {
-    for (const strike of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell);
+    for (const { strike, took } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took);
   }
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
