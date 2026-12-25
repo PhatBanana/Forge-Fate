@@ -133,7 +133,8 @@ ability, initiative or an attack and it rolls, showing the working:
 the one you dropped. Damage rolls from the attack line, with a **crit** button
 that doubles the dice and not the bonus. A hit die spends and heals in one press.
 A death save applies the two things everybody misplays: a natural 20 puts you
-back on your feet, and a natural 1 is two failures. The last twenty rolls are
+back on your feet, and a natural 1 is two failures. Three passes and you are
+stable and roll no more, and a friend beside you can steady you first. The last twenty rolls are
 kept. None of the buttons print — the numbers do, because they are the sheet.
 
 **In play.** Session tracking lives in the sheet's own boxes rather than a panel

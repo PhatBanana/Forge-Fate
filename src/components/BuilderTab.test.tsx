@@ -970,14 +970,13 @@ describe('forgoing the starting kit for coin', () => {
   const at1 = (ruleset: Build['ruleset']) =>
     buildOf({ ruleset, classes: [{ classId: 'fighter', level: 1 }] });
 
-  it('offers the coin field to a 2014 character', () => {
+  it('offers the coin field to a 2014 character', async () => {
     setup(at1('2014'));
-    expect(screen.getByLabelText(/starting gold instead of the kit/i)).toBeTruthy();
+    expect(await screen.findByLabelText(/starting gold instead of the kit/i)).toBeTruthy();
   });
 
-  it('does not offer it under 2024, whose own option carries the number', () => {
+  it('does not offer it under 2024, whose own option carries the number', async () => {
     setup(at1('2024'));
-    expect(screen.queryByLabelText(/starting gold instead of the kit/i)).toBeNull();
     /*
       The SRD's own coin-only option is still there as one of the radio
       choices - the 2024 Fighter's "or 155 GP", which is why no field is
@@ -985,14 +984,15 @@ describe('forgoing the starting kit for coin', () => {
       the whole sentence including "155 GP", so a loose match finds two
       elements and proves nothing about the option itself.
     */
-    expect(screen.getByText('155 gp')).toBeTruthy();
+    expect(await screen.findByText('155 gp')).toBeTruthy();
+    expect(screen.queryByLabelText(/starting gold instead of the kit/i)).toBeNull();
   });
 
   it('puts the typed amount in the purse and clears the kit', async () => {
     const user = userEvent.setup();
     const view = setup(at1('2014'));
 
-    await user.type(screen.getByLabelText(/starting gold instead of the kit/i), '140');
+    await user.type(await screen.findByLabelText(/starting gold instead of the kit/i), '140');
     await user.click(screen.getByRole('button', { name: /take coin instead/i }));
 
     expect(view.build.coins.gp).toBe(140);
@@ -1000,9 +1000,9 @@ describe('forgoing the starting kit for coin', () => {
     expect(view.build.gear).toEqual([]);
   });
 
-  it('will not take an empty amount', () => {
+  it('will not take an empty amount', async () => {
     setup(at1('2014'));
-    const button = screen.getByRole('button', { name: /take coin instead/i });
+    const button = await screen.findByRole('button', { name: /take coin instead/i });
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -1368,8 +1368,8 @@ describe('the guided flow', () => {
     );
     // The kit is in the card, one click from equipped; the dense-page door
     // stays below it for everyone the kit does not cover.
+    expect(await within(card()).findByRole('button', { name: 'Take this kit' })).toBeInTheDocument();
     expect(within(card()).getByText('Starting equipment')).toBeInTheDocument();
-    expect(within(card()).getByRole('button', { name: 'Take this kit' })).toBeInTheDocument();
     expect(
       within(card()).getByRole('button', { name: /answer it under equipment/i }),
     ).toBeInTheDocument();

@@ -43,6 +43,10 @@ import type { PlayState } from '../play';
 const RacesTab = lazy(async () => ({
   default: (await import('./RacesTab')).RacesTab,
 }));
+// §231: 50 kB of kits that only a brand new character is ever offered.
+const Kits = lazy(async () => ({
+  default: (await import('./StartingEquipmentPanel')).StartingEquipmentPanel,
+}));
 import {
   POINT_BUY_BUDGET,
   POINT_BUY_MAX,
@@ -80,12 +84,27 @@ import { cellFor } from '../engine/raceMatrix';
 import { Delta, FitBar, Panel, RatingTag, ReasonList, Select, SourceTag, SuggestionCard } from './shared';
 import { ItemsPanel } from './ItemsPanel';
 import { InventoryPanel } from './InventoryPanel';
-import { StartingEquipmentPanel } from './StartingEquipmentPanel';
 import { LevelUpPanel } from './LevelUpPanel';
 import { levelUpSummary, recordHitDieRoll } from '../engine/levelUp';
 import type { LevelUpSummary } from '../engine/levelUp';
 import { ToolsPanel } from './ToolsPanel';
 import { CountersPanel } from './CountersPanel';
+
+/** The panel hides itself from anybody past 1st level, so they do not fetch it. */
+function StartingKit({ build, patch }: { build: Build; patch: (partial: Partial<Build>) => void }) {
+  if (build.classes.length !== 1 || build.classes[0].level !== 1) return null;
+  return (
+    <Suspense
+      fallback={
+        <Panel title="Starting equipment" subtitle="What the book hands a 1st-level character.">
+          <p className="muted">Fetching the kits…</p>
+        </Panel>
+      }
+    >
+      <Kits build={build} patch={patch} />
+    </Suspense>
+  );
+}
 
 const WEAPON_STYLE_LABELS: Record<WeaponStyle, string> = {
   'str-melee': 'Strength melee',
@@ -625,7 +644,7 @@ export function BuilderTab({
             The biggest remaining detour becomes a beat.
           */}
           {step?.kind === 'choice' && step.choice.id === 'loadout' && (
-            <StartingEquipmentPanel build={build} patch={patch} />
+            <StartingKit build={build} patch={patch} />
           )}
 
           {step?.kind === 'choice' &&
@@ -1185,7 +1204,7 @@ export function BuilderTab({
         {/* First in the section, because "what do I start with" comes before
             "what am I holding" for anyone who has not answered it yet. It
             hides itself above 1st level. */}
-        <StartingEquipmentPanel build={build} patch={patch} />
+        <StartingKit build={build} patch={patch} />
 
         <Panel
           title="Equipment"

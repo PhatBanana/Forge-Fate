@@ -12321,3 +12321,25 @@ still read out by the DM. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,287 tests, build inside its limit with nothing of first paint to spare, and
 `scratchpad/run230.mjs` on a phone and a desktop with no console errors. Its pictures showed that a stable character still rolls death
 saves. That is older than this section, and §231 fixes it.
+
+## 231. Stable means stable, and somebody beside you can make it so
+
+A character with three passed death saves went on rolling one every turn, and a bad enough run of them could still kill. The pictures
+in §230 showed it.
+
+**Stable characters roll nothing.** Not when their turn comes round, and not from the sheet or a phone. Hurting one starts their
+saves over, with one failure, or two from a critical hit. Failures from before they were stable no longer count.
+
+**A friend can steady the dying.** It is an action, on the player's own screen and in the DM's menu. Nobody is asked how. A
+character who knows Spare the Dying and can cast it does that. One with a healer's kit uses the kit. Neither needs a roll. Anybody else
+rolls Medicine against DC 10. The cantrip needs touch in 2014. In 2024 it reaches 15 feet, doubling at levels 5, 11 and 17.
+
+**The page opens with 26 kB less.** The starting kits were part of what every visitor downloads first, and only a new 1st-level
+character is ever shown them. The Builder now fetches them when it needs them.
+
+Not done. A healer's kit has ten uses and the app does not count them. A monster cannot steady anybody, so an ally run from a stat block
+is the DM's to rule on. Spare the Dying cannot be countered. A stable character does not wake after 1d4 hours by itself. The cantrip's 2024 reach
+is written from memory. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,293 tests, build inside its limit with 25.8 kB of first paint to spare, and
+`scratchpad/run231.mjs` on a phone and a desktop with no console errors.

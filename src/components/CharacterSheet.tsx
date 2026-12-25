@@ -32,6 +32,7 @@ import { RUN_UP_FEET, describeJump, jumpDistances, movementFor } from '../engine
 import { Portrait } from './Portrait';
 import {
   applyDeathSaveRoll,
+  isStable,
   clearDeathSaves,
   clearRolls,
   damage,
@@ -972,11 +973,11 @@ export function CharacterSheet({
                 it is standing back up, and a natural 1 is two failures.
               */}
               <div className="cs-screen cs-deathroll">
-                <button type="button" disabled={!down} title="Roll a death saving throw" onClick={rollDeathSave}>
+                <button type="button" disabled={!down || isStable(play)} title="Roll a death saving throw" onClick={rollDeathSave}>
                   Roll a death save
                 </button>
               </div>
-              {play.deathSaves.successes >= 3 && <p className="cs-para">Stable.</p>}
+              {isStable(play) && <p className="cs-para">Stable.</p>}
               {play.deathSaves.failures >= 3 && <p className="cs-para is-down">Dead.</p>}
             </Box>
           </div>

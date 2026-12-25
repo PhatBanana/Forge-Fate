@@ -10,6 +10,7 @@ import { sheetOf } from '../sheet';
 import {
   addTimedCondition,
   applyDeathSaveRoll,
+  isStable,
   breakConcentration,
   damage,
   heal,
@@ -434,7 +435,7 @@ export function PlayCard({
       )}
       {down && (
         <>
-          <p className="pcard-warn">Down — rolling death saves.</p>
+          <p className="pcard-warn">{isStable(play) ? 'Down, but stable.' : 'Down — rolling death saves.'}</p>
           <div className="hud-deathsaves" role="group" aria-label="Death saves">
             <span className="hud-ds-dots" aria-hidden="true">
               {Array.from({ length: 3 }, (_, i) => (
@@ -448,6 +449,7 @@ export function PlayCard({
             <button
               type="button"
               className="btn btn-sm"
+              disabled={isStable(play)}
               title="Roll a death save — a 20 brings them back with 1 hp, a 1 is two failures"
               onClick={() => {
                 const d20 = rollD20(0, 'normal', defaultRng);

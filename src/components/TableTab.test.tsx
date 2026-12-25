@@ -4676,6 +4676,20 @@ describe('the trackers that were only ever watched', () => {
     const later = view.roster.entries[0].play.deathSaves;
     if (!stoodUp) expect(later.successes + later.failures).toBeGreaterThan(firstTotal - 1);
   });
+
+  it('§231: rolls none for somebody stable', async () => {
+    const user = userEvent.setup();
+    const { view } = await inFight(user, (r) => ({
+      ...r,
+      entries: r.entries.map((e, i) =>
+        i === 0 ? { ...e, play: { ...e.play, currentHp: 0, deathSaves: { successes: 3, failures: 0 } } } : e,
+      ),
+    }));
+    await user.click(screen.getByRole('button', { name: /end turn/i }));
+    await user.click(screen.getByRole('button', { name: /end turn/i }));
+    expect(view.roster.entries[0].play.deathSaves).toEqual({ successes: 3, failures: 0 });
+    expect(logOf(view)).not.toMatch(/death save/);
+  });
 });
 
 /**

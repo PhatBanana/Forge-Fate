@@ -119,12 +119,12 @@ function grabDcFor(view: FightView, c: Combatant): number {
 }
 
 /** §230: what is against them on a check: poison, a curse, and in 2014 tiredness. */
-const badCheckOn = (view: FightView, c: Combatant, ability: 'str' | 'dex'): boolean =>
+export const badCheckOn = (view: FightView, c: Combatant, ability: 'str' | 'dex' | 'wis'): boolean =>
   conditionsOf(view, c).includes('poisoned') ||
   (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0) ||
   !!view.encounter.afflictions?.some((a) => a.on === c.id && (a.badChecks === 'all' || a.badChecks?.includes(ability)));
 
-const leaning = (up: boolean, down: boolean): Lean => (up && down ? false : down ? 'down' : up);
+export const leaning = (up: boolean, down: boolean): Lean => (up && down ? false : down ? 'down' : up);
 
 const skillRoll = (view: FightView, c: Combatant, skill: 'athletics' | 'acrobatics', ability: 'str' | 'dex') => {
   const { bonus, up } = skillFor(view, c, skill, ability);

@@ -12,6 +12,7 @@ import { endInnate, innateSorcery, startInnate } from './innateSorcery';
 import {
   addTimedCondition,
   applyDeathSaveRoll,
+  isStable,
   breakConcentration,
   damage,
   endRage,
@@ -386,6 +387,8 @@ export function applyMark(ctx: BuildContext, play: PlayState, mark: PlayMark, fi
     case 'deathSave':
       return hpNow(play, max) > 0
         ? { why: 'You are up. There is no death save to make.' }
+        : isStable(play)
+        ? { why: 'You are stable. There is no death save to make.' }
         : { play: applyDeathSaveRoll(play, mark, max) };
     case 'useItem':
       return spendItem(ctx, play, mark, fighting);

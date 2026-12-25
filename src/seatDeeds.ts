@@ -5,7 +5,7 @@ import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
-import { dash, helpAgainst, setStance, setTurnSlot } from './play';
+import { dash, helpAgainst, isStable, setStance, setTurnSlot } from './play';
 import type { Rng } from './engine/dice';
 import { movingMark, setMark } from './fightMarks';
 import { handsFree, handsOf } from './engine/components';
@@ -20,6 +20,7 @@ import { mayTarget } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
 import { douse, escapeGrapple, firesBy, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom, tearFree } from './fightGrapple';
+import { steadiesFor, steady } from './fightSteady';
 import { cutsFor, cutWeb } from './fightWebs';
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
@@ -63,6 +64,7 @@ const LABELS: Record<Deed, string> = {
   tear: 'Break free',
   cut: 'Cut a web',
   douse: 'Put out the fire',
+  steady: 'Steady the dying',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -117,6 +119,8 @@ export function deedsFor(
   if (snare) deeds.push({ id: 'tear', label: `${LABELS.tear} of ${snare.label}` });
   const fires = left.action ? firesBy(view, me) : [];
   if (fires.length) deeds.push({ id: 'douse', label: LABELS.douse, targets: fires.map(({ held }) => held.id) });
+  const dying = left.action ? steadiesFor(view, me, field.sight) : [];
+  if (dying.length) deeds.push({ id: 'steady', label: LABELS.steady, targets: dying.map(({ held }) => held.id) });
   const { cuts, useless } = cutsFor(view, me, field);
   if (cuts.length) deeds.push({ id: 'cut', label: LABELS.cut, targets: cuts.map(({ held }) => held.id) });
   else if (useless.length) blocked.push({ label: LABELS.cut, why: 'you have no weapon in hand that would hurt it' });
@@ -238,6 +242,14 @@ export function doDeed(
       const whose = found.held.id === me.id ? '' : ` on ${combatantName(found.held, view.roster)}`;
       const down = found.fire.douse === 'prone' ? ', rolling on the ground' : '';
       return { roster: douse(view, view.roster, me, found.fire), lines: [`${name} puts out the fire${whose}${down}.`] };
+    }
+    case 'steady': {
+      const found = steadiesFor(view, me, field.sight).find(({ held }) => held.id === target?.id);
+      if (!found) return { why: 'You cannot reach them from here.' };
+      const out = steady(view, view.roster, me, found, rng);
+      const whom = combatantName(found.held, view.roster);
+      const safe = out.entries.some((e) => e.id === found.held.rosterId && isStable(e.play));
+      return { roster: out, lines: [safe ? `${name} steadies ${whom}, who is stable.` : `${name} cannot steady ${whom}.`] };
     }
     case 'cut': {
       const cut = cutsFor(view, me, field).cuts.find(({ held }) => held.id === target?.id);

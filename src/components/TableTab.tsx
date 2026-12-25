@@ -209,6 +209,7 @@ import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
 import { rebukes } from '../fightRebuke';
 import { cutsFor, cutWeb, webNote } from '../fightWebs';
+import { steadiesFor, steady } from '../fightSteady';
 import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
 import type { Payment } from '../casting';
@@ -216,7 +217,7 @@ import type { Spell } from '../data/spells';
 import type { ReactContext } from '../fightReact';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
-import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
+import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll, isStable } from '../play';
 import { noteDice, signDice, takeDice } from '../fightDice';
 import type { Noted } from '../fightDice';
 import { NAME_LIMIT } from '../tableTalk';
@@ -3017,7 +3018,7 @@ export function TableTab({
   };
 
   /** §209: the webs they could take a blade to, their own or a friend's, and
-      §210: the fires they could put out. */
+      §210: the fires they could put out, and §231: whoever they could keep from dying. */
   const freesFor = (c: Combatant) => {
     if (isRunning(encounter) && c.id !== active?.id) return [];
     return [
@@ -3030,6 +3031,11 @@ export function TableTab({
         label: held.id === c.id ? 'Put out the fire' : `Put out the fire on ${nameOf(held)}`,
         hint: fire.douse === 'prone' ? 'An action, and it leaves them prone' : 'An action, and no roll',
         act: () => onChange(douse(fight, roster, c, fire)),
+      })),
+      ...steadiesFor(fight, c, sightContext).map((one) => ({
+        label: `Steady ${nameOf(one.held)}`,
+        hint: one.way === 'spell' ? 'Spare the Dying, and no roll' : one.way === 'kit' ? "The healer's kit, and no roll" : 'An action, and Medicine against DC 10',
+        act: () => onChange(steady(fight, roster, c, one)),
       })),
     ];
   };
@@ -3652,7 +3658,7 @@ export function TableTab({
       */
       const now = updated.entries.find((e) => e.id === began.rosterId);
       const max = maxHpOf(began.rosterId);
-      if (!resumed && now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3) {
+      if (!resumed && now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3 && !isStable(now.play)) {
         const d20 = rollD20(0, 'normal', defaultRng);
         noteDice(began.id, 'Death save', d20);
         const { natural } = d20;

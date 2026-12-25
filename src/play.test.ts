@@ -16,6 +16,7 @@ import {
   hpNow,
   isFresh,
   longRest,
+  isStable,
   recordDeathSave,
   restorePact,
   restoreSlot,
@@ -171,6 +172,20 @@ describe('death saves', () => {
   it('can be cleared by hand', () => {
     const play = recordDeathSave(emptyPlay(), 'success');
     expect(clearDeathSaves(play).deathSaves.successes).toBe(0);
+  });
+});
+
+describe('somebody stable (§231)', () => {
+  const stable = () => ({ ...damage(emptyPlay(), MAX, MAX), deathSaves: { successes: 3, failures: 2 } });
+
+  it('starts over when hurt, and is not killed by the failures from before', () => {
+    expect(isStable(stable())).toBe(true);
+    expect(damage(stable(), 4, MAX).deathSaves).toEqual({ successes: 0, failures: 1 });
+    expect(damage(stable(), 4, MAX, true).deathSaves).toEqual({ successes: 0, failures: 2 });
+  });
+
+  it('is not what the dead are', () => {
+    expect(isStable({ ...stable(), deathSaves: { successes: 3, failures: 3 } })).toBe(false);
   });
 });
 

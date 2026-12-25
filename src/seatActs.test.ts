@@ -469,6 +469,55 @@ describe('§210: on fire', () => {
   });
 });
 
+describe('§231: somebody dying', () => {
+  const down = (mine: Partial<Build> = {}, saves = { successes: 1, failures: 2 }) => {
+    const r = fight('c0');
+    Object.assign(r.entries[0].build, mine);
+    const { play } = r.entries[1];
+    return updatePlay(r, 'c1', { ...play, currentHp: 0, deathSaves: saves });
+  };
+  const act = (r: Roster, rng?: () => number) => {
+    const t = table(r);
+    expect(t.turn!.deeds).toContainEqual({ id: 'steady', label: 'Steady the dying', targets: [t.id('c1')] });
+    return done(t.act('c0', { type: 'deed', deed: 'steady', target: t.id('c1') }, rng));
+  };
+  const log = (r: Roster) => activeEncounter(r).log![0].text;
+
+  it('is steadied on a Medicine check, and the action goes either way', () => {
+    const good = act(down(), () => 0.9);
+    expect(good.lines).toEqual(['Basher steadies Ünwyn, who is stable.']);
+    expect(good.roster.entries[1].play.deathSaves).toEqual({ successes: 3, failures: 0 });
+    expect(log(good.roster)).toMatch(/Medicine \d+ vs DC 10: stable/);
+    const bad = act(down(), () => 0);
+    expect(bad.lines).toEqual(['Basher cannot steady Ünwyn.']);
+    expect(bad.roster.entries[1].play.deathSaves).toEqual({ successes: 1, failures: 2 });
+    for (const out of [good, bad]) {
+      expect(out.roster.entries[0].play.turn.action).toBe(true);
+      expect(table(out.roster).turn!.deeds.some((d) => d.id === 'steady')).toBe(false);
+    }
+  });
+
+  it('needs no roll with a kit, or with the cantrip', () => {
+    expect(log(act(down({ gear: [{ gearId: 'healers-kit', quantity: 1 }] }), () => 0).roster)).toBe("Basher steadies Ünwyn with a healer's kit: stable.");
+    const cleric: Partial<Build> = { classes: [{ classId: 'cleric', level: 1 }], spellIds: ['spare-the-dying'], weapons: { magicBonus: {} }, defenses: { ...fighter().defenses, shield: false } };
+    const cast = act(down(cleric), () => 0).roster;
+    expect(log(cast)).toBe('Basher casts Spare the Dying on Ünwyn: stable.');
+    expect(cast.entries[0].play.turn.action).toBe(true);
+  });
+
+  it('is not offered for the stable, the dead, or from across the room', () => {
+    const offered = (r: Roster) => table(r).turn!.deeds.some((d) => d.id === 'steady');
+    expect(offered(down({}, { successes: 3, failures: 0 }))).toBe(false);
+    expect(offered(down({}, { successes: 0, failures: 3 }))).toBe(false);
+    const r = down();
+    const far = placeCombatant(activeEncounter(r), table(r).id('c1'), { x: 5, y: 8 });
+    expect(offered(updateEncounter(r, far))).toBe(false);
+    const wise: Partial<Build> = { ruleset: '2024', classes: [{ classId: 'cleric', level: 1 }], spellIds: ['spare-the-dying'], weapons: { magicBonus: {} }, defenses: { ...fighter().defenses, shield: false } };
+    const reach = down(wise);
+    expect(offered(updateEncounter(reach, placeCombatant(activeEncounter(reach), table(reach).id('c1'), { x: 5, y: 8 })))).toBe(true);
+  });
+});
+
 describe('grappling and shoving', () => {
   const wins = (): (() => number) => { let n = 0; return () => (n++ % 2 ? 0.05 : 0.95); };
   const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], target?: string, rng = wins()) =>

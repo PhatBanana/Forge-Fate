@@ -150,7 +150,7 @@ export function skillFor(
   view: FightView,
   c: Combatant,
   skill: string,
-  fallback: 'str' | 'dex',
+  fallback: 'str' | 'dex' | 'wis',
 ): { bonus: number; up: boolean } {
   if (c.kind === 'monster') {
     const monster = view.monsterById(c.monsterId);

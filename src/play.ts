@@ -466,8 +466,9 @@ export function damage(
     deathSaves:
       hpNow(play, max) === 0 && remaining > 0
         ? {
-            ...play.deathSaves,
-            failures: Math.min(3, play.deathSaves.failures + (fromCrit ? 2 : 1)),
+            // §231: hurting somebody stable starts their saves over.
+            successes: isStable(play) ? 0 : play.deathSaves.successes,
+            failures: Math.min(3, (isStable(play) ? 0 : play.deathSaves.failures) + (fromCrit ? 2 : 1)),
           }
         : play.deathSaves,
   };
@@ -950,6 +951,9 @@ export const concentrationDc = (damageTaken: number): number =>
 export function setExhaustion(play: PlayState, level: number): PlayState {
   return { ...play, exhaustion: clamp(Math.round(level), 0, 6) };
 }
+
+/** §231: three passes. Still down, and rolling no more. The dead are not stable. */
+export const isStable = ({ deathSaves }: PlayState): boolean => deathSaves.successes >= 3 && deathSaves.failures < 3;
 
 export function recordDeathSave(play: PlayState, kind: 'success' | 'failure'): PlayState {
   const deathSaves =

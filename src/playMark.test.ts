@@ -140,6 +140,8 @@ describe('§188: a mark', () => {
     expect(applyMark(wiz, emptyPlay(), { do: 'change', resources: { nonsense: 1 } }, true)).toHaveProperty('why');
     expect(applyMark(wiz, emptyPlay(), { do: 'change', rage: true }, true)).toHaveProperty('why');
     expect(applyMark(wiz, emptyPlay(), { do: 'deathSave', total: 12, natural: null }, true)).toHaveProperty('why');
+    const stable = { ...emptyPlay(), currentHp: 0, deathSaves: { successes: 3, failures: 1 } };
+    expect(applyMark(wiz, stable, { do: 'deathSave', total: 2, natural: null }, true)).toEqual({ why: 'You are stable. There is no death save to make.' });
     const vex = deriveBuild(warlockSorcerer());
     expect(played(applyMark(vex, emptyPlay(), { do: 'change', pact: 1 }, true)).pactSpent).toBe(1);
   });

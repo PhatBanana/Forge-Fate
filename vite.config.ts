@@ -97,6 +97,8 @@ export default defineConfig({
           // §202: what a casting does to somebody is only asked in a fight, so
           // these go where the battle screen goes.
           if (/\/src\/data\/(spellConditions|spellAreas|hitPointSpells)\./.test(id)) return undefined;
+          // §231: and the kits go with the one panel that offers them.
+          if (/\/src\/data\/(startingEquipment\.|srd\/srd-starting-equipment)/.test(id)) return undefined;
           if (/\/src\/data\/|\/src\/engine\/(race|background)Matrix\./.test(id)) return 'data';
           return undefined;
         },
