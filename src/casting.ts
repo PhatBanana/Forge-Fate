@@ -8,8 +8,10 @@ import type { Casting } from './fightSpells';
 import type { Monster } from './data/monsters';
 import type { MonsterCaster, MonsterSpell } from './monsterSpells';
 import type { Ruleset } from './types';
-import { sheetOf } from './sheet';
-import { recordRoll, recordSpellCast, setTurnSlot, spendPact, spendSlot, startConcentration } from './play';
+import { resourcesOf, sheetOf } from './sheet';
+import { landSpellIds } from './data/landSpells';
+import { bornSpellsOf } from './engine/bornSpells';
+import { maySpend, recordRoll, recordSpellCast, resourceLeft, setTurnSlot, spendPact, spendResource, spendSlot, startConcentration } from './play';
 import { castingBlocks, handsOf } from './engine/components';
 import type { CastingBlock } from './engine/components';
 import { sourceForSpell } from './engine/spellcasting';
@@ -30,17 +32,36 @@ import { zoneConditionOf } from './data/zoneConditions';
  * the same slots, so the menu and `seatActs.ts` both ask here.
  */
 
-/** A slot that can carry a spell. `level` is what it is cast at. */
-export type Payment = { kind: 'slot' | 'pact' | 'held'; level: number };
+/** A slot that can carry a spell, or something that lets them do without one:
+    §247's 'free'. `level` is what it is cast at. */
+export type Payment = { kind: 'slot' | 'pact' | 'held' | 'free'; level: number };
 
-/** §245: put off by a 2014 Slow last turn, paid for then, and theirs to finish now. */
-export const isFinishing = (play: PlayState, spell: Spell) => !!play.held?.ready && play.held.id === spell.id;
+/** §247: the features that cast one spell for nothing, by the resource that counts them. */
+const FREE: Record<string, string> = {
+  'favored-enemy': 'hunters-mark',
+  'faithful-steed': 'find-steed',
+  'contact-patron': 'contact-other-plane',
+};
 
-/** The spells one pip can pay for, cantrips first. */
-export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reaction'): Spell[] {
-  const casting = ctx.spellcasting;
+/** What would let them cast it without a slot, if they have any of it left. */
+function freeCast(ctx: BuildContext, play: PlayState, spell: Spell): { key: string; max: number; level: number } | undefined {
+  if (spell.level === 0) return undefined;
+  const pool = resourcesOf(ctx).find(({ key, max, resource: { id } }) =>
+    resourceLeft(play, key, max) > 0 && (
+      FREE[id] === spell.id || id === `born-${spell.id}` ||
+      (id === 'natural-recovery-spell' && landSpellIds(ctx.slices, ctx.build.ruleset, play.landCircle).includes(spell.id))));
+  const born = pool && bornSpellsOf(ctx).find(({ free }) => free?.key === pool.key);
+  return pool && { key: pool.key, max: pool.max, level: born?.free?.level ?? spell.level };
+}
+
+/** `maySpend`, for somebody who may not need a slot. */
+export const mayCast = (ctx: BuildContext, play: PlayState, spell: Spell) =>
+  maySpend(play, spell, ctx.build.ruleset, !!freeCast(ctx, play, spell));
+
+/** What their classes have taught them and they have ready. */
+function classSpells({ spellcasting: casting }: BuildContext): Spell[] {
   if (!casting.casts) return [];
-  const list = casting.preparesFromBook
+  return casting.preparesFromBook
     ? [
         // A book caster's cantrips are not "prepared" - they are simply
         // known, and dropping them would take Fire Bolt off the menu.
@@ -49,22 +70,39 @@ export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reactio
         ...casting.prepared,
       ]
     : casting.castable;
+}
+
+/** §247: their race's, where no class of theirs has it as well. */
+const bornOnly = (ctx: BuildContext) => {
+  const known = new Set(classSpells(ctx).map((s) => s.id));
+  return bornSpellsOf(ctx).filter(({ spell }) => !known.has(spell.id));
+};
+
+/** §245: put off by a 2014 Slow last turn, paid for then, and theirs to finish now. */
+export const isFinishing = (play: PlayState, spell: Spell) => !!play.held?.ready && play.held.id === spell.id;
+
+/** The spells one pip can pay for, cantrips first. */
+export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reaction'): Spell[] {
   return (
-    list
-      .slice()
+    [...classSpells(ctx), ...bornOnly(ctx).map(({ spell }) => spell)]
       // Only what this pip can pay for: the casting time names the slot.
       .filter((s) => s.castingTime === slot)
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
   );
 }
 
-/** Every slot left that can carry it, cheapest first and the pact slot last.
+/** What costs no slot, then every slot left that can carry it, cheapest first and the pact slot last.
     A cantrip wants none, so it has none. */
 export function waysToPay(ctx: BuildContext, play: PlayState, spell: Spell): Payment[] {
   if (spell.level === 0) return [];
   if (isFinishing(play, spell)) return [{ kind: 'held', level: play.held!.level }];
   const { pact } = ctx.spellcasting;
+  const free = freeCast(ctx, play, spell);
+  const without: Payment[] = free ? [{ kind: 'free', level: free.level }] : [];
+  // 5.1's innate magic is never cast with a slot, and 5.2 allows one slot a turn.
+  if (bornOnly(ctx).some((born) => born.spell.id === spell.id && !born.slots) || !maySpend(play, spell, ctx.build.ruleset)) return without;
   return [
+    ...without,
     ...sheetOf(ctx, play).slots.flatMap(({ left }, i): Payment[] =>
       i + 1 >= spell.level && left > 0 ? [{ kind: 'slot', level: i + 1 }] : [],
     ),
@@ -152,8 +190,10 @@ export const monsterCastingOf = (monster: Monster, caster: MonsterCaster, { spel
 
 /** What this casting does to somebody, when the battle can resolve it. */
 export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slotLevel: number): Casting | null {
-  const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
-  const innate = isInnate(play, spell, source);
+  const { source: taught } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
+  const born = bornOnly(ctx).find((one) => one.spell.id === spell.id)?.source;
+  const source = born ? { ...born, classId: undefined } : taught;
+  const innate = !born && isInnate(play, spell, taught);
   if (spell.id === 'hex' || spell.id === 'hunters-mark') {
     return { label: spell.name, spell: true, effect: spell.id === 'hex' ? { kind: 'mark', mark: 'Hex', ability: 'str' } : { kind: 'mark', mark: "Hunter's Mark" } };
   }
@@ -161,7 +201,8 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod: source?.mod ?? 0,
-    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources) +
+    // What a class adds to its own spells is not for these.
+    perRay: born ? 0 : agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources) +
       potentBonus(spell, ctx, ctx.spellcasting.sources),
     toHit: source?.attackBonus ?? null,
     saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
@@ -205,13 +246,17 @@ export function payForCast(
 ): { play: PlayState; log: string } {
   let next = play;
   let cost = 'cantrip';
+  const free = pay?.kind === 'free' && freeCast(ctx, play, spell);
   if (isFinishing(play, spell)) {
     next = { ...next, held: undefined };
     cost = 'finishing it, at no further cost';
+  } else if (free) {
+    next = spendResource(next, free.key, free.max);
+    cost = `level ${free.level}, without a slot`;
   } else if (pay?.kind === 'pact') {
     next = spendPact(next, ctx.spellcasting.pact?.count ?? 0);
     cost = 'pact slot';
-  } else if (pay) {
+  } else if (pay && pay.kind !== 'free') {
     next = spendSlot(next, pay.level, sheetOf(ctx, play).slots[pay.level - 1]?.fromTable ?? 0);
     cost = pay.level > spell.level ? `level ${pay.level} slot, upcast` : `level ${pay.level} slot`;
   }
@@ -220,7 +265,7 @@ export function payForCast(
   if (spell.castingTime === 'reaction') next = setTurnSlot(next, 'reaction', true);
   // Remembered so the next cast this turn can be judged against it - see
   // `maySpend`, which has each edition's rule.
-  next = recordSpellCast(next, spell.castingTime, !!pay && pay.kind !== 'held');
+  next = recordSpellCast(next, spell.castingTime, pay?.kind === 'slot' || pay?.kind === 'pact');
 
   let note = cost;
   if (spell.concentration) {

@@ -5,7 +5,7 @@ import { updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
-import { maySpend, maySwing, setTurnSlot } from './play';
+import { maySwing, setTurnSlot } from './play';
 import { caughtIn, isRooted, mayPlace, placeOf } from './castGround';
 import { sheetOf } from './sheet';
 import { deedsFor, doDeed } from './seatDeeds';
@@ -21,7 +21,7 @@ import { spellReach } from './engine/spellEffects';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { maxReach } from './engine/strikes';
 import type { Strike } from './engine/strikes';
-import { blocksOn, castingOf, isFinishing, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
+import { blocksOn, castingOf, isFinishing, mayCast, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import { choicesOf, withChoice } from './spellChoice';
 import type { SpellChoice } from './spellChoice';
 import { counters } from './fightCounter';
@@ -136,7 +136,7 @@ function spellOption(
   spell: Spell,
   crowded: boolean,
 ): SpellOption | 'unaimed' | null {
-  if (!maySpend(play, spell, ctx.build.ruleset)) return null;
+  if (!mayCast(ctx, play, spell)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
   let kind: Casting['effect']['kind'] | undefined;
   let area: GroundOption | null = null;
@@ -157,7 +157,7 @@ function spellOption(
     hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
     if (casting.guardians) guardians = true;
-    return [{ slot: pay?.kind === 'pact' ? 'pact' : pay?.kind === 'held' ? 0 : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
+    return [{ slot: pay?.kind === 'pact' || pay?.kind === 'free' ? pay.kind : pay?.kind === 'held' ? 0 : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
   });
   if (!ways.length) return unaimed ? 'unaimed' : null;
   const mends = kind === 'heal';
@@ -457,7 +457,7 @@ function payInto(
   rng: Rng,
 ): Roster {
   const pay =
-    way.slot === 0 ? null : { kind: way.slot === 'pact' ? ('pact' as const) : ('slot' as const), level: way.level };
+    way.slot === 0 ? null : { kind: typeof way.slot === 'number' ? ('slot' as const) : way.slot, level: way.level };
   const paid = payForCast(ctx, entry.play, spell, pay);
   const said = updateEncounter(view.roster, appendLog(view.encounter, `${who} ${paid.log}`));
   return settleAfflictions(view, view.roster, updatePlay(said, entry.id, paid.play), rng);

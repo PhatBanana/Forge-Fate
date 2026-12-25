@@ -1,5 +1,6 @@
 import type { BuildContext } from './engine/character';
 import { heldResources, restoredKeys } from './engine/resources';
+import { bornResources } from './engine/bornSpells';
 import type { ShortRestReturn } from './engine/resources';
 import type { HeldResource } from './engine/resources';
 import { ammunitionCarried } from './engine/inventory';
@@ -156,7 +157,7 @@ export function sheetOf(ctx: BuildContext, play: PlayState): Sheet {
  * one of them could have got it wrong without anything noticing.
  */
 export function resourcesOf(ctx: BuildContext): HeldResource[] {
-  return heldResources(ctx.slices, ctx.build.ruleset, ctx.mods);
+  return [...heldResources(ctx.slices, ctx.build.ruleset, ctx.mods), ...bornResources(ctx)];
 }
 
 /**

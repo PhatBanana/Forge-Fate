@@ -890,9 +890,11 @@ export function maySpend(
   play: PlayState,
   spell: { level: number; castingTime: string },
   ruleset: Build['ruleset'],
+  /** §247: it can be cast without a slot, which 2024's one a turn is no bar to. */
+  free = false,
 ): boolean {
   if (spell.castingTime === 'reaction') return true;
-  if (ruleset === '2024') return spell.level === 0 || !play.turn.slotCast;
+  if (ruleset === '2024') return spell.level === 0 || free || !play.turn.slotCast;
   if (spell.castingTime === 'bonus') {
     // A bonus-action spell is barred by ANY spell already cast this turn.
     return !play.turn.spellCast;

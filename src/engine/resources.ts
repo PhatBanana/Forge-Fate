@@ -15,7 +15,8 @@ import type { ClassSlice } from './character';
 export interface HeldResource {
   /** Unique across the whole character, since two classes can both grant one. */
   key: string;
-  classId: ClassId;
+  /** None for what a race gives, §247. */
+  classId?: ClassId;
   className: string;
   /**
    * The level in the class that grants it - carried here because every

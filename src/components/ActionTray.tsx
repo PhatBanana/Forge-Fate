@@ -14,7 +14,6 @@ import {
   helpAgainst,
   setTurnSlot,
   takeSwing,
-  maySpend,
   pressOn,
   slotsLeft,
   movementLeft,
@@ -31,7 +30,8 @@ import { attacksPerAction } from '../engine/features';
 import { offHandCost, swingOffHand } from '../nick';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
-import { blocksOn, castingOf, isFinishing, payForCast, spellsFor, waysToPay } from '../casting';
+import { bornSpellsOf } from '../engine/bornSpells';
+import { blocksOn, castingOf, isFinishing, mayCast, payForCast, spellsFor, waysToPay } from '../casting';
 import type { Payment } from '../casting';
 import { innateLabel, innateNote, innateSorcery, startInnate } from '../innateSorcery';
 
@@ -251,6 +251,10 @@ export function CommandMenu({
 
   const casting = ctx.spellcasting;
   const spells = spellsFor(ctx, slot);
+  // §247: somebody with no casting class has their race's.
+  const numbers = casting.saveDc !== null && casting.attackBonus !== null
+    ? { saveDc: casting.saveDc, attackBonus: casting.attackBonus }
+    : bornSpellsOf(ctx)[0]?.source;
 
   const rituals = isRaging(ctx, play) ? [] : spells.filter((s) => s.ritual && s.level > 0);
 
@@ -272,8 +276,11 @@ export function CommandMenu({
     if (ways[0]?.kind === 'held') return ways[0];
     const pact = ways.find((w) => w.kind === 'pact');
     if (castWith === 'pact' && pact) return pact;
+    // §247: what costs no slot goes first, unless they have named one.
+    const free = ways.find((w) => w.kind === 'free');
+    if (free && castWith === null) return free;
     const least = typeof castWith === 'number' ? castWith : 0;
-    return ways.find((w) => w.kind === 'slot' && w.level >= least) ?? pact ?? null;
+    return ways.find((w) => w.kind === 'slot' && w.level >= least) ?? pact ?? free ?? null;
   };
 
   /**
@@ -302,7 +309,7 @@ export function CommandMenu({
   const cast = (spell: Spell) => {
     // The bonus-action spell rule, refused rather than merely greyed: the
     // button is disabled below, and this is the guard behind it.
-    if (!maySpend(play, spell, ctx.build.ruleset)) return;
+    if (!mayCast(ctx, play, spell)) return;
     const pay = slotFor(spell);
     if (spell.level > 0 && !pay) return;
     if (onSpell) {
@@ -824,8 +831,7 @@ export function CommandMenu({
       {sub === 'cast' && (
         <div className="cmd-sub">
           <p className="cmd-note">
-            {casting.saveDc !== null && <span>DC {casting.saveDc}</span>}
-            {casting.attackBonus !== null && <span> · {signed(casting.attackBonus)} to hit</span>}
+            {numbers && <span>DC {numbers.saveDc} · {signed(numbers.attackBonus)} to hit</span>}
             {slotSummary.map((s) => (
               <button
                 key={s.level}
@@ -863,7 +869,7 @@ export function CommandMenu({
                 rather than hidden, because a spell that vanishes off your own
                 list looks like a bug and a spell that says why does not.
               */
-              const allowed = maySpend(play, spell, ctx.build.ruleset);
+              const allowed = mayCast(ctx, play, spell);
               /*
                 A component this caster cannot supply right now, §64. Not
                 merged into `allowed`: the action economy and the components
@@ -893,13 +899,13 @@ export function CommandMenu({
                         : spell.level === 0
                           ? `${spell.name} — cantrip. ${spell.summary}`
                           : payable
-                            ? `${spell.name} — level ${spell.level}. ${spell.summary}`
+                            ? `${spell.name} — level ${spell.level}${slotFor(spell)?.kind === 'free' ? ', and no slot needed' : ''}. ${spell.summary}`
                             : `${spell.name} — no slot left that can carry it`
                   }
                   onClick={() => cast(spell)}
                 >
                   {spell.name}
-                  <em>{finishing ? 'finish' : spell.level === 0 ? 'c' : spell.level}</em>
+                  <em>{finishing ? 'finish' : slotFor(spell)?.kind === 'free' ? 'free' : spell.level === 0 ? 'c' : spell.level}</em>
                 </button>
               );
             })}

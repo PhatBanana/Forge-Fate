@@ -5,7 +5,8 @@ import { SeatSpells } from './SeatSpells';
 import type { SeatTurnHand } from './useSeatTurn';
 import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told } from '../seatTurn';
 
-const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
+const wayName = ({ slot, level }: CastWay) => 
+  slot === 'free' ? `No slot, level ${level}` : slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`;
 
 /** §186: added to a hit already made, so offered ahead of the next thing. */
 const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', 'psi', 'psi-crit', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);

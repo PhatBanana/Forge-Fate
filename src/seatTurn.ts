@@ -28,10 +28,13 @@ export interface AttackOption {
   cunning?: { trades: { id: string; name: string; cost: number }[]; most: number; dice: number };
 }
 
+/** A slot's level, a pact slot, or §247's none at all. A cantrip's is 0. */
+export type Slot = number | 'pact' | 'free';
+
 /** One slot a spell may be cast with. */
 export interface CastWay {
   /** 0 for a cantrip, which takes none, and for one that is only being finished. */
-  slot: number | 'pact';
+  slot: Slot;
   level: number;
   /** How many creatures it is pointed at - or rays loosed, or darts. */
   picks: number;
@@ -150,10 +153,10 @@ export interface SeatTurn {
 
 export type Act =
   | { type: 'attack'; attackId: string; target: string; cunning?: string[] }
-  | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[]; choice?: string }
+  | { type: 'cast'; spellId: string; slot: Slot; targets: string[]; choice?: string }
   /** §176: `at` is where it goes and `toward` which way it points, each left
       out where the shape has no such choice. */
-  | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square; spared?: string[] }
+  | { type: 'place'; spellId: string; slot: Slot; at?: Square; toward?: Square; spared?: string[] }
   | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
   | { type: 'use'; itemId: string; target: string }
   /** §196: on somebody else's turn, so it names the question and not a turn. */
@@ -189,8 +192,8 @@ const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 100
 const isSquare = (v: unknown): v is Square => isObject(v) && Number.isInteger(v.x) && Number.isInteger(v.y);
 const isDeed = (v: unknown): v is Deed => (DEEDS as readonly unknown[]).includes(v);
 const orNone = (v: unknown, is: (v: unknown) => boolean) => v === undefined || is(v);
-const isSlot = (v: unknown): v is number | 'pact' =>
-  v === 'pact' || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9);
+const isSlot = (v: unknown): v is Slot =>
+  v === 'pact' || v === 'free' || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9);
 
 function isAct(v: unknown): v is Act {
   if (!isObject(v)) return false;

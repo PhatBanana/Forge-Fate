@@ -244,7 +244,7 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       note: "Turn uses of Wild Shape into one spell slot, two levels for each use.",
     },
     /* §212: the slot half of Natural Recovery, tracked the way Arcane Recovery
-       is. 2024's free Circle casting is a separate use and is not counted. */
+       is. §247: 2024's free Circle casting is a separate use, below. */
     {
       id: 'natural-recovery',
       name: 'Natural Recovery',
@@ -256,6 +256,17 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       minLevel: 2,
       detail: (level) => `${Math.ceil(level / 2)} levels of slots`,
       note: 'Once per long rest, on a short rest, recover slots totalling half your Druid level rounded up, none of 6th level or higher. Restore them in the slot tracker above.',
+    },
+    {
+      id: 'natural-recovery-spell',
+      name: 'Natural Recovery casting',
+      subclass: 'land',
+      max: steps([6, 1]),
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 6,
+      rulesets: IN_2024,
+      note: 'Cast one of your Circle spells without a slot.',
     },
   ],
 

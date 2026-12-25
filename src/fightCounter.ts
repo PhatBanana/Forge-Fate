@@ -61,7 +61,8 @@ export interface Cast {
   finishing?: boolean;
 }
 
-export const calledSlot = (pay: Payment) => (pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`);
+export const calledSlot = (pay: Payment) =>
+  pay.kind === 'free' ? `level ${pay.level}, without a slot` : pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`;
 
 const say = (roster: Roster, line: string) => updateEncounter(roster, appendLog(activeEncounter(roster), line));
 
