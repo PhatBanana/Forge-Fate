@@ -299,6 +299,10 @@ who they cannot, and who has half cover (+2 AC) behind something. Height
 counts: a ridge hides two people on the flat, an archer a step up shoots over
 the mid-field rock, and the same rock still hides whoever crouches behind it.
 
+**Shooting.** A shot past the weapon's normal range is at disadvantage, and so is one
+with an enemy beside the shooter who can see them and act. The feats that lift those
+rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
+
 **Areas of effect.** Place a sphere, cube, cone or line on the map — a wall of
 fire, a cloudkill — with a label and a duration in rounds. It stays where it
 was cast while everyone moves, burns a round down each time the top of the

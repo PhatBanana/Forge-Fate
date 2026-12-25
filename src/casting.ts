@@ -1,4 +1,5 @@
 import { agonizingBonus } from './engine/agonizingBlast';
+import { spellAim } from './engine/aim';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
 import type { Spell } from './data/spells';
@@ -166,6 +167,7 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   if (innate && effect.kind === 'strikes') {
     effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) };
   }
+  if (effect.kind === 'strikes') effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, ...spellAim(ctx) })) };
   const evoker = ctx.slices.find(({ klass, subclass }) => klass.id === 'wizard' && subclass?.id === 'evocation');
   const evokerLevel = spell.school === 'evocation' ? evoker?.entry.level ?? 0 : 0;
   const empowered = evokerLevel >= 10 && source?.classId === 'wizard' ? ctx.mods.int : 0;

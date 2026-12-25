@@ -166,6 +166,40 @@ describe('what the one who is up can do', () => {
   });
 });
 
+describe('§233: shooting', () => {
+  const archer = (r: Roster): Roster => ({
+    ...r,
+    entries: r.entries.map((e) => (e.id === 'c0' ? { ...e, build: { ...e.build, weapons: { mainHandId: 'shortbow', magicBonus: {} } } } : e)),
+  });
+  const bow = (r: Roster) => table(archer(r)).turn!.attacks.find((a) => a.label === 'Shortbow')!;
+
+  it('says an enemy is beside the archer, and nothing of one they do not know about', () => {
+    expect(bow(fight('c0')).crowded).toBe(true);
+    expect(bow(fight('c0', change('Goblin', { at: { x: 9, y: 5 } })))).not.toHaveProperty('crowded');
+    // The word would give the ambush away.
+    expect(bow(fight('c0', change('Goblin', { hidden: 25 })))).not.toHaveProperty('crowded');
+  });
+
+  it('offers whoever is past the normal range, and says which they are', () => {
+    const t = bow(fight('c0', change('Orc', { at: { x: 23, y: 5 } }), false));
+    expect(t.targets).toHaveLength(2);
+    expect(t.far).toHaveLength(1);
+    expect(t.targets).toContain(t.far![0]);
+  });
+
+  it('and so for a spell that rolls to hit, and not for one that does not', () => {
+    const spells = table(fight('c1')).turn!.spells;
+    expect(spells.find((s) => s.id === 'fire-bolt')!.crowded).toBe(true);
+    expect(spells.find((s) => s.id === 'magic-missile')).not.toHaveProperty('crowded');
+  });
+
+  it('reads the same over the wire', () => {
+    const { turn } = table(archer(fight('c0', change('Orc', { at: { x: 23, y: 5 } }), false)));
+    expect(readTurn(JSON.parse(JSON.stringify(turn)))).toEqual(turn);
+    expect(readTurn({ ...turn, attacks: [{ ...turn!.attacks[0], far: 'orc' }] })!.attacks).toEqual([]);
+  });
+});
+
 describe('what goes to the players', () => {
   it('has no armour class, hit points, save bonus or unseen name in it', () => {
     const t = table(fight('c1'));
@@ -799,7 +833,9 @@ describe('Innate Sorcery', () => {
 
   it('gives a Sorcerer spell advantage to hit, and one more to beat', () => {
     const bolt = (play: object) => {
-      const t = table(sorcerer(5, play));
+      // §233: with the goblin at their elbow the two would cancel.
+      const near = sorcerer(5, play);
+      const t = table(updateEncounter(near, change('Goblin', { at: { x: 9, y: 7 } })(activeEncounter(near))));
       return logOf(done(t.act('c1', { type: 'cast', spellId: 'fire-bolt', slot: 0, targets: [t.id('Orc')] })).roster);
     };
     expect(bolt({})).not.toContain('Innate Sorcery');

@@ -1,5 +1,5 @@
 import { noteDice } from './fightDice';
-import { appendLog, currentCombatant, isRunning, recordDamage, turnKeyOf } from './encounter';
+import { appendLog, currentCombatant, distanceBetween, isRunning, recordDamage, turnKeyOf } from './encounter';
 import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterReaction } from './monsterInstance';
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -43,7 +43,8 @@ import {
   maxHpOf,
 } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { canSeeFrom, lightSees } from './fightSight';
+import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
+import { isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
@@ -206,7 +207,7 @@ function blowsInto(
   const wasShielded = isShielded(updated, target);
   // §213: slowed, or choking on a dragon's breath, they are easier to hit.
   const penalty = acPenaltyOn(now(view, updated), target.id);
-  let effectiveAc = targetAc + COVER_AC[cover] + targetGround.ac + (wasShielded ? SHIELD_AC : 0) - penalty;
+  let effectiveAc = targetAc + targetGround.ac + (wasShielded ? SHIELD_AC : 0) - penalty;
   /*
     High ground, applied only if the table said so. The steps come from the
     one function that decides who is uphill; whether they are worth anything
@@ -264,10 +265,20 @@ function blowsInto(
   const frenzy = reckless && ownTurn && attackerPlay && attackerBuild ? frenzyDice(attackerBuild, attackerPlay) : 0;
   let frenzyHit = false;
 
+  // §233: how far off they are, and what being invisible is worth from there.
+  const feet = attackerAt && target.at ? distanceBetween(attackerAt, target.at) : undefined;
+  const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
+  const targetHas = new Set([...conditionsOf(view, target), ...(felled ? ['unconscious', 'prone'] : [])]);
+  const attackerHas = new Set(attacker ? conditionsOf(view, attacker) : []);
+  if (attacker && sensesPast(view, attacker, target.at)) targetHas.delete('invisible');
+  if (sensesPast(view, target, attackerAt)) attackerHas.delete('invisible');
+  const helpless = ['paralyzed', 'unconscious'].some((id) => targetHas.has(id));
+  const crowded = !!attacker && strikes.some((s) => isShot(s, feet)) && crowding(now(view, updated), ctx, attacker).length > 0;
+
   const exchange: Exchange = {
     targetReckless,
     attacker: {
-      conditions: attacker ? conditionsOf(view, attacker) : [],
+      conditions: [...attackerHas],
       hidden: attacker?.hidden !== undefined,
       ...(attacker ? { conditionSources: sourcesOf(view, attacker) } : {}),
       ...(attacker ? { exhaustion: exhaustionOf(view, attacker) } : {}),
@@ -277,7 +288,7 @@ function blowsInto(
     ...(attacker ? { ruleset: rulesetOf(view, attacker) } : {}),
     // Dodging is the target's own doing rather than something done to them,
     // which is why it rides beside the conditions instead of inside them.
-    target: { conditions: conditionsOf(view, target), dodging: stanceOf(view, target) === 'dodge' },
+    target: { conditions: [...targetHas], dodging: stanceOf(view, target) === 'dodge' },
     ...(attacker ? { canSee: canSeeFrom(view, ctx.sight, attacker) } : {}),
     /*
       The dark, both ways round: disadvantage swinging at what you cannot
@@ -316,7 +327,6 @@ function blowsInto(
     );
 
   const rulings = [
-    cover === 'none' ? '' : `${cover === 'half' ? 'half' : 'three-quarters'} cover +${COVER_AC[cover]}`,
     isFlanking ? 'flanked' : '',
     uphill > 0 ? (highGround ? `high ground +${highGround}` : 'high ground') : '',
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
@@ -370,13 +380,22 @@ function blowsInto(
   if (wornDown) rulingNotes.add(`exhaustion −${wornDown} to the roll`);
 
   for (const [i, strike] of strikes.entries()) {
-    const odds = oddsFor({ ...exchange, helped: !!helper && i === 0, favoured: strike.favoured, reckless: reckless && strike.strength });
-    const melee = isMelee(strike) || (!!strike.range?.reach && exchange.adjacent);
+    const melee = !isShot(strike, feet);
+    const odds = oddsFor({
+      ...exchange,
+      helped: !!helper && i === 0,
+      favoured: strike.favoured,
+      reckless: reckless && strike.strength,
+      far: feet !== undefined && isFar(strike, feet),
+      crowded: crowded && !melee && !strike.closeOk,
+    });
+    const ducked = strike.pastCover ? 0 : COVER_AC[cover];
     // §211: a Defensive Duelist's bonus stands against melee attacks only.
     const duel = melee ? duellingAc(view, updated, target) : 0;
     // Names every circumstance, including the ones that cancelled, and the die
     // that follows is the die it describes.
-    const said = [...rulings, duel ? `Defensive Duelist +${duel}` : '', describeOdds(odds)].filter(Boolean);
+    const covered = cover === 'none' ? '' : `${cover === 'half' ? 'half' : 'three-quarters'} cover ${ducked ? `+${ducked}` : 'ignored'}`;
+    const said = [covered, ...rulings, duel ? `Defensive Duelist +${duel}` : '', describeOdds(odds)].filter(Boolean);
     const ruling = said.length ? ` (${said.join(', ')})` : '';
     const d20 = rollD20(
       strike.toHit + highGround + attackerGround.toHit - wornDown,
@@ -387,9 +406,9 @@ function blowsInto(
     // The face of the die that *counted*. This read `d20.rolls[d20.kept]` until
     // §165, but `kept` is a face and not a position: under advantage a dropped 1
     // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
-    const crit = d20.natural === 20;
-    let ac = effectiveAc + duel;
-    let hit = d20.natural !== 1 && (crit || d20.total >= ac);
+    const sure = d20.natural === 20;
+    let ac = effectiveAc + ducked + duel;
+    let hit = d20.natural !== 1 && (sure || d20.total >= ac);
     let tell = opts?.tell;
 
     // §204: before the damage is rolled, which is when the rule asks.
@@ -399,7 +418,7 @@ function blowsInto(
     const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
       (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
     const answer = !hit || down ? null : answerTo(view, updated, target, {
-      ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit, seen, melee,
+      ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit: sure, seen, melee,
       // §211: a stat block's own spell attacks say so only in their words.
       spell: !!strike.spell || /Spell Attack/.test(block?.actions.find((a) => a.name === strike.label)?.desc ?? ''),
       types: strike.damage.map((part) => part.type.toLowerCase()),
@@ -409,7 +428,7 @@ function blowsInto(
       enc = activeEncounter(updated);
       ac += answer.ac ?? 0;
       if (answer.lasts) effectiveAc += answer.ac ?? 0;
-      hit = crit || d20.total >= ac;
+      hit = sure || d20.total >= ac;
       lines.push(answer.line);
       tell = (line) => {
         opts?.tell?.(line);
@@ -417,6 +436,9 @@ function blowsInto(
       };
       tell(answer.plain);
     }
+
+    // §233: a wider range crits only what it hits, and so does standing over somebody helpless.
+    const crit = hit && (d20.kept >= (strike.critOn ?? 20) || (helpless && (feet === undefined ? melee : feet <= 5)));
 
     // Acid Arrow splashes on a miss, for half and never doubled.
     if (!hit && !strike.halfOnMiss) {

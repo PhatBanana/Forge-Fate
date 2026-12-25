@@ -84,6 +84,13 @@ describe('the rest of what the app can see', () => {
     expect(circumstances(exchange(['frightened'], ['frightened']))).toEqual([]);
   });
 
+  it('§233: hinders a long shot, a crowded one, and helps the invisible', () => {
+    expect(describeOdds(oddsFor(exchange([], [], { far: true })))).toBe('disadvantage: long range');
+    expect(describeOdds(oddsFor(exchange([], [], { crowded: true })))).toBe('disadvantage: an enemy within 5 feet');
+    expect(describeOdds(oddsFor(exchange(['invisible'], [])))).toBe('advantage: attacker is invisible');
+    expect(modeOf(exchange(['invisible'], ['invisible']))).toBe('normal');
+  });
+
   it('ignores conditions with no bearing on a swing', () => {
     expect(circumstances(exchange(['charmed', 'deafened'], ['charmed', 'deafened']))).toEqual([]);
   });

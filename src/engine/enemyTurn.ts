@@ -2,6 +2,7 @@ import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
 import { expectedTotal, parseNotation } from './dice';
 import { hitChance } from './dpr';
+import { isShot } from './aim';
 import { routineReach } from './strikes';
 import type { Strike } from './strikes';
 
@@ -44,6 +45,8 @@ export interface Actor {
   at?: Square;
   hp: number;
   ac: number;
+  /** §233: standing there and no trouble to an archer: paralyzed, stunned and so on. */
+  harmless?: boolean;
   /** Out of the fight - dropped, or not yet woken. Neither target nor threat. */
   out?: boolean;
 }
@@ -95,6 +98,8 @@ export interface TurnPlan {
   targetId?: string;
   /** The round it means to throw. Empty when it is not attacking. */
   strikes: Strike[];
+  /** §233: the damage expected of that round, from where it means to stand. */
+  expected?: number;
   /** §206: or the spell it casts instead. */
   cast?: CastPlan;
   /** §208: or it spends the action getting out of what holds it. */
@@ -166,11 +171,12 @@ export interface TurnInput {
 export const feetBetween = (a: Square, b: Square): number =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
 
-/** What a round is worth against a given AC, before any dice are rolled. */
-export function expectedDamage(strikes: Strike[], ac: number): number {
+/** What a round is worth against a given AC, before any dice are rolled.
+    §233: `hindered` picks out the ones at disadvantage. */
+export function expectedDamage(strikes: Strike[], ac: number, hindered?: (strike: Strike) => boolean): number {
   let total = 0;
   for (const strike of strikes) {
-    const chance = hitChance(strike.toHit, ac);
+    const chance = hitChance(strike.toHit, ac) ** (hindered?.(strike) ? 2 : 1);
     for (const part of strike.damage) {
       const parsed = parseNotation(part.dice);
       if (parsed) total += chance * expectedTotal(parsed);
@@ -294,17 +300,36 @@ export function planTurn(input: TurnInput): TurnPlan {
     };
   }
 
+  /*
+    §233: a shot with somebody at its elbow is at disadvantage. Stepping away
+    first would cost it a swing from whoever it left, so somebody beside it now
+    counts wherever it goes. That is what makes a goblin draw its scimitar.
+  */
+  const pressed = (at: Square) => foes.some((f) => !f.harmless && feetBetween(at, f.at!) <= 5 && (input.clear?.(at, f.at!) ?? true));
+  const pressedHere = pressed(here);
+  const elbow = new Map<string, boolean>();
+  const atElbow = (at: Square) => {
+    const key = keyOf(at);
+    if (!elbow.has(key)) elbow.set(key, pressedHere || pressed(at));
+    return elbow.get(key)!;
+  };
+
   let best: { score: Score; plan: TurnPlan } | null = null;
 
   for (const routine of options) {
     if (!routine.length) continue;
     const reach = routineReach(routine);
+    const shoots = routine.some((s) => s.range?.ranged && !s.closeOk);
     for (const foe of foes) {
-      const expected = expectedDamage(routine, foe.ac);
+      const free = expectedDamage(routine, foe.ac);
       for (const spot of spots) {
         // Rule 2: an attack has to be affordable without the Dash.
         if (spot.cost > budget.base) continue;
-        if (feetBetween(spot.at, foe.at!) > reach) continue;
+        const gap = feetBetween(spot.at, foe.at!);
+        if (gap > reach) continue;
+        const expected = shoots && atElbow(spot.at)
+          ? expectedDamage(routine, foe.ac, (s) => !s.closeOk && isShot(s, gap))
+          : free;
 
         const score: Score = [
           expected >= foe.hp ? 1 : 0,
@@ -325,6 +350,7 @@ export function planTurn(input: TurnInput): TurnPlan {
             ...(moved ? { move: { to: spot.at, cost: spot.cost, dash: false } } : {}),
             targetId: foe.id,
             strikes: routine,
+            expected,
             reason:
               expected >= foe.hp
                 ? `${foe.name} is within one round of dropping — ${label}${moved ? `, after ${spot.cost} ft` : ''}.`

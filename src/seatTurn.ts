@@ -18,6 +18,10 @@ export interface AttackOption {
   bonus?: true;
   /** Token ids. Every one of them is on the board that came with this. */
   targets: string[];
+  /** §233: the ones past its normal range, which are harder to hit. */
+  far?: string[];
+  /** §233: a shot, with an enemy beside them. */
+  crowded?: true;
 }
 
 /** One slot a spell may be cast with. */
@@ -52,6 +56,8 @@ export interface SpellOption {
   /** §180: how close, in feet, the others have to be to the first one picked. */
   near?: number;
   guardians?: true;
+  /** §233: as for an attack. */
+  crowded?: true;
 }
 
 /** §180: something in the pack that is drunk. */
@@ -194,7 +200,7 @@ export const isActAsk = (v: unknown): v is ActAsk =>
   isObject(v) && isId(v.rosterId) && isId(v.id) && isId(v.turn) && isAct(v.act);
 
 const isAttack = (v: unknown): v is AttackOption =>
-  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets);
+  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets) && orNone(v.far, isIds) && orNone(v.crowded, (c) => c === true);
 
 const isWay = (v: unknown): v is CastWay =>
   isObject(v) &&
@@ -224,7 +230,8 @@ const isSpell = (v: unknown): v is SpellOption =>
   isIds(v.targets) &&
   orNone(v.area, isGround) &&
   orNone(v.near, Number.isFinite) &&
-  orNone(v.guardians, (g) => g === true);
+  orNone(v.guardians, (g) => g === true) &&
+  orNone(v.crowded, (c) => c === true);
 
 const isItem = (v: unknown): v is ItemOption =>
   isObject(v) && isId(v.id) && isText(v.label) && Number.isInteger(v.count) && isIds(v.targets);

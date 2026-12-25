@@ -20,7 +20,7 @@ import type { Web } from './engine/webs';
 import { end, now } from './fightAfflictions';
 import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { lightSees, silencedAt } from './fightSight';
+import { crowding, lightSees, silencedAt } from './fightSight';
 import type { StrikeContext } from './fightStrike';
 import { clearLine } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
@@ -130,7 +130,7 @@ export function cutsFor(view: FightView, c: Combatant, { sight }: Pick<Field, 's
 }
 
 /** One swing at it. Off it comes at no hit points, and until then it remembers. */
-export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, held, strike, spell }: Cut, { litAt }: Pick<Field, 'litAt'>, rng: Rng = defaultRng): Roster {
+export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, held, strike, spell }: Cut, { sight, litAt }: Field, rng: Rng = defaultRng): Roster {
   const { web } = a;
   const name = combatantName(c, roster);
   const whose = held.id === c.id ? '' : ` holding ${combatantName(held, roster)}`;
@@ -139,6 +139,7 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   const mine = c.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId)?.play : undefined;
   const declared = mine?.turn.reckless === 'armed' && !mine.turn.attacked;
   let left = web.hp;
+  const crowded = !!spell && !strike.closeOk && crowding(view, { sight, litAt }, c).length > 0;
   const swings = (spell?.beams ?? [strike]).flatMap((one, i) => {
     // The rest of the beams have nothing left to hit.
     if (i && !left) return [];
@@ -151,13 +152,14 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
       target: { conditions: [] },
       ruleset,
       adjacent: true,
+      crowded,
       ...(held.id !== c.id && held.at ? { attackerSeesTarget: lightSees(view, c, held.at, litAt) } : {}),
     });
     const said = describeOdds(odds);
     const d20 = rollD20(one.toHit - exhaustionEffect(exhaustionOf(view, c), ruleset).d20Penalty, odds.mode, rng);
     noteDice(c.id, `${one.label} to hit`, d20);
-    const crit = d20.natural === 20;
-    const hit = d20.natural !== 1 && (crit || d20.total >= web.ac);
+    const hit = d20.natural !== 1 && (d20.natural === 20 || d20.total >= web.ac);
+    const crit = hit && d20.kept >= (one.critOn ?? 20);
     let dealt = 0;
     if (hit) {
       for (const [n, part] of one.damage.entries()) {

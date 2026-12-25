@@ -260,7 +260,7 @@ import { inMarkRange, movingMark, settleMarks } from '../fightMarks';
 import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
-import { expectedDamage, planTurn } from '../engine/enemyTurn';
+import { planTurn } from '../engine/enemyTurn';
 import type { Spot, TurnPlan } from '../engine/enemyTurn';
 import { gatesBeside, lockGate, openBetween, shutSides, swingGate } from '../engine/edges';
 import { swingDoor } from '../seatDoors';
@@ -2255,6 +2255,7 @@ export function TableTab({
       hp: hpOf(c)?.now ?? 0,
       ac:
         acOf(fight, c) ?? 10,
+      harmless: !!cannotAct(conditionsOf(c)),
       out: (c.kind === 'monster' && c.dormant) || c.hidden !== undefined,
     }));
 
@@ -2429,11 +2430,7 @@ export function TableTab({
           const target = encounter.combatants.find((t) => t.id === plan.targetId);
           if (target?.at) {
             segments.push({ from: standAt, to: target.at });
-            const ac = acOf(fight, target) ?? 10;
-            incoming.set(
-              target.id,
-              (incoming.get(target.id) ?? 0) + expectedDamage(plan.strikes, ac),
-            );
+            incoming.set(target.id, (incoming.get(target.id) ?? 0) + (plan.expected ?? 0));
           }
         }
       }

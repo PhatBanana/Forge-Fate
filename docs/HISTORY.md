@@ -12360,3 +12360,30 @@ the web standing. Only characters can do it. No second reviewer has looked at th
 
 Gates: `tsc -b` and `oxlint` clean, unit tests for the web and the seat, build inside its limit, and `scratchpad/run232.mjs` on a phone and
 a desktop with no console errors.
+
+## 233. Shooting has its drawbacks, and the helpless are hit hard
+
+An archer could stand toe to toe with an ogre and lose nothing by it. A bow with a normal range of 80 feet was as good at 300. The app knew
+advantage from conditions, light, height and flanking, and it had missed the rules that make distance matter.
+
+**A shot with an enemy beside you is at disadvantage.** So is one past the weapon's normal range. The enemy has to see the shooter and
+be able to act, so a paralyzed or blinded one does no harm. The player's screen says "enemy beside you" on the button and "long range" on
+the name, before the choice is made. It says nothing about an enemy the players have not found.
+
+**The feats that lift those rules lift them.** Sharpshooter, Crossbow Expert, Gunner and Spell Sniper each do what their own edition says,
+and the first and last ignore cover. The app has only summaries of those feats, so the details come from memory.
+
+**A hit from within 5 feet on somebody paralyzed or unconscious is a critical hit.** A character at 0 hit points counts as both unconscious
+and prone. A Champion crits on a 19, or an 18 from 15th level. The simulator on the sheet already said so, and the board did not.
+
+**Being invisible helps the one who is.** It gave the attacker's target nothing to worry about before. Blindsight and truesight see through it.
+
+**Monsters know all this.** A goblin with somebody beside it now draws its scimitar and leaves its bow alone. It does not walk away first,
+because that would cost it a swing from whoever it left.
+
+Not done. A character's dagger, handaxe or javelin still cannot be thrown. Spell Sniper does not lengthen a spell's reach. The app's own
+subclasses with a wider critical range are not read. The DM can still click past long range, at disadvantage. A monster run by the app never
+takes a long shot. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,318 tests, build inside its limit with 24.7 kB of first paint to spare, and `scratchpad/run233.mjs` on
+a phone and a desktop with no console errors.

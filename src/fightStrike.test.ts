@@ -410,3 +410,61 @@ describe('a spell that rolls to hit', () => {
     expect(activeEncounter(splashed).log?.[0].text).toMatch(/miss, but still 6 acid/);
   });
 });
+
+describe('§233: the rules of shooting', () => {
+  const bow = (over: Partial<Strike> = {}): Strike => ({
+    label: 'Longbow', toHit: 5, damage: [{ dice: '1d8', type: 'piercing' }], range: { ranged: { normal: 30, long: 120 } }, ...over,
+  });
+  const face = (n: number) => () => (n - 0.5) / 20;
+  type Change = (enc: ReturnType<typeof activeEncounter>, ids: { me: string; gob: string }) => ReturnType<typeof activeEncounter>;
+  /** The fighter at 3,3 lets fly at the goblin beside them, unless moved. */
+  const shot = (strike: Strike, rng = face(12), change: Change = (e) => e, over: Partial<StrikeContext> = {}) => {
+    const first = table();
+    const at = viewOf(first);
+    const ids = { me: charOf(at, 'c0').id, gob: monsterOf(at).id };
+    const roster = updateEncounter(first, change(activeEncounter(first), ids));
+    const v = viewOf(roster);
+    const after = strikesInto(v, ctx(over), roster, { name: 'Basher', id: ids.me }, [strike], monsterOf(v), undefined, rng);
+    return activeEncounter(after).log![0].text;
+  };
+  const away = (feet: number): Change => (enc, { gob }) => placeCombatant(enc, gob, { x: 3 + feet / 5, y: 3 });
+  const on = (id: 'me' | 'gob', ...conditions: string[]): Change => (enc, ids) => ({
+    ...enc,
+    combatants: enc.combatants.map((c) => (c.id === ids[id] && c.kind === 'monster' ? { ...c, conditions } : c)),
+  });
+
+  it('a long shot is at disadvantage, unless a feat says not', () => {
+    expect(shot(bow(), face(12), away(30))).not.toMatch(/long range/);
+    expect(shot(bow(), face(12), away(35))).toMatch(/disadvantage: long range/);
+    expect(shot(bow({ farOk: true }), face(12), away(35))).not.toMatch(/long range/);
+  });
+
+  it('and so is one with an enemy beside them who could do something about it', () => {
+    expect(shot(bow())).toMatch(/disadvantage: an enemy within 5 feet/);
+    expect(shot(bow({ closeOk: true }))).not.toMatch(/within 5 feet/);
+    expect(shot(bow(), face(12), on('gob', 'incapacitated'))).not.toMatch(/within 5 feet/);
+    // A sword does not care who is close.
+    expect(shot(sword()[0])).not.toMatch(/within 5 feet/);
+  });
+
+  it('a hit on somebody helpless from within 5 feet is a critical one', () => {
+    expect(shot(sword()[0], face(12), on('gob', 'paralyzed'))).toMatch(/CRIT/i);
+    expect(shot(sword()[0], face(12), on('gob', 'stunned'))).not.toMatch(/CRIT/i);
+    expect(shot(sword()[0], face(2), on('gob', 'paralyzed'))).toMatch(/miss/);
+    const far: Change = (enc, ids) => away(20)(on('gob', 'paralyzed')(enc, ids), ids);
+    expect(shot(bow(), face(12), far)).not.toMatch(/CRIT/i);
+  });
+
+  it('a wider range crits on a 19, and a 20 is still a 20', () => {
+    const keen = { ...sword()[0], critOn: 19 };
+    expect(shot(keen, face(19))).toMatch(/CRIT/i);
+    expect(shot(keen, face(18))).not.toMatch(/CRIT/i);
+    expect(shot(sword()[0], face(19))).not.toMatch(/CRIT/i);
+    // It crits what it hits, and hits nothing it would have missed.
+    expect(shot({ ...keen, toHit: -10 }, face(19))).toMatch(/miss/);
+  });
+
+  it('invisible is worth a die to whoever is', () => {
+    expect(shot(sword()[0], face(12), on('gob', 'invisible'))).toMatch(/disadvantage/);
+  });
+});

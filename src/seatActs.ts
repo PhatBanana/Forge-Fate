@@ -18,7 +18,9 @@ import { defaultRng } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { clearLine, lineOfSight } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
-import { preferredReach, strikeOfLine } from './engine/strikes';
+import { isFar, isShot } from './engine/aim';
+import { maxReach } from './engine/strikes';
+import type { Strike } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import { counters } from './fightCounter';
 import { placeSpellZone } from './fightSpellZones';
@@ -30,7 +32,7 @@ import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { hampersOf, now, settleAfflictions } from './fightAfflictions';
 import { movementLeftFor } from './fightMovement';
-import { silencedAt } from './fightSight';
+import { crowding, silencedAt } from './fightSight';
 import { arrive } from './fightSpells';
 import type { Casting } from './fightSpells';
 import { mayTarget, strikesInto } from './fightStrike';
@@ -128,6 +130,7 @@ function spellOption(
   ctx: BuildContext,
   play: PlayState,
   spell: Spell,
+  crowded: boolean,
 ): SpellOption | 'unaimed' | null {
   if (!maySpend(play, spell)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
@@ -136,6 +139,7 @@ function spellOption(
   let near: number | undefined;
   let unaimed = false;
   let guardians: true | undefined;
+  let hard = false;
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, play, spell, level);
@@ -144,6 +148,7 @@ function spellOption(
     if (!casting || !picks) return [];
     near = casting.near;
     kind = casting.effect.kind;
+    hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
     if (casting.guardians) guardians = true;
     return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
@@ -164,6 +169,7 @@ function spellOption(
     ways: ways.map((w) => (Number.isFinite(w.picks) ? w : { ...w, picks: Math.max(1, targets.length) })),
     ...(area ? { area } : {}),
     ...(guardians ? { guardians } : {}),
+    ...(hard ? { crowded: true } : {}),
     ...(near ? { near } : {}),
     targets,
   };
@@ -203,12 +209,14 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   // A spell granted and prepared both is one spell.
   const listed = new Map(slots.flatMap((slot) => spellsFor(ctx, slot)).map((s) => [s.id, s]));
   const spells: SpellOption[] = [];
+  // §233: only somebody they know is there. One who is hiding is the DM's to mention.
+  const crowded = crowding(view, field, me).some((c) => isKnownTo(c, field.visible));
   // §213: what no condition on their card will tell them.
   const blocked: { label: string; why: string }[] = (view.encounter.afflictions ?? [])
     .flatMap((a) => (a.on === me.id && hampersOf(a).length ? [{ label: a.label, why: hampersOf(a).join(', ') }] : []));
   const silenced = me.at ? silencedAt(view.encounter, me.at) : undefined;
   for (const spell of listed.values()) {
-    const option = spellOption(view, field, me, ctx, play, spell);
+    const option = spellOption(view, field, me, ctx, play, spell, crowded);
     if (!option) continue;
     if (option === 'unaimed') {
       blocked.push({ label: spell.name, why: 'the DM has to lay this one out' });
@@ -234,18 +242,22 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
     items: drinksFor(ctx, left, within(view, field, me, 5).filter((c) => mendable(view, c)).map((c) => c.id)),
     attacks: ctx.attacks.flatMap((line, i): AttackOption[] => {
       const off = line.hand === 'off';
-      const offer = (id: string, label: string, feet: number, bonus: boolean): AttackOption => ({
-        id, label, ...(bonus ? { bonus: true } : {}),
-        targets: within(view, field, me, feet)
-          .filter((c) => mayTarget(view, field.visible, c))
-          .map((c) => c.id),
-      });
+      const offer = (id: string, label: string, strike: Strike, bonus: boolean): AttackOption => {
+        const at = within(view, field, me, maxReach(strike)).filter((c) => mayTarget(view, field.visible, c));
+        const far = at.filter((c) => isFar(strike, distanceBetween(me.at!, c.at!))).map((c) => c.id);
+        return {
+          id, label, ...(bonus ? { bonus: true } : {}),
+          targets: at.map((c) => c.id),
+          ...(far.length ? { far } : {}),
+          ...(crowded && isShot(strike) && !strike.closeOk ? { crowded: true } : {}),
+        };
+      };
       const attacks: AttackOption[] = [];
       if ((off ? left.bonus : maySwing(play.turn)) && (left.action || !play.turn.shot || !loads(ctx, line))) {
-        attacks.push(offer(String(i), line.weapon.name, preferredReach(strikeOfLine(line)), off));
+        attacks.push(offer(String(i), line.weapon.name, strikeFor(ctx, play, line), off));
       }
       if (left.bonus && frenzyAttack(ctx, play, line)) {
-        attacks.push(offer(`frenzy-${i}`, `${line.weapon.name} (Frenzy)`, preferredReach(frenzyStrike(ctx, play, line)), true));
+        attacks.push(offer(`frenzy-${i}`, `${line.weapon.name} (Frenzy)`, frenzyStrike(ctx, play, line), true));
       }
       return attacks;
     }),

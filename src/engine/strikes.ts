@@ -50,6 +50,12 @@ export interface Strike {
   favoured?: string;
   /** §198: whether this roll uses Strength, for Reckless Attack. */
   strength?: true;
+  /** §233: the lowest face that crits, when it is not only a 20. */
+  critOn?: number;
+  /** §233: long range, somebody at your elbow, and cover, for whoever shrugs them off. */
+  farOk?: true;
+  closeOk?: true;
+  pastCover?: true;
   /** §185: made with a Warlock's pact weapon. */
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */

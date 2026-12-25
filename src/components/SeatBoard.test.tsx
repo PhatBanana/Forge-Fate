@@ -383,6 +383,15 @@ describe('acting from the seat', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
+  it('§233: says what makes a shot a bad one before it is taken', () => {
+    mount({ board: acting({ turn: turn({ attacks: [{ id: '0', label: 'Shortbow', targets: ['orc', 'elf'], far: ['elf'], crowded: true }] }) }) });
+    expect(screen.getByRole('button', { name: /Shortbow/ }).textContent).toContain('enemy beside you');
+    press(/Shortbow/);
+    expect(screen.getByText(/An enemy beside you puts it at disadvantage/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Elf/ }).textContent).toContain('long range');
+    expect(screen.getByRole('button', { name: /^Orc/ }).textContent).not.toContain('long range');
+  });
+
   it('and a press on the token itself counts as one', () => {
     const { onAct } = mount({ board: acting() });
     press(/Longsword/);

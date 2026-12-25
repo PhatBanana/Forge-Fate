@@ -105,6 +105,9 @@ export interface Exchange {
   flanking?: boolean;
   /** §176: an ally took the Help action against this target. */
   helped?: boolean;
+  /** §233: a shot past its normal range, and one with somebody hostile beside the shooter. */
+  far?: boolean;
+  crowded?: boolean;
   /** §182: something about the attack itself, by name. */
   favoured?: string;
   reckless?: boolean;
@@ -132,6 +135,7 @@ export function circumstances(exchange: Exchange): Circumstance[] {
 
   // --- what helps the attacker
   if (attacker.hidden) out.push({ label: 'unseen attacker', gives: 'advantage' });
+  if (has(attacker, 'invisible')) out.push({ label: 'attacker is invisible', gives: 'advantage' });
   if (has(target, 'prone') && adjacent) {
     out.push({ label: 'target is prone and within reach', gives: 'advantage' });
   }
@@ -181,6 +185,8 @@ export function circumstances(exchange: Exchange): Circumstance[] {
   if (target.dodging && !target.conditions.some((c) => STOPS_A_DODGE.includes(c))) {
     out.push({ label: 'target is dodging', gives: 'disadvantage' });
   }
+  if (exchange.far) out.push({ label: 'long range', gives: 'disadvantage' });
+  if (exchange.crowded) out.push({ label: 'an enemy within 5 feet', gives: 'disadvantage' });
   if (has(attacker, 'prone')) out.push({ label: 'attacking from the floor', gives: 'disadvantage' });
   if (has(attacker, 'restrained')) out.push({ label: 'attacker is restrained', gives: 'disadvantage' });
   if (has(attacker, 'blinded')) out.push({ label: 'attacker cannot see', gives: 'disadvantage' });

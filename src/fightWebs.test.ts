@@ -243,6 +243,14 @@ describe('cutting it', () => {
       expect(burnsFor(see(far), who(far, 1), field).map((b) => b.held.id)).toEqual([who(far, 2).id]);
     });
 
+    it('§233: is a shot like any other, so the spider beside them spoils it', () => {
+      const r = stuck('giant-spider', mage(['fire-bolt']));
+      const enc = activeEncounter(r);
+      const close = updateEncounter(r, placeCombatant(enc, who(r, 0).id, { x: 11, y: 8 }));
+      expect(log(burn(r, face(16))).join('\n')).not.toMatch(/within 5 feet/);
+      expect(log(burn(close, face(16))).join('\n')).toMatch(/an enemy within 5 feet/);
+    });
+
     it('is only for a cantrip whose words let it be aimed at a thing', () => {
       const lock = (ruleset: '2014' | '2024'): Partial<Build> => mage(['eldritch-blast'], { ruleset, classes: [{ classId: 'warlock', level: 5 }] });
       expect(burnsFor(see(stuck('giant-spider', lock('2014'))), who(stuck('giant-spider', lock('2014')), 1), field)).toEqual([]);

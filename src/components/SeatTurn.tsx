@@ -45,7 +45,7 @@ export function SeatTurn({
   /** Movement left, when it is known. */
   feet?: number;
 }) {
-  const { turn, option, spell, deed, item, way, limit, each, picks, ending, area, placed, wants } = hand;
+  const { turn, attack, option, spell, deed, item, way, limit, each, picks, ending, area, placed, wants } = hand;
   /* §186: the button that was pressed goes when the next question comes up, and
      a keyboard left on nothing starts again from the top of the page. */
   const box = useRef<HTMLElement>(null);
@@ -117,6 +117,7 @@ export function SeatTurn({
             : limit > 1
               ? `up to ${limit}${spell?.near ? `, the others within ${spell.near} feet of the first` : ''}. ${picks.length} chosen.`
               : item ? 'who drinks it?' : 'who at?'}
+          {(attack ?? spell)?.crowded && ' An enemy beside you puts it at disadvantage.'}
         </p>
         {spell && spell.ways.length > 1 && (
           <select
@@ -158,6 +159,7 @@ export function SeatTurn({
                 onClick={() => hand.pick(id)}
               >
                 {names[id] ?? 'Somebody'}
+                {attack?.far?.includes(id) && <small>long range, disadvantage</small>}
                 {each && times > 0 ? ` ×${times}` : ''}
               </button>
             );
@@ -188,7 +190,7 @@ export function SeatTurn({
     return (
       <button key={`${one.id}${one.bonus ?? ''}`} className="btn" disabled={busy || nobody} onClick={take}>
         {one.label}
-        <small>{[note, one.bonus && 'bonus action', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
+        <small>{[note, one.bonus && 'bonus action', 'crowded' in one && one.crowded && 'enemy beside you', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
       </button>
     );
   };

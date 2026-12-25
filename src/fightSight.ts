@@ -10,8 +10,10 @@ import { squaresOf } from './engine/storeys';
 import type { Extent } from './engine/storeys';
 import { inZone } from './zones';
 import { keyOf } from './terrain';
+import { distanceBetween } from './encounter';
 import type { Square, Combatant, EncounterState } from './encounter';
-import { hpNowOf } from './fightFacts';
+import { cannotAct } from './engine/advantage';
+import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 
 /**
@@ -172,6 +174,34 @@ export function lightSees(
   const eyes = eyesOf(view, watcher);
   return eyes ? canSeeInto(eyes, at, litAt(at)) : true;
 }
+
+/** §233: whether invisible is nothing to them, because they do not need eyes that close. */
+export function sensesPast(view: FightView, watcher: Combatant, at: Square | undefined): boolean {
+  const eyes = eyesOf(view, watcher);
+  return !!at && !!eyes?.blindsight && distanceBetween(eyes.at, at) <= eyes.blindsight;
+}
+
+/**
+ * §233: whoever makes this a bad place to shoot from: a foe within five feet
+ * who can see them and is able to do something about it.
+ */
+export const crowding = (
+  view: FightView,
+  { sight, litAt }: { sight: SightContext; litAt: (at: Square) => LightLevel },
+  me: Combatant,
+): Combatant[] => {
+  const { at } = me;
+  if (!at || me.hidden !== undefined) return [];
+  const unseen = conditionsOf(view, me).includes('invisible');
+  return view.encounter.combatants.filter((c) => {
+    if (c.kind === me.kind || !c.at || distanceBetween(at, c.at) > 5) return false;
+    if (hpNowOf(view, c) <= 0 || (c.kind === 'monster' && c.dormant)) return false;
+    const on = conditionsOf(view, c);
+    if (cannotAct(on) || !clearLine(sight, c.at, at)) return false;
+    if (sensesPast(view, c, at)) return true;
+    return !unseen && !on.includes('blinded') && lightSees(view, c, at, litAt);
+  });
+};
 
 /** Whether this watcher has a clear line to that combatant. */
 export const canSeeFrom =

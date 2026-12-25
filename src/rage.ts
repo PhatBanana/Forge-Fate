@@ -1,5 +1,6 @@
 import { ARMOR_BY_ID } from './data/armor';
 import type { BuildContext } from './engine/character';
+import { weaponAim } from './engine/aim';
 import type { Attack } from './engine/attacks';
 import type { Defences } from './engine/defences';
 import { rageDamage } from './engine/rageDamage';
@@ -137,7 +138,7 @@ export function damageOf(ctx: BuildContext, play: PlayState, line: Attack): stri
 
 /** An attack line as a strike, as it would land right now. */
 export function strikeFor(ctx: BuildContext, play: PlayState, line: Attack): Strike {
-  const strike = { ...strikeOfLine(line), ...(line.ability === 'str' ? { strength: true as const } : {}) };
+  const strike = { ...strikeOfLine(line), ...weaponAim(ctx, line), ...(line.ability === 'str' ? { strength: true as const } : {}) };
   const extra = rageBonus(ctx, play, line);
   if (!extra) return strike;
   return {

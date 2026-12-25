@@ -112,6 +112,27 @@ describe('attacking without moving', () => {
   });
 });
 
+describe('§233: shooting with somebody at its elbow', () => {
+  const near = (extra: Partial<Actor> = {}) => hero('a', 'Thorin', { x: 6, y: 5 }, extra);
+  const drawn = (foe: Actor, bow: Strike = shortbow) =>
+    planTurn(setup(goblin({ x: 5, y: 5 }), [foe], [[bow], [scimitar]])).strikes[0];
+
+  it('draws the scimitar, which is no worse a weapon and has no trouble', () => {
+    expect(drawn(near())).toBe(scimitar);
+  });
+
+  it('does not mind one who can do nothing about it, or a feat that says so', () => {
+    expect(drawn(near({ harmless: true }))).toBe(shortbow);
+    expect(drawn(near(), { ...shortbow, closeOk: true }).label).toBe('Shortbow');
+  });
+
+  it('says what it expects to do from there', () => {
+    const only = planTurn(setup(goblin({ x: 5, y: 5 }), [near()], [[shortbow]]));
+    // Half to hit is a quarter with two dice and the worse one kept.
+    expect(only.expected).toBeCloseTo(5.5 / 4, 5);
+  });
+});
+
 describe('choosing who to hit', () => {
   it('takes the one it can drop this turn over the one it would hurt more', () => {
     const routine = [scimitar, scimitar, scimitar];
