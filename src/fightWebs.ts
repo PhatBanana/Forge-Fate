@@ -4,7 +4,9 @@ import type { Affliction, Combatant } from './encounter';
 import { setHidden, setMonsterTurnSlot } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { maySwing, takeSwing } from './play';
+import { maySpend, maySwing, takeSwing } from './play';
+import { blocksOn, castingOf, payForCast, spellsFor } from './casting';
+import type { Spell } from './data/spells';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { cannotAct, describeOdds, oddsFor } from './engine/advantage';
@@ -18,9 +20,10 @@ import type { Web } from './engine/webs';
 import { end, now } from './fightAfflictions';
 import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { lightSees } from './fightSight';
+import { lightSees, silencedAt } from './fightSight';
 import type { StrikeContext } from './fightStrike';
 import { clearLine } from './engine/sight';
+import { reachOf } from './engine/spellEffects';
 import { combatantName } from './hitPoints';
 import { canDeclareReckless, strikeFor } from './rage';
 
@@ -30,13 +33,16 @@ import { canDeclareReckless, strikeFor } from './rage';
  * A web has an armour class and hit points of its own, and in 2024 destroying
  * it is the only way out. So whoever is in it, or a friend beside them, swings
  * at the web and not at anybody. It takes one swing of an Attack action, or a
- * monster's action. Weapons only: burning it with a spell is still the DM's.
+ * monster's action. §232: or a cantrip that can be aimed at a thing,
+ * from as far as it reaches, for whatever it costs to cast.
  */
 
 export interface Cut {
   web: Affliction & { web: Web };
   held: Combatant;
   strike: Strike;
+  /** §232: the cantrip this is, and every beam of it. */
+  spell?: { spell: Spell; beams: Strike[] };
 }
 
 type Field = Pick<StrikeContext, 'sight' | 'litAt'>;
@@ -59,6 +65,40 @@ const meleeOf = (view: FightView, c: Combatant): Strike[] => {
   if (!ctx || !play) return [];
   return ctx.attacks.flatMap((line) => (line.hand === 'off' ? [] : asMelee(strikeFor(ctx, play, line)) ?? []));
 };
+
+/** The ones whose own words let them be aimed at an object. In 2014 that is one. */
+const AT_OBJECTS = { '2014': ['fire-bolt'], '2024': ['fire-bolt', 'eldritch-blast', 'sorcerous-burst', 'starry-wisp'] };
+
+const boltsOf = (view: FightView, c: Combatant): NonNullable<Cut['spell']>[] => {
+  if (c.kind !== 'character') return [];
+  const ctx = view.buildOf(c.rosterId);
+  const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play;
+  if (!ctx || !play || play.turn.action) return [];
+  const silenced = !!c.at && silencedAt(view.encounter, c.at);
+  return spellsFor(ctx, 'action').flatMap((spell) => {
+    if (!AT_OBJECTS[ctx.build.ruleset].includes(spell.id) || !maySpend(play, spell) || blocksOn(ctx, play, spell, silenced).length) return [];
+    const effect = castingOf(ctx, play, spell, 0)?.effect;
+    return effect?.kind === 'strikes' ? [{ spell, beams: effect.strikes }] : [];
+  });
+};
+
+/** §232: every web a cantrip would reach, with the one that does most to it. */
+export function burnsFor(view: FightView, c: Combatant, { sight }: Pick<Field, 'sight'>): Cut[] {
+  if (!c.at || cannotAct(conditionsOf(view, c)) || hpNowIn(view, view.roster, c) <= 0) return [];
+  const bolts = boltsOf(view, c);
+  if (!bolts.length) return [];
+  const { at } = c;
+  return view.encounter.combatants.flatMap((held): Cut[] => {
+    const web = held.kind === c.kind && held.at ? view.encounter.afflictions?.find((a) => a.on === held.id && a.web) : undefined;
+    if (!web?.web || (held.id !== c.id && !clearLine(sight, at, held.at!))) return [];
+    const feet = distanceBetween(at, held.at!);
+    const [best] = bolts
+      .filter(({ spell }) => (reachOf(spell.range)?.ranged?.normal ?? 0) >= feet)
+      .map((spell) => ({ spell, does: spell.beams.reduce((sum, beam) => sum + worth(beam, web.web!), 0) }))
+      .sort((a, b) => b.does - a.does);
+    return best?.does > 0 ? [{ web: web as Cut['web'], held, strike: best.spell.beams[0], spell: best.spell }] : [];
+  });
+}
 
 const mayCut = (view: FightView, c: Combatant): boolean => {
   if (cannotAct(conditionsOf(view, c)) || hpNowIn(view, view.roster, c) <= 0) return false;
@@ -90,7 +130,7 @@ export function cutsFor(view: FightView, c: Combatant, { sight }: Pick<Field, 's
 }
 
 /** One swing at it. Off it comes at no hit points, and until then it remembers. */
-export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, held, strike }: Cut, { litAt }: Pick<Field, 'litAt'>, rng: Rng = defaultRng): Roster {
+export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, held, strike, spell }: Cut, { litAt }: Pick<Field, 'litAt'>, rng: Rng = defaultRng): Roster {
   const { web } = a;
   const name = combatantName(c, roster);
   const whose = held.id === c.id ? '' : ` holding ${combatantName(held, roster)}`;
@@ -98,46 +138,54 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   const ctx = c.kind === 'character' ? view.buildOf(c.rosterId) : undefined;
   const mine = c.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId)?.play : undefined;
   const declared = mine?.turn.reckless === 'armed' && !mine.turn.attacked;
-  const odds = oddsFor({
-    // It is an attack roll like any other, and Strength is what this one is for.
-    reckless: (declared || mine?.turn.reckless === 'active') && strike.strength,
-    attacker: { conditions: conditionsOf(view, c), exhaustion: exhaustionOf(view, c) },
-    // A web does not dodge, and has no eyes to be hidden from.
-    target: { conditions: [] },
-    ruleset,
-    adjacent: true,
-    ...(held.id !== c.id && held.at ? { attackerSeesTarget: lightSees(view, c, held.at, litAt) } : {}),
-  });
-  const said = describeOdds(odds);
-  const d20 = rollD20(strike.toHit - exhaustionEffect(exhaustionOf(view, c), ruleset).d20Penalty, odds.mode, rng);
-  noteDice(c.id, `${strike.label} to hit`, d20);
-  const crit = d20.natural === 20;
-  const hit = d20.natural !== 1 && (crit || d20.total >= web.ac);
-  let dealt = 0;
-  if (hit) {
-    for (const [i, part] of strike.damage.entries()) {
-      const parsed = parseNotation(part.dice);
-      if (!parsed) continue;
-      const rolled = rollDamage(parsed, crit, rng);
-      noteDice(c.id, `${strike.label} damage`, rolled, i > 0);
-      dealt += applyDefences(
-        Math.max(0, rolled.total),
-        { type: part.type.toLowerCase(), magical: strike.magical, spell: strike.spell },
-        web,
-      ).dealt;
+  let left = web.hp;
+  const swings = (spell?.beams ?? [strike]).flatMap((one, i) => {
+    // The rest of the beams have nothing left to hit.
+    if (i && !left) return [];
+    const odds = oddsFor({
+      // It is an attack roll like any other, and Strength is what this one is for.
+      reckless: (declared || mine?.turn.reckless === 'active') && one.strength,
+      favoured: one.favoured,
+      attacker: { conditions: conditionsOf(view, c), exhaustion: exhaustionOf(view, c) },
+      // A web does not dodge, and has no eyes to be hidden from.
+      target: { conditions: [] },
+      ruleset,
+      adjacent: true,
+      ...(held.id !== c.id && held.at ? { attackerSeesTarget: lightSees(view, c, held.at, litAt) } : {}),
+    });
+    const said = describeOdds(odds);
+    const d20 = rollD20(one.toHit - exhaustionEffect(exhaustionOf(view, c), ruleset).d20Penalty, odds.mode, rng);
+    noteDice(c.id, `${one.label} to hit`, d20);
+    const crit = d20.natural === 20;
+    const hit = d20.natural !== 1 && (crit || d20.total >= web.ac);
+    let dealt = 0;
+    if (hit) {
+      for (const [n, part] of one.damage.entries()) {
+        const parsed = parseNotation(part.dice);
+        if (!parsed) continue;
+        const rolled = rollDamage(parsed, crit, rng);
+        noteDice(c.id, `${one.label} damage`, rolled, n > 0);
+        dealt += applyDefences(
+          Math.max(0, rolled.total),
+          { type: part.type.toLowerCase(), magical: one.magical, spell: one.spell },
+          web,
+        ).dealt;
+      }
     }
-  }
-  const left = Math.max(0, web.hp - dealt);
-  const line = `${name} — ${strike.label} ${d20.total} vs AC ${web.ac}${said ? ` (${said})` : ''} at the ${a.label}${whose}: ${
-    hit ? `${crit ? 'CRIT, ' : 'hit, '}${dealt} damage, ${left ? `${left} hit points left` : 'destroyed'}` : 'miss'
-  }.`;
-  let out = updateEncounter(roster, appendLog(activeEncounter(roster), line));
+    left = Math.max(0, left - dealt);
+    return [`${name} — ${one.label} ${d20.total} vs AC ${web.ac}${said ? ` (${said})` : ''} at the ${a.label}${whose}: ${
+      hit ? `${crit ? 'CRIT, ' : 'hit, '}${dealt} damage, ${left ? `${left} hit points left` : 'destroyed'}` : 'miss'
+    }.`];
+  });
+  let out = roster;
+  for (const line of swings) out = updateEncounter(out, appendLog(activeEncounter(out), line));
   // Attacking gives you away, whatever it was aimed at.
   if (c.hidden !== undefined) {
     out = updateEncounter(out, appendLog(setHidden(activeEncounter(out), c.id, undefined), `${name} attacks from hiding and is revealed.`));
   }
-  if (!left) out = end(now(view, out), out, a, `${held.id === c.id ? 'cut free' : `cut free by ${name}`}`);
-  else if (dealt) {
+  const freed = `${spell ? 'blasted' : 'cut'} free`;
+  if (!left) out = end(now(view, out), out, a, held.id === c.id ? freed : `${freed} by ${name}`);
+  else if (left < web.hp) {
     const enc = activeEncounter(out);
     out = updateEncounter(out, {
       ...enc, afflictions: enc.afflictions?.map((x) => (x.id === a.id ? { ...x, web: { ...web, hp: left } } : x)),
@@ -147,6 +195,7 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   const entry = out.entries.find((e) => e.id === c.rosterId);
   if (!entry) return out;
   const { play } = entry;
+  if (spell) return ctx ? updatePlay(out, entry.id, payForCast(ctx, play, spell.spell, null).play) : out;
   const swung = takeSwing(play, attacksPerAction(ctx?.features ?? []));
   return updatePlay(out, entry.id, {
     ...swung,

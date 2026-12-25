@@ -445,6 +445,16 @@ describe('§209: a spider’s web, cut', () => {
     }
   });
 
+  it('§232: is offered with a cantrip too, and says which', () => {
+    const r = stuck('c0');
+    Object.assign(r.entries[0].build, { classes: [{ classId: 'wizard', level: 1 }], spellIds: ['fire-bolt'], weapons: { magicBonus: {} }, defenses: wizard().defenses });
+    const t = table(r);
+    expect(t.turn!.deeds).toContainEqual({ id: 'burn', label: 'Blast a web with Fire Bolt', targets: [t.id('c0')] });
+    const out = done(t.act('c0', { type: 'deed', deed: 'burn', target: t.id('c0') }, () => 0.9));
+    expect(out.lines).toEqual(['Basher casts Fire Bolt and destroys the Web.']);
+    expect(out.roster.entries[0].play.turn.action).toBe(true);
+  });
+
   it('says why somebody with nothing sharp is not offered it', () => {
     const { turn } = table(stuck('c1', 'c1'));
     expect(turn!.deeds.some((d) => d.id === 'cut')).toBe(false);

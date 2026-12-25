@@ -208,7 +208,7 @@ import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
 import { rebukes } from '../fightRebuke';
-import { cutsFor, cutWeb, webNote } from '../fightWebs';
+import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
@@ -3027,6 +3027,11 @@ export function TableTab({
           hint: 'One swing at the web itself, with whatever does most to it',
           act: () => onChange(cutWeb(fight, roster, c, cut, strikeContext)),
         })),
+      ...burnsFor(fight, c, strikeContext).map((burn) => ({
+        label: `${burn.spell!.spell.name} at the ${burn.web.label}${burn.held.id === c.id ? '' : ` on ${nameOf(burn.held)}`}`,
+        hint: 'A cantrip at the web itself, and it does not hurt whoever is in it',
+        act: () => onChange(cutWeb(fight, roster, c, burn, strikeContext)),
+      })),
       ...firesBy(fight, c).map(({ held, fire }) => ({
         label: held.id === c.id ? 'Put out the fire' : `Put out the fire on ${nameOf(held)}`,
         hint: fire.douse === 'prone' ? 'An action, and it leaves them prone' : 'An action, and no roll',

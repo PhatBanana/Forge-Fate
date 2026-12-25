@@ -50,7 +50,6 @@ playing. The section named in each says why it was left.
   not a strike or a spell. **M**. §204, §211, §214.
 - `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-- `[ ]` **Burning a web** with a fire spell, which is still the DM's to say. **S**. §209.
 - `[ ]` **Harm that comes round and is still read out**: a 2014 mound's Engulf, a kraken's
   Swallow, a djinni's whirlwind, and hit point maximums that fall by the day. **S**. §210.
 - `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a

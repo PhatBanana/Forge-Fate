@@ -12343,3 +12343,20 @@ is written from memory. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,293 tests, build inside its limit with 25.8 kB of first paint to spare, and
 `scratchpad/run231.mjs` on a phone and a desktop with no console errors.
+
+## 232. A web can be burnt off from across the room
+
+§209 let a character cut a friend out of a web with a blade, from beside them. Burning it was left to the DM.
+
+**A cantrip can be thrown at the web itself.** It is an action, on the player's screen and in the DM's menu, from as far off as the
+cantrip reaches. It does not hurt whoever is inside. A web takes double from fire, so a Fire Bolt that hits nearly always finishes it. The
+app picks the cantrip that would do most and says which one it is.
+
+**Only the ones that can be aimed at a thing.** In 2014 that is Fire Bolt, going by the spells' own words. In 2024 it is Fire Bolt, Eldritch
+Blast, Sorcerous Burst and Starry Wisp. Each beam of an Eldritch Blast is rolled in turn, and the rest are not once the web is gone.
+
+Not done. Spells that cost a slot are not offered, nor are fire arrows, torches and Produce Flame. A Fireball over a webbed friend leaves
+the web standing. Only characters can do it. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, unit tests for the web and the seat, build inside its limit, and `scratchpad/run232.mjs` on a phone and
+a desktop with no console errors.

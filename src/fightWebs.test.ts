@@ -14,7 +14,7 @@ import { settleAfflictions } from './fightAfflictions';
 import { acOf, conditionsOf, hpNowOf } from './fightFacts';
 import { snareOn, tearFree } from './fightGrapple';
 import { strikesInto } from './fightStrike';
-import { cutsFor, cutWeb } from './fightWebs';
+import { burnsFor, cutsFor, cutWeb } from './fightWebs';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { fixtureMonster, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
@@ -212,6 +212,47 @@ describe('cutting it', () => {
     const r = stuck('2024:giant-spider');
     const spent = updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, action: true } });
     expect(cutsFor(see(spent), who(spent, 1), field).cuts).toEqual([]);
+  });
+
+  /** §232 */
+  describe('with a cantrip', () => {
+    const mage = (spellIds: string[], more: Partial<Build> = {}): Partial<Build> => ({ classes: [{ classId: 'wizard', level: 1 }], spellIds, ...staff, defenses: wizard().defenses, ...more });
+    const burn = (r: Roster, rng: () => number) => {
+      const [one] = burnsFor(see(r), who(r, 1), field);
+      return settleAfflictions(see(r), r, cutWeb(see(r), r, who(r, 1), one, field, rng), rng);
+    };
+
+    it('takes the action and burns it off with Fire Bolt, which it is vulnerable to', () => {
+      const r = stuck('giant-spider', mage(['fire-bolt']));
+      const out = burn(r, face(16));
+      expect(held(out, 1)).toBe(false);
+      expect(log(out).join('\n')).toMatch(/Fire Bolt \d+ vs AC 10 .*at the Web: hit, \d+ damage, destroyed\./);
+      expect(log(out).join('\n')).toMatch(/Web, blasted free/);
+      expect(out.entries[0].play.turn).toMatchObject({ action: true });
+      expect(out.entries[0].play.turn.swings).toBeFalsy();
+      expect(burnsFor(see(out), who(out, 1), field)).toEqual([]);
+      expect(held(burn(r, face(1)), 1)).toBe(true);
+    });
+
+    it('reaches a friend across the room, where a blade does not', () => {
+      const r = stuck('giant-spider', mage(['fire-bolt']));
+      const [a] = activeEncounter(r).afflictions!;
+      const enc = placeCombatant({ ...activeEncounter(r), afflictions: [{ ...a, on: who(r, 2).id }] }, who(r, 2).id, { x: 24, y: 8 });
+      const far = updateEncounter(r, enc);
+      expect(cutsFor(see(far), who(far, 1), field).cuts).toEqual([]);
+      expect(burnsFor(see(far), who(far, 1), field).map((b) => b.held.id)).toEqual([who(far, 2).id]);
+    });
+
+    it('is only for a cantrip whose words let it be aimed at a thing', () => {
+      const lock = (ruleset: '2014' | '2024'): Partial<Build> => mage(['eldritch-blast'], { ruleset, classes: [{ classId: 'warlock', level: 5 }] });
+      expect(burnsFor(see(stuck('giant-spider', lock('2014'))), who(stuck('giant-spider', lock('2014')), 1), field)).toEqual([]);
+      const r = stuck('giant-spider', lock('2024'));
+      expect(burnsFor(see(r), who(r, 1), field)[0].spell!.beams).toHaveLength(2);
+      const [a] = activeEncounter(r).afflictions!;
+      const thick = updateEncounter(r, { ...activeEncounter(r), afflictions: [{ ...a, web: { ...a.web!, hp: 90 } }] });
+      expect(log(burn(thick, face(16))).filter((l) => /Eldritch Blast/.test(l))).toHaveLength(2);
+      expect(log(burn(r, () => 0.95)).filter((l) => /Eldritch Blast/.test(l))).toHaveLength(1);
+    });
   });
 });
 

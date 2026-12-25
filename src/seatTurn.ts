@@ -77,6 +77,8 @@ export const DEEDS = [
   'tear',
   // §209: somebody's web, cut for one swing.
   'cut',
+  // §232: the same web, with a cantrip.
+  'burn',
   // §210: a fire, theirs or a neighbour's.
   'douse',
   // §231: somebody dying, kept from it.

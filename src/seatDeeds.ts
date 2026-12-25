@@ -21,7 +21,7 @@ import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
 import { douse, escapeGrapple, firesBy, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom, tearFree } from './fightGrapple';
 import { steadiesFor, steady } from './fightSteady';
-import { cutsFor, cutWeb } from './fightWebs';
+import { burnsFor, cutsFor, cutWeb } from './fightWebs';
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
@@ -63,6 +63,7 @@ const LABELS: Record<Deed, string> = {
   'move-mark': 'Move the mark',
   tear: 'Break free',
   cut: 'Cut a web',
+  burn: 'Blast a web',
   douse: 'Put out the fire',
   steady: 'Steady the dying',
 };
@@ -124,6 +125,8 @@ export function deedsFor(
   const { cuts, useless } = cutsFor(view, me, field);
   if (cuts.length) deeds.push({ id: 'cut', label: LABELS.cut, targets: cuts.map(({ held }) => held.id) });
   else if (useless.length) blocked.push({ label: LABELS.cut, why: 'you have no weapon in hand that would hurt it' });
+  const burns = left.action ? burnsFor(view, me, field) : [];
+  if (burns.length) deeds.push({ id: 'burn', label: `${LABELS.burn} with ${burns[0].spell!.spell.name}`, targets: burns.map(({ held }) => held.id) });
   const holds = heldBy(view, me);
   if (holds) deeds.push({ id: 'release', label: LABELS.release, free: true });
   if (swing) {
@@ -251,14 +254,17 @@ export function doDeed(
       const safe = out.entries.some((e) => e.id === found.held.rosterId && isStable(e.play));
       return { roster: out, lines: [safe ? `${name} steadies ${whom}, who is stable.` : `${name} cannot steady ${whom}.`] };
     }
-    case 'cut': {
-      const cut = cutsFor(view, me, field).cuts.find(({ held }) => held.id === target?.id);
+    case 'cut':
+    case 'burn': {
+      const cut = (id === 'burn' ? burnsFor(view, me, field) : cutsFor(view, me, field).cuts).find(({ held }) => held.id === target?.id);
       if (!cut) return { why: 'You cannot reach them from here.' };
       const out = cutWeb(view, view.roster, me, cut, field, rng);
       const left = activeEncounter(out).afflictions?.find((a) => a.id === cut.web.id)?.web?.hp;
       const whose = cut.held.id === me.id ? '' : ` holding ${combatantName(cut.held, view.roster)}`;
       // Not the number it had to beat, nor how much of it there is.
-      const did = left === undefined ? 'cuts through' : left < cut.web.web.hp ? 'cuts into' : 'swings and does nothing to';
+      const did = cut.spell
+        ? `casts ${cut.spell.spell.name} and ${left === undefined ? 'destroys' : left < cut.web.web.hp ? 'damages' : 'does nothing to'}`
+        : left === undefined ? 'cuts through' : left < cut.web.web.hp ? 'cuts into' : 'swings and does nothing to';
       return { roster: out, lines: [`${name} ${did} the ${cut.web.label}${whose}.`] };
     }
     case 'hide':
