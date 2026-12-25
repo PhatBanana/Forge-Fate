@@ -11,6 +11,7 @@ import { movingMark, setMark } from './fightMarks';
 import { handsFree, handsOf } from './engine/components';
 import { canShove } from './engine/shove';
 import type { GrabMode } from './engine/grapple';
+import { shutSides, wallOnLine } from './engine/edges';
 import { lineOfSight } from './engine/sight';
 import { conditionsOf, grapplerOf, heldBy, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -164,7 +165,9 @@ export function deedsFor(
   offer('help', {
     targets: view.encounter.combatants
       .filter(
-        (c) => !!me.at && !!c.at && distanceBetween(me.at, c.at) <= 5 && mayTarget(view, field.visible, c),
+        (c) =>
+          !!me.at && !!c.at && distanceBetween(me.at, c.at) <= 5 &&
+          !wallOnLine(shutSides(field.sight.dungeon), me.at, c.at) && mayTarget(view, field.visible, c),
       )
       .map((c) => c.id),
   });

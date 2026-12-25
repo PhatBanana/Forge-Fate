@@ -1,6 +1,7 @@
 import type { Square } from '../encounter';
 import type { SightContext } from './sight';
 import { walkable } from './sight';
+import { openBetween, shutSides } from './edges';
 import { stairsFrom } from './storeys';
 import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
 import { squareCost } from './movement';
@@ -146,6 +147,7 @@ export function walkMap(
     a speed at a few dozen squares, so the frontier stays small and the
     simplest correct structure wins.
   */
+  const shut = shutSides(ctx.dungeon);
   const frontier: { at: Square; cost: number }[] = sources.map((at) => ({ at, cost: 0 }));
   while (frontier.length) {
     frontier.sort((a, b) => a.cost - b.cost);
@@ -177,11 +179,9 @@ export function walkMap(
       // No corner cutting: a diagonal needs a passable shoulder. Passability
       // is all this asks, so the shoulders are priced from nowhere in
       // particular - what matters is whether the answer is null.
-      if (step.x !== 0 && step.y !== 0) {
-        const shoulderA = entryCost(ctx, null, { x: current.at.x + step.x, y: current.at.y }, overlays, walker);
-        const shoulderB = entryCost(ctx, null, { x: current.at.x, y: current.at.y + step.y }, overlays, walker);
-        if (shoulderA === null && shoulderB === null) continue;
-      }
+      // §219: and no wall between the squares, on the way past that shoulder.
+      const mayPass = (at: Square) => entryCost(ctx, null, at, overlays, walker) !== null;
+      if (!openBetween(shut, current.at, next, mayPass)) continue;
 
       enter(next, cost);
     }

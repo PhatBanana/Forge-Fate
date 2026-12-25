@@ -703,6 +703,29 @@ MapCoreProps & TopDownExtraProps) {
         {Object.entries(terrain).map(([key, kind]) => (
           <TerrainGlyph key={key} at={squareOf(key)} kind={kind} hatch={`dmap-hatch-${clipId}`} />
         ))}
+
+        {/* §219: walls and doors on the lines between squares. */}
+        {dungeon.walls?.map(({ x, y, w: east, h: south }) => (
+          <line
+            key={`e${x},${y},${east}`}
+            className="dmap-edge"
+            x1={x * CELL}
+            y1={y * CELL}
+            x2={(x + east) * CELL}
+            y2={(y + south) * CELL}
+          />
+        ))}
+        {dungeon.gates?.map(({ x, y, w: east, h: south, open }) => (
+          // Lying along x, then turned to stand along y. An open one swings out.
+          <g
+            key={`g${x},${y},${east}`}
+            className={`dmap-gate ${open ? 'is-open' : ''}`}
+            transform={`translate(${x * CELL} ${y * CELL})${south ? ' rotate(90)' : ''}`}
+          >
+            <rect x={0} y={-1.6} width={(east + south) * CELL} height={3.2} transform={open ? 'rotate(-75)' : undefined} />
+            <title>{open ? 'Open door' : 'Shut door'}</title>
+          </g>
+        ))}
       </g>
 
       {/* Where the selected combatant can still get to, washed under

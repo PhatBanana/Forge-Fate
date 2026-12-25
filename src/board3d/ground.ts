@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import type { Dungeon } from '../engine/dungeon';
 import { groundCells } from '../engine/ground';
+import { sidesOf, squaresOfSide } from '../engine/edges';
 import { STEP_H } from '../engine/orbit';
 import { elevationAt, keyOf } from '../terrain';
 import type { ElevationMap, TerrainKind, TerrainMap } from '../terrain';
@@ -30,6 +31,8 @@ export const WALL_H = 1.1;
 /** A room's own walls: high enough to be a wall, low enough to see over. */
 export const EDGE_H = 1;
 export const EDGE_W = 0.16;
+/** A wall between two squares. Low, because it has something to see on both sides. */
+export const LOW_H = 0.62;
 /** What is left of a room's wall when the camera looks over it. */
 export const CURB_H = 0.14;
 /** Water lies this far under the lip of its square. */
@@ -65,6 +68,18 @@ export interface Doorway extends Edge {
   locked: boolean;
 }
 
+/** §219: a wall or a door on the line between two squares. */
+export interface Between {
+  /** Where its middle is, and the higher of the two floors it stands on. */
+  x: number;
+  y: number;
+  floor: number;
+  /** It runs east to west. */
+  level: boolean;
+  /** The squares beside it that are on the board. */
+  beside: Square[];
+}
+
 export interface Ground {
   cells: Square[];
   /** Whether there is ground here that the party knows of. */
@@ -75,6 +90,7 @@ export interface Ground {
   floorAt: (at: Square) => number;
   edges: Edge[];
   doorways: Doorway[];
+  between: { walls: Between[]; gates: (Between & { open: boolean })[] };
 }
 
 export function layGround({ dungeon, terrain, elevation, known }: GroundInput): Ground {
@@ -118,7 +134,23 @@ export function layGround({ dungeon, terrain, elevation, known }: GroundInput): 
       doorways.push({ at: { x: door.x, y: door.y }, side: side as Edge['side'], locked: !!door.locked });
     }
   }
-  return { cells, has: (key) => here.has(key), topAt, floorAt, edges, doorways };
+
+  /* Where the map ends there is a room's own wall already. */
+  const standing = (side: string): Between[] => {
+    const pair = squaresOfSide(side);
+    const beside = pair.filter((at) => here.has(keyOf(at)));
+    if (!beside.length || !pair.every((at) => all.has(keyOf(at)))) return [];
+    const { x, y } = pair[1];
+    const level = pair[0].x === x;
+    return [{ x: level ? x + 0.5 : x, y: level ? y : y + 0.5, floor: Math.max(...beside.map(floorAt)), level, beside }];
+  };
+  const between = {
+    walls: (dungeon.walls ?? []).flatMap(sidesOf).flatMap(standing),
+    gates: (dungeon.gates ?? []).flatMap((gate) =>
+      sidesOf(gate).flatMap(standing).map((one) => ({ ...one, open: !!gate.open })),
+    ),
+  };
+  return { cells, has: (key) => here.has(key), topAt, floorAt, edges, doorways, between };
 }
 
 const LAID: Partial<Record<TerrainKind, Surface>> = {

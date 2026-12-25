@@ -18,6 +18,7 @@ import {
   saveAgainstGrab,
   shoveContest,
 } from './engine/shove';
+import { openBetween, shutSides } from './engine/edges';
 import { walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { elevationAt } from './terrain';
@@ -254,6 +255,7 @@ export function resolveGrab(
   const to = pushedTo(shover.at, target.at);
   const blocked =
     !walkable(sight, to) ||
+    (!!target.at && !openBetween(shutSides(sight.dungeon), target.at, to)) ||
     encounter.combatants.some(
       (c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y,
     );

@@ -64,6 +64,8 @@ export const dungeonOn = (dungeon: Dungeon, storey: number): Dungeon =>
       rooms: here(dungeon.rooms),
       doors: here(dungeon.doors),
       traps: here(dungeon.traps),
+      ...(dungeon.walls && { walls: here(dungeon.walls) }),
+      ...(dungeon.gates && { gates: here(dungeon.gates) }),
       corridors: dungeon.corridors
         .filter((c) => storeyOf(c.points[0]) === storey)
         .map((c) => ({ points: c.points.map((p) => onto(p, 0)) }) as typeof c),

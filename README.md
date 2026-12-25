@@ -244,6 +244,12 @@ right so "the third room" means something to everyone at the table. Three map
 sizes, and **zero rooms is a blank grid** — paint floor and walls to build your
 own.
 
+**Maps from other tools.** Choose a Universal VTT file (`.dd2vtt`, `.uvtt` or `.df2vtt`,
+which Dungeondraft and others write) and its picture, walls, doors and lights are laid on
+the grid. Walls run along the lines between squares, so a slanted or round one becomes
+steps. You can draw such walls and doors by hand too, with **Thin wall**. In a fight the
+DM opens and shuts the doors, and a shut one stops both sight and steps.
+
 **In three dimensions.** Press **3D** and the map is a board: walls, light and
 shadows, a miniature for every class and monster, and a camera you can turn, tilt
 and bring down to the table. Players get it on their own devices too, phones

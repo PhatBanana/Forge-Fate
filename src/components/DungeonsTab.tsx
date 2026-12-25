@@ -3,9 +3,10 @@ import { ConfirmButton } from './shared';
 import { DungeonMap } from './DungeonMap';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
+import { turnSides } from '../engine/edges';
 import { canUseWebGl } from '../engine/gl/context';
 import { artOf, floorOf, hydratePicture, layPicture, pictureOf, pictureOn } from '../mapArt';
-import { sizeFor, takeArt } from '../mapArtTake';
+import { FOREIGN, isForeign, sizeFor, takeArt } from '../mapArtTake';
 import type { MapArt } from '../mapArt';
 import { toggleHidden, toggleTrap } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, record, recordStep, redo, undo } from '../undo';
@@ -120,6 +121,11 @@ export function DungeonsTab({
     stroke, not one square of it.
   */
   const [history, setHistory] = useState<History<DungeonMapFields>>(emptyHistory);
+  /* A file takes a while to read, and the map may be drawn on meanwhile. */
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  });
   const setDraft = (
     next: DungeonMapFields | ((prev: DungeonMapFields) => DungeonMapFields),
   ) => {
@@ -230,6 +236,7 @@ export function DungeonsTab({
     | 'lower'
     | 'room'
     | 'corridor'
+    | 'side'
     | 'door'
     | 'hidden'
     | 'trap'
@@ -273,9 +280,22 @@ export function DungeonsTab({
   const art = useMemo(() => artOf(draft.art), [draft.art]);
   const chooser = useRef<HTMLInputElement>(null);
   const [artNote, setArtNote] = useState<string | null>(null);
+  /** §219: a map from another tool. The reader is fetched when one is chosen. */
+  const layForeignMap = async (file: File, floor: number) => {
+    setArtNote('Reading the map…');
+    const { readForeign, layForeign, saidOf } = await import('../uvtt');
+    const map = readForeign(await file.text());
+    if (!map) return setArtNote('That is not a Universal VTT map this app can read.');
+    const taken = map.picture && (await takeArt(map.picture, map.across));
+    const art = taken?.ok ? { ...taken.art, w: map.across, h: map.down } : undefined;
+    setHistory((current) => recordStep(current, latest.current));
+    writeDraft((prev) => layForeign(prev, map, floor, sizeFor(map.across, map.down), art));
+    setArtNote([saidOf(map), ...(taken && !taken.ok ? [taken.error] : [])].join(' '));
+  };
   const layArt = async (file: File | undefined) => {
     if (!file) return;
     const floor = storey; // Another may be on screen by the time it is read.
+    if (isForeign(file.name)) return layForeignMap(file, floor);
     setArtNote('Reading the picture…');
     const taken = await takeArt(file, MAP_SIZES[draft.mapSize].width);
     setArtNote(taken.ok ? null : taken.error);
@@ -360,7 +380,7 @@ export function DungeonsTab({
     if (!brush) return;
     // §73: the architecture tools. Room and corridor stretch from an anchor
     // and commit on release; door and erase act square by square.
-    if (brush === 'room' || brush === 'corridor') {
+    if (brush === 'room' || brush === 'corridor' || brush === 'side') {
       if (!anchor) setAnchor(at);
       setStretch(at);
       return;
@@ -438,6 +458,9 @@ export function DungeonsTab({
       setDraft((prev) => ({ ...prev, layout: addRoom(editable(prev), from, to, bounds) }));
     } else if (brush === 'corridor') {
       setDraft((prev) => ({ ...prev, layout: addCorridorPath(editable(prev), from, to) }));
+    } else if (brush === 'side') {
+      const layout = turnSides(editable(draft), from, to);
+      if (layout !== draft.layout) stepDraft({ ...draft, layout });
     }
   };
 
@@ -472,21 +495,24 @@ export function DungeonsTab({
       }
     } else if (brush === 'corridor') {
       squares.push(...corridorSquares({ points: [anchor, { x: to.x, y: anchor.y }, to] }));
+    } else if (brush === 'side') {
+      squares.push(anchor, ...(to === anchor ? [] : [to]));
     } else {
       return [];
     }
     return [
-      { id: 'ghost', label: brush === 'room' ? 'New room' : 'New corridor', tint: 2, origin: anchor, squares, ghost: true },
+      { id: 'ghost', label: brush === 'room' ? 'New room' : brush === 'side' ? 'Wall' : 'New corridor', tint: 2, origin: anchor, squares, ghost: true },
     ];
   }, [anchor, stretch, brush]);
 
   const architecture: {
-    id: 'room' | 'corridor' | 'door' | 'hidden' | 'trap' | 'flight' | 'erase-arch';
+    id: 'room' | 'corridor' | 'side' | 'door' | 'hidden' | 'trap' | 'flight' | 'erase-arch';
     label: string;
     title: string;
   }[] = [
     { id: 'room', label: 'Room', title: 'Drag a rectangle to add a room. A single square is a closet.' },
     { id: 'corridor', label: 'Corridor', title: 'Drag from one square to another; the corridor takes an L, doors appear where it meets rooms.' },
+    { id: 'side', label: 'Thin wall', title: 'Drag over a grid line to wall it, and along it for a longer wall. The same again makes it a door, and once more takes it away.' },
     { id: 'door', label: 'Door', title: 'Click a square inside a room: once for a door, again to bar it, again to take it away.' },
     { id: 'hidden', label: 'Hidden', title: 'Click a room to hide it. A hidden room is not on the battle map at all until you reveal it there.' },
     { id: 'trap', label: 'Trap', title: 'Click any square to arm or disarm a trap. It is invisible on the battle map until somebody walks onto it.' },
@@ -624,6 +650,8 @@ export function DungeonsTab({
               ? 'Click the map to stand the picked monster there · one per click'
               : brush === 'room' || brush === 'corridor'
               ? 'Drag from corner to corner · release to place it'
+              : brush === 'side'
+              ? 'Drag over a grid line, and along it · again for a door · again to clear'
               : brush === 'door'
                 ? 'Click inside a room to place or remove a door'
                 : brush === 'hidden'
@@ -813,7 +841,7 @@ export function DungeonsTab({
                   // What stood on the other floors goes with them.
                   let ground = draft;
                   while ((ground.layout?.storeys ?? 1) > 1) ground = withoutLastStorey(ground);
-                  stepDraft({ ...ground, layout: undefined });
+                  stepDraft({ ...ground, layout: undefined, lights: undefined });
                 }}
               >
                 Back to the generator
@@ -864,7 +892,7 @@ export function DungeonsTab({
             <input
               ref={chooser}
               type="file"
-              accept="image/*"
+              accept={`image/*,${FOREIGN}`}
               hidden
               aria-label="Choose a map picture"
               onChange={(e) => {
@@ -915,12 +943,22 @@ export function DungeonsTab({
               <>
                 <p className="dgn-note">
                   Lay a battle map you already have under {storeys > 1 ? 'this floor' : 'the grid'}. It stays on this
-                  device.
+                  device. A Universal VTT file (.dd2vtt, .uvtt) brings its walls, doors and lights too.
                 </p>
                 <button className="btn btn-sm dgn-wide" onClick={() => chooser.current?.click()}>
                   Add a picture
                 </button>
               </>
+            )}
+            {!!draft.lights?.length && (
+              <div className="dgn-pair">
+                <p className="dgn-note">
+                  {draft.lights.length} {draft.lights.length === 1 ? 'light' : 'lights'} burning here.
+                </p>
+                <button className="btn btn-sm" onClick={() => stepDraft({ ...draft, lights: undefined })}>
+                  Remove lights
+                </button>
+              </div>
             )}
             {artNote && (
               <p className="dgn-note" role="status">

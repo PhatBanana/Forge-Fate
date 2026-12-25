@@ -252,6 +252,7 @@ import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
 import type { Spot, TurnPlan } from '../engine/enemyTurn';
+import { gatesBeside, openBetween, shutSides, swingGate } from '../engine/edges';
 import { threatened } from '../engine/foresight';
 import {
   chronicleLine,
@@ -383,6 +384,8 @@ type Tool =
   | { kind: 'light'; lightKind: string }
   /** The mark brush: each click toggles a marked square. */
   | { kind: 'mark' }
+  /** §219: each click opens or shuts the door beside a square. */
+  | { kind: 'door' }
   /** §190: a way to another scene, waiting for its square on this one. */
   | { kind: 'way'; to: string; id?: string }
   /** The walk: clicks spend feet, and only the active combatant's. */
@@ -1129,6 +1132,24 @@ export function TableTab({
           objective: { ...current, squares: toggleMark(current.squares, at) },
         });
       }
+      return;
+    }
+    // §219: stays in hand, as the mark does. One square can have two doors, and
+    // then they go together: a click has no way to say which.
+    if (tool?.kind === 'door') {
+      const mapLayout = encounter.mapLayout;
+      const beside = gatesBeside(mapLayout?.gates, at);
+      if (!mapLayout || !beside.length) return say?.('No door beside that square.');
+      const open = beside.some((gate) => !gate.open);
+      setEncounter(
+        appendLog(
+          {
+            ...encounter,
+            mapLayout: beside.filter((gate) => !gate.open === open).reduce(swingGate, mapLayout),
+          },
+          open ? 'A door is opened.' : 'A door is shut.',
+        ),
+      );
       return;
     }
     // Stays in hand when the square will not do, so the next click can.
@@ -2192,6 +2213,8 @@ export function TableTab({
   const webFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
     bestWeb(fight, sightContext, c, knownFoes(actors), spots);
 
+  const canReach = (from: Square, to: Square) => lineOfSight(sightContext, from, to).visible;
+
   const enemyPlan = useMemo(() => {
     /*
       §137: the three the original named - an aim, a zone, a walk - rather
@@ -2233,6 +2256,7 @@ export function TableTab({
       candidates,
       // Which way the fight is, measured by walking rather than by looking.
       approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
+      clear: canReach,
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
@@ -2282,8 +2306,9 @@ export function TableTab({
     const overlays = moveGroundFor(encounter.zones, 'monsters');
     // What an attack cannot pass, for the danger spread: the map's own rock,
     // and terrain that blocks sight - a pillar shields the square behind it.
-    const passes = (at: Square) => {
-      if (!walkable(sightContext, at)) return false;
+    const shut = shutSides(dungeon);
+    const passes = (at: Square, from: Square) => {
+      if (!walkable(sightContext, at) || !openBetween(shut, from, at)) return false;
       const kind = sightContext.terrain[keyOf(at)];
       return !(kind && TERRAIN_BY_KIND[kind].blocksSight);
     };
@@ -2329,6 +2354,7 @@ export function TableTab({
           priceOf: (at) => mWalk.cost.get(keyOf(at)) ?? null,
           candidates,
           approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
+          clear: canReach,
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
@@ -5592,6 +5618,13 @@ export function TableTab({
             </button>
           </div>
         )}
+        {tool?.kind === 'door' && (
+          <div className="hud-aim-row">
+            <button type="button" className="hud-aim-banner" onClick={() => setTool(null)} title="Press to cancel">
+              Doors: <b>click a square beside one to open or shut it</b> — Esc when done
+            </button>
+          </div>
+        )}
         {tool?.kind === 'way' && (
           <div className="hud-aim-row">
             <button type="button" className="hud-aim-banner" onClick={() => setTool(null)} title="Press to cancel">
@@ -5756,7 +5789,7 @@ export function TableTab({
             cursor:
               pointer.cursor ??
               boardAt ??
-              (tool?.kind === 'zone' || tool?.kind === 'way' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
+              (tool?.kind === 'zone' || tool?.kind === 'way' || tool?.kind === 'door' || (tool?.kind === 'cast' && tool.casting.area) ? hover : null),
             note: rulerNote,
             noteAt: measuring?.to ?? null,
             ruler: measuring ? { points: measuring.points } : null,
@@ -6221,6 +6254,23 @@ export function TableTab({
         <p className="muted" style={{ marginTop: 8 }}>
           Select somebody who is on the map to see their sight lines.
         </p>
+      )}
+
+      {!!encounter.mapLayout?.gates?.length && (
+        <>
+          <h4 className="panel-sub" style={{ marginTop: 16 }}>Doors</h4>
+          <button
+            type="button"
+            className={`btn btn-sm ${tool?.kind === 'door' ? 'btn-primary' : ''}`}
+            aria-pressed={tool?.kind === 'door'}
+            onClick={() => {
+              putDownTools();
+              if (tool?.kind !== 'door') setTool({ kind: 'door' });
+            }}
+          >
+            Open and shut doors
+          </button>
+        </>
       )}
 
       {/*
@@ -7113,7 +7163,7 @@ export function TableTab({
       }}
       onHide={() => rollHide(selected, true)}
       foesBeside={encounter.combatants.flatMap((c) =>
-        c.kind === 'monster' && c.hp > 0 && c.at && selected.at && distanceBetween(selected.at, c.at) <= 5
+        c.kind === 'monster' && c.hp > 0 && c.at && selected.at && distanceBetween(selected.at, c.at) <= 5 && canReach(selected.at, c.at)
           ? [{ id: c.id, name: nameOf(c) }]
           : [],
       )}
@@ -7575,7 +7625,7 @@ export function TableTab({
         else if (tool?.kind === 'grab') setGrab(null);
         else if (tool?.kind === 'light') setPlacingLight(null);
         else if (tool?.kind === 'mark') setPlacingMark(false);
-        else if (tool?.kind === 'way') setTool(null);
+        else if (tool?.kind === 'way' || tool?.kind === 'door') setTool(null);
         else if (tool?.kind === 'walk') setMoveArmed(false);
         else if (tool?.kind === 'zone') setPlacing(null);
         else if (saveResults) setSaveResults(null);

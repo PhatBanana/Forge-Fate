@@ -139,6 +139,9 @@ export interface TurnInput {
    * is what the tests on open ground assume.
    */
   approach?: (at: Square) => number | null;
+  /** §219: whether an attack from one square can get to another at all. Absent,
+      nothing is ever in the way. */
+  clear?: (from: Square, to: Square) => boolean;
   /**
    * §147: this creature has broken and wants out.
    *
@@ -311,6 +314,8 @@ export function planTurn(input: TurnInput): TurnPlan {
           keyOf(spot.at),
         ];
         if (best && !better(score, best.score)) continue;
+        // Asked last because a line of sight is the dearest question here.
+        if (input.clear && !input.clear(spot.at, foe.at!)) continue;
 
         const moved = spot.cost > 0;
         const label = routine.length > 1 ? `${routine.length} attacks` : routine[0].label;

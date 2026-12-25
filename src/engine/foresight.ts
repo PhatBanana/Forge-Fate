@@ -35,13 +35,13 @@ const FEET_PER_SQUARE = 5;
 
 /**
  * Every square within `reachFeet` of any of `spots`, flooding around
- * anything `passable` refuses. The spots themselves are included - standing
+ * anything `passable` refuses, asked with the square the step comes from. The spots themselves are included - standing
  * where the monster could stand is not safe either.
  */
 export function threatened(
   spots: Square[],
   reachFeet: number,
-  passable: (at: Square) => boolean,
+  passable: (at: Square, from: Square) => boolean,
 ): Set<string> {
   const radius = Math.floor(reachFeet / FEET_PER_SQUARE);
   const out = new Set<string>(spots.map(keyOf));
@@ -62,7 +62,7 @@ export function threatened(
             nobody stands inside a pillar. One check serves both meanings,
             which is why `passable` is the only question this asks.
           */
-          if (!passable(to)) continue;
+          if (!passable(to, at)) continue;
           out.add(key);
           next.push(to);
         }

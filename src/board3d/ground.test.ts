@@ -93,3 +93,29 @@ describe('the ground of the 3D board', () => {
     expect(SIDES).toHaveLength(4);
   });
 });
+
+describe('walls and doors between squares (§219)', () => {
+  const split = (over: Partial<GroundInput> = {}) => {
+    const base = rooms(over);
+    return layGround({
+      ...base,
+      dungeon: {
+        ...base.dungeon,
+        walls: [{ x: 4, y: 2, w: 0, h: 2 }, { x: 2, y: 2, w: 2, h: 0 }],
+        gates: [{ x: 4, y: 4, w: 0, h: 1, open: true }],
+      },
+    }).between;
+  };
+
+  it('stand on the line, on the higher floor, and not where the room ends anyway', () => {
+    const { walls, gates } = split({ elevation: { '4,3': 2 } });
+    expect(walls.map(({ x, y, level }) => [x, y, level])).toEqual([[4, 2.5, false], [4, 3.5, false]]);
+    expect(walls.map((w) => w.floor)).toEqual([0, 2 * STEP_H]);
+    expect(gates).toMatchObject([{ x: 4, y: 4.5, open: true }]);
+  });
+
+  it('show from the side the party knows, and not at all from neither', () => {
+    expect(split({ known: new Set(['3,2']) }).walls).toHaveLength(1);
+    expect(split({ known: new Set(['12,2']) })).toEqual({ walls: [], gates: [] });
+  });
+});

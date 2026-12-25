@@ -1,6 +1,7 @@
 import type { Square } from '../encounter';
 import type { Dungeon } from './dungeon';
 import { corridorSquares } from './dungeon';
+import { shutSides, sideBetween, wallOnLine } from './edges';
 import { onMap, stairsFrom, storeyOf } from './storeys';
 import { TERRAIN_BY_KIND, keyOf } from '../terrain';
 import type { ElevationMap, TerrainMap } from '../terrain';
@@ -10,7 +11,7 @@ import type { ElevationMap, TerrainMap } from '../terrain';
  *
  * ## What blocks
  *
- * Three things, in one model:
+ * Four things, in one model:
  *
  * 1. **The dungeon itself.** On a generated map, anywhere that is not room,
  *    corridor or painted floor is solid rock - that is what the drawing means,
@@ -19,6 +20,8 @@ import type { ElevationMap, TerrainMap } from '../terrain';
  *    rocks and trees (one step above their ground).
  * 3. **The ground itself**, where Z says so: a ridge at +1 stands between two
  *    people on the flat.
+ * 4. **Walls between squares**, and shut doors in them (§219). No height: they
+ *    go up to the ceiling. See `edges.ts`.
  *
  * ## The height model, stated plainly
  *
@@ -150,6 +153,8 @@ export function lineSquares(from: Square, to: Square): { at: Square; t: number }
 export function lineOfSight(ctx: SightContext, from: Square, to: Square): SightResult {
   // §178: a floor is in the way, and so is the ceiling of the one below.
   if (storeyOf(from) !== storeyOf(to)) return { visible: false, blockedBy: to, cover: 'none' };
+  const wall = wallOnLine(shutSides(ctx.dungeon), from, to);
+  if (wall) return { visible: false, blockedBy: wall, cover: 'none' };
   const eyeFrom = groundAt(ctx, from) + EYE;
   const eyeTo = groundAt(ctx, to) + EYE;
 
@@ -189,13 +194,14 @@ function coverFor(ctx: SightContext, from: Square, to: Square): Cover {
     { x: 0, y: 1 },
     { x: 0, y: -1 },
   ];
+  const shut = shutSides(ctx.dungeon);
   const blocking = sides.filter((side) => {
     const at = { x: to.x + side.x, y: to.y + side.y };
     if (at.x === from.x && at.y === from.y) return false;
-    const top = topOf(ctx, at);
-    // Cover has to actually rise above the target's own ground.
-    if (!(top > groundAt(ctx, to))) return false;
-    return side.x * toward.x + side.y * toward.y > 0;
+    if (side.x * toward.x + side.y * toward.y <= 0) return false;
+    // Cover has to actually rise above the target's own ground, or be a wall
+    // along that side of the target's square.
+    return topOf(ctx, at) > groundAt(ctx, to) || shut.has(sideBetween(to, at)!);
   }).length;
   if (blocking >= 2) return 'three-quarters';
   return blocking === 1 ? 'half' : 'none';

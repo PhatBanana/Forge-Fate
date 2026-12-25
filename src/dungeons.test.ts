@@ -197,3 +197,30 @@ describe('a picture for each floor (§179)', () => {
     expect(withoutLastStorey({ ...tower(), art: [attic] }).art).toBeUndefined();
   });
 });
+
+describe('lights that belong to the map (§219)', () => {
+  const lamp = { label: 'Light', at: { x: 4, y: 6 }, bright: 20, dim: 20 };
+
+  it('come back from the drawer, whole or not at all', () => {
+    const lights = [lamp, { ...lamp, at: { x: -1, y: 2 } }, { ...lamp, bright: 'far' }, 7] as never;
+    saveDungeons(putDungeon([], 'Crypt', { ...abbey(), lights }));
+    expect(loadDungeons()[0].map.lights).toEqual([lamp]);
+  });
+
+  it('are lit when it is loaded, in place of the last map\'s', () => {
+    const standing = { id: 'l1', label: 'Brazier', at: { x: 1, y: 1 }, bright: 10, dim: 10 };
+    const torch = { id: 'l2', label: 'Torch', carriedBy: 'm1', bright: 20, dim: 20 };
+    const next = applyDungeon({ ...emptyEncounter(), lights: [standing, torch] }, { ...abbey(), lights: [lamp] });
+    expect(next.lights).toMatchObject([torch, lamp]);
+    expect(new Set(next.lights!.map((l) => l.id)).size).toBe(2);
+  });
+
+  it('go with their floor', () => {
+    const map: DungeonMapFields = {
+      ...abbey(),
+      layout: { rooms: [], corridors: [], doors: [], storeys: 2 },
+      lights: [lamp, { ...lamp, at: { x: 1004, y: 6 } }],
+    };
+    expect(withoutLastStorey(map).lights).toEqual([lamp]);
+  });
+});

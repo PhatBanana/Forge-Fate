@@ -2,6 +2,8 @@ import { addMonster, appendLog, placeCombatant } from './encounter';
 import type { EncounterState, Square } from './encounter';
 import type { Monster } from './data/monsters';
 import type { DungeonLayout } from './engine/dungeon';
+import type { LightSource } from './engine/light';
+import { addLight } from './encounterLights';
 import { hydrateLayout } from './engine/dungeon';
 import { dropStorey, storeyOf } from './engine/storeys';
 import type { ElevationMap, TerrainMap } from './terrain';
@@ -26,6 +28,9 @@ import { read, write } from './persist';
 
 const DUNGEONS_KEY = 'dnd-forge:dungeons:v1';
 
+/** §219: a light that is part of the place, not in anybody's hand. */
+export type FixedLight = Pick<LightSource, 'label' | 'bright' | 'dim'> & { at: Square };
+
 /** The map fields of an EncounterState, and nothing else. */
 export interface DungeonMapFields {
   mapSeed: string;
@@ -37,6 +42,8 @@ export interface DungeonMapFields {
   layout?: DungeonLayout;
   /** §175: the pictures lying under the grid, at most one to a floor. */
   art?: MapArt[];
+  /** §219: what burns here before anybody comes. */
+  lights?: FixedLight[];
   /**
    * §74: the monsters that live here, saved with the place. An entry with a
    * square is a body standing on it; one without is a wanderer - loaded
@@ -103,9 +110,22 @@ function hydrateSaved(parsed: unknown): SavedDungeon | null {
       elevation: hydrateElevation(map.elevation),
       layout: hydrateLayout(map.layout) ?? undefined,
       art: hydrateArt(map.art),
+      lights: hydrateLights(map.lights),
       denizens: hydrateDenizens(map.denizens),
     },
   };
+}
+
+function hydrateLights(raw: unknown): FixedLight[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const feet = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 300;
+  const kept = raw.flatMap((light): FixedLight[] => {
+    const { label, at, bright, dim } = (light ?? {}) as Partial<FixedLight>;
+    if (typeof label !== 'string' || !feet(bright) || !feet(dim)) return [];
+    if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x < 0 || at.y < 0) return [];
+    return [{ label, at: { x: at.x, y: at.y }, bright, dim }];
+  });
+  return kept.length ? kept : undefined;
 }
 
 /** §74: stored denizens, believed only as far as they verify. */
@@ -152,9 +172,11 @@ export function withoutLastStorey(map: DungeonMapFields): DungeonMapFields {
   };
   const denizens = map.denizens?.filter((d) => !d.at || stays(d.at));
   const art = map.art?.filter((a) => floorOf(a) < (layout.storeys ?? 1));
+  const lights = map.lights?.filter((l) => stays(l.at));
   return {
     ...map,
     art: art?.length ? art : undefined,
+    lights: lights?.length ? lights : undefined,
     layout,
     terrain: squares(map.terrain),
     elevation: squares(map.elevation),
@@ -195,7 +217,10 @@ export function applyDungeon(
     explored: undefined,
     mapped: undefined,
     combatants: encounter.combatants.map((c) => ({ ...c, at: undefined })),
+    // §219: the old place's lights stay behind. A torch in a hand comes along.
+    lights: encounter.lights?.filter((l) => l.carriedBy),
   };
+  for (const light of map.lights ?? []) next = addLight(next, light);
   for (const denizen of map.denizens ?? []) {
     const monster = resolveMonster?.(denizen.monsterId);
     if (!monster) continue;

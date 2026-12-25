@@ -12,11 +12,12 @@ import type { Orbit, Vec3 } from '../engine/orbit';
 import { keyOf } from '../terrain';
 import { openPicture } from '../mapArt';
 import type { ArtPiece } from '../mapArt';
-import { EDGE_H, EDGE_W, CURB_H, SIDES, layGround, meshGround } from './ground';
+import { EDGE_H, EDGE_W, CURB_H, LOW_H, SIDES, layGround, meshGround } from './ground';
 import type { Ground } from './ground';
 import { SCENERY, doorway } from './scenery';
 import { FURNITURE, facingFor, flame } from './furniture';
 import { surfaceTexture } from './textures';
+import type { Between } from './ground';
 import type { Surface } from './textures';
 import { beastFigure, figureHeight, heroFigure } from './figures';
 import { dropLabel, fitLabel, label } from './labels';
@@ -460,8 +461,27 @@ export class World {
       }
     }
     for (const { at, side, locked } of ground.doorways) {
-      const mesh = new Mesh(this.solid(`door${locked}`, () => doorway(locked)), this.painted(shade(keyOf(at))));
+      const how = locked ? 'barred' : 'open';
+      const mesh = new Mesh(this.solid(`door-${how}`, () => doorway(how)), this.painted(shade(keyOf(at))));
       mesh.applyMatrix4(onEdge(ground, at, side));
+      stand(this.land, mesh);
+    }
+
+    // §219: walls and doors on the line between two squares.
+    const lit = ({ beside }: Between) => shade(keyOf(beside.find((at) => !fog || fog.visible.has(keyOf(at))) ?? beside[0]));
+    const { walls, gates } = ground.between;
+    if (walls.length) {
+      const mesh = new InstancedMesh(this.solid(`edge${LOW_H}`, () => edgeBox(LOW_H)), this.surface('wall'), walls.length);
+      walls.forEach((wall, i) => {
+        mesh.setMatrixAt(i, onLine(wall));
+        mesh.setColorAt(i, lit(wall));
+      });
+      stand(this.land, mesh);
+    }
+    for (const gate of gates) {
+      const how = gate.open ? 'open' : 'shut';
+      const mesh = new Mesh(this.solid(`door-${how}`, () => doorway(how)), this.painted(lit(gate)));
+      mesh.applyMatrix4(onLine(gate));
       stand(this.land, mesh);
     }
 
@@ -982,6 +1002,10 @@ function onEdge(ground: Ground, at: Square, side: number): Matrix4 {
     .makeRotationY((-side * Math.PI) / 2)
     .setPosition(at.x + 0.5 + dx * out, ground.floorAt(at), at.y + 0.5 + dy * out);
 }
+
+/** The same for a wall between two squares, which stands on the line itself. */
+const onLine = ({ x, y, floor, level }: Between): Matrix4 =>
+  new Matrix4().makeRotationY(level ? 0 : Math.PI / 2).setPosition(x, floor, y);
 
 /** A stretch of wall one square long, its bricks as large as the ground's. */
 function edgeBox(tall: number): BufferGeometry {

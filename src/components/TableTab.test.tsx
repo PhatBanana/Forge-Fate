@@ -5905,3 +5905,34 @@ describe('§201: a spell that stays on the ground', () => {
     expect(view.roster.entries[0].play.concentratingOn).toBe('Web');
   });
 });
+
+describe('§219: the doors in thin walls', () => {
+  it('open and shut under the tool, and say when there is none', async () => {
+    const user = userEvent.setup();
+    const roster = rosterOf(wizard());
+    const view = setup({
+      ...roster,
+      encounter: {
+        ...emptyEncounter(),
+        mapLayout: {
+          rooms: [{ id: 1, x: 1, y: 1, w: 12, h: 10 }], corridors: [], doors: [],
+          walls: [{ x: 5, y: 1, w: 0, h: 2 }, { x: 5, y: 4, w: 0, h: 7 }], gates: [{ x: 5, y: 3, w: 0, h: 1 }],
+        },
+      },
+    });
+    await open(user, 'Field');
+    await user.click(screen.getByRole('button', { name: 'Open and shut doors' }));
+    boxMap();
+    const click = (x: number, y: number) => fireEvent.pointerDown(mapEl(), { clientX: x * 10 + 5, clientY: y * 10 + 5 });
+    const writes = view.onChange.mock.calls.length;
+    click(9, 9);
+    expect(view.onChange.mock.calls).toHaveLength(writes);
+    click(4, 3);
+    expect(view.encounter.mapLayout!.gates).toEqual([{ x: 5, y: 3, w: 0, h: 1, open: true }]);
+    click(5, 3);
+    expect(view.encounter.mapLayout!.gates).toEqual([{ x: 5, y: 3, w: 0, h: 1 }]);
+    expect(view.onChange.mock.calls).toHaveLength(writes + 2);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Open and shut doors' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});

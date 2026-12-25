@@ -5162,6 +5162,28 @@ dl.detail-list {
   fill: var(--ink-faint, var(--paper));
 }
 
+/* §219: a wall or a door on the line between two squares. */
+.dmap-edge {
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: square;
+}
+
+.dmap.has-art .dmap-edge {
+  opacity: 0.5;
+}
+
+.dmap-gate rect {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.dmap-gate.is-open rect {
+  fill: none;
+  stroke-dasharray: 2 1;
+}
+
 .dmap-bar {
   stroke: var(--ink);
   stroke-width: 2;

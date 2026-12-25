@@ -11964,3 +11964,46 @@ shows the party's sight, with no way to look through one character's eyes.
 Gates: `tsc -b` and `oxlint` clean, 4,114 tests, build inside its limit, and
 `scratchpad/run218.mjs`, which passes 24 checks with two players on phones and two on
 desktops.
+
+## 219. Maps from other tools
+
+**A map drawn elsewhere arrives whole.** The picture chooser in the dungeon workshop now
+takes Universal VTT files, which Dungeondraft and others write. The picture goes under the
+grid, and the file's walls, doors and lights go on it. One undo takes all of it back. On a
+map with floors it goes on the floor being shown, and rooms drawn by hand stay.
+
+**Walls on the lines between squares.** Rock used to fill a square, and these files have
+walls with no thickness. `src/engine/edges.ts` adds walls and doors that stand between two
+squares. They stop sight, steps, reach and cover on the plan, on the 3D board, on the
+phones, and for monsters choosing where to go. **Thin wall** draws them by hand: one drag
+makes a wall, the same drag again a door, and a third takes it away.
+
+**Slanted walls become steps.** A side is walled when a wall in the file crosses the line
+between the middles of its two squares. Any wall that closes a room in the file therefore
+closes it here, at any angle. A test walks out from the middle of a diamond to check.
+
+**The DM opens and shuts doors in the fight**, with a tool in the Field drawer that shows
+when the map has any. The players' maps follow at once.
+
+**Lights belong to the map now.** They are saved with it. Loading a dungeon puts out the
+standing lights of the last place and lights its own. It used to leave the old ones burning
+where they stood. A torch somebody carries still comes along.
+
+**Monsters no longer plan shots through walls.** The planner checked distance and not sight.
+This changes older maps too: a goblin archer behind rock now moves to where it can see.
+
+The format has no official specification that I could find. This follows two programs that
+read or write it, https://github.com/moo-man/FVTT-DD-Import and
+https://github.com/arrowedisgaming/uvtt-exporter. It has been tested on files made for the
+tests, and not yet on one saved by Dungeondraft itself.
+
+Not done. Players cannot open doors themselves. A door the file marks as not closed may be
+a window, and comes in as an open door. Furniture outlines are left out, and the note after
+an import says so. A light has one radius in the file, so half is bright and half dim. Light
+still passes through walls, as it always has here, though sight does not. The DM has to set
+the fight's light to dark for the lights to matter. A door the party has found shows on the
+players' map as it is now, even when nobody is there to see it swing. Two doors beside one
+square open together.
+
+Gates: `tsc -b` and `oxlint` clean, 4,150 tests, build inside its limit, and
+`scratchpad/run219.mjs`, which passes 15 checks in the workshop, on a phone and on a desktop.

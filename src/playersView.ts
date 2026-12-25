@@ -1,6 +1,7 @@
 import { corridorSquares, dungeonFrom, hydrateLayout, MAP_SIZES } from './engine/dungeon';
 import type { Corridor, Dungeon, DungeonLayout, MapSize } from './engine/dungeon';
 import { cannotAct, mayApproach } from './engine/advantage';
+import { edgesOf, knownStretches } from './engine/edges';
 import type { LightLevel } from './engine/light';
 import { squaresOf, stairsFrom, storeyOf } from './engine/storeys';
 import type { Extent } from './engine/storeys';
@@ -221,6 +222,11 @@ export function knownLayout(
       : dungeon.corridors.map((c) => ({ points: c.points })),
     doors: dungeon.doors.filter(isKnown).map(({ x, y, locked }) => ({ x, y, locked })),
     ...knownStoreys(dungeon, known),
+    // §219: a wall is found from either side of it, a door all at once.
+    ...edgesOf({
+      walls: knownStretches(dungeon.walls, isKnown),
+      gates: dungeon.gates?.filter((gate) => knownStretches([gate], isKnown).length),
+    }),
     // Sprung ones only, and without the note: that is the DM's to read out.
     traps: dungeon.traps
       .filter((t) => sprung.includes(keyOf(t)) && isKnown(t))

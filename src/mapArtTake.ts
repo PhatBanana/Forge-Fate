@@ -8,6 +8,10 @@ import type { MapArt } from './mapArt';
  * loads that one and only two screens ever open a file.
  */
 
+/** §219: a map from another tool, by its name. `uvtt.ts` reads them. */
+export const FOREIGN = '.uvtt,.dd2vtt,.df2vtt';
+export const isForeign = (name: string): boolean => /\.(uvtt|dd2vtt|df2vtt)$/i.test(name);
+
 const LONG_SIDE = 4096;
 /** Pixels a square, as battle maps are usually exported. */
 const USUAL = [140, 100, 70, 256, 128, 64, 50];

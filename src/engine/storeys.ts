@@ -164,6 +164,8 @@ export function dropStorey(layout: DungeonLayout): DungeonLayout {
     corridors: layout.corridors.filter((c) => stays(c.points[0])),
     doors: layout.doors.filter(stays),
     traps: layout.traps?.filter(stays),
+    ...(layout.walls && { walls: layout.walls.filter(stays) }),
+    ...(layout.gates && { gates: layout.gates.filter(stays) }),
     flights: layout.flights?.filter((f) => storeyOf(f) < storeys - 1),
   };
 }

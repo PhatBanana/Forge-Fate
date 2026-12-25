@@ -412,3 +412,56 @@ describe('§178: more than one floor', () => {
     expect(layout).toMatchObject({ storeys: 2, flights: [{ x: 5, y: 4 }] });
   });
 });
+
+describe('a map from another tool (§219)', () => {
+  const dd2vtt = (body: unknown) => {
+    const file = new File([JSON.stringify(body)], 'crypt.dd2vtt');
+    // jsdom has no File.text.
+    file.text = async () => JSON.stringify(body);
+    return file;
+  };
+  const choose = (file: File) => fireEvent.change(screen.getByLabelText('Choose a map picture'), { target: { files: [file] } });
+  const crypt = {
+    resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 20, y: 15 } },
+    line_of_sight: [[{ x: 5, y: 0 }, { x: 5, y: 10 }]],
+    portals: [{ bounds: [{ x: 5, y: 3 }, { x: 5, y: 4 }], closed: true }],
+    lights: [{ position: { x: 2.5, y: 2.5 }, range: 4 }],
+  };
+
+  it('lays its walls, doors and lights, and one undo takes them all back', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    choose(dd2vtt(crypt));
+    expect(await screen.findByText(/Brought in 45 feet of wall, 1 door and 1 light\./)).toBeInTheDocument();
+    expect(document.querySelectorAll('.dmap-edge').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /remove lights/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(document.querySelector('.dmap-gate, .dmap-edge')).toBeNull();
+    expect(screen.queryByRole('button', { name: /remove lights/i })).toBeNull();
+  });
+
+  it('says so when it cannot be read, and changes nothing', async () => {
+    render(<DungeonsTab ruleset="2014" />);
+    choose(dd2vtt({ hello: 1 }));
+    expect(await screen.findByText(/not a Universal VTT map/)).toBeInTheDocument();
+    expect(document.querySelector('.dmap-edge')).toBeNull();
+  });
+
+  it('draws a thin wall with one drag, and a door with the same again', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    await user.click(screen.getByRole('button', { name: 'Thin wall' }));
+    giveMapABox();
+    const drag = () => {
+      fireEvent.pointerDown(mapSvg(), { clientX: 45, clientY: 45 });
+      fireEvent.pointerMove(mapSvg(), { clientX: 55, clientY: 45 });
+      fireEvent.pointerUp(mapSvg(), { clientX: 55, clientY: 45 });
+    };
+    drag();
+    expect(document.querySelectorAll('.dmap-edge')).toHaveLength(1);
+    drag();
+    expect(document.querySelector('.dmap-edge')).toBeNull();
+    expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
+  });
+});

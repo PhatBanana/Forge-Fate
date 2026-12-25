@@ -1,3 +1,5 @@
+import { edgesOf, hydrateEdges } from './edges';
+import type { Gate, Stretch } from './edges';
 import { MAX_STOREYS, STOREY, storeyOf } from './storeys';
 
 /**
@@ -120,6 +122,9 @@ export interface Dungeon {
   storeys?: number;
   /** §178: stairs between storeys, each by its lower-numbered end. */
   flights?: { x: number; y: number }[];
+  /** §219: walls and doors that stand between squares. See `edges.ts`. */
+  walls?: Stretch[];
+  gates?: Gate[];
 }
 
 export interface DungeonOptions {
@@ -369,6 +374,9 @@ export interface DungeonLayout {
   /** §178: as on `Dungeon`. */
   storeys?: number;
   flights?: { x: number; y: number }[];
+  /** §219: as on `Dungeon`. */
+  walls?: Stretch[];
+  gates?: Gate[];
 }
 
 /** The generated architecture, materialised for editing. */
@@ -378,6 +386,7 @@ export function layoutOf(dungeon: Dungeon): DungeonLayout & { traps: Trap[] } {
     corridors: dungeon.corridors.map((c) => ({ points: c.points.map((p) => ({ ...p })) })),
     doors: dungeon.doors.map((d) => ({ ...d })),
     traps: dungeon.traps.map((t) => ({ ...t })),
+    ...edgesOf(dungeon),
     ...((dungeon.storeys ?? 1) > 1 && {
       storeys: dungeon.storeys,
       flights: (dungeon.flights ?? []).map((f) => ({ ...f })),
@@ -550,9 +559,10 @@ export function hydrateLayout(raw: unknown): DungeonLayout | null {
     note: typeof (t as Trap).note === 'string' ? (t as Trap).note : undefined,
   }));
   const storeys = Math.min(MAX_STOREYS, Math.floor(num(layout.storeys) ? layout.storeys : 1));
-  if (storeys < 2) return { rooms, corridors, doors, traps };
+  const edges = hydrateEdges(layout);
+  if (storeys < 2) return { rooms, corridors, doors, traps, ...edges };
   const flights = (Array.isArray(layout.flights) ? layout.flights : [])
     .filter(point)
     .map(({ x, y }) => ({ x, y }));
-  return { rooms, corridors, doors, traps, storeys, flights };
+  return { rooms, corridors, doors, traps, storeys, flights, ...edges };
 }

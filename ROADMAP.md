@@ -31,9 +31,8 @@ it yet.
 - `[ ]` **Fight rolls as dice.** Table dice are thrown across the 3D board (§217).
   Attacks, saves and a player's own sheet rolls are still only words. A monster's
   dice must stay on the DM's screen. **S**
-- `[ ]` **Maps from other tools.** A picture can go under a map (§175), but its walls,
-  doors and lights have to be drawn by hand. The Universal VTT format carries all
-  three. **M**
+- `[ ]` **Doors players can open.** The DM opens and shuts the doors in thin walls (§219).
+  A player beside one has to ask. **S**
 - `[ ]` **A first game.** Nothing walks a new DM from an empty app to people around a
   table. A short sample adventure and a guide to running it. The adventure has to be
   our own writing. **M**

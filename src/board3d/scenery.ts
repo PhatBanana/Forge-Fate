@@ -89,7 +89,7 @@ export const SCENERY = { pillar, rock, tree, rubble };
 export type Scenery = keyof typeof SCENERY;
 
 /** A doorway in the north side of a square, centred on that edge. */
-export function doorway(locked: boolean): BufferGeometry {
+export function doorway(leafs: 'open' | 'shut' | 'barred'): BufferGeometry {
   const stone = 0xa1968a;
   const oak = 0x7a5230;
   const iron = 0x3b3b42;
@@ -105,15 +105,15 @@ export function doorway(locked: boolean): BufferGeometry {
     piece(new BoxGeometry(wide, 0.07, 0.09), iron, { at: [wide / 2, 0.86, 0] }),
     piece(new IcosahedronGeometry(0.045, 1), 0xc9a24a, { at: [wide * 0.86, 0.56, 0.05] }),
   ];
-  if (locked) {
+  if (leafs === 'barred') {
     leaf.push(
       piece(new BoxGeometry(0.98, 0.1, 0.16), 0x59595f, { at: [wide / 2, 0.58, 0.05] }),
       piece(new BoxGeometry(0.18, 0.2, 0.2), 0xc9a24a, { at: [wide / 2, 0.56, 0.08] }),
     );
   }
   const door = together(leaf);
-  // Hung on the left post. A door that is not locked stands open.
-  if (!locked) door.applyMatrix4(new Matrix4().makeRotationY(-1.25));
+  // Hung on the left post.
+  if (leafs === 'open') door.applyMatrix4(new Matrix4().makeRotationY(-1.25));
   door.translate(-wide / 2, 0, 0);
   return together([...parts, door]);
 }
