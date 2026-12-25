@@ -10862,6 +10862,67 @@ body:has(.hud-aim-row) .btl-tail {
   margin: 0 0 8px;
 }
 
+/* §228: the DM's random tables. */
+.talk-tables {
+  display: grid;
+  gap: 6px;
+  max-height: 300px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.talk-tables li {
+  display: flex;
+  gap: 6px;
+}
+
+.talk-tables .btn {
+  min-height: 40px;
+}
+
+.talk-tables .btn:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+}
+
+.talk-tables span {
+  overflow-wrap: anywhere;
+}
+
+.talk-tables i {
+  color: var(--text-dim);
+}
+
+.talk-came {
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--bg-sunken);
+  border-left: 3px solid var(--accent);
+}
+
+.talk-came p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.talk-table label {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.talk-table textarea {
+  width: 100%;
+  resize: vertical;
+}
+
 /* The dice and the odd line, over whatever screen this is. */
 .talk-over {
   position: fixed;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MOODS, moodName } from '../ambience';
 import { placeName } from '../engine/storeys';
@@ -10,6 +10,8 @@ import { diceOf } from '../diceThrow';
 import { DiceTumble } from './DiceTumble';
 import { useReducedMotion } from './useReducedMotion';
 import type { TableTalkHandle } from './useTableTalk';
+
+const RandomTables = lazy(() => import('./RandomTables').then((m) => ({ default: m.RandomTables })));
 
 /** §181: what a whisper promises, and it keeps it or is not sent. */
 const SEALED = 'Only the two of you can read it. Others can tell that a whisper was sent.';
@@ -26,7 +28,7 @@ const tag = (line: ChatLine) =>
   line.secret ? 'secret' : line.to ? (line.from === null ? `whisper to ${line.toName}` : 'whisper') : '';
 
 /**
- * §172: chat, dice and sound, in three folds. The same panel on the DM's
+ * §172: chat, dice and sound, in folds, and the DM's tables (§228). The same panel on the DM's
  * screen and in a seat; what differs is who may whisper to whom, who may roll
  * in secret and who picks the mood.
  */
@@ -49,6 +51,7 @@ export function TableTalk({
   const [count, setCount] = useState('1');
   const [modifier, setModifier] = useState('');
   const [secret, setSecret] = useState(false);
+  const [tables, setTables] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const lines = talk.lines.filter((line) => showsLine(line, talk.side, talk.me));
   const person = people.find((p) => p.id === to);
@@ -195,6 +198,17 @@ export function TableTalk({
           Dice for attacks, saves and sheet rolls, on this screen
         </label>
       </details>
+
+      {dm && (
+        <details onToggle={(e) => e.currentTarget.open && setTables(true)}>
+          <summary>Random tables</summary>
+          {tables && (
+            <Suspense fallback={<p className="hint talk-hint">Fetching them…</p>}>
+              <RandomTables talk={talk} />
+            </Suspense>
+          )}
+        </details>
+      )}
 
       <details>
         <summary>Sound</summary>

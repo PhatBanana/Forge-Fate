@@ -12245,3 +12245,28 @@ player's line with "There is no way there that you know of." No second reviewer 
 
 Gates: `tsc -b` and `oxlint` clean, 4,255 tests, build inside its limit with 0.4 kB of first paint to spare, and `scratchpad/run227.mjs`
 on a phone and a desktop with no console errors.
+
+## 228. Random tables
+
+A new fold in the Talk drawer, on the DM's screen only. Press a table's name and it rolls.
+
+**A table is kept as the words it was typed as.** One row to a line. Rows with no numbers get an even chance each. Rows that start `1-3:`,
+`4.` or `96-00` are read as numbered, so a table copied out of a book the DM owns can be pasted as it is. The line under the box
+says how it will be rolled, and what is wrong: "Nothing is written for 4 to 5." A row that starts "3 goblins" is not taken for row
+three unless the numbers run on from 1.
+
+**A row can roll more.** Dice in it are thrown, so "2d4 wolves" comes up as "6 wolves" and "1d6 x 10 gold" as "40 gold". Another
+table's name in brackets is rolled in its place, up to four deep.
+
+**What comes up is the DM's.** It goes in their own log as a secret line and is not sent. "Tell the table" puts the words in the chat,
+in as many lines as it takes.
+
+**Three tables to start from**, written for this app. Nothing from a published book is included, and the monsters and
+treasure tables of the Dungeon Master's Guide are not in the licensed data. Tables stay on the DM's device and go into its backup.
+
+Not done. No dice tumble for a table. "Tell the table" goes to everybody and cannot be whispered. Any dice written in a row are thrown,
+so "make a d20 roll" loses its d20. Tables cannot be sent to another DM except inside a full backup. The battle screen, and so
+this, still wants a tablet or wider. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,271 tests, build inside its limit with 0.3 kB of first paint to spare, and `scratchpad/run228.mjs`
+on a tablet and a desktop with no console errors.

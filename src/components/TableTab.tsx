@@ -8050,7 +8050,7 @@ export function TableTab({
       ),
     },
     ...(talk
-      ? [{ id: 'talk', label: talk.unread ? `Talk (${talk.unread})` : 'Talk', hint: 'Chat, table dice and the sound of the place', content: talkPanel }]
+      ? [{ id: 'talk', label: talk.unread ? `Talk (${talk.unread})` : 'Talk', hint: 'Chat, table dice, random tables and the sound of the place', content: talkPanel }]
       : []),
   ];
   const openDrawer = drawers.find((d) => d.id === drawer);

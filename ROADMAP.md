@@ -28,7 +28,6 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **Random tables**, rolled from the DM's screen. **S**
 - `[ ]` **Weather on the 3D board.** **S**
 - `[ ]` **Minis from a file**, GLB models in place of the drawn ones. They are big, and
   every phone would need a copy. **L**

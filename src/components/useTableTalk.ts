@@ -407,6 +407,12 @@ export function useTableTalk(options: {
     [ask, showLine, warn, whisperTo],
   );
 
+  /** §228: a line in the DM's own log, never sent. */
+  const jot = useCallback(
+    (text: string) => showLine({ id: newId(), at: Date.now(), from: null, by: 'DM', text, secret: true }),
+    [showLine],
+  );
+
   const throwDice = useCallback(
     (dice: { count: number; sides: number; modifier: number }, secret = false) => {
       const { side, me, say } = world.current;
@@ -491,6 +497,7 @@ export function useTableTalk(options: {
     reset,
     ping,
     chat,
+    jot,
     throwDice,
     throwFight,
     showMine,

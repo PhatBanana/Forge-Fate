@@ -272,7 +272,8 @@ the line. Chat, whisper, and roll dice that tumble on every screen, with secret 
 On the 3D board they are thrown across the table, and so are the dice of attacks,
 saves and sheet rolls. A monster's stay on the DM's screen.
 A whisper is sealed on the device it was typed on, and only its reader can open it.
-The DM can set a sound for the place, and each player chooses whether to hear it.
+The DM writes or pastes random tables, rolls them where nobody else sees, and tells
+the table what came up. The DM can set a sound for the place, and each player chooses whether to hear it.
 
 **A building kit.** Floors, stairs, furniture, fences, wells and trees, painted
 square by square on the plan or straight onto the 3D board. Or lay a battle map
