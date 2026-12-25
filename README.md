@@ -204,7 +204,9 @@ somebody with a Shield they could cast, or an Uncanny Dodge, the damage waits
 while they are asked, on their phone or on the DM's screen. So does a spell with
 a Counterspell in the room, whichever side is casting: a monster casts what its
 stat block lists, out of its own slots. A warlock who is hurt is asked whether to
-answer with Hellish Rebuke. **Run it**, which plays a monster's turn
+answer with Hellish Rebuke. A Battle Master who is missed is asked whether to riposte,
+a Hunter with Giant Killer may swing at whatever big thing just swung at them, and a
+monk who stops a blow dead may send it back. **Run it**, which plays a monster's turn
 in one press, picks a damaging spell or a breath weapon when that does more than its
 weapons, and says which and on whom before you press it. Where the stat block lets
 it do one in place of an attack, or as well as its attacks, it does both. A breath
@@ -328,7 +330,8 @@ order comes back, and lists who is standing in it.
 puts its circle under your pointer and picks whoever it catches, walls included;
 you add or drop anybody, then it rolls the damage once and a save for each. Rays
 and beams are aimed one at a time, healing lands on whoever you pick, and a slot
-tag beside a spell casts it from that slot. A dragon's breath weapon works the
+tag beside a spell casts it from that slot. A spell you may cast without a slot, such as
+a tiefling's Hellish Rebuke or a 2024 Ranger's Hunter's Mark, uses that up first. A dragon's breath weapon works the
 same way. A condition a spell causes goes on with the failed save, asks for the
 next save when its turn comes, and comes off when the save is made, the time runs
 out or the caster stops concentrating. A wight's or a vampire's drain comes off the
@@ -544,8 +547,9 @@ is written from the books, and the app says which is which.
 - **Tools and languages are tracked but not ranked**, because outside a few cases
   like thieves' tools there is no honest way to rank a mason's tools against a
   cook's utensils.
-- **Only base-class resources are counted.** Superiority dice and domain features
-  are printed rather than tracked. Anything from a supplement — piety, renown —
+- **Class resources are counted, and subclass ones mostly are not.** A Battle Master's
+  superiority dice are, though only Riposte spends one for you. Domain features are
+  printed rather than tracked. Anything from a supplement — piety, renown —
   can be added as a counter of your own, which is the honest answer where
   reproducing the table is not something this project can do.
 - **The fight enforces what it can measure, and rules on nothing else.** The

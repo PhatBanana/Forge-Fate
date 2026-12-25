@@ -12816,3 +12816,51 @@ this section.
 Gates: `tsc -b` and `oxlint` clean, 4,504 tests, build inside its limits with 12.6 kB of
 first paint to spare, and `scratchpad/run246.mjs` on a phone and a desktop with no console
 errors.
+
+## 247. Hitting back, and casting without a slot
+
+**Three more questions.** A Battle Master with Riposte is asked when a melee attack misses them.
+It takes the reaction and a superiority die, and the die goes on the damage. A Hunter with Giant
+Killer is asked when something Large or bigger next to them attacks, hit or miss. A monk who takes
+a blow down to nothing is asked whether to send it on, in both editions: 2014 catches a missile
+and throws it, and 2024 sends the force at somebody who then saves. They are asked on the player's
+phone and on the DM's screen, the same way Shield is.
+
+**Superiority dice are counted**, with their size, and come back on a short rest.
+
+**Monsters do it too.** The 2024 pirate captain strikes back when it parries. The stone giant
+takes some of the damage off a missile and sends it back if nothing is left. That one has
+"Recharge 5-6", so it is used up and rolled for at the start of its turn. The roll for recharge
+used to skip reactions.
+
+**Spells people are born with.** `src/data/bornSpells.ts` lists the spells that come with a drow
+or a tiefling in 2014, and an aasimar, elf, gnome or tiefling in 2024. They are cast off the
+race's ability, once each per long rest, and a fighter with no spells of their own can cast them.
+In 2014 a slot will not pay for one unless a class knows it as well. In 2024 it will.
+
+**A use in place of a slot.** The same payment covers the 2024 Ranger's Hunter's Mark, the
+Paladin's Find Steed, the Warlock's Contact Other Plane, and a 2024 Land druid's free Circle
+spell from 6th level. The free way comes first in the list, and a slot can still be picked. In
+2024 it does not count as the one slot spent in a turn.
+
+**Hellish Rebuke for a monster is nothing to build.** No stat block in the licensed data has it.
+
+Not done. Riposte, Giant Killer and throwing back are asked after a whole volley, not between its
+blows. Hellish Rebuke is not offered against an aura or a burn as a turn starts or ends: that
+happens inside End turn, which cannot stop for an answer yet, and tables differ on whether it
+counts. The other maneuvers do not spend a die, and Martial Adept's single d6 is not counted.
+Throwing back lists only enemies, and the stone giant always picks its attacker. These 2024
+reactions are still read out: the mummy lord's Whirlwind of Sand, the goblin boss's Redirect
+Attack, the splitting of puddings and jellies, the rust monster's antennae, and those of the chain
+devil, nalfeshnee, shield guardian, giant octopus and sphinx of wonder. Races whose magic the app
+does not cast: 2014's high elf, forest gnome, firbolg, triton, yuan-ti, genasi and fairy. A 2024
+race uses the best of Intelligence, Wisdom and Charisma, where the book has you choose once.
+Signature Spells and a free Divine Intervention are not joined up. The sheet shows a race's uses
+but not its spells. A spell the board has nothing for, such as Darkness, can be paid for from the
+DM's menu but is left off a player's screen without a word, and that was so before this section.
+The wording of Riposte, Giant Killer and Deflect, and the lists of born spells, are from memory. No
+second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,537 tests, build inside its limits with 10.3 kB of
+first paint to spare, and `scratchpad/run247.mjs` on a phone and a desktop with no console
+errors.

@@ -41,9 +41,11 @@ playing. The section named in each says why it was left.
 - `[ ]` **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
   ground without doing damage, a burst for a bonus action, and a roper's tendrils. The
   encounter forecast still counts a bite without its poison. **M**. §206, §207, §246.
-- `[ ]` **The rest of the reactions**: Riposte, throwing back what a monk deflects, and
-  Hellish Rebuke for a monster, for a tiefling's free casting, and against harm that is
-  not a strike or a spell. A Hunter's Giant Killer too. **M**. §204, §211, §214, §243.
+- `[ ]` **The last of the reactions**: asking between the blows of a volley instead of
+  after it, Hellish Rebuke against an aura or a burn as a turn starts or ends, and the 2024
+  stat block reactions §247 lists. **M**. §247.
+- `[ ]` **Spells the board has nothing for**, such as Darkness. A player's screen leaves
+  them out without saying so, and the sheet does not list a race's spells. **S**. §247.
 - `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
 - `[ ]` **What else this app's own classes do**: the Reckoner's, Harrier's and Adept's
@@ -51,8 +53,7 @@ playing. The section named in each says why it was left.
 - `[ ]` **Harm that comes round and is still read out**: a gelatinous cube's Engulf, which
   happens as it moves, a djinni's whirlwind, and hit point maximums that fall by the day.
   **S**. §210, §239.
-- `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a
-  spell with a use and not a slot, and Nature's Sanctuary. **M**. §199, §212.
+- `[ ]` **Nature's Sanctuary**, for the Land druid. **M**. §199, §212.
 - `[ ]` **Rules written from memory.** What sets off Hellish Rebuke, and 2014's
   Counterspell, is not printed in the licensed data, so it needs checking against a
   book. So does the order that halving and stacking penalties apply in (§213). **S**
