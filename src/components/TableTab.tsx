@@ -179,6 +179,8 @@ import {
   resolveGrab as grappleResolve,
   rollHide as grappleRollHide,
   standUpFrom as grappleStandUp,
+  douse,
+  firesBy,
   snareOn,
   tearFree,
 } from '../fightGrapple';
@@ -236,7 +238,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { dropConcentration, listed, now, rageEdge, settleAfflictions, turnEdge } from '../fightAfflictions';
+import { dropConcentration, end as endAffliction, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -2906,14 +2908,23 @@ export function TableTab({
     return held && { label: held.label, act: () => onChange(tearFree(fight, roster, c)) };
   };
 
-  /** §209: and the webs they could take a blade to, their own or a friend's. */
-  const cutsOf = (c: Combatant) =>
-    isRunning(encounter) && c.id !== active?.id
-      ? []
-      : cutsFor(fight, c, strikeContext).cuts.map((cut) => ({
+  /** §209: the webs they could take a blade to, their own or a friend's, and
+      §210: the fires they could put out. */
+  const freesFor = (c: Combatant) => {
+    if (isRunning(encounter) && c.id !== active?.id) return [];
+    return [
+      ...cutsFor(fight, c, strikeContext).cuts.map((cut) => ({
           label: cut.held.id === c.id ? `Cut the ${cut.web.label}` : `Cut ${nameOf(cut.held)} out of the ${cut.web.label}`,
+          hint: 'One swing at the web itself, with whatever does most to it',
           act: () => onChange(cutWeb(fight, roster, c, cut, strikeContext)),
-        }));
+        })),
+      ...firesBy(fight, c).map(({ held, fire }) => ({
+        label: held.id === c.id ? 'Put out the fire' : `Put out the fire on ${nameOf(held)}`,
+        hint: fire.douse === 'prone' ? 'An action, and it leaves them prone' : 'An action, and no roll',
+        act: () => onChange(douse(fight, roster, c, fire)),
+      })),
+    ];
+  };
 
   /**
    * Getting up off the floor, which costs feet rather than an action.
@@ -6987,7 +6998,7 @@ export function TableTab({
           : undefined
       }
       snare={snareFor(selected)}
-      cuts={cutsOf(selected)}
+      frees={freesFor(selected)}
       /* Letting go is free, so it needs no turn - a DM should be able to
          release a hold whenever the fiction says the hand opened. */
       onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
@@ -7184,7 +7195,7 @@ export function TableTab({
               : undefined
           }
           snare={snareFor(selected)}
-          cuts={cutsOf(selected)}
+          frees={freesFor(selected)}
           onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
           onStance={
             !isRunning(encounter) || selected.id === active?.id
@@ -7898,7 +7909,7 @@ export function TableTab({
                 .filter((a) => a.on === selected.id)
                 .map((a) => (
                   <p key={a.id} className="rail-held">
-                    <b>{a.label}</b>: {listed(a.conditions)}
+                    <b>{a.label}</b>: {stateOf(a)}
                     {a.repeat &&
                       `, ${a.save.ability.toUpperCase()} save DC ${a.save.dc} at the ${a.repeat} of each turn${
                         a.need && a.need > 1 ? ` (${a.passes} passed, ${a.fails} failed of ${a.need})` : ''
@@ -7906,8 +7917,14 @@ export function TableTab({
                     {a.escape && `, escape DC ${a.escape}`}
                     {a.tear && `, an action and a DC ${a.save.dc} check to break free`}
                     {a.web && `. It can be cut: ${webNote(a.web)}`}
+                    {a.harms && `, ${a.harms.dice} ${a.harms.type} at the ${a.harms.at} of each turn`}
+                    {a.noHeal && ', no hit points back'}
                     {a.concentration && '. Ends with concentration'}
-                    {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}
+                    {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}{' '}
+                    {/* §210: holy water, a lesser restoration, a jump in the lake. */}
+                    <button type="button" className="btn btn-sm" aria-label={`End ${a.label}`} onClick={() => onChange(endAffliction(fight, roster, a, 'ended by the DM'))}>
+                      End it
+                    </button>
                   </p>
                 ))}
             {selectedPanel}

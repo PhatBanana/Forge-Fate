@@ -65,7 +65,7 @@ export function PlayCard({
   onGrab,
   onEscapeGrapple,
   snare,
-  cuts,
+  frees,
   onStandUp,
   onReleaseGrapple,
   onHit,
@@ -106,8 +106,8 @@ export function PlayCard({
   /** Offered only while this character is held, and only by the battle. */
   onEscapeGrapple?: () => void;
   snare?: { label: string; act: () => void };
-  /** §209: webs in reach that could be cut. */
-  cuts?: { label: string; act: () => void }[];
+  /** §209: webs in reach that could be cut, and since §210 fires put out. */
+  frees?: { label: string; hint: string; act: () => void }[];
   onStandUp?: { feet: number; act: () => void };
   /** Offered only while they are holding somebody. */
   onReleaseGrapple?: () => void;
@@ -295,7 +295,7 @@ export function PlayCard({
           onGrab={onGrab}
           onEscapeGrapple={onEscapeGrapple}
           snare={snare}
-          cuts={cuts}
+          frees={frees}
           onStandUp={onStandUp}
           onReleaseGrapple={onReleaseGrapple}
           onHit={onHit}

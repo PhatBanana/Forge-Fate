@@ -452,6 +452,23 @@ describe('§209: a spider’s web, cut', () => {
   });
 });
 
+describe('§210: on fire', () => {
+  it('is put out by whoever is beside them, for an action', () => {
+    const start = fight('c0');
+    const on = activeEncounter(start).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.id;
+    const t = table(updateEncounter(start, { ...activeEncounter(start), afflictions: [{
+      id: 'a1', on, by: 'gone', label: 'Touch', conditions: [], save: { ability: 'con', dc: 0, spell: false },
+      passes: 0, fails: 0, harms: { dice: '1d10', type: 'fire', at: 'start' }, douse: 'anyone',
+    }] }));
+    expect(t.turn!.deeds).toContainEqual({ id: 'douse', label: 'Put out the fire', targets: [on] });
+    const out = done(t.act('c0', { type: 'deed', deed: 'douse', target: on }));
+    expect(out.lines).toEqual(['Basher puts out the fire on Ünwyn.']);
+    expect(activeEncounter(out.roster).afflictions).toBeUndefined();
+    expect(out.roster.entries[0].play.turn.action).toBe(true);
+    expect(table(out.roster).turn!.deeds.some((d) => d.id === 'douse')).toBe(false);
+  });
+});
+
 describe('grappling and shoving', () => {
   const wins = (): (() => number) => { let n = 0; return () => (n++ % 2 ? 0.05 : 0.95); };
   const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], target?: string, rng = wins()) =>

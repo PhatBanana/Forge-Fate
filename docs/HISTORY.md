@@ -11158,3 +11158,31 @@ foe to web does not weigh cover.
 Gates: `scratchpad/run209.mjs`, 2014 with the player on a phone and 2024 on a desktop: a spider run by the
 app webs Vex, who cuts through it from their own screen, then cuts Ash out from the DM's menu, and a guard
 hits with its spear.
+
+## 210. Harm that comes round
+
+A pit fiend's bite poisons, and the poison takes 6d6 at the start of each turn and lets nothing heal. §200
+put the poison on and left the rest to be read out.
+
+**The damage comes by itself now**, at the edge of the turn the block names: a pit fiend's bite, a vrock's
+spores, a 2014 chain devil's chain and a 2024 shambling mound's Engulf. It goes through resistances, asks
+a caster to hold their concentration, and stops when the poison or the grip does.
+
+**So does fire.** A fire elemental's touch and a magmin's set somebody alight, which is no condition in either
+edition, so they have a state of their own: burning. Nobody burns twice over. Putting it out takes an
+action and no roll, from a phone or the DM's menus. In 2014 a neighbour can do it. In 2024 it is a roll on
+the ground that leaves you prone, for 1d4 a turn and not the block's own dice. The 2024 number is the Rules
+Glossary's, which neither feed carries, so it was not checked against one.
+
+**Nothing heals somebody who can't regain hit points**: the pit fiend's poison, a bearded or a bone devil's,
+and a mummy's rot. It is held to in one place, after any change on the battle screen, so a potion, a
+spell and the DM's own Heal button all come to nothing and the log says why. Every effect on a creature
+has an "End it" beside it now, for holy water and a lesser restoration.
+
+Not done. A healer's phone still says how much they healed, and the log's next line that it did nothing.
+The paper sheet away from the battle does not hold to it. A 2014 mound's Engulf, a kraken's Swallow, a
+djinni's whirlwind and a rug of smothering are still read out, as is a hit point maximum that falls by the
+day.
+
+Gates: `scratchpad/run210.mjs`, 2014 with the player on a phone and 2024 on a desktop: lit, burned, put
+out from their own screen, and a cursed friend who does not heal until the DM ends it.

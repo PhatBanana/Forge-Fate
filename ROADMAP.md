@@ -185,14 +185,15 @@ checked in the code, not recalled.
   a hit and on a monster's save (§200), by hit points and on standing ground, and
   Fear's second save (§201), damage that comes later, Sculpt Spells, Empowered
   Evocation and legendary saves (§202), Shield, Uncanny Dodge and Parry (§204),
-  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206) and breathing (§207), breaking out of a Web, an Entangle or the Tentacles (§208), a spider's web shot, torn and cut (§209), and which cantrip Agonizing Blast is for (§198).
+  monsters' own spells and Counterspell from both sides (§205), "Run it" casting them (§206) and breathing (§207), breaking out of a Web, an Entangle or the Tentacles (§208), a spider's web shot, torn and cut (§209), poison and fire that come round each turn (§210), and which cantrip Agonizing Blast is for (§198).
 - `[ ]` **What those still leave to the table.** Each is a small one, and the section
   named says why it was left:
   - **Burning a web** with a fire spell, and the attacks that deal no damage and are not
     webs: a guardian naga's spittle, a lamia's touch, a roper's tendrils and a rug of
     smothering. **S**. §209.
-  - **Damage that comes round each turn** from a monster's poison, and healing lost
-    to it. **M**. §200.
+  - **Harm that comes round and is still read out**: a 2014 mound's Engulf, a kraken's
+    Swallow, a djinni's whirlwind, a rug of smothering, and hit point maximums that fall
+    by the day. **S**. §210.
   - **What a failed save does that is not a condition**: a halved speed, a penalty to
     AC, Hex's disadvantage on a check. **M**. §202.
   - **The 141 stat block abilities** that name a condition and are not read. Mostly

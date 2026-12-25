@@ -77,6 +77,8 @@ export const DEEDS = [
   'tear',
   // §209: somebody's web, cut for one swing.
   'cut',
+  // §210: a fire, theirs or a neighbour's.
+  'douse',
 ] as const;
 export type Deed = (typeof DEEDS)[number];
 

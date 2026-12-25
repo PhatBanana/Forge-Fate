@@ -1,4 +1,4 @@
-import { appendLog, placeCombatant } from './encounter';
+import { appendLog, distanceBetween, placeCombatant } from './encounter';
 import { setHidden, toggleMonsterCondition, setConditionSource, setMonsterTurnSlot } from './monsterInstance';
 import type { Affliction, Combatant, EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -420,6 +420,24 @@ export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng
   if (c.kind === 'monster') {
     return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));
   }
+  const entry = updated.entries.find((e) => e.id === c.rosterId);
+  return entry ? updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true)) : updated;
+}
+
+/** §210: the fires they could put out from here: their own, and in 2014 a neighbour's. */
+export const firesBy = (view: FightView, c: Combatant): { held: Combatant; fire: Affliction }[] =>
+  view.encounter.combatants.flatMap((held) => {
+    const fire = held.kind === c.kind && view.encounter.afflictions?.find((a) => a.on === held.id && a.douse);
+    if (!fire) return [];
+    const beside = c.at && held.at && fire.douse === 'anyone' && distanceBetween(c.at, held.at) <= 5;
+    return held.id === c.id || beside ? [{ held, fire }] : [];
+  });
+
+/** An action, and no roll. 2024's is a roll of another kind, on the ground. */
+export function douse(view: FightView, roster: Roster, c: Combatant, fire: Affliction): Roster {
+  const down = fire.douse === 'prone' ? knockProne(roster, c.id) : roster;
+  const updated = end(view, down, fire, fire.on === c.id ? 'put out' : `put out by ${combatantName(c, roster)}`);
+  if (c.kind === 'monster') return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));
   const entry = updated.entries.find((e) => e.id === c.rosterId);
   return entry ? updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true)) : updated;
 }

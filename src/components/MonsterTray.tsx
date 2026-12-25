@@ -57,7 +57,7 @@ export function MonsterCommandMenu({
   onGrab,
   onEscapeGrapple,
   snare,
-  cuts,
+  frees,
   onReleaseGrapple,
   onStance,
   moveSpent = false,
@@ -95,8 +95,8 @@ export function MonsterCommandMenu({
   onEscapeGrapple?: () => void;
   /** §208: what holds it that an action could tear it out of. */
   snare?: { label: string; act: () => void };
-  /** §209: webs in reach that could be cut. */
-  cuts?: { label: string; act: () => void }[];
+  /** §209: webs in reach that could be cut, and since §210 fires put out. */
+  frees?: { label: string; hint: string; act: () => void }[];
   /** Offered only while it is holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /**
@@ -289,7 +289,7 @@ export function MonsterCommandMenu({
             )}
           {snare &&
             item(`Break free of ${snare.label}`, snare.act, 'A check against the DC it gives. The action is spent either way')}
-          {cuts?.map(({ label, act }) => item(label, act, 'An attack on the web itself, with whatever does most to it'))}
+          {frees?.map(({ label, act, hint }) => item(label, act, hint))}
           {onReleaseGrapple &&
             item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
           {onStance &&

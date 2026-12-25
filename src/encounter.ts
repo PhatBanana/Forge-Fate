@@ -209,6 +209,10 @@ export interface Affliction {
   tear?: Tear;
   /** §209: or the web itself can be cut, and this is what is left of it. */
   web?: Web;
+  /** §210: damage at this edge of each of their turns, no healing, and a fire to put out. */
+  harms?: { dice: string; type: string; at: 'start' | 'end' };
+  noHeal?: true;
+  douse?: 'anyone' | 'prone';
   /** §200: what holds once it has worsened. */
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
   /** §200: over once, it cannot be done to them again. See `shaken`. */
@@ -398,7 +402,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.on === 'string' &&
       typeof a.by === 'string' &&
       present.has(a.on) &&
-      ((!!(a.rooted || a.noAction) && Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
+      ((!!(a.rooted || a.noAction || a.harms || a.noHeal) && Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.worsens === undefined || conditions(a.worsens)) &&
       !!a.save &&
       ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(a.save.ability) &&
@@ -410,12 +414,15 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       flag(a.repeatOutOfSight) &&
       oneOf(a.noAction, ['action', 'both']) &&
       oneOf(a.tear, ['str', 'athletics', 'either']) &&
+      oneOf(a.douse, ['anyone', 'prone']) &&
+      (a.harms === undefined ||
+        (typeof a.harms?.dice === 'string' && typeof a.harms.type === 'string' && ['start', 'end'].includes(a.harms.at))) &&
       (a.web === undefined ||
         (Number.isFinite(a.web?.ac) && Number.isFinite(a.web.hp) && a.web.hp > 0 &&
           [a.web.immune, a.web.vulnerable].every((x) => Array.isArray(x) && x.every((t) => typeof t === 'string')))) &&
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
-      [a.together, a.rooted, a.brittle, a.lasting, a.concentration].every(flag) &&
+      [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
       (a.clock === undefined ||
         (Number.isFinite(a.clock?.left) && ['start', 'end'].includes(a.clock.at)))

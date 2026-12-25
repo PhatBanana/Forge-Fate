@@ -70,7 +70,8 @@ export function landRider(
     verdict = ` ${save.text},`;
   }
   const held = afflict(seen, roster, target, { by, label, dc: dc ?? 0, spell, hold });
-  if (!held.landed.length) return roster;
+  // §210: a fire or a curse is no condition, and has landed all the same.
+  if (!held.landed.length && held.roster === roster) return roster;
   const does = landedAs(hold, held.landed);
   tell?.(`${name} — ${verdict ? 'fails the save, ' : ''}${does}.`);
   return say(held.roster, `${name} —${verdict} ${does}.`);

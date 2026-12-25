@@ -57,6 +57,15 @@ const add = (d: Draft, list: string) => {
   for (const id of list.toLowerCase().split(' and ')) if (!d.conditions.includes(id)) d.conditions.push(id);
 };
 
+/** §210: "takes 21 (6d6) poison damage at the start of each of its turns", and
+    whether anything can mend them meanwhile. */
+const goesOn = (m: RegExpExecArray, d: Draft) => {
+  const [, dice, type, at] = /takes \d+ \(([^)]*)\) ([a-z]+) damage at the (start|end) of each of its turns/i.exec(m[0]) ?? [];
+  if (dice) d.harms = { dice: dice.replace(/ /g, ''), type: type.toLowerCase(), at: at.toLowerCase() as 'start' | 'end' };
+  if (/can't regain hit points/i.test(m[0])) d.noHeal = true;
+};
+const mending = (source: string): Clause => clause(source, goesOn);
+
 /** A second condition that goes when the first does. */
 const hang = (d: Draft, id: string): boolean => {
   if (!d.conditions.length) return false;
@@ -215,9 +224,24 @@ const CLAUSES: Clause[] = [
     (m, d) => {
       if (!d.conditions.includes('grappled')) return false;
       if (/another target|other targets|only the grappled/i.test(m[0])) d.holds = 1;
+      goesOn(m, d);
       if (/restrained/i.test(m[0])) return hang(d, 'restrained');
     },
   ),
+  // §210: a shambling mound's Engulf. Carrying them along is the DM's.
+  clause("The target is pulled into the [a-z ]+?'s space and has the (Grappled) condition \\(escape DC (\\d+)\\)\\.", (m, d) => {
+    add(d, m[1]);
+    d.escape = Number(m[2]);
+  }),
+  clause(
+    `Until the grapple ends, the target has the (Blinded and Restrained) conditions, and it takes ${DAMAGE} at the start of each of its turns\\.`,
+    (m, d) => {
+      goesOn(m, d);
+      return hang(d, m[1]);
+    },
+  ),
+  skip('When the [a-z ]+? moves, the Grappled target moves with it, costing it no extra movement\\.'),
+  clause('The [a-z ]+? can have only one creature Grappled by this action at a time\\.', (_, d) => void (d.holds = 1)),
   clause(
     "While Grappled, the target has the Restrained condition(?: and can't be targeted by the [a-z]+'s Tail)?\\.",
     (_, d) => d.conditions.includes('grappled') && hang(d, 'restrained'),
@@ -247,16 +271,36 @@ const CLAUSES: Clause[] = [
   clause('Until this poison ends, the target is (unconscious|paralyzed)\\.', (m, d) => hang(d, m[1])),
   clause(
     `While Poisoned, the target can't regain Hit Points and takes ${DAMAGE} at the start of each of its turns, and it repeats the save ${TURNS}, ending the effect on itself on a success\\.`,
-    repeats,
+    (m, d) => {
+      goesOn(m, d);
+      repeats(m, d);
+    },
   ),
-  skip(`While (?:Poisoned|poisoned in this way), the target can't regain Hit Points(?:, and it takes ${DAMAGE} at the start of each of its turns)?\\.`),
-  skip("Until this poison ends, the target can't regain Hit Points\\."),
-  skip(`(?:While poisoned in this way, a target|While Poisoned, the target) takes ${DAMAGE} at the start of each of its turns\\.`),
+  mending(`While (?:Poisoned|poisoned in this way), the target can't regain Hit Points(?:, and it takes ${DAMAGE} at the start of each of its turns)?\\.`),
+  mending("Until this poison ends, the target can't regain Hit Points\\."),
+  mending(`(?:While poisoned in this way, a target|While Poisoned, the target) takes ${DAMAGE} at the start of each of its turns\\.`),
   skip('Emptying a (?:vial|flask) of holy water on the target (?:also )?ends the effect(?: on it| early)?\\.'),
   skip("While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions\\."),
   skip('The poison lasts until it is removed by the lesser restoration spell or similar magic\\.'),
   skip('Another creature can use an action to shake the target awake\\.'),
   skip('While Deafened, the target also has Disadvantage on ability checks and attack rolls\\.'),
+
+  // ---- §210: on fire, and cursed
+  clause('If the target is a creature or a flammable object, it ignites\\.', (_, d) => void (d.douse = 'anyone')),
+  mending(`Until a (?:creature|target) takes an action to douse the fire, the target takes ${DAMAGE} at the (?:start|end) of each of its turns\\.`),
+  // The Rules Glossary has what burning is: 1d4 at the start of a turn, and an
+  // action spent rolling on the ground.
+  clause("If the target is a creature or a flammable object(?: that isn't being worn or carried)?, it starts burning\\.", (_, d) => {
+    d.douse = 'prone';
+    d.harms = { dice: '1d4', type: 'fire', at: 'start' };
+  }),
+  clause('it must succeed on a DC (\\d+) (Constitution) saving throw or be cursed with mummy rot\\.', (m, d) => save(d, m[1], m[2])),
+  mending("The cursed target can't regain hit points, and its hit point maximum decreases by [^.]* every 24 hours that elapse\\."),
+  skip("If the curse reduces the target's hit point maximum to 0, the target dies, and its body turns to dust\\."),
+  skip('The curse lasts until removed by the remove curse spell or other magic\\.'),
+  skip('it is cursed\\.'),
+  mending("While cursed, the target can't regain Hit Points, [^.]* every 24 hours that elapse\\."),
+  skip('A creature dies and turns to dust if reduced to 0 Hit Points by this attack\\.'),
 
   // ---- charm
   clause(
@@ -315,7 +359,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return d.conditions.length > 0;
+  return d.conditions.length > 0 || !!d.harms || !!d.noHeal;
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */

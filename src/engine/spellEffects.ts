@@ -116,6 +116,13 @@ export interface SpellHold extends Inflicts {
   tearDc?: number;
   /** §209: what holds them can be destroyed, and this is what it takes. */
   web?: Web;
+  /** §210: what it goes on doing at this edge of each of their turns. */
+  harms?: { dice: string; type: string; at: 'start' | 'end' };
+  /** §210: no hit points come back while it lasts. */
+  noHeal?: true;
+  /** §210: on fire, and an action puts it out: anybody's in 2014, and in 2024
+      their own, on the ground. */
+  douse?: 'anyone' | 'prone';
   /** Once saved against, or once it is over, this one cannot do it to them again. */
   once?: 'saved' | 'over';
   /** What holds once it has worsened. */
