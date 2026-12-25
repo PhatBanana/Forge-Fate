@@ -230,8 +230,17 @@ export function payForCast(
  * took hold, so there is nothing to concentrate on. `slotBack` is 5.2's: "the
  * slot isn't expended".
  */
-export const wastedCast = (before: PlayState, paid: PlayState, spell: Spell, slotBack: boolean): PlayState => ({
-  ...paid,
-  ...(slotBack ? { slotsSpent: before.slotsSpent, pactSpent: before.pactSpent } : {}),
+export const wastedCast = (before: PlayState, paid: PlayState, spell: Spell, slotBack: boolean, now = paid): PlayState => ({
+  ...now,
+  ...(slotBack ? slotGivenBack(before, paid, now) : {}),
   ...(spell.concentration ? { concentratingOn: undefined } : {}),
+});
+
+/** §214: only what this casting took. A Counterspell of theirs, cast to save it,
+    may have spent another slot since. */
+const slotGivenBack = (before: PlayState, paid: PlayState, now: PlayState) => ({
+  slotsSpent: now.slotsSpent === paid.slotsSpent
+    ? before.slotsSpent
+    : now.slotsSpent.map((spent, i) => (spent ?? 0) - ((paid.slotsSpent[i] ?? 0) - (before.slotsSpent[i] ?? 0))),
+  pactSpent: now.pactSpent - (paid.pactSpent - before.pactSpent),
 });

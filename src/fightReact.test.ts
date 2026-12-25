@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter, placeCombatant, refreshMonster } from './encounter';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, refreshMonster } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { Combatant, MonsterCombatant } from './encounter';
@@ -9,7 +9,8 @@ import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { arrive } from './fightSpells';
-import { castPlanned } from './fightMonsterCast';
+import { castPlanned, payMonsterCast } from './fightMonsterCast';
+import { takeAct } from './seatActs';
 import { rebukes } from './fightRebuke';
 import { readQuestions } from './seatReactions';
 import { Unanswered } from './fightReact';
@@ -643,5 +644,161 @@ describe.each(['2014', '2024'] as const)('Hellish Rebuke (%s)', (ruleset) => {
     const question = { id: 'q', rosterId: 'c0', when: 'hurt', who: 'Ogre', with: 'Hellish Rebuke', choices: [{ id, label: 'Hellish Rebuke, pact slot, level 1' }] };
     expect(readQuestions([question])).toEqual([question]);
     expect(readQuestions([{ ...question, choices: undefined }])).toEqual([]);
+  });
+});
+
+/** §214. Two who can counter, against a mage who can counter back. */
+const counterer = (ruleset: Ruleset, name: string, spellIds = ['counterspell', 'fireball', 'magic-missile']): Build => {
+  const build = buildOf({
+    name, ruleset, classes: [{ classId: 'sorcerer', level: 9 }], spellIds,
+    baseScores: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 16 },
+  });
+  return { ...build, weapons: { ...build.weapons, mainHandId: 'dagger', offHandId: undefined }, defenses: { ...build.defenses, shield: false } };
+};
+
+describe.each(['2014', '2024'] as const)('countering a Counterspell (%s)', (ruleset) => {
+  const field = (react: StrikeContext['react']) =>
+    ({ sight: { dungeon, terrain: {}, elevation: {} }, litAt: () => 'bright' as const, houseRules: DEFAULT_HOUSE_RULES, react });
+  /** The party first, then the mages, and it is the first of the party's turn. */
+  const against = (builds: Build[], mages = 1): Roster => {
+    let enc = emptyEncounter();
+    builds.forEach((_, i) => (enc = addCharacter(enc, `c${i}`, { initiative: 30 - i })));
+    for (let i = 0; i < mages; i++) enc = addMonster(enc, fixtureMonster('mage'), { rng: () => 0.5 });
+    enc.combatants.forEach((c, i) => {
+      enc = placeCombatant(enc, c.id, c.kind === 'character' ? { x: 2, y: 2 + i } : { x: 6, y: 2 + i - builds.length });
+    });
+    return updateEncounter(rosterOf(...builds), nextTurn(enc).encounter);
+  };
+  const vex = () => counterer(ruleset, 'Vex');
+  const mages = (roster: Roster) => activeEncounter(roster).combatants.filter((c): c is MonsterCombatant => c.kind === 'monster');
+  /** Whoever is asked takes their first way, unless told how to answer. */
+  const asking = (how: (who: string, spell: string, choices: Choice[]) => string | null = (_who, _spell, choices) => choices[0].id) => {
+    const asked: string[] = [];
+    const react: StrikeContext['react'] = (who, blow, choices) => {
+      const name = who.kind === 'character' ? who.rosterId : who.label;
+      asked.push(`${name}: ${blow.label}`);
+      return how(name, blow.label, choices);
+    };
+    return { asked, react };
+  };
+  const mageCasts = (roster: Roster, react: StrikeContext['react'], rng: () => number, spellId = 'fireball') => {
+    const ability = castersOf(fixtureMonster('mage'), ruleset)[0].ability.name;
+    return payMonsterCast(viewOf(roster, ruleset), roster, { id: mages(roster)[0].id, ability, spellId, slot: 'actionSpent' }, field(react), rng)!;
+  };
+
+  it('lets whoever is casting stop the Counterspell, and their spell stands', () => {
+    const { asked, react } = asking();
+    const { roster, stopped } = mageCasts(against([vex()]), react, () => 0);
+    expect(asked).toEqual(['c0: Fireball', 'Mage: Counterspell']);
+    expect(stopped).toBe(false);
+    expect(mages(roster)[0]).toMatchObject({ reactionSpent: true, usesSpent: { '3rd-level slots': 2 } });
+    expect(roster.entries[0].play.turn.reaction).toBe(true);
+    // 5.2 gives the slot of a stopped casting back, and 5.1 does not.
+    expect(roster.entries[0].play.slotsSpent[2] ?? 0).toBe(ruleset === '2014' ? 1 : 0);
+  });
+
+  it('asks a friend of the caster too, and nobody about the answer to the answer', () => {
+    const { asked, react } = asking((who, spell, choices) => (who === 'Mage A' ? null : spell === 'Fireball' && who === 'c1' ? null : choices[0].id));
+    const { roster, stopped } = mageCasts(against([vex(), counterer(ruleset, 'Ally')], 2), react, () => 0);
+    // The friend of the party's is asked about the Fireball once Vex's has failed, and never about the mage's Counterspell.
+    expect(asked).toEqual(['c0: Fireball', 'Mage A: Counterspell', 'Mage B: Counterspell', 'c1: Fireball']);
+    expect(stopped).toBe(false);
+    expect(mages(roster)[0]).toMatchObject({ usesSpent: { '3rd-level slots': 1 } });
+    expect(mages(roster)[1]).toMatchObject({ reactionSpent: true, usesSpent: { '3rd-level slots': 1 } });
+  });
+
+  it('leaves the first Counterspell standing when it is let go', () => {
+    const { asked, react } = asking((who, _spell, choices) => (who === 'Mage' ? null : choices[0].id));
+    const { roster, stopped } = mageCasts(against([vex()]), react, () => 0);
+    expect(asked).toEqual(['c0: Fireball', 'Mage: Counterspell']);
+    expect(stopped).toBe(true);
+    expect(mages(roster)[0].reactionSpent).not.toBe(true);
+    expect(mages(roster)[0].usesSpent).toEqual({ '3rd-level slots': 1 });
+  });
+
+  it('is not asked of somebody whose reaction is gone', () => {
+    const roster = against([vex()]);
+    const enc = activeEncounter(roster);
+    const spent = updateEncounter(roster, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, reactionSpent: true } : c)) });
+    const { asked, react } = asking();
+    expect(mageCasts(spent, react, () => 0).stopped).toBe(true);
+    expect(asked).toEqual(['c0: Fireball']);
+  });
+
+  it('can fail to stop it, by the edition’s own roll', () => {
+    // 5.1: a 3rd-level slot against a 5th needs 15, and the mage is +3. 5.2: Vex saves against DC 14 at +6.
+    const run = (face: number) => {
+      const { react } = asking((who, _spell, choices) => (who === 'c0' ? choices.at(-1)!.id : choices[0].id));
+      // The save 5.2 then asks of the mage is a 1.
+      return mageCasts(against([vex()]), react, dice([face, 20], [1, 20]), ruleset === '2014' ? 'cone-of-cold' : 'fireball');
+    };
+    const failed = run(ruleset === '2014' ? 11 : 20);
+    expect(failed.stopped).toBe(true);
+    expect(mages(failed.roster)[0].reactionSpent).toBe(true);
+    expect(run(ruleset === '2014' ? 12 : 1).stopped).toBe(false);
+  });
+
+  it('waits for both answers, and the replay meets the same dice with nothing spent twice', () => {
+    const rolls: number[] = [];
+    const roster = against([vex()]);
+    const answers: string[] = [];
+    const go = () => taped(rolls, () => {
+      let next = 0;
+      return mageCasts(roster, (who, blow, choices) => {
+        if (next < answers.length) return answers[next++];
+        throw new Unanswered(who, blow, choices);
+      }, defaultRng);
+    });
+    const asked = () => {
+      try {
+        go();
+      } catch (stop) {
+        return (stop as Unanswered).blow;
+      }
+    };
+    expect(asked()).toMatchObject({ by: 'Mage', label: 'Fireball' });
+    answers.push('counterspell-slot-3');
+    expect(asked()).toEqual({ by: 'Vex', label: 'Counterspell', level: 3 });
+    answers.push('counterspell-3');
+    const done = go();
+    const length = rolls.length;
+    const again = go();
+    expect(rolls).toHaveLength(length);
+    const said = (r: Roster) => activeEncounter(r).log!.map((l) => l.text);
+    expect(said(again.roster)).toEqual(said(done.roster));
+    expect(mages(again.roster)[0].usesSpent).toEqual({ '3rd-level slots': 2 });
+  });
+
+  it('keeps the slot spent on the answer when another stops the spell after all', () => {
+    const roster = against([vex()], 2);
+    const { asked, react } = asking();
+    const done = takeAct(
+      viewOf(roster, ruleset),
+      { ...field(react), visible: null },
+      { rosterId: 'c0', act: { type: 'cast', spellId: 'magic-missile', slot: 1, targets: Array<string>(3).fill(mages(roster)[0].id) } },
+      () => 0,
+    );
+    if ('why' in done) throw new Error(done.why);
+    // Vex has answered the first mage's, so has nothing left for the second's.
+    expect(asked).toEqual(['Mage A: Magic Missile', 'c0: Counterspell', 'Mage B: Magic Missile']);
+    const { play } = done.roster.entries[0];
+    expect(play.slotsSpent[0] ?? 0).toBe(ruleset === '2014' ? 1 : 0);
+    expect(play.slotsSpent[2]).toBe(1);
+    expect(play.turn).toMatchObject({ action: true, reaction: true });
+    expect(mages(done.roster).map((m) => m.hp)).toEqual(mages(roster).map((m) => m.hp));
+  });
+
+  it('can save a Hellish Rebuke that was countered', () => {
+    const roster = against([warlock(ruleset), counterer(ruleset, 'Ally', ['counterspell'])]);
+    const [mage] = mages(roster);
+    const { asked, react } = asking();
+    const v = viewOf(roster, ruleset);
+    // Hit, the claw's die, then the fire's two and the mage's save.
+    const next = strikesInto(v, field(react), roster, { name: 'Mage', id: mage.id }, [claw()], charOf(v, 'c0'), undefined,
+      dice(...(ruleset === '2014' ? [[15, 20], [5, 8]] : [[15, 20], [5, 8], [1, 20]]) as [number, number][], [7, 10], [8, 10], [2, 20]));
+    expect(asked).toEqual(['c0: Hellish Rebuke', 'Mage: Hellish Rebuke', 'c1: Counterspell']);
+    expect(mages(next)[0].hp).toBe(mage.hp - 15);
+    expect(next.entries[0].play.pactSpent).toBe(1);
+    expect(next.entries[1].play.turn.reaction).toBe(true);
   });
 });

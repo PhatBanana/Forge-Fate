@@ -43,6 +43,8 @@ const cast = (roster: Roster, by: 'mage' | 'Vex', level: number, answer: (choice
     {
       sight: { dungeon, terrain: {}, elevation: {} }, litAt: () => 'bright', houseRules: DEFAULT_HOUSE_RULES,
       react: (_c, blow, choices) => {
+        // §214: the answer to the answer is let go here, and asked about in fightReact.test.ts.
+        if (blow.label === 'Counterspell') return null;
         asked.push({ blow, choices });
         return answer(choices);
       },

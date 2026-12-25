@@ -2654,7 +2654,7 @@ export function TableTab({
     );
     if (stopped) {
       const { play } = next.entries.find((e) => e.id === entry.id)!;
-      onChange(updatePlay(next, entry.id, wastedCast(entry.play, play, spell, stopped === '2024')));
+      onChange(updatePlay(next, entry.id, wastedCast(entry.play, paid.play, spell, stopped === '2024', play)));
       return;
     }
     const casting = castingOf(ctx, entry.play, spell, pay?.level ?? spell.level);

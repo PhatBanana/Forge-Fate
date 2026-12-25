@@ -406,8 +406,8 @@ function castInto(
   const paid = payInto(view, { ctx, entry, who: combatantName(me, view.roster) }, spell, way, rng);
   const { roster, stopped } = counters(now(view, paid), paid, { caster: me, spell, level: way.slot === 0 ? 0 : way.level }, field, rng, tell);
   if (!stopped) return { roster };
-  const { play } = roster.entries.find((e) => e.id === entry.id)!;
-  return { roster: updatePlay(roster, entry.id, wastedCast(entry.play, play, spell, stopped === '2024')), stopped: true };
+  const playIn = (r: Roster) => r.entries.find((e) => e.id === entry.id)!.play;
+  return { roster: updatePlay(roster, entry.id, wastedCast(entry.play, playIn(paid), spell, stopped === '2024', playIn(roster))), stopped: true };
 }
 
 /** Paid for first and settled, as it is off the menu: a concentration given up

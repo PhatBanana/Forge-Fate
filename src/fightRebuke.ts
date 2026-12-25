@@ -90,7 +90,8 @@ function rebuke(
   const countered = counters(view, out, { caster: c, spell, level: way.level }, field, rng, tell);
   out = countered.roster;
   if (countered.stopped) {
-    return updatePlay(out, entry.id, wastedCast(entry.play, paid.play, spell, countered.stopped === '2024'));
+    const { play } = out.entries.find((e) => e.id === entry.id)!;
+    return updatePlay(out, entry.id, wastedCast(entry.play, paid.play, spell, countered.stopped === '2024', play));
   }
   const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
   if (effect.kind !== 'save') return out;

@@ -427,6 +427,9 @@ describe('§205: a spell that waits for an answer', () => {
       choices: [{ id: 'counterspell-slot-3', label: 'Counterspell, level 3 slot' }],
     }]);
     expect(await reply(t, 'counterspell-slot-3')).toBeUndefined();
+    // §214: the mage may stop that in turn, and the DM is asked for it.
+    await vi.waitFor(() => expect(prompt()!.textContent).toMatch(/casting Counterspell/));
+    fireEvent.click(within(prompt()!).getByRole('button', { name: /let/i }));
     await vi.waitFor(() => expect(t.log()).toMatch(/Mage’s Fireball fails/));
     expect(t.goblin()).toMatchObject({ actionSpent: true, usesSpent: { '3rd-level slots': 1 } });
     expect(t.play(0)).toMatchObject({ slotsSpent: expect.arrayContaining([1]), turn: { reaction: true } });
@@ -463,6 +466,9 @@ describe('§205: a spell that waits for an answer', () => {
     expect(t.play(0).turn.action).toBe(false);
     expect(prompt()!.textContent).toMatch(/Hold Person/);
     fireEvent.click(within(prompt()!).getByRole('button', { name: /^Counterspell, level 3, 3 left/ }));
+    // §214: and the one casting is asked to stop that, on their phone.
+    expect(t.asks()).toMatchObject([{ when: 'casts', who: 'Mage', with: 'Counterspell' }]);
+    await reply(t);
     expect(t.log()).toMatch(/Mage casts Counterspell on .*Hold Person/);
     expect(t.goblin()).toMatchObject({ reactionSpent: true, conditions: [] });
     expect(t.play(0).slotsSpent[1]).toBe(1);
@@ -478,6 +484,8 @@ describe('§205: a spell that waits for an answer', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     await t.act('c0', { type: 'cast', spellId: 'hold-person', slot: 4, targets: [mage] }, turnKeyOf(t.enc()));
     fireEvent.click(within(prompt()!).getByRole('button', { name: /^Counterspell, level 3/ }));
+    // §214: with a Counterspell of their own to answer it, which they keep.
+    await reply(t);
     const said = t.view()!.board.told!.lines.join(' / ');
     expect(said).toMatch(/It is not enough/);
     expect(said).toMatch(/paralyzed/i);

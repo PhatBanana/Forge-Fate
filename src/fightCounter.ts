@@ -2,7 +2,7 @@ import { appendLog } from './encounter';
 import type { Combatant } from './encounter';
 import { distanceBetween } from './encounter';
 import { spendMonsterReaction, spendMonsterUse, usesLeft } from './monsterInstance';
-import { blocksOn, payForCast, spellsFor, waysToPay } from './casting';
+import { blocksOn, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import type { Payment } from './casting';
 import { sourceForSpell } from './engine/spellcasting';
 import { rollD20 } from './engine/dice';
@@ -27,6 +27,9 @@ import type { StrikeContext } from './fightStrike';
  * check against 10 + its level. SRD 5.2: whoever is casting makes a Constitution
  * save, and on a failure the spell is lost with the action but not the slot.
  * Which of the two is asked of whoever does the countering.
+ *
+ * §214: a Counterspell is a spell being cast too, so the other side may stop it
+ * in turn. One level deep: nobody is asked about the answer to the answer.
  */
 const REACH = 60;
 
@@ -37,6 +40,7 @@ interface Counter {
   /** For 5.1's check, and 5.2's save. */
   mod: number;
   dc: number;
+  spell: Spell;
   pay: (roster: Roster) => Roster;
 }
 
@@ -76,6 +80,7 @@ function countersOf(view: FightView, roster: Roster, c: Combatant, level: number
       slotLevel: slot,
       mod: caster.mod,
       dc: caster.dc ?? 10,
+      spell: own.spell,
       pay: (r) => {
         const enc = spendMonsterReaction(activeEncounter(r), c.id);
         return updateEncounter(r, uses ? spendMonsterUse(enc, c.id, uses.key) : enc);
@@ -96,6 +101,7 @@ function countersOf(view: FightView, roster: Roster, c: Combatant, level: number
     slotLevel: pay.level,
     mod: source.mod + (abjurer ? ctx.proficiency : 0),
     dc: source.saveDc,
+    spell,
     pay: (r) => updatePlay(r, entry.id, payForCast(ctx, r.entries.find((e) => e.id === entry.id)!.play, spell, pay).play),
   }));
 }
@@ -140,6 +146,7 @@ export function counters(
   field: StrikeContext,
   rng: Rng,
   tell?: (line: string) => void,
+  answering = false,
 ): { roster: Roster; stopped?: Ruleset } {
   const { react } = field;
   if (!react || cast.level === 0) return { roster };
@@ -159,11 +166,26 @@ export function counters(
       tell?.(plain);
       field.reacted?.(plain);
     };
+    const before = out;
     out = way.pay(out);
+    const paid = out;
     heard(
       `${name} casts Counterspell on ${by}’s ${spell.name}.`,
       `${shows(view, out, c, field) ? name : 'Something'} casts Counterspell on ${by}’s ${spell.name}.`,
     );
+    if (!answering) {
+      const back = counters(view, out, { caster: c, spell: way.spell, level: way.slotLevel }, field, rng, tell, true);
+      out = back.roster;
+      if (back.stopped) {
+        // §214: 5.2 gives the slot back here too. A stat block's use stays spent, as for any spell of its own.
+        // Only the other side has spent anything since, so theirs is still as it was paid.
+        if (c.kind === 'character') {
+          const playIn = (r: Roster) => r.entries.find((e) => e.id === c.rosterId)!.play;
+          out = updatePlay(out, c.rosterId, wastedCast(playIn(before), playIn(paid), way.spell, back.stopped === '2024'));
+        }
+        continue;
+      }
+    }
     let stopped = true;
     if (edition === '2014' && level > way.slotLevel) {
       const check = rollD20(way.mod, 'normal', rng).total;

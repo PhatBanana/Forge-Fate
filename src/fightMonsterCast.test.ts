@@ -183,7 +183,8 @@ describe('the plan, done', () => {
     const counter = { ...wizard(), classes: [{ classId: 'sorcerer' as const, level: 9 }], spellIds: ['counterspell'], preparedIds: [], weapons: { magicBonus: {} }, defenses: { ...wizard().defenses, shield: false } };
     const watched = { ...r, entries: r.entries.map((e, i) => (i ? e : { ...e, build: counter })) };
     expect(() => run(watched, () => 0.5, { react: (...a: ConstructorParameters<typeof Unanswered>) => { throw new Unanswered(...a); } })).toThrow(Unanswered);
-    const stopped = run(watched, () => 0.99, { react: (_c: unknown, _b: unknown, choices: { id: string }[]) => choices.at(-1)!.id })!;
+    // §214: the mage is asked to stop that in turn, and lets it go.
+    const stopped = run(watched, () => 0.99, { react: (_c: unknown, b: { label: string }, choices: { id: string }[]) => (b.label === 'Counterspell' ? null : choices.at(-1)!.id) })!;
     expect(stopped.entries[0].play.currentHp).toBeNull();
     expect(mage(stopped).usesSpent).toEqual({ '5th-level slots': 1 });
   });
