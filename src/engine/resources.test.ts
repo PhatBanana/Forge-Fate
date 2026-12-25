@@ -248,3 +248,32 @@ describe('recharge', () => {
 });
 
 export type { ClassId };
+
+describe('§212: Natural Recovery, the Circle of the Land’s slots back', () => {
+  const druid = (ruleset: Ruleset, level: number, subclassId: string | undefined = 'land') =>
+    find(held([{ classId: 'druid', level, subclassId }], { ruleset }), 'natural-recovery');
+
+  it.each([['2014', 2], ['2024', 6]] as const)('arrives in %s at Druid %i, once a long rest', (ruleset, level) => {
+    expect(druid(ruleset, level - 1)).toBeUndefined();
+    const row = druid(ruleset, level)!;
+    expect(row.max).toBe(1);
+    expect(rechargeFor(row)).toBe('long');
+  });
+
+  it.each(['2014', '2024'] as const)('gives back half the Druid level rounded up in %s', (ruleset) => {
+    expect(druid(ruleset, 7)!.detail).toBe('4 levels of slots');
+    expect(druid(ruleset, 12)!.detail).toBe('6 levels of slots');
+  });
+
+  it.each(['2014', '2024'] as const)('is the Land circle’s alone, counted in Druid levels, in %s', (ruleset) => {
+    expect(druid(ruleset, 10, 'moon')).toBeUndefined();
+    expect(find(held([{ classId: 'druid', level: 10 }], { ruleset }), 'natural-recovery')).toBeUndefined();
+    const split = held([{ classId: 'wizard', level: 9 }, { classId: 'druid', level: 7, subclassId: 'land' }], { ruleset });
+    expect(find(split, 'natural-recovery')!.detail).toBe('4 levels of slots');
+  });
+
+  it.each(['2014', '2024'] as const)('is not handed back by a short rest in %s', (ruleset) => {
+    const list = held([{ classId: 'druid', level: 8, subclassId: 'land' }], { ruleset });
+    expect(restoredKeys(list, 'short')).not.toContain('druid:natural-recovery');
+  });
+});

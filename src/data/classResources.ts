@@ -95,6 +95,8 @@ export interface ClassResource {
   /** The level the feature arrives. */
   minLevel: number;
   rulesets?: Ruleset[];
+  /** §212: only the class's holders of this subclass get it. */
+  subclass?: string;
   /**
    * What 2024 changed, in the same shape `weapons.ts` and `feats.ts` use. The
    * base row holds the 2014 values and this holds the revision, so a resource
@@ -240,6 +242,20 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       minLevel: 20,
       rulesets: IN_2024,
       note: "Turn uses of Wild Shape into one spell slot, two levels for each use.",
+    },
+    /* §212: the slot half of Natural Recovery, tracked the way Arcane Recovery
+       is. 2024's free Circle casting is a separate use and is not counted. */
+    {
+      id: 'natural-recovery',
+      name: 'Natural Recovery',
+      subclass: 'land',
+      max: steps([2, 1]),
+      in2024: { max: steps([6, 1]), minLevel: 6 },
+      recharge: 'long',
+      display: 'pips',
+      minLevel: 2,
+      detail: (level) => `${Math.ceil(level / 2)} levels of slots`,
+      note: 'Once per long rest, on a short rest, recover slots totalling half your Druid level rounded up, none of 6th level or higher. Restore them in the slot tracker above.',
     },
   ],
 

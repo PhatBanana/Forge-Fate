@@ -64,6 +64,7 @@ export function heldResources(
     const classLevel = slice.entry.level;
     for (const resource of resourcesForClass(slice.klass.id, ruleset)) {
       if (classLevel < resource.minLevel) continue;
+      if (resource.subclass && resource.subclass !== slice.subclass?.id) continue;
       const max = resolveMax(resource.max, classLevel, mods);
       // A Bard with Charisma 8 has a negative modifier; the floor already
       // handles it, but a resource that resolves to nothing is not worth a row.
