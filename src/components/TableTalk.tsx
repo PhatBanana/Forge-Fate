@@ -5,6 +5,8 @@ import { placeName } from '../engine/storeys';
 import type { Mood } from '../ambience';
 import { CHAT_LIMIT, DICE, MAX_DICE, MAX_MODIFIER, rollName, showsLine } from '../tableTalk';
 import type { ChatLine, TableRoll } from '../tableTalk';
+import { clearStretch } from '../diceLanding';
+import { diceOf } from '../diceThrow';
 import { DiceTumble } from './DiceTumble';
 import { useReducedMotion } from './useReducedMotion';
 import type { TableTalkHandle } from './useTableTalk';
@@ -228,10 +230,18 @@ export function TableTalk({
   );
 }
 
+/** §217: whether the 3D board is up and throwing them, so the card need not. */
+function boardThrows(): boolean {
+  const board = document.querySelector('.board3d[data-ready]');
+  return !!board && !!clearStretch(board);
+}
+
 /** One roll, tumbling, and then its total. */
 function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; onClose: () => void }) {
   const still = useReducedMotion();
   const [settled, setSettled] = useState(still);
+  const [onBoard] = useState(boardThrows);
+  const { more } = diceOf(roll);
   useEffect(() => {
     const land = setTimeout(() => setSettled(true), still ? 0 : 1200);
     const away = setTimeout(onClose, CARD_MS);
@@ -247,7 +257,8 @@ function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; o
         <b>{roll.by}</b> rolls {rollName(roll)}
         {roll.secret && <i> in secret</i>}
       </p>
-      <DiceTumble roll={roll} still={still} />
+      {!onBoard && <DiceTumble roll={roll} still={still} />}
+      {onBoard && more > 0 && <p className="talk-more">and {more} more dice</p>}
       {/* An open log says it already. */}
       <p className="talk-total" role={aloud ? 'status' : undefined}>
         {settled && (

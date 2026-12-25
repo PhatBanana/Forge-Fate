@@ -305,6 +305,7 @@ export function SeatBoard({
     focus: token?.at ?? null,
     onPaint: canWalk || inHand || pointer.armed ? choose : undefined,
     pings: talk?.pings,
+    dice: talk?.lastRoll,
     pointing: pointer.armed,
     onPoint: talk && pointer.point,
     // A press on a token is the token's, and never reaches the ground under it.

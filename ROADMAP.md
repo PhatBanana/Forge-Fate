@@ -28,8 +28,9 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **Dice you can see roll.** Rolls are shared (§172) as numbers and shapes.
-  There are no 3D dice. **M**
+- `[ ]` **Fight rolls as dice.** Table dice are thrown across the 3D board (§217).
+  Attacks, saves and a player's own sheet rolls are still only words. A monster's
+  dice must stay on the DM's screen. **S**
 - `[ ]` **Sight for each player.** The fog is lifted for the whole party at once. Each
   character's own view is worked out and sent to the phones already (§170), but
   everybody shares one explored map. **M**

@@ -98,8 +98,10 @@ function trapezohedron(): Face[] {
     const point: Vec = [0, 0, k % 2 ? -apex : apex];
     const corners = [point, ring[k], ring[(k + 1) % 10], ring[(k + 2) % 10]];
     const flat = cross(sub(corners[2], corners[0]), sub(corners[3], corners[1]));
-    const outward = dot(flat, corners[2]) < 0 ? scale(flat, -1) : flat;
-    return faceOf(corners, outward, 'corner');
+    // §217: ringed the same way round as every other solid's, or a renderer
+    // takes the outside of the face for its inside.
+    if (dot(flat, corners[2]) < 0) return faceOf([point, ...corners.slice(1).reverse()], scale(flat, -1), 'corner');
+    return faceOf(corners, flat, 'corner');
   });
 }
 

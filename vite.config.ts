@@ -122,6 +122,12 @@ export default defineConfig({
     // `@vitest-environment jsdom` docblock.
     environment: 'node',
     /*
+      §217: a whole battle clicked through in jsdom takes two or three seconds
+      here and over five on GitHub's machine when it is busy. At the default
+      limit of five, §216 passed every check at home and never deployed.
+    */
+    testTimeout: 30000,
+    /*
       §117: `relay/` is tested too. It is shipped code with a property
       worth asserting - many tables on one relay, none of them hearing
       each other - and a test that only runs when somebody remembers to

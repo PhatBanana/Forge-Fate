@@ -25,7 +25,8 @@ describe('the dice', () => {
         const after = face.corners[(i + 2) % face.corners.length];
         return Math.sign(dot(cross(sub(next, corner), sub(after, next)), face.normal));
       });
-      expect(new Set(turns).size).toBe(1);
+      // All counter-clockwise from outside: §217's board draws only that side.
+      expect(new Set(turns)).toEqual(new Set([1]));
     }
     // No two faces look the same way.
     const looks = new Set(faces.map((f) => unit(f.normal).map((v) => v.toFixed(3)).join()));

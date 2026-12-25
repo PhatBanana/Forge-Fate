@@ -21,6 +21,8 @@ import type { Surface } from './textures';
 import { beastFigure, figureHeight, heroFigure } from './figures';
 import { dropLabel, fitLabel, label } from './labels';
 import type { LabelLine } from './labels';
+import { DiceTray } from './dice';
+import { clearStretch } from '../diceLanding';
 
 /**
  * §171: the 3D board itself: ground, light, miniatures and everything drawn
@@ -126,6 +128,9 @@ export class World {
   private words: Sprite[] = [];
   private pings = new Map<string, Pointing>();
   private minis = new Map<string, Mini>();
+  private tray = new DiceTray();
+  /** The last roll heard of, and the part of the board it was thrown on. */
+  private rolled: { id?: string; on: ReturnType<typeof clearStretch> } = { on: null };
   private surfaces = new Map<string, MeshStandardMaterial>();
   private flats = new Map<string, MeshBasicMaterial>();
   private solids = new Map<string, BufferGeometry>();
@@ -135,6 +140,7 @@ export class World {
   private props: WorldProps | null = null;
   private orbit: Orbit = { x: 0, z: 0, yaw: 0, pitch: 1, dist: 30 };
   private high = 1;
+  private wide = 1;
   ground: Ground | null = null;
 
   /** Something the props do not carry arrived, a portrait: draw again. */
@@ -159,6 +165,7 @@ export class World {
 
   resize(w: number, h: number, ratio: number) {
     this.high = h;
+    this.wide = w;
     // A phone's three-times screen costs nine times the pixels for nothing
     // anybody can see on a board.
     this.renderer.setPixelRatio(Math.min(2, ratio));
@@ -230,6 +237,10 @@ export class World {
   }
 
   update(props: WorldProps, now: number) {
+    if (props.dice?.id !== this.rolled.id) {
+      // One already out when the board opened stays on the card.
+      this.rolled = { id: props.dice?.id, on: this.props && props.dice ? clearStretch(this.renderer.domElement) : null };
+    }
     this.props = props;
     const { fog } = props;
     // All of them are asked before any is acted on: a change hiding behind
@@ -253,6 +264,18 @@ export class World {
     if (this.changed('marks', drawn) || land) this.buildMarks(props);
     this.placeMinis(props, now);
     this.placePings(props, now);
+    const { on } = this.rolled;
+    this.tray.place(on && props.dice, now, props.still, () => ({
+      camera: this.camera,
+      yaw: this.orbit.yaw,
+      pitch: this.orbit.pitch,
+      view: squaresPerPixel(this.orbit, this.high) * Math.min(this.high, this.wide * (on!.to - on!.from)),
+      across: on!.from + on!.to - 1,
+      floor: (x, z) => {
+        const at = { x: Math.floor(x), y: Math.floor(z) };
+        return this.ground?.has(keyOf(at)) ? this.ground.floorAt(at) : 0;
+      },
+    }));
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -912,12 +935,13 @@ export class World {
       });
     }
     this.renderer.render(this.scene, this.camera);
-    return moving;
+    return this.tray.frame(this.renderer, this.camera, now) || moving;
   }
 
   destroy() {
     for (const id of [...this.minis.keys()]) this.dropMini(id);
     for (const id of [...this.pings.keys()]) this.dropPing(id);
+    this.tray.destroy();
     for (const group of [this.land, ...this.whole, ...this.curbs, this.marks]) empty(group);
     this.words.forEach(dropLabel);
     for (const material of this.surfaces.values()) {

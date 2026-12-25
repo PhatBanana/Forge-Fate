@@ -1,42 +1,12 @@
 import { useEffect, useState } from 'react';
 import { cross, dot, facesOf, resting, spin, times, turn, unit } from '../diceShapes';
-import type { Solid, Vec } from '../diceShapes';
+import type { Vec } from '../diceShapes';
+import { diceOf, seed, TUMBLE_MS, underlined } from '../diceThrow';
+import type { Pictured } from '../diceThrow';
 import type { TableRoll } from '../tableTalk';
 
-const TUMBLE_MS = 1200;
-/** More than this and the rest are a number, not a picture. */
-const SHOWN = 8;
 const LIGHT = unit([-0.4, 0.55, 0.75]);
 const RADIUS = 30;
-
-interface Pictured {
-  solid: Solid;
-  /** Which face ends up in front. */
-  face: number;
-  labels: string[];
-}
-
-const marks = (n: number, from: (i: number) => number | string) =>
-  Array.from({ length: n }, (_, i) => String(from(i)));
-
-/** A d100 is thrown the way it is at a table: a tens die and a units die. */
-function pictured(sides: number, value: number): Pictured[] {
-  if (sides === 100) {
-    const past = value % 100;
-    return [
-      { solid: 10, face: Math.floor(past / 10), labels: marks(10, (i) => `${i}0`) },
-      { solid: 10, face: past % 10, labels: marks(10, (i) => i) },
-    ];
-  }
-  return [{ solid: sides as Solid, face: value - 1, labels: marks(sides, (i) => i + 1) }];
-}
-
-/** A number out of the roll's id, so every screen throws it the same way. */
-function seed(text: string): number {
-  let n = 2166136261;
-  for (const ch of text) n = Math.imul(n ^ ch.charCodeAt(0), 16777619);
-  return n >>> 0;
-}
 
 function Die({ die, t, thrown }: { die: Pictured; t: number; thrown: string }) {
   const faces = facesOf(die.solid);
@@ -76,7 +46,7 @@ function Die({ die, t, thrown }: { die: Pictured; t: number; thrown: string }) {
                 // At rest the other faces' numbers step back, so a twenty-sided
                 // die says one thing.
                 opacity={Math.min(1, normal[2] * 1.4) * (t === 1 && i !== die.face ? 0.35 : 1)}
-                textDecoration={die.solid > 6 && (label === '6' || label === '9') ? 'underline' : undefined}
+                textDecoration={underlined(die.solid, label) ? 'underline' : undefined}
               >
                 {label}
               </text>
@@ -111,13 +81,13 @@ export function DiceTumble({ roll, still }: { roll: TableRoll; still: boolean })
     return () => cancelAnimationFrame(frame);
   }, [roll.id, still]);
 
-  const dice = roll.values.flatMap((value) => pictured(roll.sides, value));
+  const { dice, more } = diceOf(roll);
   return (
     <div className={`talk-dice${roll.secret ? ' is-secret' : ''}`} data-settled={t === 1}>
-      {dice.slice(0, SHOWN).map((die, i) => (
+      {dice.map((die, i) => (
         <Die key={i} die={die} t={t} thrown={`${roll.id}:${i}`} />
       ))}
-      {dice.length > SHOWN && <span className="talk-more">+{dice.length - SHOWN} more</span>}
+      {more > 0 && <span className="talk-more">+{more} more</span>}
     </div>
   );
 }

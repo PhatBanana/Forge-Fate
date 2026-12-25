@@ -5761,6 +5761,7 @@ export function TableTab({
                 }
               : tokenClick,
             pings: talk?.pings,
+            dice: talk?.lastRoll,
             pointing: pointer.armed,
             onPoint: talk && pointer.point,
             onTokenOpen: (id: string) => popOut(id),

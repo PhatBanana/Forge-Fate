@@ -4,6 +4,7 @@ import type { ElevationMap, TerrainMap } from '../terrain';
 import type { Token } from './DungeonMap';
 import type { Camera } from '../engine/camera';
 import type { ArtPiece } from '../mapArt';
+import type { TableRoll } from '../tableTalk';
 
 /**
  * §104: the map's whole contract, one named interface for both renderers -
@@ -76,6 +77,9 @@ export interface MapCoreProps {
   /** Squares being pointed at right now. The caller drops them when they
       have had their few seconds; a renderer only draws what it is given. */
   pings?: MapPing[];
+  /** §217: the roll on the table just now. The 3D board throws it; on the
+      plan the card draws it. */
+  dice?: TableRoll | null;
   /** How dark each square is, by key - only the ones that are not
       bright. Under the fog: the fog is what the party knows, the gloom
       is what is there. */

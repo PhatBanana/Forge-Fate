@@ -251,6 +251,7 @@ included. It is drawn from the same map, so nothing has to be set up twice.
 
 **Around the table.** Point at a square and everybody sees the ring. Chat, whisper,
 and roll dice that tumble on every screen, with secret rolls that stay on the DM's.
+On the 3D board they are thrown across the table.
 A whisper is sealed on the device it was typed on, and only its reader can open it.
 The DM can set a sound for the place, and each player chooses whether to hear it.
 

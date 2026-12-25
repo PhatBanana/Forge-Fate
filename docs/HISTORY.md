@@ -11895,3 +11895,38 @@ player reading the kept table while the DM is away sees tokens without them.
 
 Gates: `tsc -b` and `oxlint` clean, 4,092 tests, build inside its limit, and
 `scratchpad/run216.mjs`, which passes 20 checks across a DM's screen and a phone.
+
+## 217. Dice thrown across the 3D board
+
+**Table dice land on the board.** A shared roll used to be drawn on a card at the top of
+the screen. With the 3D board open, the dice are now thrown across it, bounce, and stop
+with the rolled number up. The card keeps the name and the total. The throw comes from
+the roll's id, so it has the same tumble on every screen, and each screen throws towards
+its own camera. A secret roll is dark dice on the DM's board and is still never sent.
+
+**They can always be read.** The dice are drawn over the finished board, so no wall or
+ogre stands in front of a number, and they are the same size however far out the camera
+is. A die on a table shows its top, which from a low camera is hard to read, so the
+rolled face tips towards the eye. It tips far enough that no other face looks more like
+the answer. A four-sided die has no top, so its number is on the side facing you.
+
+**They land where the board is clear.** The DM's drawers lie across the board. The dice
+go to the middle of the widest part with nothing over it. If there is no such part, or
+a phone has scrolled the board away, the card draws the dice as it did before. The flat
+map does too. `src/diceThrow.ts` has the throw, `src/diceLanding.ts` the landing place
+and `src/board3d/dice.ts` the drawing.
+
+The first pictures showed holes in half the faces of the ten-sided die. Their corners
+ran the wrong way round, which the flat drawing never minded. The test for it now
+checks the direction.
+
+**The test limit is in the config now.** §216 did not deploy at first. One battle test
+took over five seconds on GitHub's machine, which is the default limit, and the local
+runs had been passing a longer one by hand. Both now use 30 seconds.
+
+Not done. Attack rolls, saves and rolls from a player's own sheet are still words. Past
+eight dice the card says how many more there were.
+
+Gates: `tsc -b` and `oxlint` clean, 4,105 tests, build inside its limit, and
+`scratchpad/run217.mjs`, which passes 24 checks with a phone and a desktop. The numbers
+on the dice in its pictures were compared by eye with the rolls that were sent.
