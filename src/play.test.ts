@@ -907,34 +907,56 @@ describe('the bonus-action spell rule', () => {
   const fresh = () => emptyPlay();
 
   it('allows anything on a turn where nothing has been cast', () => {
-    expect(maySpend(fresh(), { level: 3, castingTime: 'action' })).toBe(true);
-    expect(maySpend(fresh(), { level: 1, castingTime: 'bonus' })).toBe(true);
+    expect(maySpend(fresh(), { level: 3, castingTime: 'action' }, '2014')).toBe(true);
+    expect(maySpend(fresh(), { level: 1, castingTime: 'bonus' }, '2014')).toBe(true);
   });
 
   it('bars a second spell after a bonus-action one, cantrips excepted', () => {
     const after = recordSpellCast(fresh(), 'bonus');
-    expect(maySpend(after, { level: 1, castingTime: 'action' })).toBe(false);
+    expect(maySpend(after, { level: 1, castingTime: 'action' }, '2014')).toBe(false);
     // "except a cantrip with a casting time of 1 action" - the exception is
     // the whole reason a Quickened caster still gets to throw a Fire Bolt.
-    expect(maySpend(after, { level: 0, castingTime: 'action' })).toBe(true);
+    expect(maySpend(after, { level: 0, castingTime: 'action' }, '2014')).toBe(true);
   });
 
   it('bars a bonus-action spell after ANY spell, which is the half people miss', () => {
     // The restriction fires in either order: casting Fireball and then
     // Healing Word breaks it just as surely as the other way round.
     const after = recordSpellCast(fresh(), 'action');
-    expect(maySpend(after, { level: 1, castingTime: 'bonus' })).toBe(false);
+    expect(maySpend(after, { level: 1, castingTime: 'bonus' }, '2014')).toBe(false);
   });
 
   it('leaves reactions alone, because they happen on somebody else’s turn', () => {
     const after = recordSpellCast(fresh(), 'bonus');
-    expect(maySpend(after, { level: 1, castingTime: 'reaction' })).toBe(true);
+    expect(maySpend(after, { level: 1, castingTime: 'reaction' }, '2014')).toBe(true);
   });
 
   it('forgets all of it when the turn does', () => {
     const after = newTurn(recordSpellCast(fresh(), 'bonus'));
     expect(after.turn.spellCast).toBeFalsy();
-    expect(maySpend(after, { level: 1, castingTime: 'bonus' })).toBe(true);
+    expect(maySpend(after, { level: 1, castingTime: 'bonus' }, '2014')).toBe(true);
+  });
+});
+
+describe('§234: one slot a turn, in 2024', () => {
+  it('bars a second slot whatever it is cast with, and nothing else', () => {
+    const slotted = recordSpellCast(emptyPlay(), 'bonus', true);
+    expect(maySpend(slotted, { level: 1, castingTime: 'action' }, '2024')).toBe(false);
+    expect(maySpend(slotted, { level: 1, castingTime: 'bonus' }, '2024')).toBe(false);
+    expect(maySpend(slotted, { level: 0, castingTime: 'action' }, '2024')).toBe(true);
+    expect(maySpend(slotted, { level: 1, castingTime: 'reaction' }, '2024')).toBe(true);
+    expect(maySpend(newTurn(slotted), { level: 1, castingTime: 'action' }, '2024')).toBe(true);
+  });
+
+  it('lets a slot follow a cantrip or a free casting, which 2014 would not', () => {
+    const free = recordSpellCast(emptyPlay(), 'bonus');
+    expect(maySpend(free, { level: 3, castingTime: 'action' }, '2024')).toBe(true);
+    expect(maySpend(free, { level: 3, castingTime: 'action' }, '2014')).toBe(false);
+  });
+
+  it('does not count a reaction against it', () => {
+    const shielded = recordSpellCast(emptyPlay(), 'reaction', true);
+    expect(maySpend(shielded, { level: 3, castingTime: 'action' }, '2024')).toBe(true);
   });
 });
 

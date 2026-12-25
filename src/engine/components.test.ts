@@ -33,8 +33,8 @@ describe('how many hands are free', () => {
     expect(handsFree({ shield: false })).toBe(2);
   });
 
-  it('takes both for a two-handed weapon', () => {
-    expect(handsFree({ mainHandId: 'greatsword', shield: false })).toBe(0);
+  it('takes one for a two-handed weapon, which needs the other only to swing', () => {
+    expect(handsFree({ mainHandId: 'greatsword', shield: false })).toBe(1);
   });
 
   it('takes one for a sword and one for a shield', () => {
@@ -58,7 +58,7 @@ describe('what stops a casting', () => {
 
   it('stops a somatic and a material component when both hands are full', () => {
     const blocked = castingBlocks(fireball, hands({
-      held: { mainHandId: 'greatsword', shield: false },
+      held: { mainHandId: 'longsword', shield: true },
     }));
     expect(blocked.map((b) => b.component)).toEqual(['somatic', 'material']);
   });
@@ -73,7 +73,7 @@ describe('what stops a casting', () => {
 
   it('lets War Caster answer the somatic component and not the material one', () => {
     const blocked = castingBlocks(fireball, hands({
-      held: { mainHandId: 'greatsword', shield: false },
+      held: { mainHandId: 'longsword', shield: true },
       warCaster: true,
     }));
     // The half a naive reading gets wrong: War Caster is about gestures, not
@@ -84,7 +84,7 @@ describe('what stops a casting', () => {
   it('lets War Caster fully answer a spell with no material component', () => {
     // Shield is V, S and nothing else - the spell War Caster exists for.
     const blocked = castingBlocks(spell('Shield'), hands({
-      held: { mainHandId: 'greatsword', shield: false },
+      held: { mainHandId: 'longsword', shield: true },
       warCaster: true,
     }));
     expect(blocked).toEqual([]);
@@ -103,7 +103,7 @@ describe('what stops a casting', () => {
 
   it('lets Subtle Spell answer both of the components a body performs', () => {
     const blocked = castingBlocks(fireball, hands({
-      held: { mainHandId: 'greatsword', shield: false },
+      held: { mainHandId: 'longsword', shield: true },
       canSpeak: false,
       subtleSpell: true,
     }));
@@ -116,7 +116,7 @@ describe('what stops a casting', () => {
     const hex = spell('Hex');
     expect(hex.components).toBeUndefined();
     expect(castingBlocks(hex, hands({
-      held: { mainHandId: 'greatsword', shield: false },
+      held: { mainHandId: 'longsword', shield: true },
       canSpeak: false,
     }))).toEqual([]);
   });

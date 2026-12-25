@@ -3,7 +3,7 @@ import { SORCERY_POINT_SLOT_COSTS } from './data/classResources';
 import { appendRoll } from './engine/dice';
 import type { RollRecord } from './engine/dice';
 import type { ShortRestReturn } from './engine/resources';
-import type { ClassId, CustomResource } from './types';
+import type { Build, ClassId, CustomResource } from './types';
 import { INCAPACITATING } from './data/conditions';
 
 /**
@@ -84,6 +84,8 @@ export interface TurnState {
    */
   spellCast?: boolean;
   bonusSpellCast?: boolean;
+  /** §234: one of them took a slot, and 2024 allows one a turn. */
+  slotCast?: true;
   /** §220: opened a door or the like, which is free once a turn. */
   handled?: true;
   /** §204: a Shield is up, until their next turn begins. */
@@ -805,13 +807,15 @@ export function longRest(
  * that knows a turn's history. Cleared by `newTurn` along with everything
  * else the turn owns.
  */
-export function recordSpellCast(play: PlayState, castingTime: string): PlayState {
+export function recordSpellCast(play: PlayState, castingTime: string, slot = false): PlayState {
   return {
     ...play,
     turn: {
       ...play.turn,
       spellCast: true,
       bonusSpellCast: play.turn.bonusSpellCast || castingTime === 'bonus',
+      // A reaction is usually on somebody else's turn, which has its own.
+      ...(slot && castingTime !== 'reaction' ? { slotCast: true as const } : {}),
     },
   };
 }
@@ -820,13 +824,20 @@ export function recordSpellCast(play: PlayState, castingTime: string): PlayState
  * Whether this spell may be cast right now, given what the turn has already
  * done.
  *
- * The whole 2014 rule in one predicate. A reaction spell is outside it: the
+ * §234: both editions' rule. 2014 asks what the bonus action was spent on.
+ * 2024 asks only about slots: one a turn, and cantrips and whatever is cast
+ * without one are free of it. A reaction spell is outside it: the
  * restriction is about your own turn, and a shield cast on somebody else's
  * is not "during the same turn". Left permissive when the app cannot tell -
  * the refusals a tool makes have to be ones a table would agree with.
  */
-export function maySpend(play: PlayState, spell: { level: number; castingTime: string }): boolean {
+export function maySpend(
+  play: PlayState,
+  spell: { level: number; castingTime: string },
+  ruleset: Build['ruleset'],
+): boolean {
   if (spell.castingTime === 'reaction') return true;
+  if (ruleset === '2024') return spell.level === 0 || !play.turn.slotCast;
   if (spell.castingTime === 'bonus') {
     // A bonus-action spell is barred by ANY spell already cast this turn.
     return !play.turn.spellCast;

@@ -530,7 +530,8 @@ is written from the books, and the app says which is which.
 - **The fight enforces what it can measure, and rules on nothing else.** The
   action economy, the movement budget, opportunity attacks, cover, the
   conditions that stop you moving, saving throws, concentration checks and
-  spell components are run rather than mentioned — the screen will not let you spend an action
+  spell components are run rather than mentioned, and so is each edition's limit on
+  casting twice in a turn — the screen will not let you spend an action
   twice. What it will not do is judge a *description*: whether what you just
   narrated needed an action, or a bonus action, or nothing at all, is the
   table's call and stays one.

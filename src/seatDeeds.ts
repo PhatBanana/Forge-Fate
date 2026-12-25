@@ -142,7 +142,7 @@ export function deedsFor(
     const grab = (id: Deed, who: Combatant[]) =>
       who.length && deeds.push({ id, label: LABELS[id], targets: who.map((c) => c.id) });
     if (near.length && !holds) {
-      if (handsFree(handsOf(ctx.build), ctx.build.ruleset)) grab('grapple', near);
+      if (handsFree(handsOf(ctx.build))) grab('grapple', near);
       else blocked.push({ label: LABELS.grapple, why: 'both hands are full, and it takes a free one' });
     }
     grab('shove', near);

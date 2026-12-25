@@ -76,7 +76,7 @@ const boltsOf = (view: FightView, c: Combatant): NonNullable<Cut['spell']>[] => 
   if (!ctx || !play || play.turn.action) return [];
   const silenced = !!c.at && silencedAt(view.encounter, c.at);
   return spellsFor(ctx, 'action').flatMap((spell) => {
-    if (!AT_OBJECTS[ctx.build.ruleset].includes(spell.id) || !maySpend(play, spell) || blocksOn(ctx, play, spell, silenced).length) return [];
+    if (!AT_OBJECTS[ctx.build.ruleset].includes(spell.id) || !maySpend(play, spell, ctx.build.ruleset) || blocksOn(ctx, play, spell, silenced).length) return [];
     const effect = castingOf(ctx, play, spell, 0)?.effect;
     return effect?.kind === 'strikes' ? [{ spell, beams: effect.strikes }] : [];
   });

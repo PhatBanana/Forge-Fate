@@ -54,8 +54,6 @@ playing. The section named in each says why it was left.
   Swallow, a djinni's whirlwind, and hit point maximums that fall by the day. **S**. §210.
 - `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a
   spell with a use and not a slot, and Nature's Sanctuary. **M**. §199, §212.
-- `[ ]` **Limits on casting.** 2024 allows one spell slot a turn, and 2014 limits what
-  can be cast beside a bonus action spell. Neither is enforced. **S**. §214.
 - `[ ]` **Rules written from memory.** What sets off Hellish Rebuke, and 2014's
   Counterspell, is not printed in the licensed data, so it needs checking against a
   book. So does the order that halving and stacking penalties apply in (§213). **S**

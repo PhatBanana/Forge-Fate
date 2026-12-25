@@ -361,9 +361,9 @@ describe('what the components stop', () => {
     ...over,
   });
 
-  /** A two-handed weapon actually recorded, which is what takes both hands. */
+  /** A weapon and a shield actually recorded, which is what takes both hands. */
   const armed = (over: Partial<Build> = {}): Build =>
-    openHanded({ weapons: { magicBonus: {}, mainHandId: 'greatsword' }, ...over });
+    openHanded({ weapons: { magicBonus: {}, mainHandId: 'longsword' }, defenses: { ...wizard().defenses, shield: true }, ...over });
 
   const spellButton = (name: string) =>
     screen.getByRole('button', { name: new RegExp(`^${name}`) }) as HTMLButtonElement;

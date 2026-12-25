@@ -286,7 +286,7 @@ export function CommandMenu({
   const cast = (spell: Spell) => {
     // The bonus-action spell rule, refused rather than merely greyed: the
     // button is disabled below, and this is the guard behind it.
-    if (!maySpend(play, spell)) return;
+    if (!maySpend(play, spell, ctx.build.ruleset)) return;
     const pay = slotFor(spell);
     if (spell.level > 0 && !pay) return;
     if (onSpell) {
@@ -835,13 +835,13 @@ export function CommandMenu({
             {spells.map((spell) => {
               const payable = spell.level === 0 || slotFor(spell) !== null;
               /*
-                And the 2014 rule that nothing has ever enforced: a bonus
-                action spell bars every other spell that turn bar a cantrip
-                cast with an action. Greyed with the reason in the tooltip
+                And what the turn has already cast: one slot a turn in 2024,
+                and in 2014 a bonus action spell bars every other spell bar a
+                cantrip cast with an action. Greyed with the reason in the tooltip
                 rather than hidden, because a spell that vanishes off your own
                 list looks like a bug and a spell that says why does not.
               */
-              const allowed = maySpend(play, spell);
+              const allowed = maySpend(play, spell, ctx.build.ruleset);
               /*
                 A component this caster cannot supply right now, §64. Not
                 merged into `allowed`: the action economy and the components
@@ -858,7 +858,9 @@ export function CommandMenu({
                   disabled={!payable || !allowed || blocked.length > 0}
                   title={
                     !allowed
-                      ? play.turn.bonusSpellCast
+                      ? ctx.build.ruleset === '2024'
+                        ? `${spell.name} — a spell slot was already spent this turn, and one a turn is the limit`
+                        : play.turn.bonusSpellCast
                         ? `${spell.name} — a bonus-action spell was cast this turn, so only a cantrip with a casting time of one action can follow`
                         : `${spell.name} — a spell was already cast this turn, so no bonus-action spell can follow`
                       : blocked.length > 0

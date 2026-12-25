@@ -210,8 +210,8 @@ export function payForCast(
   if (spell.castingTime === 'bonus') next = setTurnSlot(next, 'bonusAction', true);
   if (spell.castingTime === 'reaction') next = setTurnSlot(next, 'reaction', true);
   // Remembered so the next cast this turn can be judged against it - see
-  // `maySpend`, which is the 2014 bonus-action spell rule in one predicate.
-  next = recordSpellCast(next, spell.castingTime);
+  // `maySpend`, which has each edition's rule.
+  next = recordSpellCast(next, spell.castingTime, !!pay);
 
   let note = cost;
   if (spell.concentration) {
@@ -245,4 +245,6 @@ const slotGivenBack = (before: PlayState, paid: PlayState, now: PlayState) => ({
     ? before.slotsSpent
     : now.slotsSpent.map((spent, i) => (spent ?? 0) - ((paid.slotsSpent[i] ?? 0) - (before.slotsSpent[i] ?? 0))),
   pactSpent: now.pactSpent - (paid.pactSpent - before.pactSpent),
+  // §234: a slot that was never expended leaves the turn's one still to spend.
+  turn: { ...now.turn, slotCast: before.turn.slotCast },
 });

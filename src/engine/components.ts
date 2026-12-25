@@ -1,6 +1,5 @@
 import type { Build } from '../types';
 import type { Spell } from '../data/spells';
-import { weaponById } from '../data/weapons';
 
 /**
  * What it takes to cast a spell, and what is currently stopping you.
@@ -79,13 +78,12 @@ export function handsOf(build: Build): CastingHands['held'] {
 /**
  * How many hands this leaves free.
  *
- * A two-handed weapon takes both, which is the case the whole rule exists
- * for: a Paladin with a greatsword has no hand for a holy symbol, and an
- * Eldritch Knight with a longbow has none either.
+ * §234: a two-handed weapon takes both hands to attack with and one to hold,
+ * so whoever carries one can let go of it to cast or to grab somebody. This
+ * used to count it as both, which had archers unable to throw a Fire Bolt. A
+ * sword and shield, or a weapon in each hand, is what fills them.
  */
-export function handsFree(held: CastingHands['held'], ruleset: Build['ruleset'] = '2014'): number {
-  const main = held.mainHandId ? weaponById(held.mainHandId, ruleset) : undefined;
-  if (main?.properties.includes('two-handed')) return 0;
+export function handsFree(held: CastingHands['held']): number {
   let used = 0;
   if (held.mainHandId) used += 1;
   if (held.offHandId) used += 1;

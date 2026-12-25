@@ -12387,3 +12387,22 @@ takes a long shot. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,318 tests, build inside its limit with 24.7 kB of first paint to spare, and `scratchpad/run233.mjs` on
 a phone and a desktop with no console errors.
+
+## 234. Casting twice in a turn, and a hand off the bow
+
+**One slot a turn, in 2024.** The app held everybody to 2014's rule, where a bonus
+action spell bars every other spell that turn except an action cantrip. 2024 dropped
+that and says something else: one spell slot a turn. A 2024 cleric can now follow
+Healing Word with any cantrip, and cannot follow it with Guiding Bolt. A 2014 cleric
+is held to what they always were. The button says which rule stopped it. A spell that
+a 2024 Counterspell stops gives its slot back, and the turn's one slot with it.
+
+**A two-handed weapon needs two hands to swing and one to hold.** The app counted a
+held longbow or greatsword as filling both, so an archer could not cast Fire Bolt or
+grab anybody. Now they can. What fills both hands is a shield and a weapon, or a
+weapon in each.
+
+Not done. Reactions are left out of the 2024 limit, so a slot spent on a reaction
+during your own turn is not counted.
+
+Gates: covered with section 235.

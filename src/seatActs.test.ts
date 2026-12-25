@@ -135,7 +135,7 @@ describe('what the one who is up can do', () => {
 
   it('says why, when their hands are too full to cast', () => {
     const roster = fight('c1');
-    const armed = { ...roster.entries[1], build: mage({}) };
+    const armed = { ...roster.entries[1], build: mage({ weapons: { magicBonus: {}, mainHandId: 'quarterstaff' }, defenses: { ...wizard().defenses, shield: true } }) };
     const { spells, blocked } = table({ ...roster, entries: [roster.entries[0], armed] }).turn!;
     expect(spells).toEqual([]);
     expect(blocked!.find((b) => b.label === 'Fire Bolt')!.why).toMatch(/both hands are full/);
@@ -612,6 +612,9 @@ describe('grappling and shoving', () => {
     expect(deed(lurking, 'shove', lurking.id('Goblin'))).toHaveProperty('why');
     const roster = fight('c0');
     roster.entries[0].build.weapons = { mainHandId: 'greatsword', magicBonus: {} };
+    // §234: two hands to swing it, and one to hold it.
+    expect(ids(table(roster))).toContain('grapple');
+    roster.entries[0].build.weapons = { mainHandId: 'shortsword', offHandId: 'dagger', magicBonus: {} };
     const full = table(roster);
     expect(ids(full)).toContain('shove');
     expect(ids(full)).not.toContain('grapple');

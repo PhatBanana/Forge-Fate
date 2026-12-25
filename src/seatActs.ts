@@ -132,7 +132,7 @@ function spellOption(
   spell: Spell,
   crowded: boolean,
 ): SpellOption | 'unaimed' | null {
-  if (!maySpend(play, spell)) return null;
+  if (!maySpend(play, spell, ctx.build.ruleset)) return null;
   const pays: (Payment | null)[] = spell.level === 0 ? [null] : waysToPay(ctx, play, spell);
   let kind: Casting['effect']['kind'] | undefined;
   let area: GroundOption | null = null;
