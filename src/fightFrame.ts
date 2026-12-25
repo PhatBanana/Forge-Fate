@@ -1,4 +1,4 @@
-import { WHOLE_MAP, frameOn } from './engine/camera';
+import { WHOLE_MAP, closest, frameOn } from './engine/camera';
 import type { Camera } from './engine/camera';
 import type { Bounds } from './engine/orbit';
 import type { MapCoreProps } from './components/mapContract';
@@ -44,5 +44,5 @@ export function cameraOn(
 ): Camera {
   if (!ground) return WHOLE_MAP;
   const { x0, y0, x1, y1 } = ground;
-  return frameOn({ x0: 0, y0: 0, w: dungeon.width, h: dungeon.height }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
+  return frameOn({ x0: 0, y0: 0, w: dungeon.width, h: dungeon.height, most: closest(dungeon.width) }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
 }

@@ -9,15 +9,15 @@ import type { Catalogue, Piece } from './slabText';
 import { slabText } from './slabWrite.fixture';
 
 const KNOWN: Catalogue = {
-  floor: ['stone floor', 1, 1, 0.5, 1, 0, 0, 0],
-  grass: ['grass', 1, 2, 0.5, 2, 0, 0, 0],
-  wall: ['stone wall', 1, 1, 2, 0.5, 0, 0, 0],
-  corner: ['stone wall corner', 1, 1, 2, 1, 0, 0, 0],
-  stairs: ['wood stairs', 1, 1, 2, 1, 0, 0, 0],
-  roof: ['roof', 1, 2, 1, 2, 0, 0, 0],
-  door: ['oak door', 0, 1, 2, 0.2, 0, 1, 0],
-  table: ['long table', 0, 2, 1, 0.8, 0, 0.5, 0],
-  torch: ['wall torch', 0, 0.2, 0.4, 0.2, 0, 0, 0],
+  floor: ['stone floor', '', 1, 1, 0.5, 1, 0, 0, 0],
+  grass: ['grass', '', 1, 2, 0.5, 2, 0, 0, 0],
+  wall: ['stone wall', '', 1, 1, 2, 0.5, 0, 0, 0],
+  corner: ['stone wall corner', '', 1, 1, 2, 1, 0, 0, 0, 3],
+  stairs: ['wood stairs', '', 1, 1, 2, 1, 0, 0, 0],
+  roof: ['roof', '', 1, 2, 1, 2, 0, 0, 0],
+  door: ['oak door', '', 0, 1, 2, 0.2, 0, 1, 0],
+  table: ['long table', '', 0, 2, 1, 0.8, 0, 0.5, 0],
+  torch: ['wall torch', '', 0, 0.2, 0.4, 0.2, 0, 0, 0],
 };
 const put = (id: string, x: number, z: number, y = 0, turn = 0): Piece => ({ id, x, y, z, turn });
 const spread = (id: string, w: number, d: number, y = 0, by = 1) =>
@@ -52,10 +52,21 @@ describe('the index.json', () => {
 
   it('keeps the name, the tags and the size, and adds pack to pack', () => {
     const one = readIndex(`\uFEFF${JSON.stringify({ Tiles: [{ Id: 'AB-CD', Name: 'Wall', GroupTag: 'Castle', Tags: ['Stone'], ColliderBoundsBound: box }] })}`);
-    expect(one).toEqual({ abcd: ['wall | castle | stone', 1, 1, 2, 0.25, 0, 1, 0] });
+    expect(one).toEqual({ abcd: ['wall | castle', 'stone', 1, 1, 2, 0.25, 0, 1, 0] });
     expect(addCatalogue(one!)).toBe(1);
     expect(addCatalogue(readIndex(JSON.stringify({ Props: [{ Id: 'ef', Name: 'Chair', ColliderBoundsBound: box }] }))!)).toBe(2);
     expect(Object.keys(loadCatalogue())).toEqual(['abcd', 'ef']);
+  });
+
+  it('works out which edges of a tile have a wall from its models (§223)', () => {
+    const half = { x: 1, y: 1.25, z: 1 };
+    const model = (AssetName: string, x: number, z: number) => ({ LoaderData: { AssetName }, Position: { x, y: 0, z } });
+    const sides = (Name: string, Assets: unknown[]) =>
+      readIndex(JSON.stringify({ Tiles: [{ Id: 'a', Name, ColliderBoundsBound: { m_Center: half, m_Extent: half }, Assets }] }))!.a[9];
+    expect(sides('Hall wall/floor', [model('hall_wall', 1, 0.25), model('hall_floor', 0.25, 1)])).toBe(1);
+    expect(sides('Hall wall/floor', [model('hall_wall', 1.75, 1), model('hall_wall', 0.25, 0.25)])).toBe(8);
+    expect(sides('Hall corner', [model('hall_all', 1, 1)])).toBe(3);
+    expect(sides('Hall_floor', [model('hall_floor', 1, 0.25)])).toBeUndefined();
   });
 
   it('turns down what is not one', () => {
@@ -92,6 +103,36 @@ describe('a build whose pieces are known', () => {
     const [floor] = build([...spread('floor', 6, 2), ...spread('floor', 2, 1, 0.5), put('table', 4.5, 1.5, 0.5)]).floors;
     expect(floor.elevation).toEqual({});
     expect(Object.values(floor.terrain).filter((kind) => kind === 'table')).toHaveLength(2);
+  });
+
+  it('takes a wall and floor in one tile apart, however it is turned (§223)', () => {
+    const known: Catalogue = { ...KNOWN, both: ['hall wall/floor', '', 1, 2, 2.5, 2, 0, 0, 0, 1] };
+    const walls = (turn: number) => {
+      const [floor] = build([...spread('floor', 6, 6).filter((p) => !(p.x >= 2 && p.x < 4 && p.z >= 2 && p.z < 4)), put('both', 2, 2, 0, turn)], known).floors;
+      expect(Object.values(floor.terrain).filter((kind) => kind === 'floor')).toHaveLength(36);
+      return floor.walls;
+    };
+    // Turned clockwise from above, its wall goes from the near edge to the left one.
+    expect(walls(0)).toEqual([{ x: 2, y: 4, w: 2, h: 0 }]);
+    expect(walls(6)).toEqual([{ x: 2, y: 2, w: 0, h: 2 }]);
+    expect(walls(12)).toEqual([{ x: 2, y: 2, w: 2, h: 0 }]);
+  });
+
+  it('goes by the name before the tags, and stands nobody on the furniture (§223)', () => {
+    const known: Catalogue = {
+      ...KNOWN,
+      mossy: ['old slab', 'stone | moss', 1, 1, 0.5, 1, 0, 0, 0],
+      heap: ['coal heap', 'fence | door', 0, 1, 1, 0.5, 0, 0.5, 0],
+      stall: ['market stall', '', 1, 1, 2, 1, 0, 0, 0],
+      lamp: ['street lantern', '', 1, 1, 2, 1, 0, 0, 0],
+      arch: ['hall archway | wall', '', 1, 2, 2, 0.5, 0, 0, 0],
+    };
+    const [floor] = build([...spread('mossy', 6, 4), put('heap', 1.5, 1.5, 0.5), put('stall', 3, 1, 0.5), put('lamp', 5, 3, 0.5), put('arch', 0, 2.75, 0.5)], known).floors;
+    expect(floor.gates).toEqual([]);
+    expect(floor.walls).toEqual([]);
+    expect(floor.elevation).toEqual({});
+    expect(floor.terrain).toMatchObject({ '1,2': 'floor', '3,2': 'table', '5,0': 'floor' });
+    expect(floor.lights.map((l) => l.at)).toEqual([{ x: 5, y: 0 }]);
   });
 
   it('makes a second floor, stairs to it and a landing at their head', () => {
@@ -164,8 +205,8 @@ describe('laying it down', () => {
   });
 
   it('cuts one that is too large, and says so', () => {
-    const map = build(spread('grass', 40, 4, 0, 2));
-    expect(Object.keys(map.floors[0].terrain).every((key) => Number(key.split(',')[0]) < 64)).toBe(true);
-    expect(slabSaid(map, 1)).toMatch(/80 by 8 squares. The part past 64 by 48 is left off/);
+    const map = build(spread('grass', 70, 4, 0, 2));
+    expect(Object.keys(map.floors[0].terrain).every((key) => Number(key.split(',')[0]) < 128)).toBe(true);
+    expect(slabSaid(map, 1)).toMatch(/140 by 8 squares. The part past 128 by 96 is left off/);
   });
 });

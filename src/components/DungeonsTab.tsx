@@ -22,6 +22,7 @@ import { useMonsters } from './useMonsters';
 import {
   DEFAULT_SEED,
   MAP_SIZES,
+  MOST_ROOMS,
   addCorridorPath,
   addRoom,
   corridorSquares,
@@ -37,7 +38,7 @@ import type { DungeonLayout, MapSize } from '../engine/dungeon';
 import { MAX_STOREYS, STOREY, addStorey, placeShort, toggleStairs } from '../engine/storeys';
 import { onStorey } from '../mapStorey';
 import { FloorPicker } from './FloorPicker';
-import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
+import { WHOLE_MAP, clampCamera, closest, panBy } from '../engine/camera';
 import type { Camera } from '../engine/camera';
 import { TERRAIN, paint, step } from '../terrain';
 import type { TerrainInfo, TerrainKind } from '../terrain';
@@ -333,7 +334,7 @@ export function DungeonsTab({
   const lens = useRef<Lens | null>(null);
   const zoomBy = (by: number) => {
     if (solid) lens.current?.zoom(by);
-    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(closest(MAP_SIZES[draft.mapSize].width), c.scale * by) }));
   };
   const fitView = () => (solid ? lens.current?.fit() : setCamera(WHOLE_MAP));
   const pan = (right: number, down: number) => {
@@ -642,7 +643,7 @@ export function DungeonsTab({
                 <button
                   type="button"
                   onClick={() => zoomBy(1.3)}
-                  disabled={!solid && camera.scale >= MAX_SCALE}
+                  disabled={!solid && camera.scale >= closest(dungeon.width)}
                   aria-label="Zoom in"
                 >
                   +
@@ -813,9 +814,11 @@ export function DungeonsTab({
                     setDraft((prev) => ({ ...prev, mapSize: e.target.value as MapSize }))
                   }
                 >
-                  <option value="small">Small</option>
-                  <option value="medium">Medium</option>
-                  <option value="large">Large</option>
+                  {Object.entries(MAP_SIZES).map(([size, { width, height }]) => (
+                    <option key={size} value={size}>
+                      {`${size[0].toUpperCase()}${size.slice(1)} ${width}×${height}`}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="dgn-field">
@@ -823,14 +826,14 @@ export function DungeonsTab({
                 <input
                   type="number"
                   min={0}
-                  max={16}
+                  max={MOST_ROOMS}
                   aria-label="How many rooms — zero is a blank grid to build on"
                   disabled={!!draft.layout}
                   value={draft.mapRooms}
                   onChange={(e) =>
                     setDraft((prev) => ({
                       ...prev,
-                      mapRooms: Math.max(0, Math.min(16, Math.round(Number(e.target.value) || 0))),
+                      mapRooms: Math.max(0, Math.min(MOST_ROOMS, Math.round(Number(e.target.value) || 0))),
                     }))
                   }
                 />

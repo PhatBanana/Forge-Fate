@@ -116,7 +116,7 @@ const UP = new Vector3(0, 1, 0);
 export class World {
   private renderer: WebGLRenderer;
   private scene = new Scene();
-  private camera = new PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.5, 400);
+  private camera = new PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.5, 600);
   private sky = new HemisphereLight();
   private fill = new AmbientLight();
   private sun = new DirectionalLight();

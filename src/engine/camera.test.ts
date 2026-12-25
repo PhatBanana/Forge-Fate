@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_SCALE,
+  closest,
+  frameOn,
   WHOLE_MAP,
   centreOn,
   clampCamera,
@@ -175,7 +177,7 @@ describe('zoom keeps the anchor under the cursor', () => {
       blank space past the edge of the map. It would rather show the board -
       the cursor drifts, which is the lesser of the two.
     */
-    const from: Camera = { cx: 1, cy: 1, scale: MAX_SCALE };
+    const from: Camera = { cx: 1, cy: 1, scale: 4 };
     const view = viewBoxFor(zoomAt(from, flat, box, 0, 0, 0.5), flat);
     expect(view.width).toBeCloseTo(flat.w / 2, 6);
     expect(view.x + view.width).toBeCloseTo(flat.w, 6);
@@ -204,6 +206,15 @@ describe('zoom keeps the anchor under the cursor', () => {
     // Before the first layout there is no rect; zooming should still work,
     // just from the centre.
     expect(zoomAt(WHOLE_MAP, flat, undefined, 0, 0, 2).scale).toBe(2);
+  });
+});
+
+describe('how close it goes', () => {
+  it('§224: is twelve squares of a giant map, and never less than four times', () => {
+    expect([36, 48, 96, 128].map(closest)).toEqual([4, 4, 8, 128 / 12]);
+    const small = { x0: 0, y0: 0, w: 36, h: 27, most: closest(36) };
+    expect(zoomAt({ ...WHOLE_MAP, scale: 3 }, small, { left: 0, top: 0, width: 360, height: 270 }, 0, 0, 2).scale).toBe(4);
+    expect(frameOn(small, [{ x: 4, y: 4 }]).scale).toBe(4);
   });
 });
 

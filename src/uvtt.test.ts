@@ -87,10 +87,10 @@ describe('reading a Universal VTT map (§219)', () => {
   });
 
   it('says what it left off', () => {
-    const big = read({ line_of_sight: [[p(80, 1), p(80, 9)]], objects_line_of_sight: [[p(1, 1), p(2, 2)]] }, { x: 90, y: 20 });
+    const big = read({ line_of_sight: [[p(140, 1), p(140, 9)]], objects_line_of_sight: [[p(1, 1), p(2, 2)]] }, { x: 150, y: 20 });
     expect(big.walls).toEqual([]);
     expect(tooLarge(big)).toBe(true);
-    expect(saidOf(big)).toMatch(/90 by 20 squares.*left off.*Furniture/);
+    expect(saidOf(big)).toMatch(/150 by 20 squares.*left off.*Furniture/);
   });
 });
 

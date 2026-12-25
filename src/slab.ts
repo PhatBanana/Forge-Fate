@@ -1,6 +1,6 @@
 import { MAP_SIZES } from './engine/dungeon';
 import type { DungeonLayout, Room } from './engine/dungeon';
-import { sideBetween, squaresOfSide, stretchesOf } from './engine/edges';
+import { squaresOfSide, stretchesOf } from './engine/edges';
 import type { Gate, Stretch } from './engine/edges';
 import { LIGHT_KINDS } from './engine/light';
 import { MAX_STOREYS, STOREY, storeyOf } from './engine/storeys';
@@ -27,13 +27,16 @@ import { crossed, nearest } from './uvtt';
 
 // ----------------------------------------------------- a piece's part in it
 
+// §223: these are looked for in a piece's name and group. Its tags also say what
+// it goes with, so a coal heap can be tagged fence and a cage wall tagged door.
 const ROOF = /\broof|\bshingle|\bthatch|\bgable|\bchimney/;
-const RAIL = /\brail|\bbanister|\bbalustrade|\bmerlon|\bbattlement|\bparapet|\bcrenel/;
-const OPENING = /\bdoor ?way|\bdoor ?frame|\barch(way|\b)|\bpassage/;
-const DOOR = /\bdoors?\b|\bgate\b|\bportcullis/;
-const TRAPDOOR = /\btrap ?door/;
+const RAIL = /\brail(ing|\b)|\bbanister|\bbalustrade|\bmerlon|\bbattlement|\bparapet|\bcrenn?el|\bfence|\bpalisade wall top/;
+const OPENING = /door ?way|door ?frame|\barchway|\bpassage|^(?!.*\bwall).*\barch\b/;
+const DOOR = /(?<!in|out|trap|trap )doors?\b|\bgate\b|\bportcullis/;
 const STAIRS = /\bstair|\bsteps\b|\bladder/;
 const WALL = /\bwall/;
+/** As tall and thin as a wall, and hung on one or stood by it. */
+const HUNG = /\bsign|\brug|\bbanner|\bcurtain|\btorch|\brack\b|\bplant|\bvine|\bivy|\bpainting|\bposter|\bpipe|\bcable|\bscaffold|\bescape\b/;
 
 /** What the top of a tile is made of. The first that fits. */
 const GROUND: [RegExp, TerrainKind][] = [
@@ -46,28 +49,28 @@ const GROUND: [RegExp, TerrainKind][] = [
 
 const PROPS: [RegExp, TerrainKind][] = [
   [/\bbrazier|\bcamp ?fire|\bbonfire|\bfire ?pit/, 'brazier'],
-  [/\bbook ?(case|shel)|\bshelf|\bshelves|\bwardrobe|\bcupboard/, 'bookcase'],
+  [/book ?(case|shel)|\bshelf|\bshelves|\bwardrobe|\bcupboard|\bdresser|\bcloset|\blocker/, 'bookcase'],
   [/\bbed\b|\bbunk|\bcot\b/, 'bed'],
   [/\baltar/, 'altar'],
   [/\bstatue/, 'statue'],
   [/\bwell\b/, 'well'],
   [/\bcart\b|\bwagon/, 'cart'],
-  [/\bchest\b/, 'chest'],
+  [/\bchest\b|\bcoffin|\bsarcophagus/, 'chest'],
   [/\bbarrel|\bkeg/, 'barrel'],
   [/\bcrate/, 'crates'],
-  [/\bbench|\bpew\b/, 'bench'],
-  [/\btable|\bdesk|\bcounter\b/, 'table'],
+  [/\bwork ?bench|\bstall\b|\banvil|\bforge\b|\btable|\bdesk|\bcounter\b/, 'table'],
+  [/\bbench|\bpew\b|\bsofa|\bcouch|\bthrone/, 'bench'],
   [/\bpillar|\bcolumn/, 'pillar'],
   [/\bstump|\brubble|\bdebris/, 'rubble'],
-  [/\btree|\bpine\b|\boak\b|\bbirch/, 'tree'],
+  [/tree\b|\bpine\b|\bbirch/, 'tree'],
   [/\bbush|\bshrub|\bhedge/, 'bush'],
-  [/\bfence/, 'fence'],
-  [/\bboulder|\brocks?\b/, 'rock'],
+  [/\bfence|\brailing|\bpalisade|\bbarricade|\bstone wall\b/, 'fence'],
+  [/\bboulder|\brocks?\b|\bcrystal|\bicicle|\bstalagmite|\bcliff/, 'rock'],
 ];
 
 const LIGHTS: [RegExp, string][] = [
   [/\bcandle|\bcandelabra|\bchandelier/, 'candle'],
-  [/\blantern/, 'lantern'],
+  [/lante?rn\b|\blanten/, 'lantern'],
   [/\blamp/, 'lamp'],
   [/\btorch|\bsconce/, 'torch'],
   [/\bbrazier|\bcamp ?fire|\bbonfire|\bfire ?(pit|place)|\bhearth/, 'fire'],
@@ -77,8 +80,11 @@ const find = <T>(all: [RegExp, T][], words: string): T | undefined => all.find((
 
 /** A piece as a box standing on the plan, turned. */
 interface Box {
-  words: string;
+  title: string;
+  tags: string;
   tile: boolean;
+  /** Part of a larger tile: the floor in it, or a wall along its edge. */
+  part?: 'floor' | 'wall';
   /** Its middle on the plan, and how high it reaches. */
   x: number;
   y: number;
@@ -113,7 +119,7 @@ function boxesOf(pieces: Piece[], catalogue: Catalogue) {
   const placed = pieces.flatMap((piece) => {
     const asset = catalogue[piece.id];
     if (!asset) return [];
-    const [words, tile, w, h, d, mx, my, mz] = asset;
+    const [title, tags, tile, w, h, d, mx, my, mz, sides = 0] = asset;
     const angle = (piece.turn * Math.PI) / 12;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     const reach = reachOf({ w, d, cos, sin });
@@ -122,7 +128,23 @@ function boxesOf(pieces: Piece[], catalogue: Catalogue) {
     const x = piece.x + (tile ? reach.x : mx * cos + mz * sin);
     const z = piece.z + (tile ? reach.y : mz * cos - mx * sin);
     const bottom = piece.y + (tile ? 0 : my - h / 2);
-    return [{ words, tile: !!tile, x, z, bottom, top: bottom + h, w, d, cos, sin, reach }];
+    const whole = { title, tags, tile: !!tile, x, z, bottom, top: bottom + h, w, d, cos, sin, reach };
+    // Walls are two high. What is over that is the floor they came with.
+    const floor = h % 1 > 0.1 ? 0.5 : 0;
+    // A wall somewhere on a wide floor, and no telling where. The floor is sure.
+    const lost = !!tile && !sides && !!floor && h >= 1.9 && Math.min(w, d) > 1.1 && WALL.test(title) && /\bfloor/.test(title);
+    if (!sides && !lost) return [whole];
+    const wall = (dx: number, dz: number, w: number, d: number) => ({
+      ...whole, part: 'wall' as const, x: x + dx * cos + dz * sin, z: z + dz * cos - dx * sin,
+      bottom: bottom + floor, w, d, reach: reachOf({ w, d, cos, sin }),
+    });
+    return [
+      ...(floor ? [{ ...whole, part: 'floor' as const, top: bottom + floor }] : []),
+      ...(sides & 1 ? [wall(0, 0.25 - d / 2, w, 0.5)] : []),
+      ...(sides & 2 ? [wall(0.25 - w / 2, 0, 0.5, d)] : []),
+      ...(sides & 4 ? [wall(0, d / 2 - 0.25, w, 0.5)] : []),
+      ...(sides & 8 ? [wall(w / 2 - 0.25, 0, 0.5, d)] : []),
+    ];
   });
   const tiles = placed.filter((p) => p.tile);
   const on = (tiles.length ? tiles : placed).map((p) => ({
@@ -135,9 +157,7 @@ function boxesOf(pieces: Piece[], catalogue: Catalogue) {
   const near = least(on.map((p) => p.z0), phase.z);
   const across = Math.ceil(most(on.map((p) => p.x1)) - left - 0.02);
   const down = Math.ceil(most(on.map((p) => p.z1)) - near - 0.02);
-  const boxes = placed.map(({ words, tile, x, z, bottom, top, w, d, cos, sin }): Box => ({
-    words, tile, x: x - left, y: down - (z - near), bottom, top, w, d, cos, sin,
-  }));
+  const boxes = placed.map(({ x, z, reach: _, ...box }): Box => ({ ...box, x: x - left, y: down - (z - near) }));
   return { boxes, across, down };
 }
 
@@ -173,7 +193,7 @@ interface Stand {
   peak?: number;
 }
 
-const LARGEST = MAP_SIZES.large;
+const LARGEST = MAP_SIZES.giant;
 /** Headroom, in squares. Under this, and it is the inside of something. */
 const CLEAR = 1;
 /** Fewer squares than this is a shelf or the top of a chimney. */
@@ -181,10 +201,17 @@ const LEAST = 6;
 const MOST_LIGHTS = 200;
 const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
-function standOn({ words, top, bottom }: Box): Stand {
-  if (STAIRS.test(words)) return { top: (top + bottom) / 2, kind: 'stairs', peak: top };
-  const wall = WALL.test(words) && !/\bfloor/.test(words) && top - bottom >= 0.9;
-  return { top, kind: wall ? 'wall' : (find(GROUND, words) ?? 'floor') };
+/** Its name first. Tags are a guess, and stone is often tagged with the moss on it. */
+const groundOf = ({ title, tags }: Box): TerrainKind =>
+  find(GROUND, title) ?? (/\bstone|\bmoss/.test(tags) ? 'floor' : (find(GROUND, tags) ?? 'floor'));
+
+function standOn(box: Box): Stand {
+  const { title, top, bottom, part } = box;
+  if (!part && STAIRS.test(title)) return { top: (top + bottom) / 2, kind: 'stairs', peak: top };
+  const high = top - bottom;
+  // A tall one that is called floor as well is a wall with a bit of floor at its foot.
+  const wall = !part && WALL.test(title) && high >= (/\bfloor/.test(title) ? 1.9 : 0.9);
+  return { top, kind: wall ? 'wall' : groundOf(box) };
 }
 
 /** Every place to stand in every square, from the lowest up. */
@@ -310,23 +337,25 @@ function closed(level: Map<string, Stand>, across: number, down: number): void {
 
 /** What each piece is for, by its name and its size. */
 function sorted(boxes: Box[]) {
-  const [ground, uprights, doors, corners, props]: Box[][] = [[], [], [], [], []];
+  const [ground, uprights, doors, props]: Box[][] = [[], [], [], []];
   for (const box of boxes) {
-    const { words, tile, w, d } = box;
+    const { title, tile, part, w, d } = box;
     const [thin, long, tall] = [Math.min(w, d), Math.max(w, d), box.top - box.bottom];
-    if (ROOF.test(words) || RAIL.test(words)) continue;
-    const opening = OPENING.test(words);
-    if (opening && thin <= 0.6) continue;
-    if (DOOR.test(words) && !opening && !TRAPDOOR.test(words) && tall >= 0.9) doors.push(box);
-    else if (STAIRS.test(words)) ground.push(box);
+    if (part === 'floor') ground.push(box);
+    else if ((ROOF.test(title) && !WALL.test(title)) || (RAIL.test(title) && tile && !DOOR.test(title))) continue;
+    else if (OPENING.test(title) && thin <= 0.6) continue;
+    else if (DOOR.test(title) && !OPENING.test(title) && tall >= 0.9 && thin <= 1) doors.push(box);
+    else if (part) uprights.push(box);
+    else if (STAIRS.test(title)) (tile ? ground : props).push(box);
     // Things hung on walls are called wall too, so a prop has to be in that group.
-    else if (!tile) (/\| wall\b/.test(words) && thin <= 0.6 && long >= 0.9 && tall >= 1.5 ? uprights : props).push(box);
+    else if (!tile) (/\| wall\b/.test(title) && thin <= 0.6 && long >= 0.9 && tall >= 1.5 ? uprights : props).push(box);
+    // Furniture and trees come as tiles too. Nobody stands on those.
+    else if (tall >= 0.5 && !/\bwall|\bfloor|\bground|\bcliff/.test(title) && (find(PROPS, title) || find(LIGHTS, title) || HUNG.test(title))) props.push(box);
     else if (thin <= 0.6 && tall >= 0.9) {
-      if (long >= 0.9) uprights.push(box);
-    } else if (/\bcorner/.test(words) && WALL.test(words) && tall >= 0.9) corners.push(box);
-    else if (w * d >= 0.45) ground.push(box);
+      if (long >= 0.9 && (WALL.test(title) || (tall >= 1.5 && !HUNG.test(title)))) uprights.push(box);
+    } else if (w * d >= 0.45) ground.push(box);
   }
-  return { ground, uprights, doors, corners, props };
+  return { ground, uprights, doors, props };
 }
 
 /** What the pieces make, floor by floor. Null when there is nowhere to stand. */
@@ -337,7 +366,7 @@ export function buildOf(pieces: Piece[], known: Catalogue): SlabMap | null {
   const { boxes, ...size } = boxesOf(pieces, guess ? guessed(pieces) : known);
   if (!boxes.length) return null;
   const [across, down] = [Math.min(LARGEST.width, size.across), Math.min(LARGEST.height, size.down)];
-  const { ground, uprights, doors, corners, props } = sorted(boxes);
+  const { ground, uprights, doors, props } = sorted(boxes);
 
   const stands = standsOf(ground, across, down);
   const levels: Map<string, Stand>[] = [];
@@ -364,20 +393,6 @@ export function buildOf(pieces: Piece[], known: Catalogue): SlabMap | null {
     };
     const walled = new Set(uprights.flatMap((box) => sidesUnder(box)));
 
-    // An L of wall does not say which way it is turned. The walls running into it do.
-    const straight = new Set(walled);
-    for (const box of corners) {
-      const [x, y] = [Math.floor(box.x), Math.floor(box.y)];
-      for (const [dx, dy] of BESIDE) {
-        const side = sideBetween({ x, y }, { x: x + dx, y: y + dy });
-        const goesOn = [-1, 1].some((by) => {
-          const from = { x: x + dy * by, y: y + dx * by };
-          return straight.has(sideBetween(from, { x: from.x + dx, y: from.y + dy }) ?? '');
-        });
-        if (side && goesOn && stoodOn(box, side)) walled.add(side);
-      }
-    }
-
     const gates: Gate[] = [];
     const hung = new Set<string>();
     for (const box of doors) {
@@ -403,13 +418,13 @@ export function buildOf(pieces: Piece[], known: Catalogue): SlabMap | null {
       const at = { x: Math.floor(box.x), y: Math.floor(box.y) };
       const under = level.get(keyOf(at));
       if (!under || under.kind === 'wall') continue;
-      const lit = find(LIGHTS, box.words);
+      const lit = find(LIGHTS, box.title);
       const ceiling = levels[n + 1]?.get(keyOf(at))?.top ?? under.top + 4;
       if (lit && box.bottom > under.top - 0.6 && box.bottom < ceiling - 0.6) {
         const { label, bright, dim } = LIGHT_KINDS.find((kind) => kind.id === lit)!;
         if (lights.length < MOST_LIGHTS && !lights.some((l) => keyOf(l.at) === keyOf(at))) lights.push({ label, at, bright, dim });
       }
-      const kind = find(PROPS, box.words);
+      const kind = find(PROPS, box.title);
       if (!kind || Math.max(box.w, box.d) < 0.4 || Math.abs(box.bottom - under.top) > 0.6) continue;
       const squares = [at];
       // A tree is its trunk. Anything else is every square it lies over the middle of.

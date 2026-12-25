@@ -6,7 +6,7 @@ import type { Dungeon, DungeonLayout, Room } from './dungeon';
  * A square is still `{ x, y }`, and which storey it is on is part of `x`:
  * storey 0 starts at 0, storey 1 at 1000, storey 2 at 2000. So every map keyed
  * by a square, every saved token and every message on the wire already carries
- * the storey, and the two rules that matter come free. No map is wider than 64
+ * the storey, and the two rules that matter come free. No map is wider than 128
  * squares, so another storey is thousands of feet away to anything that
  * measures, and there is no floor in between for anything to walk across.
  *

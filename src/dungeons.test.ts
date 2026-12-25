@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MAP_SIZES } from './engine/dungeon';
+import type { MapSize } from './engine/dungeon';
 import {
   applyDungeon,
   loadDungeons,
@@ -40,6 +42,15 @@ describe('the drawer', () => {
     expect(back[0].map.mapSeed).toBe('the sunken abbey');
     expect(back[0].map.terrain).toEqual({ '3,4': 'wall', '5,5': 'water' });
     expect(back[0].map.elevation).toEqual({ '7,7': 2 });
+  });
+
+  it('§224: keeps every size there is, and reads one it does not know as medium', () => {
+    const back = (mapSize: string) => {
+      saveDungeons(putDungeon([], 'it', { ...abbey(), mapSize: mapSize as MapSize }));
+      return loadDungeons()[0].map.mapSize;
+    };
+    expect(Object.keys(MAP_SIZES).map(back)).toEqual(Object.keys(MAP_SIZES));
+    expect(back('toString')).toBe('medium');
   });
 
   it('replaces under the same name, keeping the id', () => {

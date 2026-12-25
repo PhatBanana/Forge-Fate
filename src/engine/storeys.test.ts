@@ -130,7 +130,7 @@ describe('building them', () => {
   });
 
   it('a generated storey can always be walked to', () => {
-    for (const size of ['small', 'medium', 'large'] as const) {
+    for (const size of ['small', 'medium', 'large', 'giant'] as const) {
       for (const seed of ['first light', 'abbey', 'k7f3m2q1', 'mill', 'zz']) {
         let layout: DungeonLayout = layoutOf(dungeonFrom(seed, size, 8));
         for (const n of [2, 3]) {

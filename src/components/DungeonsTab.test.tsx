@@ -504,6 +504,14 @@ describe('a TaleSpire slab (§222)', () => {
     expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
   });
 
+  it('§223: says what a board link is', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    fireEvent.change(screen.getByLabelText('TaleSpire slab text'), { target: { value: 'talespire://published-board/abc' } });
+    await user.click(screen.getByRole('button', { name: 'Bring it in' }));
+    expect(await screen.findByText(/link to a board, and only TaleSpire can open one/)).toBeInTheDocument();
+  });
+
   it('turns down other text and changes nothing', async () => {
     const user = userEvent.setup();
     render(<DungeonsTab ruleset="2014" />);

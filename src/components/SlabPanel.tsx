@@ -26,6 +26,9 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
 
   const bringIn = () =>
     during(async () => {
+      if (/^\s*talespire:\/\//i.test(text)) {
+        return 'That is a link to a board, and only TaleSpire can open one. Open it there, copy the build as a slab, and paste that.';
+      }
       const [{ buildOf, slabSaid }, { loadCatalogue, readSlab }] = await Promise.all([import('../slab'), import('../slabText')]);
       const pieces = await readSlab(text);
       if (!pieces) return 'That is not a TaleSpire slab. Copy the whole text, from the first letter to the last.';
@@ -49,6 +52,13 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
     <section className="dgn-panel">
       <h2>TaleSpire slab</h2>
       <p className="dgn-note">Paste a slab somebody shared. It takes the place of what is on this floor. Undo brings that back.</p>
+      <p className="dgn-note">
+        People share them on{' '}
+        <a href="https://talestavern.com" target="_blank" rel="noreferrer">
+          Tales Tavern
+        </a>
+        . Each build there has a licence, so read it before you pass the map on.
+      </p>
       <textarea
         className="dgn-slab"
         aria-label="TaleSpire slab text"

@@ -2,7 +2,7 @@ import type { Square } from '../encounter';
 import type { Dungeon } from './dungeon';
 import { corridorSquares } from './dungeon';
 import { shutSides, sideBetween, wallOnLine } from './edges';
-import { onMap, stairsFrom, storeyOf } from './storeys';
+import { STOREY, onMap, storeyOf } from './storeys';
 import { TERRAIN_BY_KIND, keyOf } from '../terrain';
 import type { ElevationMap, TerrainMap } from '../terrain';
 
@@ -88,6 +88,39 @@ const EYE = 0.5;
 const groundAt = (ctx: SightContext, at: Square): number =>
   ctx.elevation[keyOf(at)] ?? 0;
 
+const grounds = new WeakMap<Dungeon, Uint8Array>();
+
+/**
+ * §224: which squares are open by the drawing alone, worked out once for each
+ * dungeon. Sight asks this of every square on every line, and going through
+ * the rooms and corridors each time took seconds on the largest map.
+ */
+function groundOf(dungeon: Dungeon): Uint8Array {
+  let mine = grounds.get(dungeon);
+  if (mine) return mine;
+  const { width, height, storeys = 1, rooms, corridors, flights } = dungeon;
+  mine = new Uint8Array(width * height * storeys);
+  // §178: a storey nothing was drawn on has nothing to be inside of.
+  const drawn = new Set(rooms.map(storeyOf));
+  for (let n = 0; n < storeys; n++) if (!drawn.has(n)) mine.fill(1, n * width * height, (n + 1) * width * height);
+  const open = (at: Square) => {
+    if (onMap(dungeon, at)) mine![indexOf(dungeon, at)] = 1;
+  };
+  for (const r of rooms) {
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) open({ x, y });
+  }
+  for (const c of corridors) corridorSquares(c).forEach(open);
+  // §178: a landing is floor, whatever was or was not built around it.
+  for (const f of flights ?? []) [f, { x: f.x + STOREY, y: f.y }].forEach(open);
+  grounds.set(dungeon, mine);
+  return mine;
+}
+
+const indexOf = ({ width, height }: Dungeon, at: Square): number => {
+  const storey = storeyOf(at);
+  return (storey * height + at.y) * width + at.x - storey * STOREY;
+};
+
 /**
  * Open ground on a generated map is room, corridor or painted floor; the rest
  * is rock. A blank grid - no rooms - is all open, because there is nothing
@@ -99,21 +132,7 @@ export function walkable(ctx: SightContext, at: Square): boolean {
   // uncapped walk the ruler runs on would explore it forever, freezing the
   // whole screen the moment a token was selected on a zero-room arena.
   if (!onMap(ctx.dungeon, at)) return false;
-  // §178: a landing is floor, whatever was or was not built around it.
-  if (stairsFrom(ctx.dungeon.flights, at).length) return true;
-  const storey = storeyOf(at);
-  if (!ctx.dungeon.rooms.some((r) => storeyOf(r) === storey)) return true;
-  if (ctx.terrain[keyOf(at)] === 'floor') return true;
-  if (
-    ctx.dungeon.rooms.some(
-      (r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h,
-    )
-  ) {
-    return true;
-  }
-  return ctx.dungeon.corridors.some((c) =>
-    corridorSquares(c).some((s) => s.x === at.x && s.y === at.y),
-  );
+  return !!groundOf(ctx.dungeon)[indexOf(ctx.dungeon, at)] || ctx.terrain[keyOf(at)] === 'floor';
 }
 
 /** How high a square reaches: its ground, plus what stands on it. */
@@ -134,20 +153,19 @@ function topOf(ctx: SightContext, at: Square): number {
  * "does the line actually pass through the square", which is the question a
  * ruler on a battle mat answers.
  */
-export function lineSquares(from: Square, to: Square): { at: Square; t: number }[] {
+export function* lineSquares(from: Square, to: Square): Generator<{ at: Square; t: number }> {
   const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) * 4;
-  if (steps === 0) return [];
-  const seen = new Map<string, { at: Square; t: number }>();
+  let last = from;
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const x = Math.round(from.x + (to.x - from.x) * t);
     const y = Math.round(from.y + (to.y - from.y) * t);
-    if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
-    const key = `${x},${y}`;
     // Keep the first crossing: the earliest t is where the line met the square.
-    if (!seen.has(key)) seen.set(key, { at: { x, y }, t });
+    // A straight line never comes back to one it has left.
+    if ((x === last.x && y === last.y) || (x === to.x && y === to.y)) continue;
+    last = { x, y };
+    yield { at: last, t };
   }
-  return [...seen.values()];
 }
 
 export function lineOfSight(ctx: SightContext, from: Square, to: Square): SightResult {

@@ -1,3 +1,4 @@
+import { MAP_SIZES } from './dungeon';
 import { toUserSpace } from './letterbox';
 import type { Box, ViewBox } from './letterbox';
 
@@ -40,8 +41,14 @@ import type { Box, ViewBox } from './letterbox';
  * frames rather than leaving it to be noticed.
  */
 
-/** How far in the camera can go. Eight squares across a 48-wide map. */
-export const MAX_SCALE = 4;
+/**
+ * §224: how far in the camera can go on a map this many squares wide. Twelve
+ * squares across the drawing, or four times the whole when that is nearer.
+ */
+export const closest = (across: number): number => Math.max(4, across / 12);
+
+/** The closest on any map. */
+export const MAX_SCALE = closest(MAP_SIZES.giant.width);
 
 export interface Camera {
   /** View centre across the drawing, 0 (left) to 1 (right). */
@@ -62,6 +69,8 @@ export interface Frame {
   y0: number;
   w: number;
   h: number;
+  /** §224: the closest look at it. See `closest`. */
+  most?: number;
 }
 
 export const WHOLE_MAP: Camera = { cx: 0.5, cy: 0.5, scale: 1 };
@@ -114,7 +123,7 @@ export function frameOn(frame: Frame, points: { x: number; y: number }[]): Camer
   const ys = points.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   return centreOn(
-    { ...WHOLE_MAP, scale: Math.min(MAX_SCALE, frame.w / (x1 - x0 || 1), frame.h / (y1 - y0 || 1)) },
+    { ...WHOLE_MAP, scale: Math.min(frame.most ?? MAX_SCALE, frame.w / (x1 - x0 || 1), frame.h / (y1 - y0 || 1)) },
     frame,
     { x: (x0 + x1) / 2, y: (y0 + y1) / 2 },
   );
@@ -169,7 +178,7 @@ export function zoomAt(
   factor: number,
 ): Camera {
   const from = clampCamera(camera);
-  const scale = clamp(from.scale * factor, 1, MAX_SCALE);
+  const scale = clamp(from.scale * factor, 1, frame.most ?? MAX_SCALE);
   if (scale === from.scale) return from;
 
   const before = viewBoxFor(from, frame);

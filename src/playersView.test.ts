@@ -12,8 +12,10 @@ import { fixtureMonster, viewOf } from './test/fight';
 import { addScene } from './scenes';
 import { addWay } from './ways';
 import { fighter, rosterOf, wizard } from './test/factories';
+import type { PlayersBoard } from './playersView';
 import {
   boardDungeon,
+  boardToSend,
   encounterFor,
   knownFor,
   ownBoard,
@@ -23,6 +25,8 @@ import {
   whoSteps,
 } from './playersView';
 import { mapsWith, packSquares, unpackSquares } from './squares';
+import { squaresOf } from './engine/storeys';
+import { keyOf } from './terrain';
 import type { Token } from './components/DungeonMap';
 
 /**
@@ -386,6 +390,32 @@ describe('the board off the wire', () => {
       readBoard(board),
     );
     expect(readBoard(JSON.parse(JSON.stringify(board)))!.tokens).toHaveLength(board.tokens.length);
+  });
+
+  it('§224: a small board goes as it always has, and a full one is packed', () => {
+    const { board } = share(fight());
+    expect(boardToSend(board)).toBe(board);
+    const every = <T>(value: (i: number) => T) =>
+      Object.fromEntries(
+        Array.from(squaresOf({ ...MAP_SIZES.giant, storeys: 8 }), (at, i) => [keyOf(at), value(i)]),
+      ) as Record<string, T>;
+    const kinds = ['floor', 'pillar', 'water', 'rubble'] as const;
+    const full: PlayersBoard = {
+      ...board,
+      size: 'giant',
+      layout: { ...board.layout, storeys: 8 },
+      terrain: every((i) => kinds[i % 4]),
+      elevation: every((i) => (i % 5) + 1),
+      gloom: every((i) => (i % 2 ? 'dim' : 'dark')),
+    };
+    // Half of what a relay carries, `MAX_FRAME` in relay/limits.mjs.
+    const sent = JSON.stringify(boardToSend(full));
+    expect(sent.length).toBeLessThan(500_000);
+    const back = readBoard(JSON.parse(sent))!;
+    expect(back.terrain).toEqual(full.terrain);
+    expect(back.elevation).toEqual(full.elevation);
+    expect(back.gloom).toEqual(full.gloom);
+    expect(readBoard({ ...JSON.parse(sent), packed: { terrain: { floor: 7, lava2: 'AAAA' } } })!.terrain).toEqual({});
   });
 
   it('packs squares and gives them back', () => {

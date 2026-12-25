@@ -164,13 +164,13 @@ describe('cover', () => {
 
 describe('the line itself', () => {
   it('excludes both endpoints, so nobody blocks their own sight', () => {
-    const squares = lineSquares({ x: 0, y: 0 }, { x: 4, y: 0 });
+    const squares = [...lineSquares({ x: 0, y: 0 }, { x: 4, y: 0 })];
     expect(squares.some((s) => s.at.x === 0 && s.at.y === 0)).toBe(false);
     expect(squares.some((s) => s.at.x === 4 && s.at.y === 0)).toBe(false);
     expect(squares.map((s) => s.at.x)).toEqual([1, 2, 3]);
   });
 
   it('is empty between adjacent squares', () => {
-    expect(lineSquares({ x: 2, y: 2 }, { x: 3, y: 3 })).toEqual([]);
+    expect([...lineSquares({ x: 2, y: 2 }, { x: 3, y: 3 })]).toEqual([]);
   });
 });

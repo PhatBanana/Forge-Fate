@@ -54,7 +54,8 @@ describe('a picture under the map (§175)', () => {
   it('goes on the smallest map it fits', () => {
     expect(sizeFor(30, 20)).toBe('small');
     expect(sizeFor(30, 40)).toBe('large');
-    expect(sizeFor(300, 200)).toBe('large');
+    expect(sizeFor(65, 20)).toBe('huge');
+    expect(sizeFor(300, 200)).toBe('giant');
   });
 
   it('is thrown away once nothing names it', async () => {

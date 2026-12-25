@@ -4,6 +4,7 @@ import { corridorSquares } from '../engine/dungeon';
 import type { Square } from '../encounter';
 import { toUserSpace, viewBoxAttr } from '../engine/letterbox';
 import type { ViewBox } from '../engine/letterbox';
+import { closest } from '../engine/camera';
 import type { Frame } from '../engine/camera';
 import type { MapCoreProps, TopDownExtraProps } from './mapContract';
 import { useMapCamera } from './useMapCamera';
@@ -341,7 +342,7 @@ MapCoreProps & TopDownExtraProps) {
     rendered before the camera existed, which is why the tests that stub this
     element's box and click through raw coordinates are untouched.
   */
-  const frame: Frame = { x0: 0, y0: 0, w, h };
+  const frame: Frame = { x0: 0, y0: 0, w, h, most: closest(dungeon.width) };
   const cam = useMapCamera(
     svg,
     frame,

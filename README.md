@@ -244,8 +244,8 @@ every hit.
 a 5-foot grid, and it prints. The seed is the map: type the same one and you get
 the same dungeon, so `the sunken abbey` in your notes is a map you can get back
 next week rather than a picture you have to keep. Rooms are numbered left to
-right so "the third room" means something to everyone at the table. Three map
-sizes, and **zero rooms is a blank grid** — paint floor and walls to build your
+right so "the third room" means something to everyone at the table. Five map
+sizes, up to 128 by 96 squares, and **zero rooms is a blank grid** — paint floor and walls to build your
 own.
 
 **Maps from other tools.** Choose a Universal VTT file (`.dd2vtt`, `.uvtt` or `.df2vtt`,
@@ -258,7 +258,7 @@ a door opens it from their own device, unless the DM has locked it.
 **Builds from TaleSpire.** Paste a slab, the text people share their TaleSpire builds as,
 and it becomes a map: the ground, how high it is, and most walls. Show the app the
 `index.json` files from your own TaleSpire folder once, and doors, furniture, lights and
-upper floors come too. It takes one slab at a time, up to 64 by 48 squares. TaleSpire's own
+upper floors come too. It takes one slab at a time, up to 128 by 96 squares. TaleSpire's own
 models stay in TaleSpire, so the build is drawn with the pieces this app has.
 
 **In three dimensions.** Press **3D** and the map is a board: walls, light and

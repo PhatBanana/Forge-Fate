@@ -88,11 +88,45 @@ export async function readSlab(text: string): Promise<Piece[] | null> {
   return pieces.length ? pieces : null;
 }
 
-/** Words to go by, a tile or a prop, its size, and for a prop where its middle is. */
-export type Asset = [words: string, tile: 0 | 1, w: number, h: number, d: number, x: number, y: number, z: number];
+/**
+ * Its name and group, its tags, a tile or a prop, its size, and for a prop
+ * where its middle is. `sides` is for a tile with a wall along some of its
+ * edges and room beside it: 1 for the edge at the least z, 2 for the least x,
+ * 4 and 8 for the ones across from them.
+ */
+export type Asset = [
+  title: string, tags: string, tile: 0 | 1, w: number, h: number, d: number, x: number, y: number, z: number, sides?: number,
+];
 export type Catalogue = Record<string, Asset>;
 
 const CATALOGUE_KEY = 'dnd-forge:talespire:v1';
+
+/** Sets whose walls are a whole square through. */
+const THICK = /\bcastle wall|\bsewer|\bburrow/;
+
+/**
+ * §223: which edges of a tile have a wall.
+ *
+ * Many wall tiles are a square or two across because a piece of floor comes
+ * with them, or because they go round a corner. A tile is put together from
+ * models, and where the wall ones are says which edge they run along. A corner
+ * is often one model, and those all run along the two edges nearest nought.
+ */
+function sidesOf(title: string, w: number, h: number, d: number, models: unknown): number {
+  if (Math.min(w, d) < 0.9 || h < 1.4) return 0;
+  if (THICK.test(title) && !/\bfloor/.test(title)) return 0;
+  if (/corner/.test(title)) return /filler|inner/.test(title) ? 0 : 3;
+  let sides = 0;
+  for (const model of Array.isArray(models) ? models : []) {
+    const [name, at] = [model?.LoaderData?.AssetName, model?.Position];
+    if (typeof name !== 'string' || !/wall(?!base|_base)/i.test(name) || !at) continue;
+    const [lowX, lowZ, highX, highZ] = [at.x <= 0.35, at.z <= 0.35, at.x >= w - 0.35, at.z >= d - 0.35];
+    // One in the very corner is a post.
+    if ((lowX || highX) === (lowZ || highZ)) continue;
+    sides |= lowZ ? 1 : lowX ? 2 : highZ ? 4 : 8;
+  }
+  return sides;
+}
 
 /** TaleSpire's `index.json`, cut down to what is used here. Null when it is not one. */
 export function readIndex(text: string): Catalogue | null {
@@ -109,15 +143,16 @@ export function readIndex(text: string): Catalogue | null {
       const box = one?.ColliderBoundsBound;
       const [mid, half] = [box?.m_Center, box?.m_Extent];
       if (typeof one?.Id !== 'string' || !half) continue;
-      const words = [one.Name, one.GroupTag, ...(Array.isArray(one.Tags) ? one.Tags : [])]
-        .filter((w) => typeof w === 'string')
-        .join(' | ')
-        .toLowerCase()
-        .slice(0, 200);
+      const words = (all: unknown[]) =>
+        all.filter((word) => typeof word === 'string').join(' | ').toLowerCase().replace(/_/g, ' ').slice(0, 120);
+      const title = words([one.Name, one.GroupTag]);
       const [w, h, d] = [half.x, half.y, half.z].map((n) => round(n * 2));
       const [x, y, z] = [mid?.x, mid?.y, mid?.z].map((n) => round(n ?? 0));
       if ([w, h, d, x, y, z].every(Number.isFinite)) {
-        out[one.Id.replace(/-/g, '').toLowerCase()] = [words, tile, w, h, d, x, y, z];
+        const sides = tile && sidesOf(title, w, h, d, one.Assets);
+        out[one.Id.replace(/-/g, '').toLowerCase()] = [
+          title, words(Array.isArray(one.Tags) ? one.Tags : []), tile, w, h, d, x, y, z, ...(sides ? ([sides] as const) : ([] as const)),
+        ];
       }
     }
   }
@@ -217,12 +252,12 @@ export function guessed(pieces: Piece[]): Catalogue {
     if (byX + byZ > 1) {
       const h = Math.min(4, Math.max(1, apart === Infinity ? 2 : apart));
       const long = all.length > 3 && spaced(all, !!byZ) ? 2 : 1;
-      out[id] = byZ ? ['wall', 1, long, h, 0.5, 0, 0, 0] : ['wall', 1, 0.5, h, long, 0, 0, 0];
+      out[id] = byZ ? ['wall', '', 1, long, h, 0.5, 0, 0, 0] : ['wall', '', 1, 0.5, h, long, 0, 0, 0];
     } else {
       const wide = all.length > 3 && spaced(all) ? 2 : 1;
       // Blocks of cliff are up to two high and stand on each other. Further apart
       // than that and it is one floor over another, with a room between.
-      out[id] = ['ground', 1, wide, apart > 2 ? 0.5 : apart, wide, 0, 0, 0];
+      out[id] = ['ground', '', 1, wide, apart > 2 ? 0.5 : apart, wide, 0, 0, 0];
     }
   }
   return out;

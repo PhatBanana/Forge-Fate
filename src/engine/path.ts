@@ -143,7 +143,7 @@ export function walkMap(
   for (const source of sources) best.set(keyOf(source), 0);
 
   /*
-    A sorted-array frontier rather than a heap: a battle map caps at 64×48 and
+    A sorted-array frontier rather than a heap: a battle map caps at 128×96 and
     a speed at a few dozen squares, so the frontier stays small and the
     simplest correct structure wins.
   */

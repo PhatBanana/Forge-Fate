@@ -1,4 +1,4 @@
-import { onMap, squaresOf, storeyOf, STOREY } from './engine/storeys';
+import { onMap, storeyOf, STOREY } from './engine/storeys';
 import type { Extent } from './engine/storeys';
 import { keyOf } from './terrain';
 
@@ -25,10 +25,40 @@ export function unpackSquares(packed: string, size: Extent): Set<string> {
   } catch {
     return out; // Not a set of squares; nobody sees anything by it.
   }
-  let i = 0;
-  for (const at of squaresOf(size)) {
-    if ((raw.charCodeAt(i >> 3) >> (i & 7)) & 1) out.add(keyOf(at));
-    i++;
+  const { width, height, storeys = 1 } = size;
+  const most = Math.min(raw.length * 8, width * height * storeys);
+  for (let i = 0; i < most; i++) {
+    const byte = raw.charCodeAt(i >> 3);
+    // §224: most of a giant map is unseen, eight squares at a time.
+    if (!byte) i |= 7;
+    else if ((byte >> (i & 7)) & 1) {
+      const row = Math.floor(i / width);
+      const storey = Math.floor(row / height);
+      out.add(keyOf({ x: (i % width) + storey * STOREY, y: row % height }));
+    }
+  }
+  return out;
+}
+
+/** §224: a word or a number for each square, as one square set for each value. */
+export function packValues(map: Record<string, string | number>, size: Extent): Record<string, string> {
+  const sets = new Map<string, string[]>();
+  for (const [key, value] of Object.entries(map)) {
+    const keys = sets.get(String(value));
+    if (keys) keys.push(key);
+    else sets.set(String(value), [key]);
+  }
+  return Object.fromEntries([...sets].map(([value, keys]) => [value, packSquares(keys, size)]));
+}
+
+/** More values than any map has is not a map. */
+const MOST_VALUES = 64;
+
+export function unpackValues(packed: unknown, size: Extent): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof packed !== 'object' || !packed) return out;
+  for (const [value, squares] of Object.entries(packed).slice(0, MOST_VALUES)) {
+    if (typeof squares === 'string') for (const key of unpackSquares(squares, size)) out[key] = value;
   }
   return out;
 }

@@ -3,6 +3,7 @@ import type { Hampers, Tear } from './data/spellConditions';
 import type { Web } from './engine/webs';
 import type { Rng } from './engine/dice';
 import type { LightLevel, LightSource } from './engine/light';
+import type { MapSize } from './engine/dungeon';
 import type { Monster } from './data/monsters';
 import type { Objective } from './engine/objective';
 import type { DelveState } from './engine/delve';
@@ -266,7 +267,7 @@ export interface EncounterState {
    * stay where the old one's rooms were. The room count had exactly that bug
    * until these moved here. Zero rooms is a blank grid to build on.
    */
-  mapSize?: 'small' | 'medium' | 'large';
+  mapSize?: MapSize;
   mapRooms?: number;
   /**
    * §73: a hand-built architecture, carried whole. Present, it wins over the

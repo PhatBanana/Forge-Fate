@@ -41,7 +41,7 @@ interface Point {
   y: number;
 }
 
-const LARGEST = MAP_SIZES.large;
+const LARGEST = MAP_SIZES.giant;
 const MOST_LIGHTS = 200;
 
 const isPoint = (p: unknown): p is Point => {

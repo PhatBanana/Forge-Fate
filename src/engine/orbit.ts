@@ -42,6 +42,7 @@ export const FOV = (38 * Math.PI) / 180;
 export const PITCH_MIN = 0.3;
 export const PITCH_MAX = 1.5;
 export const DIST_MIN = 4;
+/** Enough for the large map. A larger one lets the eye back off further. */
 export const DIST_MAX = 130;
 
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
@@ -65,7 +66,7 @@ export function clampOrbit(orbit: Orbit, on: Bounds): Orbit {
     z: between(on.y0, orbit.z, on.y1),
     yaw: orbit.yaw,
     pitch: between(PITCH_MIN, orbit.pitch, PITCH_MAX),
-    dist: between(DIST_MIN, orbit.dist, DIST_MAX),
+    dist: between(DIST_MIN, orbit.dist, DIST_MAX * Math.max(1, (on.x1 - on.x0) / 64)),
   };
 }
 

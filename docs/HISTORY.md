@@ -12093,3 +12093,43 @@ out. Nothing goes back out to TaleSpire. No second reviewer has looked at this s
 
 Gates: `tsc -b` and `oxlint` clean, 4,204 tests, build inside its limit, and
 `scratchpad/run222.mjs`, which passes 15 checks in the workshop, on a phone and on a desktop.
+
+## 223. TaleSpire builds, read against a real install
+
+**The first way met a real index.** §222 was tested with an `index.json` made here. TaleSpire is now
+installed on this PC, so the same ten slabs were read again with its own files, and three things were wrong.
+
+- A wall's place was taken from its box. The box is often bigger than the wall drawn in it, so the wall landed
+  a square off. `src/slab.ts` now takes the edge from the model itself.
+- Some tiles are a floor and a wall in one. They came in as one or the other, and now come in as both.
+- A piece was sorted by its tags before its name, and the tags are loose. The name now goes first.
+
+Pieces the reader could not place fell from 347 to 317 in the slab with the most. Nothing from the install is in this repo.
+
+**A board link is not a slab.** Pasting a `talespire://` link now says that only TaleSpire can open one, and how
+to copy a slab instead. The panel links to Tales Tavern, where people share slabs, and says that each build
+there has its own licence. The app does not fetch from the site.
+
+Not done. Tents and long walls set at a slant still fill whole squares. Hatches come in as walls, and a few small
+props are left out. No second reviewer has looked at this section.
+
+## 224. Bigger maps
+
+**Two new sizes.** Huge is 96 by 72 squares and Giant is 128 by 96, four times the old largest. They work for generated maps, which
+may have 40 rooms, and for TaleSpire builds, Universal VTT files and pictures. Both cameras come closer on a
+bigger map, so the nearest look is about the same number of squares on every size.
+
+**What had to get faster first.** Working out what five characters see took 2,041 ms on a generated giant map. It now takes
+136 ms, because `src/engine/sight.ts` keeps the ground it has worked out and stops a line at the first wall.
+
+**What had to get smaller.** A board with more than 6,000 painted squares is sent packed. The largest message for a
+giant build of twelve inns was 64 kB, and the relay's limit is 500 kB.
+
+**A player with an old copy open.** It refuses the two new sizes, and draws a packed board without its painted ground.
+Reloading the page fixes both.
+
+Not done. Shown whole on a phone, the tokens on a giant map are a few pixels wide, so a player has to zoom in to
+find their own. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,211 tests, build inside its limit, and `scratchpad/run223.mjs`, which passes
+14 checks in the workshop, on a phone and on a desktop.

@@ -275,7 +275,7 @@ import {
 import type { DelveMonster } from '../engine/delve';
 import type { IntentSegment } from '../engine/foresight';
 import type { Actor } from '../engine/enemyTurn';
-import { MAX_SCALE, WHOLE_MAP, clampCamera, panBy } from '../engine/camera';
+import { WHOLE_MAP, clampCamera, closest, panBy } from '../engine/camera';
 import { cameraOn, fightGround } from '../fightFrame';
 import type { Camera } from '../engine/camera';
 import { DungeonMap } from './DungeonMap';
@@ -644,7 +644,7 @@ export function TableTab({
   /* §171: the same buttons and keys, whichever camera is up. */
   const zoomBy = (by: number) => {
     if (view === '3d') lens.current?.zoom(by);
-    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(closest(drawn.current?.dungeon.width ?? 0), c.scale * by) }));
   };
   const fitView = () => (view === '3d' ? lens.current?.fit() : setCamera(WHOLE_MAP));
   /** What the board last drew, which is what the camera may be aimed by. */
@@ -5940,7 +5940,7 @@ export function TableTab({
             <button
               type="button"
               onClick={() => zoomBy(1.3)}
-              disabled={view !== '3d' && camera.scale >= MAX_SCALE}
+              disabled={view !== '3d' && camera.scale >= closest(dungeon.width)}
               aria-label="Zoom in"
             >
               +

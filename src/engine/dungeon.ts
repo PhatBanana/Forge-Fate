@@ -144,14 +144,19 @@ const DEFAULTS = { width: 48, height: 36, rooms: 8 };
  */
 export const DEFAULT_SEED = 'first light';
 
-/** In grid squares, each one 5 feet - so Large is 320 by 240 feet of ground. */
+/** In grid squares, each one 5 feet - so Giant is 640 by 480 feet of ground. */
 export const MAP_SIZES = {
   small: { width: 36, height: 27 },
   medium: { width: 48, height: 36 },
   large: { width: 64, height: 48 },
+  huge: { width: 96, height: 72 },
+  giant: { width: 128, height: 96 },
 } as const;
 
 export type MapSize = keyof typeof MAP_SIZES;
+
+/** §224: sixteen rooms were lost on the giant map. */
+export const MOST_ROOMS = 40;
 
 /** The smallest a leaf can be and still hold a room worth walking into. */
 const MIN_LEAF = 8;

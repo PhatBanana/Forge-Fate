@@ -7,7 +7,7 @@ import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
 import { read, write } from '../persist';
 import type { MapCoreProps } from './mapContract';
-import { MAX_SCALE, WHOLE_MAP, clampCamera, frameOn } from '../engine/camera';
+import { WHOLE_MAP, clampCamera, closest, frameOn } from '../engine/camera';
 import type { Camera } from '../engine/camera';
 import { MAP_SIZES } from '../engine/dungeon';
 import { placeName, squaresOf, storeyOf, STOREY } from '../engine/storeys';
@@ -45,7 +45,7 @@ function framing(known: Set<string> | null | undefined, width: number, height: n
   const at = [...known].map((key) => key.split(',').map(Number));
   const [x0, x1] = [Math.min(...at.map((s) => s[0])) - 1, Math.max(...at.map((s) => s[0])) + 2];
   const [y0, y1] = [Math.min(...at.map((s) => s[1])) - 1, Math.max(...at.map((s) => s[1])) + 2];
-  return frameOn({ x0: 0, y0: 0, w: width, h: height }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
+  return frameOn({ x0: 0, y0: 0, w: width, h: height, most: closest(width) }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
 }
 
 /**
@@ -225,7 +225,7 @@ export function SeatBoard({
 
   const zoomBy = (by: number) => {
     if (view === '3d') lens.current?.zoom(by);
-    else setCamera((c) => clampCamera({ ...c, scale: Math.min(MAX_SCALE, c.scale * by) }));
+    else setCamera((c) => clampCamera({ ...c, scale: Math.min(closest(width), c.scale * by) }));
   };
 
   const step = (to: Square) => {
@@ -416,7 +416,7 @@ export function SeatBoard({
           <button
             type="button"
             aria-label="Zoom in"
-            disabled={view !== '3d' && camera.scale >= MAX_SCALE}
+            disabled={view !== '3d' && camera.scale >= closest(width)}
             onClick={() => zoomBy(1.5)}
           >
             +

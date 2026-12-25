@@ -17,7 +17,7 @@ import type { Roster } from './storage';
 import { waysHere } from './ways';
 import { hydrateElevation, hydrateTerrain, keyOf } from './terrain';
 import type { ElevationMap, TerrainMap } from './terrain';
-import { packSquares, unpackSquares } from './squares';
+import { packSquares, packValues, unpackSquares, unpackValues } from './squares';
 import { zoneSquares } from './zones';
 import type { MapZone } from './components/mapContract';
 import type { Token } from './components/DungeonMap';
@@ -588,23 +588,49 @@ const isZone = (v: unknown): v is MapZone =>
   Array.isArray(v.squares) &&
   v.squares.every(isSquare);
 
+/** Squares with something to say, past which a board is packed to be sent. */
+const PLENTY = 6000;
+
+/**
+ * §224: the board as it goes over the wire. Spelled out square by square, eight
+ * floors of a giant map are more than a relay will carry. A small one goes as
+ * it always has, because an app from before this section can read no other.
+ */
+export function boardToSend(board: PlayersBoard): PlayersBoard & { packed?: Record<string, unknown> } {
+  const { terrain, elevation, gloom } = board;
+  const said = [terrain, elevation, gloom].reduce((n, map) => n + Object.keys(map).length, 0);
+  if (said <= PLENTY) return board;
+  const size = extentOf(board);
+  return {
+    ...board,
+    terrain: {},
+    elevation: {},
+    gloom: {},
+    packed: { terrain: packValues(terrain, size), elevation: packValues(elevation, size), gloom: packValues(gloom, size) },
+  };
+}
+
 /** §118's rule: what a stranger could have sent is read, not believed. */
 export function readBoard(raw: unknown): PlayersBoard | null {
   if (!isObject(raw)) return null;
   const size = raw.size as MapSize;
   const layout = hydrateLayout(raw.layout);
   if (!isText(size) || !Object.hasOwn(MAP_SIZES, size) || !layout) return null;
+  const extent = { ...MAP_SIZES[size], storeys: layout.storeys };
+  const packed = isObject(raw.packed) ? raw.packed : null;
+  const spelled = (field: 'terrain' | 'elevation' | 'gloom') => (packed ? unpackValues(packed[field], extent) : raw[field]);
+  const gloom = spelled('gloom');
   const steps = isObject(raw.steps) ? raw.steps : null;
   const fog = isObject(raw.fog) ? raw.fog : null;
   return {
     size,
     layout,
-    terrain: hydrateTerrain(raw.terrain) ?? {},
-    elevation: hydrateElevation(raw.elevation) ?? {},
+    terrain: hydrateTerrain(spelled('terrain')) ?? {},
+    elevation: hydrateElevation(spelled('elevation')) ?? {},
     sprung: listOf(raw.sprung, isText),
     ways: listOf(raw.ways, isSquare),
     gloom: Object.fromEntries(
-      Object.entries(isObject(raw.gloom) ? raw.gloom : {}).filter(([, level]) =>
+      Object.entries(isObject(gloom) ? gloom : {}).filter(([, level]) =>
         ['dim', 'dark', 'magical-dark'].includes(level as string),
       ),
     ) as PlayersBoard['gloom'],

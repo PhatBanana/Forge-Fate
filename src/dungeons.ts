@@ -1,10 +1,10 @@
 import { addMonster, appendLog, placeCombatant } from './encounter';
 import type { EncounterState, Square } from './encounter';
 import type { Monster } from './data/monsters';
-import type { DungeonLayout } from './engine/dungeon';
+import type { DungeonLayout, MapSize } from './engine/dungeon';
 import type { LightSource } from './engine/light';
 import { addLight } from './encounterLights';
-import { hydrateLayout } from './engine/dungeon';
+import { MAP_SIZES, MOST_ROOMS, hydrateLayout } from './engine/dungeon';
 import { dropStorey, storeyOf } from './engine/storeys';
 import type { ElevationMap, TerrainMap } from './terrain';
 import { hydrateElevation, hydrateTerrain } from './terrain';
@@ -34,7 +34,7 @@ export type FixedLight = Pick<LightSource, 'label' | 'bright' | 'dim'> & { at: S
 /** The map fields of an EncounterState, and nothing else. */
 export interface DungeonMapFields {
   mapSeed: string;
-  mapSize: 'small' | 'medium' | 'large';
+  mapSize: MapSize;
   mapRooms: number;
   terrain?: TerrainMap;
   elevation?: ElevationMap;
@@ -101,10 +101,10 @@ function hydrateSaved(parsed: unknown): SavedDungeon | null {
     savedAt: typeof raw.savedAt === 'number' ? raw.savedAt : 0,
     map: {
       mapSeed: map.mapSeed,
-      mapSize: map.mapSize === 'small' || map.mapSize === 'large' ? map.mapSize : 'medium',
+      mapSize: map.mapSize && Object.hasOwn(MAP_SIZES, map.mapSize) ? map.mapSize : 'medium',
       mapRooms:
         typeof map.mapRooms === 'number' && Number.isFinite(map.mapRooms)
-          ? Math.max(0, Math.min(16, Math.round(map.mapRooms)))
+          ? Math.max(0, Math.min(MOST_ROOMS, Math.round(map.mapRooms)))
           : 8,
       terrain: hydrateTerrain(map.terrain),
       elevation: hydrateElevation(map.elevation),

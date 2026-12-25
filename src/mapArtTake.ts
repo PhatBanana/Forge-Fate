@@ -30,7 +30,7 @@ export function guessAcross(name: string, width: number, height: number, fallbac
   }
   for (const pixels of USUAL) {
     const [across, down] = [width / pixels, height / pixels];
-    if (Number.isInteger(across) && Number.isInteger(down) && across >= 8 && across <= 100) return across;
+    if (Number.isInteger(across) && Number.isInteger(down) && across >= 8 && across <= MAP_SIZES.giant.width) return across;
   }
   return fallback;
 }
@@ -38,7 +38,7 @@ export function guessAcross(name: string, width: number, height: number, fallbac
 /** The smallest map a picture fits on, or the largest there is. */
 export function sizeFor(w: number, h: number): MapSize {
   const sizes = Object.keys(MAP_SIZES) as MapSize[];
-  return sizes.find((size) => w <= MAP_SIZES[size].width && h <= MAP_SIZES[size].height) ?? 'large';
+  return sizes.find((size) => w <= MAP_SIZES[size].width && h <= MAP_SIZES[size].height) ?? 'giant';
 }
 
 export type ArtResult = { ok: true; art: MapArt } | { ok: false; error: string };

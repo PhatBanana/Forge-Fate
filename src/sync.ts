@@ -6,7 +6,7 @@ import type { Intent, Seat } from './seats';
 import type { CheckCall } from './checkCall';
 import { applySeatRoll, isSeatRoll } from './seatRolls';
 import type { SeatRoll } from './seatRolls';
-import { isStepAsk, readBoard } from './playersView';
+import { boardToSend, isStepAsk, readBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import { isArtCut } from './mapArt';
 import type { ArtCut } from './mapArt';
@@ -885,7 +885,7 @@ export function tableSession(
       const state = {
         kind: 'state' as const,
         roster: slimRoster(relay ? withoutNotes(view.roster) : world.roster()),
-        board: view.board,
+        board: boardToSend(view.board),
       };
       line.send(state);
       if (relay) events.onRelayState?.(state);
