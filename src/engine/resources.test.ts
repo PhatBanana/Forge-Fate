@@ -22,6 +22,17 @@ function held(classes: Build['classes'], overrides: Partial<Build> = {}) {
 const find = (list: ReturnType<typeof held>, id: string) =>
   list.find((r) => r.resource.id === id);
 
+describe('superiority dice (§247)', () => {
+  it.each(['2014', '2024'] as const)('are counted for a Battle Master and nobody else, in %s', (ruleset) => {
+    const at = (level: number, subclassId = 'battle-master') =>
+      find(held([{ classId: 'fighter', level, subclassId }], { ruleset }), 'superiority-dice');
+    expect([3, 7, 10, 15, 18].map((level) => [at(level)?.max, at(level)?.detail])).toEqual([[4, 'd8'], [5, 'd8'], [5, 'd10'], [6, 'd10'], [6, 'd12']]);
+    expect(at(2)).toBeUndefined();
+    expect(at(5, 'champion')).toBeUndefined();
+    expect(restoredKeys(held([{ classId: 'fighter', level: 3, subclassId: 'battle-master' }], { ruleset }), 'short')).toContain('fighter:superiority-dice');
+  });
+});
+
 describe('the resource table', () => {
   it('gives every resource a unique id within its class', () => {
     for (const [classId, resources] of Object.entries(CLASS_RESOURCES)) {

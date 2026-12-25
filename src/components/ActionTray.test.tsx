@@ -154,6 +154,18 @@ describe('spells', () => {
     expect(screen.queryByRole('button', { name: /shield/i })).not.toBeInTheDocument();
   });
 
+  it('casts what somebody was born with, once, with no class to thank (§247)', async () => {
+    const user = userEvent.setup();
+    const view = setup({ ...fighter(), ruleset: '2014', raceId: 'tiefling', classes: [{ classId: 'fighter', level: 5 }], weapons: { magicBonus: {} } });
+    await user.click(screen.getByRole('button', { name: /cast a spell/i }));
+    const dc = 8 + 3 + view.ctx.mods.cha;
+    expect(screen.getByText(new RegExp(`DC ${dc}`))).toBeInTheDocument();
+    const darkness = screen.getByRole('button', { name: /darkness/i });
+    expect(darkness).toHaveTextContent(/free/);
+    await user.click(darkness);
+    expect(view.play.resourcesSpent).toEqual({ 'race:darkness': 1 });
+  });
+
   it('spends a real slot, visible to everything that counts slots', async () => {
     const user = userEvent.setup();
     const view = setup(prepared());

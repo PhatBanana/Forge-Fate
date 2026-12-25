@@ -6,6 +6,7 @@ import type { Roster } from './storage';
 import { generateDungeon } from './engine/dungeon';
 import { deflectOf } from './engine/deflect';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
+import { rechargeAtStart } from './fightMonsterCast';
 import { strikesInto } from './fightStrike';
 import type { Blow, Choice } from './fightReact';
 import type { Strike } from './engine/strikes';
@@ -193,6 +194,10 @@ describe('a stat block that does it', () => {
     const through = shot('1d8+30');
     expect(through.lost).toBe(31 - 16);
     expect(through.log).not.toMatch(/sends it back/);
+    // It comes back on its die, like a breath does.
+    const v = { ...viewOf(back.next, '2024'), monsterById: () => giant };
+    const again = rechargeAtStart(v, back.next, back.foe.id, () => 0.99);
+    expect(monsterOf(viewOf(again))).toMatchObject({ recharge: { 'Deflect Missile': true } });
     // Its hands are no use against a sword.
     expect(go(table(hero, giant), [], [[19, 20], [1, 8]], [claw({ toHit: 30 })], '2024', true).log).not.toMatch(/deflects/);
   });

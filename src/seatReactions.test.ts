@@ -62,6 +62,9 @@ describe('a question on the wire', () => {
       readQuestions([good, null, 3, { ...good, when: 'x' }, { ...good, who: {} }, { ...good, with: 'x'.repeat(201) }]),
     ).toEqual([good]);
     expect(readQuestions('q')).toEqual([]);
+    // §247: a miss, and something caught.
+    const later = ['swung', 'caught'].map((when) => ({ ...good, when, choices: [{ id: 'riposte', label: 'Riposte' }] }));
+    expect(readQuestions(later)).toEqual(later);
   });
 
   it('about a hit, carries what may be done about it and nothing it cannot say', () => {
