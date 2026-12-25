@@ -34,6 +34,7 @@ import { performRoll, rollOptionsFor } from '../seatRolls';
 import type { RollOption, SeatRoll } from '../seatRolls';
 import type { D20Mode } from '../engine/dice';
 import type { RelayConfig } from '../sync';
+import { tintFor } from '../inkLines';
 import { ownFight } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import type { ActAsk } from '../seatTurn';
@@ -410,6 +411,7 @@ export function SeatTab({
         <SeatBoard
           board={board}
           art={art}
+          tint={tintFor(roster, entry.id)}
           rosterId={entry.id}
           combatantId={me?.id}
           running={running}

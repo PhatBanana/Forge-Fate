@@ -9,6 +9,8 @@ import type { Square } from '../encounter';
 import { keyOf } from '../terrain';
 import { DungeonMap } from './DungeonMap';
 import type { MapCoreProps } from './mapContract';
+import { HAND } from './useInk';
+import type { Point } from '../inkLines';
 import { boardSummary } from './boardSummary';
 import { useReducedMotion } from './useReducedMotion';
 import { useTheme } from './useTheme';
@@ -68,11 +70,12 @@ type Hold =
   | { kind: 'token'; id: string; moved: boolean }
   | { kind: 'ground'; at: Square | null; x: number; y: number }
   | { kind: 'paint'; last: string }
+  | { kind: 'ink'; points: Point[] }
   | { kind: 'turn' }
   | { kind: 'slide' };
 
 function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props }: Board3DProps & { onDead: () => void }) {
-  const { dungeon, tokens = [], fog, focus, onMove, onPaint, onHover, onTokenClick, onTokenOpen, pointing, onPoint } = props;
+  const { dungeon, tokens = [], fog, focus, onMove, onPaint, onHover, onTokenClick, onTokenOpen, pointing, onPoint, pen } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
   const [ready, setReady] = useState(false);
@@ -267,6 +270,14 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
   const under = (e: { clientX: number; clientY: number }) =>
     world.current?.pick(e.clientX, e.clientY, canvas.current!.getBoundingClientRect()) ?? { at: null, token: null };
 
+  /** §227: the line under the hand, or none. */
+  const sketch = (points: Point[] | null) => {
+    world.current?.sketch(points, pen?.tint ?? 0);
+    draw();
+  };
+  const spotUnder = (e: { clientX: number; clientY: number }) =>
+    world.current?.spot(e.clientX, e.clientY, canvas.current!.getBoundingClientRect()) ?? null;
+
   const spread = () => {
     const [a, b] = [...fingers.current.values()];
     if (!b) return null;
@@ -291,6 +302,7 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
       // The second finger makes it a look, whatever the first had begun.
       if (pinch.current) {
         if (hold.current?.kind === 'paint') onPaintEnd?.();
+        if (hold.current?.kind === 'ink') sketch(null);
         hold.current = null;
         return;
       }
@@ -304,6 +316,11 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
       // release, and a miniature under it is a place and not a thing to drag.
       if (e.altKey && onPoint) {
         if (spot) onPoint(spot);
+      } else if (pen) {
+        const from = spotUnder(e);
+        // Off the board there is nothing to draw on, so it is a look.
+        hold.current = from ? { kind: 'ink', points: [from, from] } : { kind: 'turn' };
+        if (from) sketch([from, from]);
       } else if (pointing) hold.current = { kind: 'ground', at: spot, x: e.clientX, y: e.clientY };
       else if (token) hold.current = { kind: 'token', id: token.id, moved: false };
       else if (strokes && onPaint && at) {
@@ -344,6 +361,15 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
       return;
     }
 
+    if (held?.kind === 'ink') {
+      const next = spotUnder(e);
+      const was = held.points.at(-1)!;
+      if (!next || Math.hypot(next.x - was.x, next.y - was.y) < HAND) return;
+      held.points.push(next);
+      sketch(held.points);
+      return;
+    }
+
     const { at, token } = under(e);
     const key = at && keyOf(at);
     if (key !== hovered.current) {
@@ -372,7 +398,9 @@ function Stage({ lens, strokes = false, authoring, onPaintEnd, onDead, ...props 
     fingers.current.delete(e.pointerId);
     pinch.current = null;
     if (held?.kind === 'paint') onPaintEnd?.();
+    if (held?.kind === 'ink') sketch(null);
     if (!acts || !held) return;
+    if (held.kind === 'ink') pen?.draw(held.points);
     if (held.kind === 'token' && !held.moved) onTokenClick?.(held.id);
     if (held.kind === 'ground' && held.at) onPaint?.(held.at);
   };

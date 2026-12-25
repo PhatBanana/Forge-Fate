@@ -13,6 +13,7 @@ import { hydrateWays } from './ways';
 import type { Way } from './ways';
 import { hydrateElevation, hydrateTerrain } from './terrain';
 import { hydrateArt } from './mapArt';
+import { readInk } from './ink';
 import { hydrateLayout } from './engine/dungeon';
 import { hydrateZones } from './zones';
 import { hydrateMarks } from './fightMarks';
@@ -205,7 +206,7 @@ function hydrateEncounter(
   */
   const terrain = hydrateTerrain(parsed.terrain);
   const elevation = hydrateElevation(parsed.elevation);
-  if (!combatants.length && !terrain && !elevation && !parsed.mapSeed) return undefined;
+  if (!combatants.length && !terrain && !elevation && !parsed.mapSeed && !parsed.drawings) return undefined;
   /*
     A condition's source points at another combatant, and that combatant may
     have been deleted between sessions - the same stale-reference problem this
@@ -242,6 +243,7 @@ function hydrateEncounter(
     // §73: a hand-built architecture, believed only as far as it verifies.
     mapLayout: hydrateLayout(parsed.mapLayout) ?? undefined,
     mapArt: hydrateArt(parsed.mapArt),
+    ...(parsed.drawings && { drawings: readInk(parsed.drawings) }),
     // §81: which secret rooms this party found and which traps it sprang.
     ...hydrateFurniture(parsed),
   };

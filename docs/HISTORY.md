@@ -12212,3 +12212,36 @@ second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,233 tests, build inside its limit with 1.4 kB of first paint to spare, and `scratchpad/run226.mjs`
 on a phone and a desktop with no console errors.
+
+## 227. Drawing on the map
+
+The Draw button is beside Point, on the DM's screen and on every seat. Drag a line on the plan or on the 3D board, and
+the others see it. The DM draws in red. Each player has an ink of their own.
+
+**A line belongs to the fight, not to the chat.** It is saved with the battle, each scene keeps its own, and a player who joins
+late gets it with the board. A player's screen asks and the DM's keeps, the same way a step works, but a line waits for
+no turn.
+
+**A line must not say what is in the dark.** `lineKnown` in `src/ink.ts` walks it half a square at a time, and a line goes to the
+players only when all of it is on or beside ground they know. One the DM draws through a secret room stays behind even with no
+fog. The DM sees those lines dashed. A player who draws into the dark is told they do not know that ground.
+
+**Undo leaves drawings alone.** A player's scribble would otherwise be what the DM's next Undo took back. Rub out takes back your
+own last line, and so does Ctrl+Z while the DM's pen is down. Clear removes everybody's, and a player has "Clear mine". Each
+player keeps 20 lines, the map keeps 60, and the oldest goes first.
+
+**The ink keeps up with the hand.** The line being drawn is written straight to its element, with no render of the map. When the hand
+lifts, only the points that change its shape are kept, to a sixteenth of a square. A second finger drops the line and moves the map.
+
+**What the browser run found.** The tests passed at both ends while no player's line ever arrived, because the wire between them in
+`src/sync.ts` names each field it passes on and did not name this one. It has a test now. Drawing past a room's number also
+selected it as text.
+
+Pointing at a square on an upper storey was refused as too far to the right. That is fixed too.
+
+Not done. There is no drawing from the keyboard, and no switch that stops players from drawing, though the DM can clear it. A player's rubbing out
+shows when the DM's screen answers, not at once. All the lines are sent again with every board. A DM on an old copy of the app answers a
+player's line with "There is no way there that you know of." No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,255 tests, build inside its limit with 0.4 kB of first paint to spare, and `scratchpad/run227.mjs`
+on a phone and a desktop with no console errors.

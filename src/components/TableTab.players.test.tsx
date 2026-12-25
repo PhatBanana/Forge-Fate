@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TableTab } from './TableTab';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from '../encounter';
 import type { EncounterState } from '../encounter';
@@ -108,6 +108,69 @@ describe('a player’s step, on the DM’s screen', () => {
     expect(await t.ask('c1', 18, 20)).toBeUndefined();
     expect(t.at('c1')).toEqual({ x: 18, y: 20 });
     expect(await t.ask('c1', 25, 20)).toMatch(/no way there/);
+  });
+});
+
+describe('§227: drawing on the DM’s map', () => {
+  afterEach(cleanup);
+  const line = [40, 40, 80, 40];
+  const ask = (rosterId: string, draw: StepAsk['draw']): StepAsk => ({ rosterId, to: { x: 2, y: 2 }, draw });
+  const lines = (t: ReturnType<typeof table>) => (t.enc().drawings ?? []).map((s) => `${s.by} ${s.id} ${s.tint}`);
+  /** The DM's map opens close in on the corner, at forty pixels to a square. */
+  const drag = (...at: [number, number][]) => {
+    const map = document.querySelector('.dmap') as SVGSVGElement;
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 270, right: 360, bottom: 270 }) as DOMRect;
+    const [first, ...rest] = at.map(([x, y]) => ({ clientX: x * 40, clientY: y * 40, button: 0, pointerId: 1 }));
+    fireEvent.pointerDown(map, first);
+    rest.forEach((to) => fireEvent.pointerMove(map, to));
+    fireEvent.pointerUp(map, rest.at(-1) ?? first);
+  };
+
+  it('takes a player’s line on anybody’s turn, in their name and ink', async () => {
+    const t = table(start(running));
+    expect(await t.put(ask('c1', { id: 'one', line }))).toEqual([undefined]);
+    expect(await t.put(ask('c0', { id: 'two', line }))).toEqual([undefined]);
+    expect(lines(t).map((s) => s.split(' ').slice(-2).join(' '))).toEqual(['one 2', 'two 1']);
+    expect(t.at('c0')).toEqual({ x: 2, y: 2 });
+    expect(t.view()!.board.drawings).toHaveLength(2);
+    // Nobody rubs out another's.
+    await t.put(ask('c0', { id: 'one' }));
+    expect(lines(t)).toHaveLength(2);
+    await t.put(ask('c0', {}));
+    expect(lines(t)).toHaveLength(1);
+  });
+
+  it('refuses a stranger, and a line off the map', async () => {
+    const t = table(start(running));
+    expect(await t.put(ask('nobody', { id: 'a', line }))).toEqual(['The DM does not have that character.']);
+    expect(await t.put(ask('c0', { id: 'a', line: [40, 40, 9000, 40] }))).toEqual(['You do not know that ground yet.']);
+    expect(lines(t)).toEqual([]);
+  });
+
+  it('draws with the pen, moves nobody, and Ctrl+Z rubs out only the DM’s', async () => {
+    const t = table(start(running));
+    await t.put(ask('c1', { id: 'theirs', line }));
+    fireEvent.click(screen.getByRole('button', { name: 'Draw' }));
+    // Down on the fighter's own token.
+    drag([2.5, 2.5], [4, 2.5], [4, 6]);
+    await t.put();
+    expect(t.enc().drawings![1]).toMatchObject({ from: null, tint: 0, line: [40, 40, 64, 40, 64, 96] });
+    expect(t.at('c0')).toEqual({ x: 2, y: 2 });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await t.put();
+    expect(lines(t)).toHaveLength(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Draw' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('leaves drawings alone when a step is undone', async () => {
+    const t = table(start(running));
+    await t.ask('c0', 4, 2);
+    await t.put(ask('c1', { id: 'theirs', line }));
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await t.put();
+    expect(t.at('c0')).toEqual({ x: 2, y: 2 });
+    expect(lines(t)).toHaveLength(1);
   });
 });
 

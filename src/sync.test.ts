@@ -882,6 +882,10 @@ describe('§170: the shared board', () => {
     const door = { rosterId: 'c0', to: { x: 3, y: 4 }, door: { x: 4, y: 4, w: 0, h: 1 } };
     seat.say({ kind: 'step', ...door });
     expect(asked[1]).toEqual(door);
+    // And §227 a line.
+    const drawn = { rosterId: 'c0', to: { x: 3, y: 4 }, draw: { id: 'a', line: [1, 2, 3, 4] } };
+    seat.say({ kind: 'step', ...drawn });
+    expect(asked[2]).toEqual(drawn);
     expect(refused).toEqual(['It is not your turn.']);
   });
 

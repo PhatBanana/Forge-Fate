@@ -74,6 +74,8 @@ describe('what a stranger could have sent', () => {
   it('admits the three questions and the five answers', () => {
     const good: Talk[] = [
       { t: 'ask-ping', from: 'a', at: { x: 1, y: 2 } },
+      // §227: the top storey of eight.
+      { t: 'ask-ping', from: 'a', at: { x: 7127, y: 95 } },
       { t: 'ask-chat', from: 'a', text: 'hi', whisper: true },
       { t: 'ask-roll', from: 'a', count: 2, sides: 6, modifier: -1 },
       { t: 'ping', id: 'p', from: null, by: 'DM', at: { x: 0, y: 0 } },

@@ -56,6 +56,15 @@ describe('one storey as a map', () => {
     ]);
   });
 
+  it('§227: keeps each storey its own drawings, and moves what is drawn back', () => {
+    const line = (id: string, x: number) => ({ id, by: 'DM', tint: 0, points: [{ x, y: 1 }, { x: x + 2.5, y: 1 }] });
+    const draw = vi.fn();
+    const shown = onStorey({ ...props, drawings: [line('low', 2), line('up', 1002)], pen: { tint: 0, draw } }, 1);
+    expect(shown.drawings).toEqual([line('up', 2)]);
+    shown.pen!.draw([{ x: 1.5, y: 2 }]);
+    expect(draw).toHaveBeenCalledWith([{ x: 1001.5, y: 2 }]);
+  });
+
   it('lays each floor its own picture, margin and all', () => {
     const at = (src: string, x: number) => ({ src, x, y: 0, w: 20, h: 20 });
     const art = [at('hall', -2), at('attic', 998.5)];

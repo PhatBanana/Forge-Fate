@@ -2,6 +2,7 @@ import { noteDice } from './fightDice';
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
 import type { Hampers, Tear } from './data/spellConditions';
 import type { Web } from './engine/webs';
+import type { Stroke } from './ink';
 import type { Rng } from './engine/dice';
 import type { LightLevel, LightSource } from './engine/light';
 import type { MapSize } from './engine/dungeon';
@@ -352,6 +353,8 @@ export interface EncounterState {
   mapped?: Record<string, string>;
   /** §218: the players see their own character's map and not the party's. */
   apart?: boolean;
+  /** §227: what the table drew on this map, oldest first. See `ink.ts`. */
+  drawings?: Stroke[];
   /** How many rounds the last fight ran, stamped by `endEncounter` - the
       round counter itself resets to 0. */
   endedAfter?: number;

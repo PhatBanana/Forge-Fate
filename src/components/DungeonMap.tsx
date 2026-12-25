@@ -9,6 +9,8 @@ import type { MapCoreProps, TopDownExtraProps } from './mapContract';
 import { useMapCamera } from './useMapCamera';
 import { PingMarks } from './PingMarks';
 import { usePointCapture } from './usePointer';
+import { inked, useInk } from './useInk';
+import { INKS } from '../inkLines';
 import { squareOf } from '../terrain';
 import { Edges, Fog, Gloom, Heights, Plan, Reach, Terrain } from './mapGround';
 import { CELL, regionPath } from '../mapPaths';
@@ -192,6 +194,8 @@ export function DungeonMap({
   pings,
   pointing,
   onPoint,
+  drawings = NONE,
+  pen,
 }: /*
   §104: the props are the shared map contract plus the top-down extras -
   one named interface for all three renderers, so a prop added to one
@@ -257,6 +261,13 @@ MapCoreProps & TopDownExtraProps) {
 
   const pointer = usePointCapture(onPoint, pointing, squareAt);
 
+  /** Where in the square, too, for the pen. Off the edge is on the edge. */
+  const spotAt = (clientX: number, clientY: number) => {
+    const at = toUserSpace(svg.current?.getBoundingClientRect(), view, clientX, clientY);
+    return at && { x: Math.max(0, Math.min(w, at.x)) / CELL, y: Math.max(0, Math.min(h, at.y)) / CELL };
+  };
+  const ink = useInk(pen, spotAt, cam.onPointerDown);
+
   /*
     §148: what the party has explored, as one clipping shape.
 
@@ -299,6 +310,13 @@ MapCoreProps & TopDownExtraProps) {
       aria-label={`Dungeon map from seed ${dungeon.seed}: ${dungeon.rooms.length} rooms`}
       onContextMenu={cam.onContextMenu}
       {...pointer}
+      onPointerDownCapture={(e) => {
+        if (!ink.down(e)) pointer.onPointerDownCapture(e);
+      }}
+      onClickCapture={(e) => {
+        ink.click(e);
+        pointer.onClickCapture(e);
+      }}
       onPointerDown={(e) => {
         /*
           The camera looks first, and only ever claims a right-drag, a
@@ -317,7 +335,7 @@ MapCoreProps & TopDownExtraProps) {
         onPaint(at);
       }}
       onPointerMove={(e) => {
-        if (cam.onPointerMove(e)) return;
+        if (cam.onPointerMove(e) || ink.move(e)) return;
         const at = squareAt(e.clientX, e.clientY);
         if (onHover) {
           const key = at ? `${at.x},${at.y}` : null;
@@ -343,12 +361,16 @@ MapCoreProps & TopDownExtraProps) {
       }}
       onPointerUp={(e) => {
         cam.onPointerUp(e);
+        ink.up(e);
         dragging.current = null;
         if (brushDown.current) onPaintEnd?.();
         brushDown.current = false;
         lastPainted.current = null;
       }}
-      onPointerCancel={cam.onPointerUp}
+      onPointerCancel={(e) => {
+        cam.onPointerUp(e);
+        ink.drop();
+      }}
       onPointerLeave={() => {
         /*
           Not the camera's cue to stop: a captured pan is *meant* to survive
@@ -595,6 +617,19 @@ MapCoreProps & TopDownExtraProps) {
         picture's honesty, not its only guard.
       */}
       {fog && <Fog wide={dungeon.width} high={dungeon.height} visible={fog.visible} explored={fog.explored} />}
+
+      {/* §227: what somebody drew, over the fog and under the tools. A dashed
+          one is the DM's alone. */}
+      {drawings.map((d) => (
+        <polyline
+          key={d.id}
+          className={d.hidden ? 'dmap-ink is-hidden' : 'dmap-ink'}
+          data-by={d.by}
+          stroke={INKS[d.tint]}
+          points={inked(d.points)}
+        />
+      ))}
+      {pen && <polyline ref={ink.line} className="dmap-ink" stroke={INKS[pen.tint]} />}
 
       {/* The measurement, drawn: centre to centre, dashed so it never reads
           as a wall or a sight line. */}

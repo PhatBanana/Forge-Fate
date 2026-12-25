@@ -139,10 +139,18 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
       explored: keysOn(props.fog!.explored, storey),
     })),
     pings: props.pings?.filter((p) => is(p.at)).map((p) => ({ ...p, at: onto(p.at, 0) })),
+    drawings: props.drawings && kept(props.drawings, `${storey}`, () =>
+      props.drawings!
+        .filter((d) => is(d.points[0]))
+        .map((d) => ({ ...d, points: d.points.map((p) => ({ ...p, x: p.x - storey * STOREY })) }))),
     focus: one(props.focus),
     onMove: props.onMove && ((id, to) => props.onMove!(id, out(to))),
     onPaint: props.onPaint && ((at) => props.onPaint!(out(at))),
     onHover: props.onHover && ((at) => props.onHover!(at && out(at))),
     onPoint: props.onPoint && ((at) => props.onPoint!(out(at))),
+    pen: props.pen && {
+      ...props.pen,
+      draw: (points) => props.pen!.draw(points.map((p) => ({ ...p, x: p.x + storey * STOREY }))),
+    },
   };
 }

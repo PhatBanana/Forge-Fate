@@ -30,6 +30,9 @@ import { useSeatTurn } from './useSeatTurn';
 import { knownSquare } from '../tableTalk';
 import { usePointer } from './usePointer';
 import type { TableTalkHandle } from './useTableTalk';
+import { drawnFrom, lastOf, lineOf } from '../inkLines';
+import { lineKnown } from '../ink';
+import type { InkAsk, Stroke } from '../ink';
 
 type View = 'map' | '3d';
 const VIEWS: [View, string][] = [['map', 'Plan'], ['3d', '3D']];
@@ -63,6 +66,7 @@ function framing(known: Set<string> | null | undefined, width: number, height: n
 export function SeatBoard({
   board: sent,
   art,
+  tint = 1,
   rosterId,
   combatantId,
   running,
@@ -75,6 +79,8 @@ export function SeatBoard({
   /** §175: the found pieces of the map's picture. */
   art?: ArtPiece[];
   board: PlayersBoard;
+  /** §227: the ink this seat draws in. */
+  tint?: number;
   rosterId: string;
   /** This seat's token. Absent when the character is not in the fight. */
   combatantId?: string;
@@ -279,6 +285,38 @@ export function SeatBoard({
         ? token.at
         : { x: storey * STOREY + (width >> 1), y: height >> 1 },
   );
+  /* §227: drawing. A line stays on this screen from the moment it is drawn,
+     and the DM's screen sends it back as everybody's. */
+  const [penDown, setPenDown] = useState(false);
+  const [wet, setWet] = useState<Stroke[]>([]);
+  const strokes = board.drawings;
+  const dried = wet.filter((one) => !strokes?.some((s) => s.id === one.id));
+  const drawings = useMemo(() => drawnFrom([...(strokes ?? []), ...dried]), [strokes, wet]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (refusal) setWet([]);
+  }, [refusal]);
+  // The board that brought them, or the wait for it, is over.
+  useEffect(() => {
+    if (!wet.length) return;
+    if (!dried.length) return setWet([]);
+    const timer = setTimeout(() => {
+      setWet([]);
+      setNote('No answer from the DM. Their battle screen has to be open.');
+    }, PATIENCE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wet, strokes]);
+  const lastInk = lastOf(strokes, rosterId);
+  const askInk = (draw: InkAsk) => onStep!({ rosterId, to: token?.at ?? { x: 0, y: 0 }, draw });
+  const drawInk = (points: { x: number; y: number }[]) => {
+    const line = lineOf(points);
+    if (!line || !linkUp) return;
+    if (!lineKnown(line, party && party.explored)) return setNote('You do not know that ground yet.');
+    setNote(null);
+    const id = newId();
+    setWet((was) => [...was, { id, from: rosterId, by: '', tint, line }]);
+    askInk({ id, line });
+  };
   const choose = (at: Square) => {
     if (pointer.armed) return pointer.point(at);
     if (asking) return;
@@ -335,6 +373,8 @@ export function SeatBoard({
     onPaint: canWalk || inHand || pointer.armed ? choose : undefined,
     pings,
     dice: talk?.lastRoll,
+    drawings,
+    pen: penDown ? { tint, draw: drawInk } : undefined,
     pointing: pointer.armed,
     onPoint: talk && pointer.point,
     // A press on a token is the token's, and never reaches the ground under it.
@@ -350,7 +390,9 @@ export function SeatBoard({
 
   const shown = onStorey(props, storey);
 
-  const hint = pointer.armed
+  const hint = penDown
+    ? 'Drag to draw. Everybody sees it. Two fingers move the map.'
+    : pointer.armed
     ? pointer.cursor
       ? `C${placeName(pointer.cursor).slice(1)}. Enter points there.`
       : 'Tap a square to point at it, or use the arrow keys and Enter.'
@@ -437,19 +479,47 @@ export function SeatBoard({
             </button>
           )}
         </span>
-        {talk && (
+        {(talk || onStep) && (
           <span className="seg">
-            <button
-              type="button"
-              className={pointer.armed ? 'is-on' : ''}
-              aria-pressed={pointer.armed}
-              disabled={!linkUp}
-              onClick={() => {
-                setNote(null);
-                pointer.toggle();
-              }}
-            >
-              Point
+            {talk && (
+              <button
+                type="button"
+                className={pointer.armed ? 'is-on' : ''}
+                aria-pressed={pointer.armed}
+                disabled={!linkUp}
+                onClick={() => {
+                  setNote(null);
+                  setPenDown(false);
+                  pointer.toggle();
+                }}
+              >
+                Point
+              </button>
+            )}
+            {onStep && (
+              <button
+                type="button"
+                className={penDown ? 'is-on' : ''}
+                aria-pressed={penDown}
+                disabled={!linkUp && !penDown}
+                onClick={() => {
+                  setNote(null);
+                  if (pointer.armed) pointer.toggle();
+                  setPenDown(!penDown);
+                }}
+              >
+                Draw
+              </button>
+            )}
+          </span>
+        )}
+        {penDown && (
+          <span className="seg" role="group" aria-label="Your drawings">
+            <button type="button" disabled={!lastInk || !linkUp} onClick={() => askInk({ id: lastInk!.id })}>
+              Rub out
+            </button>
+            <button type="button" disabled={!lastInk || !linkUp} onClick={() => askInk({})}>
+              Clear mine
             </button>
           </span>
         )}

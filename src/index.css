@@ -5106,6 +5106,9 @@ dl.detail-list {
     map would simply never see them.
   */
   touch-action: none;
+  /* §227: a drawn line used to select the room numbers it went past. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The grid is a guide, not a feature: visible enough to count squares against
@@ -10707,6 +10710,19 @@ body:has(.hud-aim-row) .btl-tail {
 }
 
 /* §172: pings, chat, dice and ambience. */
+/* §227: a drawn line. As wide as an eighth of a square, whatever the zoom. */
+.dmap-ink {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dmap-ink.is-hidden {
+  stroke-dasharray: 5 5;
+}
+
 .dmap-ping ellipse {
   fill: none;
   stroke: #d9480f;

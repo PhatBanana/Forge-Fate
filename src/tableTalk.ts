@@ -141,9 +141,10 @@ const isText = (v: unknown, most: number): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= most;
 const isInt = (v: unknown, least: number, most: number): v is number =>
   Number.isInteger(v) && (v as number) >= least && (v as number) <= most;
-/** No map is wider than this; the host checks the real board. */
+/** Storeys are a thousand apart (§178), and this let only the first by until
+    §227. The host checks the real board. */
 const isSquare = (v: unknown): v is Square =>
-  isObject(v) && isInt(v.x, 0, 199) && isInt(v.y, 0, 199);
+  isObject(v) && isInt(v.x, 0, 7999) && isInt(v.y, 0, 199);
 const isFrom = (v: unknown): v is string | null => v === null || isText(v, 80);
 const isDie = (v: unknown): v is number => (DICE as readonly number[]).includes(v as number);
 

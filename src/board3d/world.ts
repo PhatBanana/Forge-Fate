@@ -7,6 +7,8 @@ import type { Object3D, Sprite } from 'three';
 import type { MapCoreProps } from '../components/mapContract';
 import type { Token } from '../components/DungeonMap';
 import type { Square } from '../encounter';
+import { INKS } from '../inkLines';
+import type { Point } from '../inkLines';
 import { FOV, eyeOf, facingOf, pickPost, pickSquare, squaresPerPixel, turnTowards } from '../engine/orbit';
 import type { Orbit, Vec3 } from '../engine/orbit';
 import { keyOf } from '../terrain';
@@ -54,6 +56,8 @@ const FALL_MS = 520;
 const SLIDE_MS = 130;
 const FLOAT_MS = 1300;
 const PING_MS = 1100;
+/** Half the width of a drawn line, in squares. */
+const INK_W = 0.065;
 /** The disc under a miniature. */
 const BASE_H = 0.07;
 
@@ -128,6 +132,9 @@ export class World {
   private whole = [new Group(), new Group(), new Group(), new Group()];
   private curbs = [new Group(), new Group(), new Group(), new Group()];
   private marks = new Group();
+  /** §227: lines that were drawn, and the one being drawn. */
+  private ink = new Group();
+  private wet = new Group();
   private words: Sprite[] = [];
   private pings = new Map<string, Pointing>();
   private minis = new Map<string, Mini>();
@@ -165,6 +172,7 @@ export class World {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(
       this.sky, this.fill, this.sun, this.sun.target, this.lamp, this.land, ...this.whole, ...this.curbs, this.marks,
+      this.ink, this.wet,
     );
   }
 
@@ -200,19 +208,37 @@ export class World {
 
   // ------------------------------------------------------------- pointing
 
-  /** What a pointer means: the miniature it is on, and the square under it. */
-  pick(clientX: number, clientY: number, box: DOMRect): { at: Square | null; token: Token | null } {
-    const { props, ground } = this;
-    if (!props || !ground || !box.width || !box.height) return { at: null, token: null };
-    const eye = this.camera.position;
-    const ray = new Vector3(
+  /** From the eye through a point on the screen. */
+  private ray(clientX: number, clientY: number, box: DOMRect): Vector3 {
+    return new Vector3(
       ((clientX - box.left) / box.width) * 2 - 1,
       1 - ((clientY - box.top) / box.height) * 2,
       0.5,
     )
       .unproject(this.camera)
-      .sub(eye)
+      .sub(this.camera.position)
       .normalize();
+  }
+
+  /** Where on the board that is, to a part of a square. */
+  spot(clientX: number, clientY: number, box: DOMRect): Point | null {
+    const { props, ground } = this;
+    if (!props || !ground || !box.width || !box.height) return null;
+    const eye = this.camera.position;
+    const ray = this.ray(clientX, clientY, box);
+    const { width, height } = props.dungeon;
+    const hit = pickSquare(eye, ray, width, height, ground.topAt);
+    if (!hit) return null;
+    const on = (at: number, most: number) => Math.max(0, Math.min(most, at));
+    return { x: on(eye.x + ray.x * hit.t, width), y: on(eye.z + ray.z * hit.t, height) };
+  }
+
+  /** What a pointer means: the miniature it is on, and the square under it. */
+  pick(clientX: number, clientY: number, box: DOMRect): { at: Square | null; token: Token | null } {
+    const { props, ground } = this;
+    if (!props || !ground || !box.width || !box.height) return { at: null, token: null };
+    const eye = this.camera.position;
+    const ray = this.ray(clientX, clientY, box);
     const hit = pickSquare(eye, ray, props.dungeon.width, props.dungeon.height, ground.topAt);
     let token: Token | null = null;
     // A little past the ground: the far side of a disc is still the miniature.
@@ -275,6 +301,10 @@ export class World {
     const { reach, zones, cursor, sight, intents, ruler, arc, note, noteAt } = props;
     const drawn = JSON.stringify([reach, zones, cursor, sight, intents, ruler, arc, note, noteAt]);
     if (this.changed('marks', drawn) || land) this.buildMarks(props);
+    if (this.changed('ink', props.drawings) || land) {
+      empty(this.ink);
+      for (const { points, tint, hidden } of props.drawings ?? []) this.draw(this.ink, points, tint, hidden);
+    }
     this.placeMinis(props, now);
     this.placePings(props, now);
     const { on } = this.rolled;
@@ -645,6 +675,63 @@ export class World {
     }
   }
 
+  /** §227: the line under the hand, as it is drawn. */
+  sketch(points: Point[] | null, tint: number) {
+    empty(this.wet);
+    if (points) this.draw(this.wet, points, tint);
+  }
+
+  /**
+   * A line on the ground: a flat ribbon that climbs with it. Cut into short
+   * runs, each laid at its own height, and a disc at each bend to round it.
+   */
+  private draw(into: Group, points: Point[], tint: number, dashed = false) {
+    const { ground, props } = this;
+    if (!ground || !props) return;
+    const at: number[] = [];
+    const { width, height } = props.dungeon;
+    const rise = ({ x, y }: Point) =>
+      ground.topAt(Math.min(width - 1, Math.floor(x)), Math.min(height - 1, Math.floor(y))) + 0.05;
+    const dot = (p: Point) => {
+      const y = rise(p);
+      for (let i = 0; i < 8; i++) {
+        const [a, b] = [(i * Math.PI) / 4, ((i + 1) * Math.PI) / 4];
+        at.push(p.x, y, p.y, p.x + Math.cos(a) * INK_W, y, p.y + Math.sin(a) * INK_W);
+        at.push(p.x + Math.cos(b) * INK_W, y, p.y + Math.sin(b) * INK_W);
+      }
+    };
+    let run = 0;
+    if (!dashed || points.length < 3) dot(points[0]);
+    for (let i = 1; i < points.length; i++) {
+      const [from, to] = [points[i - 1], points[i]];
+      const long = Math.hypot(to.x - from.x, to.y - from.y);
+      if (long) {
+        const [sx, sy] = [((from.y - to.y) / long) * INK_W, ((to.x - from.x) / long) * INK_W];
+        const parts = Math.ceil(long / 0.25);
+        for (let p = 0; p < parts; p++, run += long / parts) {
+          if (dashed && run % 1 > 0.55) continue;
+          const [a, b] = [p, p + 1].map((n) => ({
+            x: from.x + ((to.x - from.x) * n) / parts,
+            y: from.y + ((to.y - from.y) * n) / parts,
+          }));
+          const [ya, yb] = [rise(a), rise(b)];
+          at.push(a.x + sx, ya, a.y + sy, a.x - sx, ya, a.y - sy, b.x - sx, yb, b.y - sy);
+          at.push(a.x + sx, ya, a.y + sy, b.x - sx, yb, b.y - sy, b.x + sx, yb, b.y + sy);
+        }
+      }
+      if (!dashed) dot(to);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(at, 3));
+    const colour = INKS[tint] ?? INKS[0];
+    const mesh = new Mesh(
+      geometry,
+      kept(this.flats, colour, () => new MeshBasicMaterial({ color: colour, side: DoubleSide, toneMapped: false })),
+    );
+    mesh.userData.own = true;
+    into.add(mesh);
+  }
+
   /** A line through the air. `gap` cuts it into dashes of that length. */
   private beam(from: Vector3, to: Vector3, colour: number, gap = 0, thick = 0.028) {
     const along = to.clone().sub(from);
@@ -979,7 +1066,7 @@ export class World {
     for (const id of [...this.minis.keys()]) this.dropMini(id);
     for (const id of [...this.pings.keys()]) this.dropPing(id);
     this.tray.destroy();
-    for (const group of [this.land, ...this.whole, ...this.curbs, this.marks]) empty(group);
+    for (const group of [this.land, ...this.whole, ...this.curbs, this.marks, this.ink, this.wet]) empty(group);
     this.words.forEach(dropLabel);
     for (const material of this.surfaces.values()) {
       material.map?.dispose();

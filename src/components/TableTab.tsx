@@ -117,6 +117,10 @@ import { deriveBuild } from '../engine/character';
 import type { MapCoreProps } from './mapContract';
 import { TableTalk } from './TableTalk';
 import { usePointer } from './usePointer';
+import { addStroke, drawnFrom, keepInk, lastOf, lineOf, lineOnMap, rubOut, tintFor } from '../inkLines';
+import type { Point } from '../inkLines';
+import { lineKnown } from '../ink';
+import type { Stroke } from '../ink';
 import type { TableTalkHandle } from './useTableTalk';
 import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
@@ -730,6 +734,11 @@ export function TableTab({
    * mark; inert until summoned, and Escape puts it down like everything else.
    */
   const [boardAt, setBoardAt] = useState<Square | null>(null);
+  /** §227: the Draw button. Picking up a tool puts the pen down. */
+  const [penDown, setPenDown] = useState(false);
+  useEffect(() => {
+    if (tool) setPenDown(false);
+  }, [tool]);
   /** §178: the storey on screen. The board cursor comes along to it. */
   const [storeyWanted, setStorey] = useState(0);
   const goStorey = (next: number) => {
@@ -1060,7 +1069,7 @@ export function TableTab({
     setHeld(null);
     setPaused(null);
     setHistory(step.history);
-    writeRoster(step.value);
+    writeRoster(keepInk(step.value, roster));
     say?.(describe(step.value), { label: 'Redo', onAct: stepForward });
   };
 
@@ -1071,7 +1080,7 @@ export function TableTab({
     setHeld(null);
     setPaused(null);
     setHistory(step.history);
-    writeRoster(step.value);
+    writeRoster(keepInk(step.value, roster));
   };
 
   const setEncounter = (next: typeof encounter) => onChange(updateEncounter(roster, next));
@@ -4104,6 +4113,30 @@ export function TableTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [!onPlayersView, roster, byId, ruleset, sightContext, eachSees, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks, faceOf],
   );
+  /* §227: drawn lines. Written past the undo history, as §218's record of who
+     has seen what is: a doodle is not a step in the fight. */
+  const setInk = (drawings: Stroke[]) => writeRoster(updateEncounter(roster, { ...encounter, drawings }));
+  const drawInk = (points: Point[]) => {
+    const line = lineOf(points);
+    if (!line || !lineOnMap(line, dungeon)) return;
+    setInk(addStroke(encounter.drawings, { id: newId(), from: null, by: 'DM', tint: tintFor(roster, null), line }));
+  };
+  const lastInk = lastOf(encounter.drawings, null);
+  const rubLast = () => lastInk && setInk(rubOut(encounter.drawings, null, lastInk.id));
+  const drawings = useMemo(
+    () => drawnFrom(encounter.drawings, shared ? (shared.board.drawings ?? []) : undefined),
+    [encounter.drawings, shared],
+  );
+  /** A player's line. Not a move, so it waits for no turn and no reaction. */
+  const inkFor = ({ rosterId, draw }: StepAsk): string | undefined => {
+    const entry = roster.entries.find((e) => e.id === rosterId);
+    if (!entry) return 'The DM does not have that character.';
+    const { id, line } = draw!;
+    if (!line) return void setInk(rubOut(encounter.drawings, rosterId, id));
+    if (!lineOnMap(line, dungeon) || !lineKnown(line, fog?.explored ?? null)) return 'You do not know that ground yet.';
+    const by = (entry.build.name || 'Unnamed').slice(0, NAME_LIMIT);
+    return void setInk(addStroke(encounter.drawings, { id: id!, from: rosterId, by, tint: tintFor(roster, rosterId), line }));
+  };
   useEffect(() => {
     onPlayersView?.(shared);
   }, [onPlayersView, shared]);
@@ -4217,7 +4250,7 @@ export function TableTab({
     const ask = steps?.[0];
     if (!ask || loading || lastStep.current === ask) return;
     lastStep.current = ask;
-    onStepDone?.(ask, 'act' in ask ? takeTurn(ask) : stepOnce(ask));
+    onStepDone?.(ask, 'act' in ask ? takeTurn(ask) : ask.draw ? inkFor(ask) : stepOnce(ask));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steps, loading]);
 
@@ -4972,6 +5005,8 @@ export function TableTab({
     ? pointer.cursor
       ? `C${placeName(pointer.cursor).slice(1)}. Enter points there — Esc cancels`
       : 'Click a square to point at it, or use the arrow keys and Enter — Esc cancels'
+    : penDown
+    ? `Drag to draw — Esc stops${shared ? '. Players do not see dashed lines' : ''}`
     : tool?.kind === 'aim'
     ? bestShot
       ? `Pick ${tool.attacker}'s target — best shot: ${bestShot.name}, ${Math.round(bestShot.chance * 100)}%`
@@ -5863,6 +5898,8 @@ export function TableTab({
             dice: talk?.lastRoll,
             pointing: pointer.armed,
             onPoint: talk && pointer.point,
+            drawings,
+            pen: penDown ? { tint: 0, draw: drawInk } : undefined,
             onTokenOpen: (id: string) => popOut(id),
             camera,
             onCamera: setCamera,
@@ -6037,6 +6074,7 @@ export function TableTab({
                 { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
                 { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
                 { keys: 'Alt+click', does: 'Point at a square for everybody - or press Point, then click or use the arrows and Enter' },
+                { keys: 'Ctrl+Z while drawing', does: 'Rub out your last line' },
                 { keys: 'W A S D', does: 'Pan the camera' },
                 { keys: '+ / −', does: 'Zoom in and out' },
                   { keys: '0', does: 'Fit the whole map' },
@@ -6046,16 +6084,42 @@ export function TableTab({
               ]}
             />
           </div>
-          {talk && (
-            <div className="seg">
+          <div className="seg">
+            {talk && (
               <button
                 type="button"
                 className={pointer.armed ? 'is-on' : ''}
                 aria-pressed={pointer.armed}
                 title="Point at a square for everybody to see — Alt+click does the same"
-                onClick={pointer.toggle}
+                onClick={() => {
+                  setPenDown(false);
+                  pointer.toggle();
+                }}
               >
                 Point
+              </button>
+            )}
+            <button
+              type="button"
+              className={penDown ? 'is-on' : ''}
+              aria-pressed={penDown}
+              title="Draw on the map. The players see what is on ground they know"
+              onClick={() => {
+                if (pointer.armed) pointer.toggle();
+                setTool(null);
+                setPenDown(!penDown);
+              }}
+            >
+              Draw
+            </button>
+          </div>
+          {penDown && (
+            <div className="seg" role="group" aria-label="Drawings">
+              <button type="button" disabled={!lastInk} title="Your last line. Ctrl+Z does the same" onClick={rubLast}>
+                Rub out
+              </button>
+              <button type="button" disabled={!encounter.drawings?.length} title="Everybody's lines, the players' too" onClick={() => setInk([])}>
+                Clear
               </button>
             </div>
           )}
@@ -7685,7 +7749,8 @@ export function TableTab({
           setKeysOpen(false);
           return;
         }
-        if (tool?.kind === 'aim') setAim(null);
+        if (penDown) setPenDown(false);
+        else if (tool?.kind === 'aim') setAim(null);
         else if (tool?.kind === 'cast') setTool(null);
         else if (tool?.kind === 'grab') setGrab(null);
         else if (tool?.kind === 'light') setPlacingLight(null);
@@ -7736,7 +7801,8 @@ export function TableTab({
       */
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) stepForward();
+        if (penDown && !e.shiftKey) rubLast();
+        else if (e.shiftKey) stepForward();
         else stepBack();
         return;
       }

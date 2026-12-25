@@ -216,6 +216,7 @@ export function applyDungeon(
     zones: undefined,
     explored: undefined,
     mapped: undefined,
+    drawings: undefined,
     combatants: encounter.combatants.map((c) => ({ ...c, at: undefined })),
     // §219: the old place's lights stay behind. A torch in a hand comes along.
     lights: encounter.lights?.filter((l) => l.carriedBy),

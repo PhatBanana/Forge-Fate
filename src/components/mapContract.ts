@@ -36,6 +36,16 @@ export interface MapPing {
   by: string;
 }
 
+/** §227: a line somebody drew, in squares and parts of one. */
+export interface MapDrawing {
+  id: string;
+  points: { x: number; y: number }[];
+  by: string;
+  tint: number;
+  /** On ground the players do not know: only the DM has it, and it is dashed. */
+  hidden?: boolean;
+}
+
 /** What every projection of the battlefield answers. */
 export interface MapCoreProps {
   dungeon: Dungeon;
@@ -103,6 +113,10 @@ export interface MapCoreProps {
   pointing?: boolean;
   /** §172: point at a square. An Alt+click calls it too, armed or not. */
   onPoint?: (at: Square) => void;
+  /** §227: what has been drawn on the map, under the tools and over the fog. */
+  drawings?: MapDrawing[];
+  /** Held while the Draw button is down: a press and a drag is a line. */
+  pen?: { tint: number; draw: (points: { x: number; y: number }[]) => void };
 }
 
 /** The top-down projection's extras - the one that prints and paints. */

@@ -25,6 +25,8 @@ import { mapNameOf } from './mapArt';
 import type { FoundArt } from './mapArt';
 import { readTold, readTurn } from './seatTurn';
 import type { SeatTurn, Told } from './seatTurn';
+import { isInkAsk, lineKnown, readInk } from './ink';
+import type { InkAsk, Stroke } from './ink';
 import { forSeats, readQuestions } from './seatReactions';
 import type { SeatQuestion } from './seatReactions';
 
@@ -82,6 +84,8 @@ export interface PlayersBoard {
   turn?: SeatTurn | null;
   /** §173: what the last thing a player asked for came to, while that turn lasts. */
   told?: Told | null;
+  /** §227: lines drawn on ground they know. */
+  drawings?: Stroke[];
   /** §196: reactions somebody is being asked about on another's turn. */
   asks?: SeatQuestion[];
 }
@@ -431,6 +435,10 @@ export function playersView({
   const walker = moves && active?.kind === 'character' && active.at ? active : null;
   const walkerSees = walker && seenFor(encounter, each, visible, walker.rosterId);
 
+  // A player's own line over a room the DM hid says nothing: they did not
+  // know. Holding it back would tell them.
+  const drawings = encounter.drawings?.filter((s) => lineKnown(s.line, known, s.from === null ? secret : undefined));
+
   return {
     // Built up like the rest: §189 put every other map on the roster.
     roster: { entries: roster.entries, activeId: roster.activeId, encounter: encounterFor(encounter, visible) },
@@ -444,6 +452,7 @@ export function playersView({
       elevation: only(encounter.elevation, known),
       sprung: (encounter.sprung ?? []).filter((key) => !known || known.has(key)),
       ...(ways.length && { ways }),
+      ...(drawings?.length && { drawings }),
       gloom: only(gloom, known),
       zones: (encounter.zones ?? []).flatMap((zone) =>
         zoneFor({ id: zone.id, label: zone.label, tint: zone.tint, origin: zone.at, squares: zoneSquares(zone) }, visible),
@@ -508,6 +517,7 @@ export function ownBoard(board: PlayersBoard, rosterId: string | null): PlayersB
     elevation: only(board.elevation, known),
     sprung: board.sprung.filter((key) => known.has(key)),
     ways: board.ways?.filter((at) => known.has(keyOf(at))),
+    drawings: board.drawings?.filter((s) => lineKnown(s.line, known)),
     gloom: only(board.gloom, known),
     zones: board.zones.flatMap((zone) => zoneFor(zone, visible)),
     tokens: board.tokens.filter((t) => visible.has(keyOf(t.at))).map((t) => tokenFor(t, visible)),
@@ -531,6 +541,9 @@ export interface StepAsk {
   to: Square;
   /** §220: a door beside them to open or shut, and `to` is where they stand. */
   door?: Stretch;
+  /** §227: a line to draw or to rub out, and nobody walks. `to` is where they
+      stand, so a DM's screen from before this has nothing to do. */
+  draw?: InkAsk;
 }
 
 /** Who a step is for, or why it cannot be taken. The ground is the caller's. */
@@ -560,7 +573,7 @@ const listOf = <T>(v: unknown, is: (one: unknown) => one is T): T[] =>
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 export const isStepAsk = (v: unknown): v is StepAsk =>
-  isObject(v) && isText(v.rosterId) && isSquare(v.to) && (v.door === undefined || isStretch(v.door));
+  isObject(v) && isText(v.rosterId) && isSquare(v.to) && (v.door === undefined || isStretch(v.door)) && (v.draw === undefined || isInkAsk(v.draw));
 
 const isStretch = (v: unknown): v is Stretch =>
   isObject(v) && [v.x, v.y, v.w, v.h].every(Number.isInteger);
@@ -629,6 +642,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     elevation: hydrateElevation(spelled('elevation')) ?? {},
     sprung: listOf(raw.sprung, isText),
     ways: listOf(raw.ways, isSquare),
+    drawings: readInk(raw.drawings),
     gloom: Object.fromEntries(
       Object.entries(isObject(gloom) ? gloom : {}).filter(([, level]) =>
         ['dim', 'dark', 'magical-dark'].includes(level as string),

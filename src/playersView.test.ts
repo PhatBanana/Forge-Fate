@@ -19,6 +19,7 @@ import {
   encounterFor,
   knownFor,
   ownBoard,
+  isStepAsk,
   ownFight,
   playersView,
   readBoard,
@@ -104,6 +105,43 @@ const named = (enc: EncounterState, label: string) =>
 const change = (enc: EncounterState, label: string, to: Partial<MonsterCombatant>) => ({
   ...enc,
   combatants: enc.combatants.map((c) => (c === named(enc, label) ? { ...c, ...to } : c)),
+});
+
+describe('§227: drawings', () => {
+  const ink = (id: string, from: string | null, ...squares: number[]) => ({
+    id, from, by: 'x', tint: 0, line: squares.map((n) => n * 16 + 8),
+  });
+  const sent = (...drawings: ReturnType<typeof ink>[]) => share(fight((enc) => ({ ...running(enc), drawings }))).board;
+  const ids = (board: ReturnType<typeof sent>) => (board.drawings ?? []).map((s) => s.id);
+
+  it('sends lines on ground the party knows, and not the ones round the ogre', () => {
+    const board = sent(ink('here', null, 2, 2, 5, 3), ink('there', null, 21, 17, 24, 19), ink('across', 'c0', 2, 2, 24, 19));
+    expect(ids(board)).toEqual(['here']);
+    expect(ids(readBoard(JSON.parse(JSON.stringify(board)))!)).toEqual(['here']);
+  });
+
+  it('keeps the DM’s line in a secret room back even with no fog', () => {
+    const vault = (from: string | null) => ink(from ?? 'dm', from, 1, 20, 2, 21);
+    const roster = fight((enc) => ({ ...enc, drawings: [vault(null), vault('c0')] }), false);
+    expect(ids(share(roster).board)).toEqual(['c0']);
+  });
+
+  it('keeps one player’s ground from another when the maps are apart', () => {
+    const enc = fight((e) => {
+      const far = placeCombatant(e, e.combatants[1].id, { x: 21, y: 18 });
+      return { ...running(far), apart: true, drawings: [ink('west', null, 2, 2, 5, 3), ink('east', null, 21, 17, 24, 19)] };
+    });
+    const { board } = share(enc);
+    expect(ids(board)).toEqual(['west', 'east']);
+    expect(ids(ownBoard(board, 'c0'))).toEqual(['west']);
+    expect(ids(ownBoard(board, 'c1'))).toEqual(['east']);
+  });
+
+  it('takes an ask to draw or rub out, and no forged one', () => {
+    const ask = (draw: unknown) => isStepAsk({ rosterId: 'c0', to: { x: 1, y: 1 }, draw });
+    expect([undefined, {}, { id: 'a' }, { id: 'a', line: [1, 2, 3, 4] }].map(ask)).toEqual([true, true, true, true]);
+    expect([null, 'x', { id: 4 }, { line: [1, 2, 3, 4] }, { id: 'a', line: [1, 2, 3] }].some(ask)).toBe(false);
+  });
 });
 
 describe('§218: a map for each player', () => {

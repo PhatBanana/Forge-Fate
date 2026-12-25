@@ -266,8 +266,9 @@ shadows, a miniature for every class and monster, and a camera you can turn, til
 and bring down to the table. Players get it on their own devices too, phones
 included. It is drawn from the same map, so nothing has to be set up twice.
 
-**Around the table.** Point at a square and everybody sees the ring. Chat, whisper,
-and roll dice that tumble on every screen, with secret rolls that stay on the DM's.
+**Around the table.** Point at a square and everybody sees the ring. Anybody can
+draw on the map, on the plan or in 3D, and everybody who knows that ground sees
+the line. Chat, whisper, and roll dice that tumble on every screen, with secret rolls that stay on the DM's.
 On the 3D board they are thrown across the table, and so are the dice of attacks,
 saves and sheet rolls. A monster's stay on the DM's screen.
 A whisper is sealed on the device it was typed on, and only its reader can open it.

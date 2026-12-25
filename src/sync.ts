@@ -974,8 +974,8 @@ export function tableSession(
       /* §143: a save's answers are the DM's to read. */
       if (message.kind === 'answer') events.onAnswer(message.rosterId, message.total);
       if (message.kind === 'step') {
-        const { rosterId, to, door } = message;
-        events.onStep?.({ rosterId, to, ...(door && { door }) });
+        const { rosterId, to, door, draw } = message;
+        events.onStep?.({ rosterId, to, ...(door && { door }), ...(draw && { draw }) });
       }
       if (message.kind === 'act') {
         const { rosterId, id, turn, act } = message;

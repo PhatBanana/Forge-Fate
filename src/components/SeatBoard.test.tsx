@@ -87,6 +87,70 @@ describe('§220: doors from the seat', () => {
   });
 });
 
+describe('§227: drawing from the seat', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+  const pen = () => fireEvent.click(screen.getByRole('button', { name: 'Draw' }));
+  const inks = () => document.querySelectorAll('.dmap-ink[data-by]').length;
+  const drag = (from: [number, number], to: [number, number], second?: boolean) => {
+    const map = document.querySelector('.dmap') as SVGSVGElement;
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 270, right: 360, bottom: 270 }) as DOMRect;
+    const spot = ([x, y]: [number, number], pointerId = 1) => ({ clientX: x * 10, clientY: y * 10, button: 0, pointerId, pointerType: 'touch' });
+    fireEvent.pointerDown(map, spot(from));
+    if (second) fireEvent.pointerDown(map, spot([9, 9], 2));
+    fireEvent.pointerMove(map, spot(to));
+    fireEvent.pointerUp(map, spot(to));
+    if (second) fireEvent.pointerUp(map, spot([9, 9], 2));
+  };
+
+  it('asks for the line, shows it at once, and walks nobody', () => {
+    const { onStep, again } = mount({ tint: 3 });
+    pen();
+    drag([3.5, 2.5], [6, 2.5]);
+    expect(onStep).toHaveBeenCalledTimes(1);
+    const { draw, to } = onStep.mock.calls[0][0];
+    expect(to).toEqual({ x: 2, y: 2 });
+    expect(draw.line).toEqual([56, 40, 96, 40]);
+    expect(inks()).toBe(1);
+    // The DM's copy takes its place, and is this seat's to rub out.
+    again({ board: board({ drawings: [{ id: draw.id, from: 'c0', by: 'Wren', tint: 3, line: draw.line }] }) });
+    expect(inks()).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Rub out' }));
+    expect(onStep.mock.calls[1][0].draw).toEqual({ id: draw.id });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear mine' }));
+    expect(onStep.mock.calls[2][0].draw).toEqual({});
+  });
+
+  it('takes the line back when the DM refuses it or never answers', () => {
+    vi.useFakeTimers();
+    const { again } = mount();
+    pen();
+    drag([3.5, 2.5], [6, 2.5]);
+    again({ refusal: { rosterId: 'c0', why: 'No.' } as never });
+    expect(inks()).toBe(0);
+    again({ refusal: null });
+    drag([3.5, 2.5], [6, 2.5]);
+    expect(inks()).toBe(1);
+    act(() => void vi.advanceTimersByTime(60000));
+    expect(inks()).toBe(0);
+    expect(said()).toMatch(/No answer from the DM/);
+  });
+
+  it('sends nothing over ground they do not know, or when a second finger comes down', () => {
+    const size = { width: 36, height: 27 };
+    const known = packSquares(['2,2', '3,2', '4,2', '5,2'], size);
+    const { onStep } = mount({ board: board({ fog: { visible: known, explored: known } }) });
+    pen();
+    drag([3.5, 2.5], [5, 2.5], true);
+    expect(onStep).not.toHaveBeenCalled();
+    drag([3.5, 2.5], [20, 2.5]);
+    expect(onStep).not.toHaveBeenCalled();
+    expect(said()).toMatch(/do not know that ground/);
+  });
+});
+
 describe('moving from the seat', () => {
   afterEach(() => {
     cleanup();
