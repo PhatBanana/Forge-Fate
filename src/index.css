@@ -7280,7 +7280,7 @@ input.pcard-amount {
   opacity: 0.55;
 }
 
-.dmap-token.is-hiding > circle {
+.dmap-token.is-hiding .pawn {
   stroke-dasharray: 3 2;
 }
 
@@ -7554,12 +7554,57 @@ input.pcard-amount {
 
 /* Bloodied: the word every table uses, as a tint. Fixed colours, like all the
    map's ink. */
-.dmap-token.is-bloodied circle {
+.dmap-token.is-bloodied .pawn {
   fill: #a35b3a;
 }
 
-.dmap-token.character.is-bloodied circle {
+.dmap-token.is-bloodied .dmap-label {
+  fill: #fff6e6;
+}
+
+.dmap-token.character.is-bloodied .pawn {
   fill: #7d4a35;
+}
+
+/* §216: a face. The disc under it takes the pointer, and its colour is the
+   ring, so everything said above about a token's fill still shows. */
+.dmap-token .is-ring {
+  stroke-width: 0.8;
+}
+
+.dmap-face {
+  pointer-events: none;
+}
+
+.dmap-token.is-down .dmap-face {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.dmap-token .dmap-label.on-face {
+  fill: #2e2822;
+  font-size: 5px;
+  paint-order: stroke;
+  stroke: #f7f2e6;
+  stroke-width: 1.6;
+}
+
+.mon-face {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.mon-face img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+.mon-face p {
+  margin: 6px 0 0;
+  font-size: 12px;
 }
 
 .strip-tile.is-bloodied .strip-bar i {

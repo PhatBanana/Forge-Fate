@@ -75,6 +75,7 @@ beforeEach(() => {
     sized.push({ width: this.width, height: this.height });
     return {
       imageSmoothingQuality: 'low',
+      fillRect: () => {},
       drawImage: (
         _source: unknown,
         sx: number,

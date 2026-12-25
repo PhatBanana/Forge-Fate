@@ -4,6 +4,8 @@ import { hydrateDungeons, loadDungeons, saveDungeons } from './dungeons';
 import type { SavedDungeon } from './dungeons';
 import { hydrateEncounters, loadEncounters, saveEncounters } from './encounters';
 import type { SavedEncounter } from './encounters';
+import { hydrateFaces, loadFaces, saveFaces } from './faces';
+import type { Faces } from './faces';
 import { hydrateHouseRules, loadHouseRules, saveHouseRules } from './houseRules';
 import type { HouseRules } from './houseRules';
 
@@ -20,6 +22,8 @@ export interface Shelf {
   dungeons: SavedDungeon[];
   encounters: SavedEncounter[];
   houseRules: HouseRules;
+  /** §216: which picture each kind of monster wears. */
+  faces: Faces;
 }
 
 export const takeShelf = (): Shelf => ({
@@ -27,17 +31,19 @@ export const takeShelf = (): Shelf => ({
   dungeons: loadDungeons(),
   encounters: loadEncounters(),
   houseRules: loadHouseRules(),
+  faces: loadFaces(),
 });
 
 /** Off the wire, or undefined for a copy kept before there was a shelf. */
 export function readShelf(raw: unknown): Shelf | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { campaigns, dungeons, encounters, houseRules } = raw as Record<string, unknown>;
+  const { campaigns, dungeons, encounters, houseRules, faces } = raw as Record<string, unknown>;
   return {
     campaigns: hydrateCampaigns(campaigns),
     dungeons: hydrateDungeons({ dungeons }),
     encounters: hydrateEncounters({ encounters }),
     houseRules: hydrateHouseRules(houseRules),
+    faces: hydrateFaces(faces),
   };
 }
 
@@ -55,7 +61,7 @@ function merged<T extends { id: string }>(mine: T[], kept: T[], when: (one: T) =
 const lastWritten = ({ createdAt, chronicle, fallen = [], journal = [] }: Campaign): number =>
   Math.max(createdAt, ...[...chronicle, ...fallen, ...journal].map((one) => one.at));
 
-export function addShelf({ campaigns, dungeons, encounters, houseRules }: Shelf): void {
+export function addShelf({ campaigns, dungeons, encounters, houseRules, faces }: Shelf): void {
   const mine = loadCampaigns();
   const activeId = campaigns.activeId ?? mine.activeId;
   saveCampaigns({
@@ -65,4 +71,5 @@ export function addShelf({ campaigns, dungeons, encounters, houseRules }: Shelf)
   saveDungeons(merged(loadDungeons(), dungeons, (d) => d.savedAt));
   saveEncounters(merged(loadEncounters(), encounters, (e) => e.savedAt));
   saveHouseRules(houseRules);
+  saveFaces({ ...loadFaces(), ...faces });
 }

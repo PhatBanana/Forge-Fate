@@ -282,6 +282,8 @@ import { read, write } from '../persist';
 import { canUseWebGl } from '../engine/gl/context';
 import { DEFAULT_SEED, dungeonFrom } from '../engine/dungeon';
 import { artOf } from '../mapArt';
+import { useFaces } from '../faces';
+import { MonsterFace } from './MonsterFace';
 import { revealRoom, secretRooms, seen, springTraps, trapSaid, trapsOn } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, recordStep, redo, undo } from '../undo';
 import type { Say } from '../toast';
@@ -554,6 +556,7 @@ export function TableTab({
   aside?: React.ReactNode;
 }) {
   const { monsters: srd, everyEdition, loading } = useMonsters(ruleset);
+  const faceOf = useFaces();
 
   /*
     One list, yours first.
@@ -3745,7 +3748,7 @@ export function TableTab({
         portrait:
           c.kind === 'character'
             ? roster.entries.find((e) => e.id === c.rosterId)?.build.details.portrait
-            : undefined,
+            : faceOf(c.monsterId),
         /*
           §67: which class sprite the 3D board stands up, and in what pose.
           Characters only - a monster has no class, and its card carries its
@@ -4011,7 +4014,7 @@ export function TableTab({
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks],
+    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks, faceOf],
   );
   useEffect(() => {
     onPlayersView?.(shared);
@@ -7406,6 +7409,7 @@ export function TableTab({
         </div>
       )}
 
+      <MonsterFace key={selectedMonster.id} monster={selectedMonster} />
       <MonsterCard monster={selectedMonster} />
     </div>
   ) : (
@@ -7715,7 +7719,7 @@ export function TableTab({
       portrait:
         c.kind === 'character'
           ? roster.entries.find((e) => e.id === c.rosterId)?.build.details.portrait
-          : undefined,
+          : faceOf(c.monsterId),
       hp: hpOf(c),
       kind: c.kind,
       active: c.id === active?.id,

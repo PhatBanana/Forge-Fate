@@ -88,6 +88,9 @@ export interface PlayersView {
   /** §175: the picture and what they have found of it. Never sent as it is:
       the pieces are cut from it on this device. */
   art?: FoundArt;
+  /** §216: the faces of the tokens on the board, by the name each token gives.
+      Not sent as it is either: `faceSender` makes them small. */
+  faces: Record<string, string>;
 }
 
 // ------------------------------------------------------------ square sets
@@ -274,13 +277,22 @@ export function encounterFor(
   };
 }
 
+/** §216: made up here, so that a face's name says nothing about whose it is. */
+const faceNames = new Map<string, string>();
+function faceName(src: string): string {
+  const name = faceNames.get(src) ?? Math.random().toString(36).slice(2, 12);
+  faceNames.set(src, name);
+  return name;
+}
+
 function tokenFor(token: Token, visible: ReadonlySet<string> | null, label?: string): Token {
   const seen = (at: Square) => !visible || visible.has(keyOf(at));
-  const { odds: _odds, targetable: _targetable, portrait: _portrait, ...rest } = token;
+  const { odds: _odds, targetable: _targetable, portrait, ...rest } = token;
   return {
     ...rest,
     // The DM's title carries hit points.
     title: label ?? token.title,
+    ...(portrait && { face: faceName(portrait) }),
     // A route starts and passes where nobody was looking.
     walk: token.walk?.route.every(seen) ? token.walk : undefined,
     lunge: token.lunge && seen(token.lunge.toward) ? token.lunge : undefined,
@@ -389,6 +401,11 @@ export function playersView({
     at && (!known || known.has(keyOf(at))) && !secret?.has(keyOf(at)) ? [{ x: at.x, y: at.y }] : [],
   );
 
+  const shown = tokens.filter(({ id }) => {
+    const c = byId.get(id);
+    return c && isKnownTo(c, visible);
+  });
+
   const active = currentCombatant(encounter);
   const walker = moves && active?.kind === 'character' && active.at ? active : null;
 
@@ -396,6 +413,7 @@ export function playersView({
     // Built up like the rest: §189 put every other map on the roster.
     roster: { entries: roster.entries, activeId: roster.activeId, encounter: encounterFor(encounter, visible) },
     ...(art && { art: { art, squares: found } }),
+    faces: Object.fromEntries(shown.flatMap(({ portrait }) => (portrait ? [[faceName(portrait), portrait]] : []))),
     board: {
       ...(art && { art: mapNameOf(art) }),
       size: encounter.mapSize ?? 'medium',
@@ -413,10 +431,9 @@ export function playersView({
           { id: zone.id, label: zone.label, tint: zone.tint, origin: seen ? zone.at : squares[0], squares },
         ];
       }),
-      tokens: tokens.flatMap((token) => {
-        const c = byId.get(token.id);
-        if (!c || !isKnownTo(c, visible)) return [];
-        return [tokenFor(token, visible, c.kind === 'monster' ? c.label : undefined)];
+      tokens: shown.map((token) => {
+        const c = byId.get(token.id)!;
+        return tokenFor(token, visible, c.kind === 'monster' ? c.label : undefined);
       }),
       fog:
         visible && known
@@ -489,6 +506,7 @@ const isToken = (v: unknown): v is Token =>
   isText(v.title) &&
   isSquare(v.at) &&
   (v.kind === 'character' || v.kind === 'monster') &&
+  (v.face === undefined || isText(v.face)) &&
   (v.conditions === undefined || (Array.isArray(v.conditions) && v.conditions.every(isObject))) &&
   (v.beast === undefined || (isObject(v.beast) && Array.isArray(v.beast.primary))) &&
   (v.walk === undefined ||
@@ -525,7 +543,8 @@ export function readBoard(raw: unknown): PlayersBoard | null {
       ),
     ) as PlayersBoard['gloom'],
     zones: listOf(raw.zones, isZone),
-    tokens: listOf(raw.tokens, isToken),
+    // An address in a token would be fetched. Faces come by themselves (§216).
+    tokens: listOf(raw.tokens, isToken).map(({ portrait: _portrait, ...token }) => token),
     fog:
       fog && isText(fog.visible) && isText(fog.explored)
         ? { visible: fog.visible, explored: fog.explored }

@@ -11861,3 +11861,37 @@ concrete. §81 answered all three and shipped them.
   announces them. Same call as lair actions and starting wealth.
 
 Full account in `docs/HISTORY.md` §81.
+
+## 216. Pictures on tokens
+
+**A token with a picture shows it.** A character's portrait used to appear on the DM's
+3D board and in the turn order and nowhere else. It is now on the flat map and on every
+phone as well. A token with a picture is a disc with a ring in its usual color and its
+letters small at the bottom. One without a picture keeps the shape it had.
+
+**A monster can have a picture.** The DM adds it from the stat block, at the table or in
+the bestiary, and it goes to every monster of that kind. It stays on the DM's device, in
+`src/faces.ts`, beside the map pictures and shrunk the way they are. Copying a monster
+in the bestiary copies its picture, and a kept table carries it to another device.
+
+**A phone gets a picture when its player can see the token.** Each one goes once, as a
+128 pixel JPEG under a random name, so neither the name nor the timing tells a player
+what is coming. A phone checks that what arrived is a small picture before drawing it.
+The relay did not change.
+
+The browser run found that giving a monster a picture did not reach the phones until
+something else in the fight moved. The players' view now goes out again when a picture
+changes.
+
+Three smaller repairs came with it. The bloodied and hiding styles on the flat map were
+written for circles, and monsters have not been circles since §149, so no monster ever
+showed either. A picture with a clear background used to turn black when it was shrunk,
+and now gets paper behind it. And the talk panel loads after the first paint, which
+had gone 0.9 kB over its limit and is now 1260.4 kB of 1269.5.
+
+Not done. A picture belongs to a kind of monster, so a boss who should look different
+needs a copy in the bestiary. A bestiary saved to a file does not carry its pictures. A
+player reading the kept table while the DM is away sees tokens without them.
+
+Gates: `tsc -b` and `oxlint` clean, 4,092 tests, build inside its limit, and
+`scratchpad/run216.mjs`, which passes 20 checks across a DM's screen and a phone.

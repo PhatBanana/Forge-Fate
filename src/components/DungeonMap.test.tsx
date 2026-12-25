@@ -176,6 +176,24 @@ describe('what a monster stands as on the flat map', () => {
     expect(container.querySelector('.dmap-token polygon.pawn')).toBeNull();
   });
 
+  it('§216: gives a face the disc, at the monster’s size, and keeps its initials', () => {
+    const across = (scale: number) => {
+      const { container } = render(
+        <DungeonMap
+          dungeon={dungeon}
+          tokens={[tokenOf({ label: 'GB', beast: beast({ scale }), portrait: 'data:image/jpeg;base64,AAAA' })]}
+        />,
+      );
+      const image = container.querySelector('.dmap-token image')!;
+      expect(image.getAttribute('href')).toBe('data:image/jpeg;base64,AAAA');
+      expect(container.querySelector('.dmap-token polygon.pawn')).toBeNull();
+      expect(container.querySelector('.dmap-token circle.pawn')).not.toBeNull();
+      expect(container.querySelector('.dmap-token text')?.textContent).toBe('GB');
+      return Number(image.getAttribute('width'));
+    };
+    expect(across(2.7)).toBeGreaterThan(across(1));
+  });
+
   it('still shows the initials, because two goblins are two goblins', () => {
     const { container } = render(
       <DungeonMap dungeon={dungeon} tokens={[tokenOf({ label: 'GB', beast: beast() })]} />,

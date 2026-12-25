@@ -11,7 +11,8 @@ import {
   newEntry,
 } from '../journal';
 import type { HeldJournal, JournalEntry, JournalKind, SharedEntry } from '../journal';
-import { pictureOf, takePicture } from '../mapArt';
+import { pictureOf } from '../mapArt';
+import { takePicture } from '../mapArtTake';
 
 const labelOf = (kind: JournalKind) => JOURNAL_KINDS.find((k) => k.id === kind)!.label;
 /** A search is one more thing on the screen until there is something to search. */

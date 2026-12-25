@@ -15,6 +15,8 @@ import {
 import { parseNotation } from '../engine/dice';
 import { Panel } from './shared';
 import { MonsterCard } from './MonsterCard';
+import { MonsterFace } from './MonsterFace';
+import { copyFace, setFace } from '../faces';
 import type { Ruleset } from '../types';
 import { srdName, useMonsters } from './useMonsters';
 
@@ -95,6 +97,7 @@ export function BestiaryTab({
   const duplicate = (monster: Monster) => {
     const copy = copyOf(monster, saved);
     onChange(putMonster(saved, copy));
+    copyFace(monster.id, copy.id);
     setEditingId(copy.id);
   };
 
@@ -138,6 +141,7 @@ export function BestiaryTab({
                         className="btn btn-sm btn-danger"
                         onClick={() => {
                           onChange(removeMonster(saved, monster.id));
+                          setFace(monster.id, null);
                           if (editingId === monster.id) setEditingId(null);
                           setConfirming(null);
                         }}
@@ -506,6 +510,7 @@ export function BestiaryTab({
           title="How it reads"
           subtitle="The stat block a DM will be looking at."
         >
+          <MonsterFace key={editing.id} monster={editing} />
           <MonsterCard monster={editing} />
         </Panel>
         {list}

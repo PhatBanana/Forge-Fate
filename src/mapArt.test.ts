@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { artOf, artSender, foundByPiece, guessAcross, floorOf, heldPieces, holdArt, hydrateArt, isArtCut, layPicture, mapNameOf, pictureOn, sizeFor, sweepArt } from './mapArt';
+import { artOf, artSender, foundByPiece, floorOf, heldPieces, holdArt, hydrateArt, isArtCut, layPicture, mapNameOf, pictureOn, sweepArt } from './mapArt';
+import { guessAcross, sizeFor } from './mapArtTake';
 import type { ArtCut, HeldArt, MapArt } from './mapArt';
 import { read, resetForTests, webStorageAdapter, write } from './persist';
 

@@ -10,6 +10,8 @@ import { isStepAsk, readBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import { isArtCut } from './mapArt';
 import type { ArtCut } from './mapArt';
+import { isFace } from './faces';
+import type { Face } from './faces';
 import { isActAsk } from './seatTurn';
 import type { ActAsk } from './seatTurn';
 import { isTalk } from './tableTalk';
@@ -123,6 +125,8 @@ export type TableMessage =
       party has not found painted out. Apart from `state`, which goes out on
       every hit and has a frame to fit in. */
   | ({ kind: 'art' } & ArtCut)
+  /** §216: host → seats - one token's picture, by the name the board gives it. */
+  | ({ kind: 'face' } & Face)
   /** §172: pings, chat, dice and the mood - see tableTalk.ts for who says
       what. None of it changes a store. */
   | { kind: 'talk'; talk: Talk }
@@ -244,6 +248,7 @@ export function hostApply(
     case 'refused':
     case 'heard':
     case 'art':
+    case 'face':
     /* §172: talk changes no store; the session hands it on. §191: nor does
        the journal, which is the campaign's. */
     case 'talk':
@@ -287,6 +292,7 @@ export function seatApply(
     case 'heard':
     /* §175: pictures are the screen's too. */
     case 'art':
+    case 'face':
     /* §172: nor this. */
     case 'talk':
     case 'journal':
@@ -546,6 +552,8 @@ export function isTableMessage(value: unknown): value is TableMessage {
       return typeof m.rosterId === 'string' && typeof m.why === 'string';
     case 'art':
       return isArtCut(m);
+    case 'face':
+      return isFace(m);
     case 'talk':
       return isTalk(m.talk);
     case 'journal':
@@ -767,6 +775,8 @@ export interface SessionEvents {
   onRelayState?(state: Extract<TableMessage, { kind: 'state' }>): void;
   /** §175: a piece of the map's picture. Seat-side only. */
   onArt?(cut: ArtCut): void;
+  /** §216: a picture for a token. Seat-side only. */
+  onFace?(face: Face): void;
   /** §170: a player wants to walk somewhere. Host-side only. */
   onStep?(ask: StepAsk): void;
   /** §173: a player wants to attack, cast or end their turn. Host-side only. */
@@ -997,6 +1007,7 @@ export function tableSession(
       if (message.kind === 'call') events.onCall(message.call);
       if (message.kind === 'state') events.onBoard?.(readBoard(message.board));
       if (message.kind === 'art') events.onArt?.({ map: message.map, at: message.at, src: message.src });
+      if (message.kind === 'face') events.onFace?.({ name: message.name, src: message.src });
       if (message.kind === 'refused') events.onRefused?.(message.rosterId, message.why);
     }
   });

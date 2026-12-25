@@ -28,9 +28,6 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[~]` **Pictures on tokens.** A character's portrait shows on the DM's 3D board
-  and in the turn order. It does not show on the flat map or on any phone, and a
-  monster cannot have a picture at all. **M**
 - `[ ]` **Dice you can see roll.** Rolls are shared (§172) as numbers and shapes.
   There are no 3D dice. **M**
 - `[ ]` **Sight for each player.** The fog is lifted for the whole party at once. Each

@@ -56,6 +56,7 @@ const sharedView: PlayersView = {
     steps: null,
     moves: true,
   },
+  faces: {},
 };
 
 describe('the host', () => {

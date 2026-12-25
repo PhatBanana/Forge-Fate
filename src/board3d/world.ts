@@ -70,6 +70,7 @@ interface Mini {
   ring: Mesh<BufferGeometry, MeshBasicMaterial>;
   badge: Sprite | null;
   badgeKey: string;
+  badgeFace?: string;
   float: { sprite: Sprite; start: number } | null;
   radius: number;
   tall: number;
@@ -726,8 +727,10 @@ export class World {
       mini.ring.visible = !!token.active || !!token.targetable;
       mini.ring.material = this.flat(token.targetable ? 0xff4b33 : 0xffcf4a, 0.96);
       const { label: letters, odds, conditions, bloodied, down, kind, portrait } = token;
-      const key = JSON.stringify([letters, odds, conditions, bloodied, down, kind, portrait]);
-      if (key !== mini.badgeKey) {
+      // Compared apart: a picture is half a megabyte to spell out.
+      const key = JSON.stringify([letters, odds, conditions, bloodied, down, kind]);
+      if (key !== mini.badgeKey || portrait !== mini.badgeFace) {
+        mini.badgeFace = portrait;
         mini.badgeKey = key;
         this.badge(mini);
       }

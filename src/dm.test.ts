@@ -45,7 +45,7 @@ function phone(role: SessionRole = 'seat') {
     tableRoster: () => null, call: () => null, view: () => null, dm: () => dm,
   }, {
     onRoster: note('state'), onPlans: note('plans'), onSeats: note('seats'), onCall: note('call'), onAnswer: note('answer'),
-    onArt: note('art'), onRefused: note('refused'), onTalk: note('talk'), onJournal: note('journal'),
+    onArt: note('art'), onFace: note('face'), onRefused: note('refused'), onTalk: note('talk'), onJournal: note('journal'),
     onNamed: (name) => void got.push(`named ${name}`),
     onOtherDm: (name) => void others.push(name),
   } satisfies SessionEvents)!;

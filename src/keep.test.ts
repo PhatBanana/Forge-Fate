@@ -5,7 +5,8 @@ import { dmKey, keepClient, publishKeptView, supportsKeep, useKeptView } from '.
 import { loadRoster } from './storage';
 import type { PlayersBoard } from './playersView';
 import { read, resetForTests, write } from './persist';
-import { addPicture, pictureOf } from './mapArt';
+import { addPicture, pictureOf, picturesIn } from './mapArt';
+import { loadFaces, saveFaces } from './faces';
 import { addShelf, readShelf, takeShelf } from './shelf';
 import { loadCampaigns } from './campaign';
 import { loadDungeons } from './dungeons';
@@ -93,6 +94,20 @@ it('§177: carries dungeons, campaigns, house rules and their pictures to anothe
   expect(loadDungeons().map((d) => d.name).sort()).toEqual(['Mill', 'Mine']);
   expect(loadCampaigns()).toMatchObject({ activeId: 'k', campaigns: [{ name: 'The Long Road' }] });
   expect(JSON.parse(read('dnd-forge:house-rules:v1')!)).toMatchObject({ flanking: true });
+});
+
+it("§216: carries the monsters' pictures too, and a copy from before them loses none", () => {
+  addPicture(mill, jpeg('TUlM'));
+  saveFaces({ goblin: mill });
+  const shelf = JSON.parse(JSON.stringify(takeShelf()));
+  expect(picturesIn(JSON.stringify(shelf))).toContain(mill);
+  resetForTests();
+  saveFaces({ ogre: inn });
+  addShelf(readShelf(shelf)!);
+  expect(loadFaces()).toEqual({ ogre: inn, goblin: mill });
+  const { faces: _faces, ...before } = shelf;
+  addShelf(readShelf(before)!);
+  expect(loadFaces()).toEqual({ ogre: inn, goblin: mill });
 });
 
 it('§177: a newer dungeon on this device outlives an older kept one', () => {

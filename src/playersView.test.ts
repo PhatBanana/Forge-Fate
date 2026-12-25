@@ -73,7 +73,7 @@ function fight(change: (enc: EncounterState) => EncounterState = (e) => e, fog =
   return updateEncounter(rosterOf(fighter(), wizard()), change(enc));
 }
 
-function share(roster: Roster, moves = true) {
+function share(roster: Roster, moves = true, dress: (token: Token) => Token = (t) => t) {
   const view = viewOf(roster);
   const enc = view.encounter;
   const dungeon = seen(dungeonFrom('x', 'small', 0, enc.mapLayout), enc.revealed);
@@ -85,7 +85,7 @@ function share(roster: Roster, moves = true) {
     visible: partyVisible(view, sight, dungeon, litAt),
     litAt,
     gloom,
-    tokens: tokenOf(enc),
+    tokens: tokenOf(enc).map(dress),
     moves,
     secret: new Set(['1,20', '2,21']),
   });
@@ -364,5 +364,35 @@ describe('§178: more than one storey', () => {
     const { board } = share(updateEncounter(roster, running(activeEncounter(roster))));
     expect(board.steps!.tiles.map((t) => `${t.at.x},${t.at.y}`)).toContain('1004,4');
     expect(board.steps!.tiles.some((t) => t.at.x > 1004)).toBe(false);
+  });
+});
+
+describe('faces on the shared board (§216)', () => {
+  const src = (id: string) => `data:image/jpeg;base64,${id}`;
+  const dress = (token: Token) => ({ ...token, portrait: src(token.title.split(' ')[0]) });
+
+  it('go by a made-up name, and only for a token they can see', () => {
+    const roster = fight();
+    const { board, faces } = share(roster, true, dress);
+    // The ogre is round the corner, so neither it nor its picture is there.
+    expect(Object.values(faces).sort()).toEqual([src('Goblin'), src('Somebody')].sort());
+    expect(JSON.stringify(board)).not.toContain('data:image');
+    const goblin = board.tokens.find((t) => t.kind === 'monster')!;
+    expect(faces[goblin.face!]).toBe(src('Goblin'));
+    expect(goblin.face).toMatch(/^[a-z0-9]{1,12}$/);
+    // The same picture keeps its name, or every step would send it again.
+    expect(share(roster, true, dress).faces).toEqual(faces);
+  });
+
+  it('are nothing for a token without one', () => {
+    const { board, faces } = share(fight());
+    expect(faces).toEqual({});
+    expect(board.tokens.some((t) => 'face' in t)).toBe(false);
+  });
+
+  it('never come in the board itself', () => {
+    const { board } = share(fight());
+    const forged = { ...board, tokens: board.tokens.map((t) => ({ ...t, portrait: 'https://example.com/x.png' })) };
+    expect(readBoard(JSON.parse(JSON.stringify(forged)))!.tokens.some((t) => t.portrait)).toBe(false);
   });
 });

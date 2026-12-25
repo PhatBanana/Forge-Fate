@@ -69,6 +69,9 @@ function drawSquare(source: CanvasImageSource, width: number, height: number): H
   const side = Math.min(width, height);
   const sx = (width - side) / 2;
   const sy = (height - side) / 2;
+  // §216: a token cut out of its background gets paper behind it, not JPEG's black.
+  context.fillStyle = '#e6ddc8';
+  context.fillRect(0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
   context.imageSmoothingQuality = 'high';
   context.drawImage(source, sx, sy, side, side, 0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
   return canvas;

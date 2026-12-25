@@ -312,6 +312,11 @@ tracks, so the map and the turn tracker are two views of one number rather than
 two that have to be kept in step. The party is filled, monsters are outlined,
 whose turn it is has a ring, and anyone at nought is dashed. It all prints.
 
+A character with a portrait is drawn with it. Give a monster a picture from its stat
+block, at the table or in the bestiary, and every monster of that kind wears it, on
+the flat map, on the 3D board and on the players' phones. A phone is sent the picture
+once its player can see the monster.
+
 **Monsters you made.** Under **Characters → Bestiary**: find the stat block that
 is nearly right, copy it, and change whatever is wrong with it — the name, hit
 points, armor class, speeds, ability scores, challenge rating, and the traits and

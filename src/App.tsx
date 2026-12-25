@@ -44,7 +44,6 @@ import { claimSeat, queueIntent, releaseSeat, withdrawIntent } from './seats';
 import { aRelay, rememberRelayUrl, tableSession } from './sync';
 import { markRoster } from './playMark';
 import { useTableTalk } from './components/useTableTalk';
-import { TalkOverlay } from './components/TableTalk';
 import { emptyJournal, journalSender, takeNews } from './journal';
 import type { Jotting, SharedEntry } from './journal';
 import { makeLimiter } from './tableTalk';
@@ -53,6 +52,7 @@ import type { ActAsk } from './seatTurn';
 import type { SessionRole, TableSession } from './sync';
 import { artSender, heldPieces, holdArt, pictureOf } from './mapArt';
 import type { HeldArt } from './mapArt';
+import { faceSender, holdFace, withFaces } from './faces';
 import { called } from './checkCall';
 import type { CheckCall } from './checkCall';
 import { read } from './persist';
@@ -116,6 +116,8 @@ const CharactersTab = lazy(async () => ({
 */
 const AwayTable = lazy(async () => ({ default: (await import('./components/AwayTable')).AwayTable }));
 const HandoutOver = lazy(async () => ({ default: (await import('./components/Journal')).HandoutOver }));
+/* §216: drawn only over the table and a seat, and both bring its chunk with them. */
+const TalkOverlay = lazy(async () => ({ default: (await import('./components/TableTalk')).TalkOverlay }));
 const TableTab = lazy(async () => ({ default: (await import('./components/TableTab')).TableTab }));
 const CampaignTab = lazy(async () => ({
   default: (await import('./components/CampaignTab')).CampaignTab,
@@ -511,12 +513,17 @@ export default function App() {
   /* §175: the picture under the map, cut to what the party has found. */
   const [heldArt, setHeldArt] = useState<HeldArt | null>(null);
   const [art] = useState(() => artSender((cut) => sessionRef.current?.say({ kind: 'art', ...cut })));
+  /* §216: and the faces its tokens wear. */
+  const [heldFaces, setHeldFaces] = useState<Record<string, string>>({});
+  const seatBoard = useMemo(() => withFaces(board, heldFaces), [board, heldFaces]);
+  const [faces] = useState(() => faceSender((face) => sessionRef.current?.say({ kind: 'face', ...face })));
   const publish = useCallback((view: PlayersView | null) => {
     viewRef.current = view;
     art.show(view?.art ?? null);
+    faces.show(view?.faces);
     if (view) sessionRef.current?.announce('state');
     else setSteps([]); // nobody left to take them
-  }, [art]);
+  }, [art, faces]);
   /* §191: the journal. The DM's side sends what is shared of it as it changes,
      a seat's holds what came. */
   const [heldJournal, setHeldJournal] = useState(emptyJournal);
@@ -655,6 +662,7 @@ export default function App() {
         onHello: () => {
           setHeard(true);
           art.again();
+          faces.again();
           talk.greet();
           journal.again();
         },
@@ -674,6 +682,7 @@ export default function App() {
           setOtherDm((asked) => asked ?? name);
         },
         onArt: (cut) => setHeldArt((held) => holdArt(held, cut)),
+        onFace: (face) => setHeldFaces((held) => holdFace(held, face)),
         onTalk: talk.receive,
         onJournal: (news) => {
           if (news.t === 'want') return journal.want(news.id);
@@ -689,6 +698,7 @@ export default function App() {
           setLinkUp(up);
           if (!up) return;
           art.again(); // what was said into a dead line was not heard
+          faces.again();
           talk.greet(); // §172: the mood, after a dead spot
           journal.again();
         },
@@ -1622,7 +1632,7 @@ export default function App() {
                it into the log, and on one browser the tabs share a roster,
                so applying it locally as well would log every roll twice. */
             onRoll={(roll) => sessionRef.current?.say({ kind: 'roll', roll })}
-            board={board}
+            board={seatBoard}
             art={heldPieces(heldArt, board?.art)}
             talk={talk}
             journal={{
@@ -1706,7 +1716,7 @@ export default function App() {
           }}
         />
       )}
-      {(tab === 'table' || tab === 'seat') && <TalkOverlay talk={talk} />}
+      {(tab === 'table' || tab === 'seat') && <Suspense fallback={null}><TalkOverlay talk={talk} /></Suspense>}
       {tab === 'seat' && heldUp && (
         <Suspense fallback={null}>
           <HandoutOver

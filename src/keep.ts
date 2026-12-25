@@ -15,7 +15,7 @@ import type { Shelf } from './shelf';
 
 type PlayerState = Extract<TableMessage, { kind: 'state' }>;
 /** §191: with what the party has to read, so a player can between sessions. */
-export type KeptView = PlayersView & { journal: SharedEntry[] };
+export type KeptView = Omit<PlayersView, 'faces'> & { journal: SharedEntry[] };
 const ROOM = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 const KEY = /^[a-f0-9]{64}$/;
 const INTERVAL = 5000;

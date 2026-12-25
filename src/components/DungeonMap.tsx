@@ -58,9 +58,11 @@ export interface Token {
   /** A click on this token would be an attack: the cursor says crosshair,
       not grab-hand - which is how the player knows before committing. */
   targetable?: boolean;
-  /** The character's face, if they have one. The flat map ignores it - a
-      14px disc has no room - but the 3D board puts it on the miniature. */
+  /** A picture to stand for them: a character's portrait, or the one the DM
+      gave this kind of monster (§216). */
   portrait?: string;
+  /** §216: on a player's board, which picture that is. They come apart. */
+  face?: string;
   /**
    * §67: which class sprite the 3D board stands up for this token, and in
    * what pose. Characters only - monsters keep their cards. Both maps other
@@ -80,8 +82,7 @@ export interface Token {
   beast?: BeastArt & { monsterId: string };
   /**
    * §68: bumped when this token attacks, with where the swing went - the GL
-   * view lunges the sprite toward it. The SVG views ignore it, the same way
-   * the flat map ignores the portrait.
+   * view lunges the sprite toward it. The SVG views ignore it.
    */
   lunge?: { seq: number; toward: Square };
   /**
@@ -96,6 +97,9 @@ export interface Token {
 
 /** Pixels per grid square in the drawing's own coordinates. */
 const CELL = 14;
+
+/** §216: a face's disc, a little larger than a plain one so there is a face to see. */
+const faceRadius = (token: Token) => CELL * 0.46 * (token.beast?.scale ?? 1);
 
 /**
  * The outline around a set of squares: every tile edge not shared with
@@ -523,6 +527,12 @@ MapCoreProps & TopDownExtraProps) {
         >
           <line className="dmap-hatch-line" x1={0} y1={0} x2={0} y2={3} />
         </pattern>
+        {/* §216: a disc of whatever size it is asked to cut. */}
+        {tokens.some((token) => token.portrait) && (
+          <clipPath id={`dmap-face-${clipId}`} clipPathUnits="objectBoundingBox">
+            <circle cx={0.5} cy={0.5} r={0.5} />
+          </clipPath>
+        )}
       </defs>
       <rect width={w} height={h} fill="url(#dmap-grid)" />
 
@@ -838,7 +848,22 @@ MapCoreProps & TopDownExtraProps) {
             at its own size. A character keeps the disc - the party is the
             thing on this map that should not need decoding.
           */}
-          {token.beast ? (
+          {token.portrait ? (
+            /* §216: with a picture there is no shape to read, so everybody is
+               a disc, and what was the fill shows as a ring round the face. */
+            <>
+              <circle className="pawn is-ring" r={faceRadius(token)} />
+              <image
+                className="dmap-face"
+                href={token.portrait}
+                x={1.5 - faceRadius(token)}
+                y={1.5 - faceRadius(token)}
+                width={2 * (faceRadius(token) - 1.5)}
+                height={2 * (faceRadius(token) - 1.5)}
+                clipPath={`url(#dmap-face-${clipId})`}
+              />
+            </>
+          ) : token.beast ? (
             <polygon
               className="pawn"
               data-family={token.beast.family}
@@ -847,7 +872,12 @@ MapCoreProps & TopDownExtraProps) {
           ) : (
             <circle className="pawn" r={CELL * 0.42} />
           )}
-          <text textAnchor="middle" dominantBaseline="central">
+          <text
+            className={`dmap-label ${token.portrait ? 'on-face' : ''}`}
+            y={token.portrait ? faceRadius(token) - 0.8 : undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
             {token.label}
           </text>
           {token.odds && (
