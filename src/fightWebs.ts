@@ -1,6 +1,6 @@
 import { appendLog, distanceBetween } from './encounter';
 import type { Affliction, Combatant } from './encounter';
-import { setMonsterTurnSlot } from './monsterInstance';
+import { setHidden, setMonsterTurnSlot } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { maySwing, takeSwing } from './play';
@@ -21,7 +21,7 @@ import { lightSees } from './fightSight';
 import type { StrikeContext } from './fightStrike';
 import { lineOfSight } from './engine/sight';
 import { combatantName } from './hitPoints';
-import { strikeFor } from './rage';
+import { canDeclareReckless, strikeFor } from './rage';
 
 /**
  * §209: cutting somebody out of a web.
@@ -94,7 +94,12 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   const name = combatantName(c, roster);
   const whose = held.id === c.id ? '' : ` holding ${combatantName(held, roster)}`;
   const ruleset = rulesetOf(view, c);
+  const ctx = c.kind === 'character' ? view.buildOf(c.rosterId) : undefined;
+  const mine = c.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId)?.play : undefined;
+  const declared = mine?.turn.reckless === 'armed' && !mine.turn.attacked;
   const odds = oddsFor({
+    // It is an attack roll like any other, and Strength is what this one is for.
+    reckless: (declared || mine?.turn.reckless === 'active') && strike.strength,
     attacker: { conditions: conditionsOf(view, c), exhaustion: exhaustionOf(view, c) },
     // A web does not dodge, and has no eyes to be hidden from.
     target: { conditions: [] },
@@ -123,6 +128,10 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
     hit ? `${crit ? 'CRIT, ' : 'hit, '}${dealt} damage, ${left ? `${left} hit points left` : 'destroyed'}` : 'miss'
   }.`;
   let out = updateEncounter(roster, appendLog(activeEncounter(roster), line));
+  // Attacking gives you away, whatever it was aimed at.
+  if (c.hidden !== undefined) {
+    out = updateEncounter(out, appendLog(setHidden(activeEncounter(out), c.id, undefined), `${name} attacks from hiding and is revealed.`));
+  }
   if (!left) out = end(now(view, out), out, a, `${held.id === c.id ? 'cut free' : `cut free by ${name}`}`);
   else if (dealt) {
     const enc = activeEncounter(out);
@@ -132,8 +141,20 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   }
   if (c.kind === 'monster') return updateEncounter(out, setMonsterTurnSlot(activeEncounter(out), c.id, 'actionSpent'));
   const entry = out.entries.find((e) => e.id === c.rosterId);
-  const each = attacksPerAction(view.buildOf(c.rosterId)?.features ?? []);
-  return entry ? updatePlay(out, entry.id, takeSwing(entry.play, each)) : out;
+  if (!entry) return out;
+  const { play } = entry;
+  const swung = takeSwing(play, attacksPerAction(ctx?.features ?? []));
+  return updatePlay(out, entry.id, {
+    ...swung,
+    // A web is no enemy, so hacking at one does not keep a rage going.
+    roused: play.roused,
+    turn: {
+      ...swung.turn,
+      pressed: play.turn.pressed,
+      ...(declared || (ctx && canDeclareReckless(ctx, play)) ? { attacked: true as const } : {}),
+      ...(declared ? { reckless: 'active' as const } : {}),
+    },
+  });
 }
 
 /** `AC 10, 5 hit points, immune to bludgeoning`, for the DM's own panel. */

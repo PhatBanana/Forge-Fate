@@ -9511,6 +9511,10 @@
      "toHit": 8,
      "damage": [
       {
+       "dice": "1d8+4",
+       "type": "slashing"
+      },
+      {
        "dice": "3d8",
        "type": "poison"
       }
@@ -21295,6 +21299,10 @@
      "desc": "Melee or Ranged Weapon Attack: +7 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 11 (2d6 + 4) piercing damage, or 13 (2d8 + 4) piercing damage if used with two hands to make a melee attack, plus 3 (1d6) fire damage.",
      "toHit": 7,
      "damage": [
+      {
+       "dice": "2d6+4",
+       "type": "piercing"
+      },
       {
        "dice": "1d6",
        "type": "fire"

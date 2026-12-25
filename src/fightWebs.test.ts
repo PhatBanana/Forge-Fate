@@ -192,6 +192,22 @@ describe('cutting it', () => {
     expect(cutsFor(see(stuck('2024:giant-spider', staff)), who(r, 1), field).cuts).toHaveLength(1);
   });
 
+  it('is an attack for whoever hides or is reckless, and none that keeps a rage going', () => {
+    const r = stuck('2024:giant-spider', { ...sword, ruleset: '2024', classes: [{ classId: 'barbarian', level: 5 }] });
+    const enc = activeEncounter(r);
+    const { play } = r.entries[0];
+    const set = updateEncounter(
+      updatePlay(r, 'c0', { ...play, turn: { ...play.turn, reckless: 'armed' } }),
+      { ...enc, combatants: enc.combatants.map((c, i) => (i === 1 ? { ...c, hidden: 15 } : c)) },
+    );
+    const out = swing(set, 1, face(9));
+    expect(log(out).join('\n')).toMatch(/Longsword \d+ vs AC 10 \([^)]*reckless[^)]*\)/i);
+    expect(who(out, 1).hidden).toBeUndefined();
+    expect(out.entries[0].play.turn).toMatchObject({ reckless: 'active', attacked: true, swings: 1 });
+    expect(out.entries[0].play.turn.pressed).toBeFalsy();
+    expect(out.entries[0].play.roused).toBeFalsy();
+  });
+
   it('is not offered with the action gone', () => {
     const r = stuck('2024:giant-spider');
     const spent = updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, action: true } });

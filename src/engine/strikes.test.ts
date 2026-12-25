@@ -74,6 +74,15 @@ describe('every attack in the SRD parses', () => {
     expect(attacks.length).toBe(527);
   });
 
+  // §209: the versatile weapons whose damage the import once dropped, in whole or in part.
+  it('has the damage its own sentence starts with', () => {
+    const off = attacks.flatMap((a) => {
+      const [, said] = /Hit: \d+ \((\d+d\d+)/.exec(a.desc ?? '') ?? [];
+      return said && !a.damage![0].dice.startsWith(said) ? [`${a.name}: ${said} is not ${a.damage![0].dice}`] : [];
+    });
+    expect(off).toEqual([]);
+  });
+
   it('reads a reach or a range from every single one', () => {
     const silent = attacks.filter((a) => rangeOf(a.desc ?? '') === null);
     expect(silent.map((a) => a.name)).toEqual([]);

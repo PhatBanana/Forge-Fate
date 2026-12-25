@@ -11141,7 +11141,20 @@ tribal warrior, merfolk, sahuagin, wight, druid, drider, werewolf and half-drago
 staff or a longsword that does more in two hands. The source writes that as a choice, and the import
 dropped it. They could not aim the weapon, "Run it" left it out, and the danger wash and the encounter
 forecast counted them as harmless or nearly. All have the one-handed number now, in the data and in the
-script that makes it. The veteran also had one shortsword too many in its Multiattack.
+script that makes it. An erinyes' longsword and a salamander's spear had only the poison and the fire.
+The veteran also had one shortsword too many in its Multiattack.
 
 **A monster that can throw its weapon had no opportunity attack with it.** A guard has a spear and nothing
 else, so walking away from one was free. A spear or a dagger is in the hand until it is thrown.
+
+**What the review found.** The erinyes and the salamander, above. "Run it" offered the web again once the
+action was gone. Cutting one kept a rage going, which takes an enemy, and did not give a hidden
+character away or count as a Reckless Attack, which any attack roll does.
+
+Not done. A Fire Bolt at a web is the DM's to rule. So are the other attacks with no damage: a guardian
+naga's spittle, a lamia's touch, a roper's tendrils. The ettercap's 2024 Reel is not on a button. Which
+foe to web does not weigh cover.
+
+Gates: `scratchpad/run209.mjs`, 2014 with the player on a phone and 2024 on a desktop: a spider run by the
+app webs Vex, who cuts through it from their own screen, then cuts Ash out from the DM's menu, and a guard
+hits with its spear.

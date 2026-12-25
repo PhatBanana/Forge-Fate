@@ -2209,7 +2209,8 @@ export function TableTab({
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
-      webFrom: (spots) => webFrom(active, actors, spots),
+      // §209: as with the try below, a second one would be a free shot.
+      ...(active.actionSpent ? {} : { webFrom: (spots: Spot[]) => webFrom(active, actors, spots) }),
       // The try is the action, and a second one would be a free roll.
       ...(active.actionSpent ? {} : { snare: snareOn(fight, active)?.label }),
     });

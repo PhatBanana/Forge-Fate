@@ -473,7 +473,8 @@ export function CommandMenu({
     return `${slotName} spent`;
   };
   const item = (label: string, onPick: () => void, hint?: string, count?: number) => {
-    const spent = whySpent(label);
+    // §209: a cut is named for whose web it is, and costs a swing as an Attack does.
+    const spent = whySpent(label.startsWith('Cut ') ? 'Attack' : label);
     return (
       <button
         key={label}
