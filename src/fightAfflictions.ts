@@ -330,6 +330,16 @@ export function end(view: FightView, roster: Roster, a: Affliction, why: string)
   );
 }
 
+/**
+ * §214: the clocks stop with the rounds, so what had a minute or less to run is
+ * over with the fight, or it would be waiting at the start of the next one.
+ * Concentration is the caster's to drop, and what turns to stone stays the DM's.
+ */
+export const fightOver = (view: FightView, roster: Roster): Roster =>
+  afflictionsIn(roster)
+    .filter((a) => a.clock && a.clock.left <= 10 && !a.concentration && !a.lasting)
+    .reduce((out, a) => end(view, out, a, 'the fight is over'), roster);
+
 /** Another save against it, and whatever that settles. */
 function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, advantage = false): Roster {
   const c = find(roster, a.on);

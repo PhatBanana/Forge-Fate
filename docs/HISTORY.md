@@ -11273,6 +11273,15 @@ both golems were covered. It now casts, spends the charge, and offers the rechar
 ice devil and vampire gain the same. A pit fiend casts Fireball twice in one go, so its ability stays a log line.
 "Run it" does not pick any of them.
 
+A review of §213 and §214 found two bugs, both fixed. A mage that countered a rebuke in the middle of somebody's
+walk still made its own opportunity attack, with the reaction it had just spent. A monster killed by a rebuke
+between two swings of its Multiattack still had the second one to aim.
+
+Two older faults came up at the same time. "End the fight" left short effects running, so a breath's last round of
+slowness was waiting in the next fight. It now ends whatever is timed at ten rounds or less, and leaves
+concentration, curses and anything longer alone. The card beside the map showed a character's armor class from
+their sheet, so a slowed warlock read 12 while being hit at 10. It now shows the number an attack has to beat.
+
 The licensed data does not print the trigger of Hellish Rebuke, or of 2014's Counterspell. Those two are from
 memory and not checked against a source.
 
@@ -11282,4 +11291,5 @@ cannot itself be rebuked, and a tiefling's free casting is not counted. The 2024
 2014 limit on bonus action spells are not enforced anywhere. Riposte and throwing back a deflected missile still
 wait.
 
-Gates: `scratchpad/run214.mjs`, a 2014 table with the warlock on a phone and a 2024 one on a desktop.
+Gates: `scratchpad/run214.mjs`, a 2014 table with the warlock on a phone and a 2024 one on a desktop, and
+`TableTab.walks.test.tsx` for what the review found.

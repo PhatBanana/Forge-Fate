@@ -239,7 +239,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { dropConcentration, end as endAffliction, hampersOf, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -354,6 +354,8 @@ type Tool =
        * A Multiattack can also be split across targets.
        */
       oneByOne?: boolean;
+      /** §214: swings of a Multiattack, which end with whoever is swinging. */
+      routine?: true;
       monsterCost?: { slot: MonsterTurnSlot; ability?: MonsterAbility };
     }
   /** A spell or a breath with its dice settled, waiting for who it lands on. */
@@ -1254,6 +1256,11 @@ export function TableTab({
       reactorsTo(enc, self),
       seesComing(enc, self, self.at!),
     );
+  /** §214: as the write stands. A counter earlier in this same step takes the reaction too. */
+  const mayStillReact = (written: Roster, c: Combatant) => {
+    const live = now(fight, written);
+    return !factReactionSpentOf(live, c) && !noReactionYet(live, c);
+  };
   const swingersReady = (enc: typeof encounter, self: Combatant, to: Square) =>
     readiedFor(
       { id: self.id, at: self.at!, disengaged: false },
@@ -1366,7 +1373,7 @@ export function TableTab({
     let afterReactions = updated;
     for (const taker of swingersLeft(encNow, self, to)) {
       const swinger = activeEncounter(afterReactions).combatants.find((c) => c.id === taker.id);
-      if (!swinger) continue;
+      if (!swinger || !mayStillReact(afterReactions, swinger)) continue;
       const strikes = opportunitySwing(swinger);
       if (!strikes.length) continue;
       const said = asked?.answers.get(swinger.id);
@@ -1516,7 +1523,7 @@ export function TableTab({
       for (const taker of swingersReady(activeEncounter(next), self, to)) {
         const waiting = activeEncounter(next).combatants.find((c) => c.id === taker.id);
         const mover = activeEncounter(next).combatants.find((c) => c.id === self.id);
-        if (!waiting || !mover || (hitPointsOf(mover, next, maxHpOf)?.now ?? 0) <= 0) continue;
+        if (!waiting || !mover || !mayStillReact(next, waiting) || (hitPointsOf(mover, next, maxHpOf)?.now ?? 0) <= 0) continue;
         const strikes = opportunitySwing(waiting);
         if (!strikes.length) continue;
         const said = asked?.answers.get(waiting.id);
@@ -2592,18 +2599,20 @@ export function TableTab({
     let empowered = false;
     const who = { name: tool.attacker, id: tool.attackerId };
     const { monsterCost } = tool;
+    noteLunge(who.id, target.at);
+    let next = strikesInto(roster, who, now, target, { onEvocation: () => { empowered = true; } });
     if (monsterCost && who.id) {
-      noteLunge(who.id, target.at);
-      const next = strikesInto(roster, who, now, target);
       let enc = setMonsterTurnSlot(activeEncounter(next), who.id, monsterCost.slot);
       if (monsterCost.ability) enc = spendMonsterAbilityUse(enc, who.id, monsterCost.ability);
-      onChange(updateEncounter(next, enc));
-    } else {
-      resolveStrikes(who, now, target, { onEvocation: () => { empowered = true; } });
+      next = updateEncounter(next, enc);
     }
+    onChange(next);
+    const swinger = activeEncounter(next).combatants.find((c) => c.id === who.id);
+    // Rays already loosed still fly. A thug burned down by a rebuke has no second mace.
+    const fell = tool.routine && swinger && (hitPointsOf(swinger, next, maxHpOf)?.now ?? 0) <= 0;
     const remaining = empowered ? rest.map((strike) => ({ ...strike, evocationBonus: undefined })) : rest;
     // §197: the remaining swings belong to the same action.
-    setTool(tool.oneByOne && rest.length ? { ...tool, strikes: remaining, monsterCost: undefined } : null);
+    setTool(tool.oneByOne && rest.length && !fell ? { ...tool, strikes: remaining, monsterCost: undefined } : null);
   };
 
   /**
@@ -4306,7 +4315,8 @@ export function TableTab({
               onClick={() => {
                 // §137: the fight is over, so nothing is still in hand.
                 setTool(null);
-                setEncounter(endEncounter(encounter));
+                const over = fightOver(fight, roster);
+                onChange(updateEncounter(over, endEncounter(activeEncounter(over))));
               }}
             >
               End the fight
@@ -5387,7 +5397,7 @@ export function TableTab({
               <button
                 type="button"
                 className="hud-target"
-                onClick={() => setTool({ ...tool, oneByOne: true })}
+                onClick={() => setTool({ ...tool, oneByOne: true, routine: true })}
               >
                 One swing at a time
               </button>
@@ -6960,6 +6970,7 @@ export function TableTab({
       ctx={derived.get(selectedEntry.id)!.ctx}
       play={selectedEntry.play}
       speed={speedOf(selected)}
+      ac={acOf(fight, selected)}
       // The cockpit's box stands open like the monster rail's - one glance
       // answers "what can they do", no pip press first.
       standing

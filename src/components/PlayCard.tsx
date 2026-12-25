@@ -76,12 +76,15 @@ export function PlayCard({
   standing,
   ownTurn,
   speed = ctx.speed.total,
+  ac = ctx.ac.total,
   spendOnly = false,
 }: {
   ctx: BuildContext;
   play: PlayState;
   /** §186: how fast they are now, where a fight can say. Held is nought. */
   speed?: number;
+  /** §214: the same for what a roll has to beat. */
+  ac?: number;
   /** §186: a player's own card in a fight. What is spent stays spent. */
   spendOnly?: boolean;
   /** §188: `mark` is what was done, where the result alone would not say: five
@@ -167,7 +170,7 @@ export function PlayCard({
         </div>
         <div>
           <span className="k">Armor class</span>
-          <b>{ctx.ac.total}</b>
+          <b>{ac}</b>
         </div>
         <div>
           <span className="k">Speed</span>

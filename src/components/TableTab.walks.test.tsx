@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { TableTab } from './TableTab';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from '../encounter';
 import type { EncounterState, Square } from '../encounter';
@@ -8,6 +8,7 @@ import { activeEncounter, updateEncounter, updatePlay } from '../storage';
 import type { Roster } from '../storage';
 import type { StepAsk } from '../playersView';
 import { claimSeat } from '../seats';
+import { deriveBuild } from '../engine/character';
 import { fixtureMonster } from '../test/fight';
 import { fighter, rosterOf, wizard } from '../test/factories';
 
@@ -130,5 +131,78 @@ describe('§202: a walk that is stopped', () => {
     expect(t.log()).toMatch(/Wolf[^\n]*Web[^\n]*restrained/);
     expect(t.log()).not.toMatch(/Bite/);
     expect(t.foe()).not.toHaveProperty('actionSpent', true);
+  });
+});
+
+describe('§214: a warlock who answers back', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const warlock = (r: Roster): Roster => ({
+    ...r,
+    entries: r.entries.map((e, i) => (i ? e : {
+      ...e, build: {
+        ...e.build, classes: [{ classId: 'warlock' as const, level: 9 }], spellIds: ['hellish-rebuke'],
+        // A hand free, for the somatic component.
+        weapons: { ...e.build.weapons, mainHandId: 'dagger', offHandId: undefined }, defenses: { ...e.build.defenses, shield: false },
+      },
+    })),
+  });
+  const prompt = () => screen.queryByRole('group', { name: 'Reactions' })!;
+  const press = (name: RegExp) => fireEvent.click(within(prompt()).getAllByRole('button', { name })[0]);
+
+  it('takes the mage’s reaction with it when the mage stops the fire', async () => {
+    const t = table(start([{ id: 'goblin', at: { x: 3, y: 2 } }, { id: 'mage', at: { x: 1, y: 2 } }], 'us', warlock));
+    await ready();
+    vi.spyOn(Math, 'random').mockReturnValue(0.94);
+    void t.step({ x: 2, y: 6 });
+    await vi.waitFor(() => expect(prompt()?.textContent).toMatch(/Hellish Rebuke/));
+    press(/^Hellish Rebuke/);
+    await vi.waitFor(() => expect(prompt()?.textContent).toMatch(/Counterspell/));
+    press(/^Counterspell/);
+    await vi.waitFor(() => expect(t.at(0)).toEqual({ x: 2, y: 6 }));
+    expect(t.log()).toMatch(/Mage casts Counterspell/);
+    expect(t.log().match(/opportunity attack/g)).toHaveLength(1);
+    expect(t.log()).not.toMatch(/Mage — Dagger/);
+  });
+
+  it('leaves nobody to swing the second claw', async () => {
+    const t = table(start([{ id: 'brown-bear', at: { x: 3, y: 2 } }], 'them', (r) => {
+      const enc = activeEncounter(r);
+      return warlock(updateEncounter(r, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hp: 1 } : c)) }));
+    }));
+    await ready();
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const menu = () => within(document.querySelector('.rail-monster .cmd-menu') as HTMLElement);
+    const aim = () => document.querySelector('.hud-aim-row') as HTMLElement | null;
+    fireEvent.click(menu().getByRole('button', { name: /^Attack/ }));
+    fireEvent.click(menu().getByRole('button', { name: /^Multiattack/ }));
+    fireEvent.click(within(aim()!).getByRole('button', { name: 'One swing at a time' }));
+    fireEvent.click(within(aim()!).getByRole('button', { name: /Basher/ }));
+    await vi.waitFor(() => expect(prompt()?.textContent).toMatch(/Hellish Rebuke/));
+    press(/^Hellish Rebuke/);
+    await vi.waitFor(() => expect(t.foe()).toMatchObject({ hp: 0, actionSpent: true }));
+    expect(aim()).toBeNull();
+  });
+
+  it('starts the next fight without what the last one left running', async () => {
+    const t = table(start([{ id: 'goblin', at: { x: 9, y: 2 } }], 'us', (r) => {
+      const enc = activeEncounter(r);
+      const [on, , by] = enc.combatants.map((c) => c.id);
+      const slow = { on, by, conditions: [], save: { ability: 'con' as const, dc: 14, spell: false }, passes: 0, fails: 0, slowed: true as const, acPenalty: 2 };
+      return updateEncounter(r, { ...enc, afflictions: [
+        { ...slow, id: 'x1', label: 'Slowing Breath', clock: { at: 'end', left: 1 } },
+        { ...slow, id: 'x2', label: 'Curse' },
+      ] });
+    }));
+    await ready();
+    // The rail reads what a roll would have to beat.
+    expect(Number(within(document.querySelector('.pcard-vitals') as HTMLElement).getByText('Armor class').nextSibling!.textContent)).toBe(deriveBuild(fighter()).ac.total - 4);
+    fireEvent.click(within(document.querySelector('.btl-bar') as HTMLElement).getByRole('button', { name: 'Order' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'End the fight' }));
+    expect(t.enc().afflictions!.map((a) => a.label)).toEqual(['Curse']);
+    expect(t.log()).toMatch(/Slowing Breath, the fight is over/);
   });
 });
