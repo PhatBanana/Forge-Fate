@@ -3,7 +3,7 @@ import type { SpellArea } from '../data/spellAreas';
 import type { Ability } from '../types';
 import type { SpellEffect } from './spellEffects';
 import type { Casting } from '../fightSpells';
-import { holdsNothing, saveRiderOf } from './monsterHolds';
+import { holdsNothing, saveRiderOf, sureHoldOf } from './monsterHolds';
 
 /**
  * A dragon's breath, as something the fight can resolve. §166.
@@ -85,6 +85,10 @@ export function breathsOf(ability: MonsterAbility): MonsterAbility[] {
 /** Null when it is not one, or when the save gives neither damage nor a condition read. */
 export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const { save, damage, desc = '' } = ability;
+  const sure = sureHoldOf(ability);
+  if (sure) {
+    return { effect: { kind: 'save', ability: sure.save, dc: 0, half: false, rolls: [], many: false, noSave: true, inflicts: sure } };
+  }
   if (!save || ability.toHit !== undefined) return null;
   const atOnce = !!damage?.length && AT_ONCE.some((pattern) => pattern.test(desc));
   // §200: a gaze or a wail has a condition and no dice, or dice that come later.

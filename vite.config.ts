@@ -99,6 +99,12 @@ export default defineConfig({
           if (/\/src\/data\/(spellConditions|spellAreas|hitPointSpells)\./.test(id)) return undefined;
           // §231: and the kits go with the one panel that offers them.
           if (/\/src\/data\/(startingEquipment\.|srd\/srd-starting-equipment)/.test(id)) return undefined;
+          // §239: reading a stat block's sentences is a job of its own, and only a
+          // fight does it. Apart, so `TableTab`'s budget watches the screen.
+          if (/\/src\/engine\/(monsterHolds|saveAttack|swallow)\./.test(id)) return 'statBlocks';
+          // What that reads with is already in the first download. Left unnamed,
+          // it would be folded in above and pull the whole of it forward.
+          if (/\/src\/engine\/strikes\./.test(id)) return 'data';
           if (/\/src\/data\/|\/src\/engine\/(race|background)Matrix\./.test(id)) return 'data';
           return undefined;
         },

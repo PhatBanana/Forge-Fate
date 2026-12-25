@@ -90,6 +90,20 @@ export function grapplerOf(view: FightView, c: Combatant): Combatant | undefined
   return by ? view.encounter.combatants.find((x) => x.id === by) : undefined;
 }
 
+/** §239: whose stomach they are in. */
+export const swallowerOf = (view: Pick<FightView, 'encounter'>, id: string): string | undefined =>
+  view.encounter.afflictions?.find((a) => a.within && a.on === id)?.by;
+
+/**
+ * §239: whether a stomach wall stands between the two, which is total cover.
+ * It goes both ways, but for whoever is in there cutting at whoever they are in.
+ */
+export function sealedOff(view: Pick<FightView, 'encounter'>, from: string, to: string): boolean {
+  if (from === to) return false;
+  const inside = swallowerOf(view, from);
+  return inside !== swallowerOf(view, to) && inside !== to;
+}
+
 /** Whoever this one has hold of, if anybody. */
 export const heldBy = (view: FightView, c: Combatant): Combatant | undefined =>
   view.encounter.combatants.find(

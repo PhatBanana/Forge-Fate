@@ -15,7 +15,7 @@ import type { Placed } from './castGround';
 import type { ZoneCasting } from './fightSpells';
 import { dropZone } from './fightZones';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, swallowerOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { afflict, dropConcentration, listed, now, settleSpellZones, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
@@ -46,7 +46,7 @@ function conditionBite(
   const rule = source && zoneConditionOf(source.id, source.ruleset);
   if (!source || !rule?.triggers.includes(when)) return roster;
   const c = enc.combatants.find((x) => x.id === id);
-  if (!c || hpNowIn(view, roster, c) <= 0) return roster;
+  if (!c || hpNowIn(view, roster, c) <= 0 || swallowerOf({ encounter: enc }, id)) return roster;
   if (when === 'enter' && rule.ownTurn && isRunning(enc) && currentCombatant(enc)?.id !== id) return roster;
 
   const turn = isRunning(enc) ? turnKeyOf(enc) : undefined;

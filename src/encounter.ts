@@ -1,6 +1,6 @@
 import { noteDice } from './fightDice';
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
-import type { Hampers, Tear } from './data/spellConditions';
+import type { Hampers, Harm, Tear, Within } from './data/spellConditions';
 import type { Web } from './engine/webs';
 import type { Stroke } from './ink';
 import type { Rng } from './engine/dice';
@@ -213,7 +213,9 @@ export interface Affliction extends Hampers {
   /** §209: or the web itself can be cut, and this is what is left of it. */
   web?: Web;
   /** §210: damage at this edge of each of their turns, no healing, and a fire to put out. */
-  harms?: { dice: string; type: string; at: 'start' | 'end' };
+  harms?: Harm;
+  /** §239: inside whoever `by` is, and out of everybody else's reach. */
+  within?: Within;
   noHeal?: true;
   /** What they had already, by some other hand, that this hangs on: cured of it, they are rid of this. */
   needs?: string[];
@@ -709,7 +711,13 @@ export function recordDamage(
       kills: dealer.kills + (hit.downed ? 1 : 0),
     };
   }
-  return { ...encounter, tally };
+  // §239: what is swallowed is trying to be brought back up, and this is what counts towards it.
+  const inside = (a: Affliction) => a.within?.spit && a.on === hit.by && a.by === hit.to;
+  const afflictions = encounter.afflictions?.some(inside)
+    ? encounter.afflictions.map((a) => (inside(a)
+      ? { ...a, within: { spit: { ...a.within!.spit!, dealt: (a.within!.spit!.dealt ?? 0) + hit.amount } } } : a))
+    : encounter.afflictions;
+  return { ...encounter, tally, ...(afflictions ? { afflictions } : {}) };
 }
 
 /**

@@ -38,6 +38,7 @@ import {
   defencesOf,
   exhaustionOf,
   rulesetOf,
+  sealedOff,
   sourcesOf,
   stanceOf,
   hpNowIn,
@@ -107,6 +108,7 @@ export const mayTarget = (
     target.kind === 'monster' &&
     target.hp > 0 &&
     !cannotAct(conditionsOf(view, active)) &&
+    !sealedOff(view, active.id, target.id) &&
     // A charmed creature cannot attack whoever charmed it.
     mayAttack(
       { conditions: conditionsOf(view, active), conditionSources: sourcesOf(view, active) },
@@ -149,6 +151,11 @@ function blowsInto(
   },
   rng: Rng = defaultRng,
 ): Roster {
+  // §239: not through a stomach wall, whoever says so.
+  if (who.id && sealedOff({ encounter: activeEncounter(updated) }, who.id, targetRef.id)) {
+    const line = `${who.name} cannot reach ${combatantName(targetRef, updated)}: total cover, with one of them swallowed.`;
+    return updateEncounter(updated, appendLog(activeEncounter(updated), line));
+  }
   const up = activeEncounter(updated).combatants.find((c) => c.id === who.id);
   const block = up?.kind === 'monster' ? view.monsterById(up.monsterId) : undefined;
   if (block) strikes = strikes.map((s) => withRider(block, s));

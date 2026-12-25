@@ -9,7 +9,7 @@ import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
-import type { Hampers } from './data/spellConditions';
+import type { Hampers, Harm } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
@@ -60,8 +60,8 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
-export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
-  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
+export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
+  a.within ? `swallowed${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
     : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
 
 const say = (roster: Roster, line: string): Roster =>
@@ -106,7 +106,7 @@ function setCondition(view: FightView, roster: Roster, c: Combatant, id: string,
 export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string | null {
   // §210: nothing to be immune to but the harm itself.
   if (!hold.conditions.length && hold.harms && defencesOf(view, c).immune?.includes(hold.harms.type)) return `immune to ${hold.harms.type}`;
-  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${listed(hold.conditions)}`;
+  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.within ? 'swallowed' : listed(hold.conditions)}`;
   if (c.kind === 'character') {
     if (hold.only === 'beast') return 'not a beast';
     // Every species in either edition is a humanoid.
@@ -182,6 +182,15 @@ export function heldBack(
   // Whoever lit it, it is one fire.
   if (hold.douse && view.encounter.afflictions?.some((a) => a.on === c.id && a.douse)) return 'already burning';
   if (hold.conditions.length && hold.conditions.every((id) => id === 'prone' && has.includes(id))) return 'already prone';
+  // §239: what it does to somebody already in its grip, and how many it has room for.
+  if (hold.gripped && !(has.includes('grappled') && sourcesOf(view, c).grappled === by)) {
+    const holder = find(view.roster, by);
+    return `not grappled by ${holder ? combatantName(holder, view.roster) : 'it'}`;
+  }
+  if (hold.gripped || hold.within) {
+    const inside = view.encounter.afflictions?.filter((a) => a.by === by && a.label === label).length ?? 0;
+    return hold.holds !== undefined && inside >= hold.holds ? 'there is no room for another' : null;
+  }
   if (hold.conditions[0] !== 'grappled') return null;
   if (has.includes('grappled')) return 'already grappled';
   // Off the map the screen lets go of a grapple as fast as it is made.
@@ -255,7 +264,8 @@ export function afflict(
   // Unless another spell is what put it there: then both hold it, and it goes
   // when the last of them does.
   const spells = afflictionsIn(roster).filter((a) => a.on === target.id).flatMap((a) => a.conditions);
-  const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id)));
+  // §239: a grip it had already is part of this now.
+  const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id) || (hold.gripped && id === 'grappled')));
   // A timed rider can still apply when the condition was already present.
   if (!mine.length && !onlyRider && !noAction && !goesOn) return { roster: out, landed };
   const needs = goesOn && !mine.length ? landed.filter((id) => id !== 'prone') : [];
@@ -294,6 +304,7 @@ export function afflict(
     ...(hold.tear ? { tear: hold.tear } : {}),
     ...(hold.web ? { web: hold.web } : {}),
     ...(hold.harms ? { harms: hold.harms } : {}),
+    ...(hold.within ? { within: hold.within } : {}),
     ...(hold.noHeal ? { noHeal: true as const } : {}),
     ...(needs.length ? { needs } : {}),
     ...(hold.halfSpeed ? { halfSpeed: true as const } : {}),
@@ -315,7 +326,21 @@ export function afflict(
     ...(hold.once === 'over' ? { once: true as const } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
-  return { roster: withAfflictions(out, [...afflictionsIn(out), made]), landed };
+  out = withAfflictions(out, [...afflictionsIn(out), made]);
+  return { roster: hold.within ? ungrip(view, out, target) : out, landed };
+}
+
+/** §239: swallowed, so nobody has hold of them any more. */
+function ungrip(view: FightView, roster: Roster, c: Combatant): Roster {
+  const grips = afflictionsIn(roster).filter((a) => a.on === c.id && a.conditions.includes('grappled'));
+  const rest = afflictionsIn(roster).filter((a) => !grips.includes(a));
+  const off = new Set(['grappled', ...grips.flatMap((a) => a.conditions)]);
+  let out = withAfflictions(roster, rest);
+  for (const id of off) {
+    const other = rest.find((a) => a.on === c.id && a.conditions.includes(id));
+    if (other || conditionsOf(now(view, out), c).includes(id)) out = setCondition(view, out, c, id, other?.by);
+  }
+  return out;
 }
 
 /** It ends: off come the conditions, unless another spell is holding them on. */
@@ -332,6 +357,12 @@ export function end(view: FightView, roster: Roster, a: Affliction, why: string)
     if (!other) off.push(id);
   }
   const name = combatantName(c, out);
+  if (a.within) {
+    // §239: back out where the monster is, and on the ground.
+    out = applyConditions(view, out, c, landing(now(view, out), c, { conditions: ['prone'] }), a.by);
+    const holder = find(out, a.by);
+    return say(out, `${name} is out of ${holder ? combatantName(holder, out) : 'it'}, prone — ${why}.`);
+  }
   if (a.needs) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
   if (!a.conditions.length && stateOf(a)) return say(out, `${name} is no longer ${stateOf(a)} — ${a.label}, ${why}.`);
   if (!a.conditions.length) return say(out, `${a.label} lets go of ${name} — ${why}.`);
@@ -391,24 +422,51 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
     return say(put(then), `${combatantName(c, roster)} is ${listed(worse)}.`);
   }
   out = put(next);
-  if (!save.pass && a.hurts) out = hurtBy(view, out, a, c, a.hurts, rng);
+  if (!save.pass && a.hurts) out = hurtBy(view, out, a, c, [a.hurts], rng);
   return out;
 }
 
 /** What it does to them now, on top of holding them. */
-function hurtBy(view: FightView, roster: Roster, a: Affliction, c: Combatant, { dice, type }: { dice: string; type: string }, rng: Rng, line = a.label): Roster {
-  const parsed = parseNotation(dice);
-  const rolled = parsed && rollNotation(parsed, rng);
-  if (rolled) noteDice(a.by, `${a.label} damage`, rolled);
-  const dealt = rolled?.total ?? 0;
-  const through = applyDefences(
-    dealt,
-    { type: type.toLowerCase(), magical: a.save.spell, spell: a.save.spell },
-    defencesOf(now(view, roster), c),
-  );
-  const aside = through.notes.length ? ` (${through.notes.join('; ')})` : '';
-  const out = say(roster, `${line} deals ${through.dealt} ${type}${aside}.`);
-  return landDamage(now(view, out), out, c, through.dealt, a.by, rng);
+function hurtBy(view: FightView, roster: Roster, a: Affliction, c: Combatant, parts: { dice: string; type: string }[], rng: Rng, line = a.label): Roster {
+  const felt = parts.map(({ dice, type }) => {
+    const parsed = parseNotation(dice);
+    const rolled = parsed && rollNotation(parsed, rng);
+    if (rolled) noteDice(a.by, `${a.label} damage`, rolled);
+    const through = applyDefences(
+      rolled?.total ?? 0,
+      { type: type.toLowerCase(), magical: a.save.spell, spell: a.save.spell },
+      defencesOf(now(view, roster), c),
+    );
+    const aside = through.notes.length ? ` (${through.notes.join('; ')})` : '';
+    return { dealt: through.dealt, text: `${through.dealt} ${type}${aside}` };
+  });
+  const out = say(roster, `${line} deals ${felt.map((x) => x.text).join(' + ')}.`);
+  return landDamage(now(view, out), out, c, felt.reduce((sum, x) => sum + x.dealt, 0), a.by, rng);
+}
+
+/** Every kind of damage one harm deals. */
+const partsOf = (harm: Harm) => [{ dice: harm.dice, type: harm.type }, ...(harm.plus ? [harm.plus] : [])];
+
+/** §239: hurt enough from inside in one turn, and it may not keep them down. */
+function bringUp(view: FightView, roster: Roster, rng: Rng): Roster {
+  const all = afflictionsIn(roster);
+  if (!all.some((a) => a.within?.spit?.dealt)) return roster;
+  let out = withAfflictions(roster, all.map((a) =>
+    (a.within?.spit?.dealt ? { ...a, within: { spit: { at: a.within.spit.at, dc: a.within.spit.dc } } } : a)));
+  const asked = new Set<string>();
+  for (const { by, within } of all) {
+    if (!within?.spit || (within.spit.dealt ?? 0) < within.spit.at || asked.has(by)) continue;
+    asked.add(by);
+    const holder = find(out, by);
+    const odds = holder && hpNowIn(now(view, out), out, holder) > 0 &&
+      saveOddsFor(now(view, out), out, holder, 'con', { spell: false, against: [] });
+    if (!holder || !odds) continue;
+    const save = rollSave(odds, 'con', within.spit.dc, rng);
+    out = say(out, `${combatantName(holder, out)} — ${save.text} to keep down what it swallowed.`);
+    if (save.pass) continue;
+    for (const a of afflictionsIn(out).filter((x) => x.by === by && x.within)) out = end(view, out, a, 'brought back up');
+  }
+  return out;
 }
 
 /** §183: a turn has ended, and a rage nothing kept going ends with it. */
@@ -429,8 +487,8 @@ const isDead = (view: FightView, roster: Roster, c: Combatant): boolean =>
     : hpNowIn(now(view, roster), roster, c) <= 0;
 
 const typically = (a: Affliction): number => {
-  const parsed = a.harms && parseNotation(a.harms.dice);
-  return parsed ? expectedTotal(parsed) : 0;
+  const parts = a.harms ? partsOf(a.harms).map((x) => parseNotation(x.dice)) : [];
+  return parts.reduce((sum, x) => sum + (x ? expectedTotal(x) : 0), 0);
 };
 
 /** One combatant's turn starts or ends: their saves, and the clocks on it. */
@@ -465,25 +523,34 @@ export function turnEdge(
           out = say(out, `${combatantName(c, out)} is ${listed(a.conditions)} for good — ${a.label}.`);
           continue;
         }
-        out = end(view, out, a, 'it has run its course');
+        if (a.harms?.last && c && !isDead(view, out, c)) {
+          out = hurtBy(view, out, a, c, partsOf(a.harms), rng, `${combatantName(c, out)} — ${a.label}`);
+        }
+        out = end(view, out, a, a.within ? 'let go' : 'it has run its course');
         continue;
       }
       const ticked = { ...a, clock: { ...a.clock, left: a.clock.left - 1 } };
       out = withAfflictions(out, afflictionsIn(out).map((x) => (x.id === which ? ticked : x)));
     }
     const fresh = afflictionsIn(out).find((x) => x.id === which)!;
-    if (fresh.on !== id) continue;
-    const c = find(out, id);
+    const c = find(out, fresh.on);
     // §210: before the save at this same edge, which is about what comes after.
     // Two of the same thing do not add up: the worst of them bites, and once.
-    const kind = `${fresh.label} ${fresh.harms?.type}`;
-    if (c && fresh.harms?.at === edge && !bitten.has(kind) && !isDead(view, out, c)) {
+    // §239: some of it comes round on the monster's turn instead of theirs.
+    const harm = fresh.harms;
+    const kind = `${fresh.on} ${fresh.label} ${harm?.type}`;
+    if (c && harm?.at === edge && !harm.last && (harm.mine ? fresh.by : fresh.on) === id && !bitten.has(kind) && !isDead(view, out, c)) {
       bitten.add(kind);
       const worst = afflictionsIn(out)
-        .filter((x) => x.on === id && x.label === fresh.label && x.harms?.at === edge && x.harms.type === fresh.harms!.type)
+        .filter((x) => x.on === fresh.on && x.label === fresh.label && x.harms?.at === edge && x.harms.type === harm.type)
         .reduce((most, x) => (typically(x) > typically(most) ? x : most), fresh);
-      out = hurtBy(view, out, worst, c, worst.harms!, rng, `${combatantName(c, out)} — ${fresh.label}`);
+      const { save } = worst.harms!;
+      const odds = save && saveOddsFor(now(view, out), out, c, save.ability, { spell: false, against: [] });
+      const saved = save && odds ? rollSave(odds, save.ability, save.dc, rng) : undefined;
+      if (saved) out = say(out, `${combatantName(c, out)} — ${saved.text} against ${fresh.label}.`);
+      if (!saved?.pass) out = hurtBy(view, out, worst, c, partsOf(worst.harms!), rng, `${combatantName(c, out)} — ${fresh.label}`);
     }
+    if (fresh.on !== id) continue;
     const caster = fresh.repeatOutOfSight ? find(out, fresh.by) : undefined;
     const outOfSight = edge === 'end' && sight && c?.at && caster?.at &&
       !canSeeFrom(now(view, out), sight, c)(caster.id);
@@ -494,7 +561,7 @@ export function turnEdge(
       }
     }
   }
-  return out;
+  return edge === 'end' ? bringUp(view, out, rng) : out;
 }
 
 const hpAt = (view: FightView, roster: Roster, id: string): number | null => {
@@ -584,6 +651,13 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
     if (!c || cured || (a.conditions.length > 0 && !still.length)) {
       out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id));
       continue;
+    }
+    if (a.within) {
+      const holder = find(out, a.by);
+      if (!holder || hpNowIn(now(view, out), out, holder) <= 0) {
+        out = end(view, out, a, holder ? 'it is dead' : 'it is gone');
+        continue;
+      }
     }
     if (a.together && !still.includes(a.conditions[0])) {
       out = end(view, out, { ...a, conditions: still }, `no longer ${says(a.conditions[0])}`);

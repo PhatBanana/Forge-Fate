@@ -61,10 +61,10 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 59, left: 16 },
+      '2014 attacks': { read: 61, left: 14 },
       '2014 save attacks': { read: 57, left: 41 },
       '2024 attacks': { read: 66, left: 30 },
-      '2024 save attacks': { read: 64, left: 36 },
+      '2024 save attacks': { read: 69, left: 31 },
     });
   });
 
@@ -124,7 +124,6 @@ describe('the conditions read off monster stat blocks', () => {
       '2014 Tarrasque | Frightful Presence', // disadvantage if in sight
       '2024 Boar | Gore', // only after a charge
       '2024 Mimic | Pseudopod', // escaping it is harder than the number
-      '2024 Giant Frog | Swallow',
       '2024 Elephant | Trample', // needs them prone already
     ]) {
       expect(named(name).read, name).toBeNull();

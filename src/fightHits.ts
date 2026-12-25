@@ -4,6 +4,7 @@ import { holdsNothing, riderOf } from './engine/monsterHolds';
 import type { Combatant } from './encounter';
 import { applyDefences } from './engine/defences';
 import type { Rider, SpellHold } from './engine/spellEffects';
+import { asSwing } from './engine/swallow';
 import { drain, landDamage, takenOf } from './fightDamage';
 import { noteDice } from './fightDice';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -26,7 +27,7 @@ import { rollSave, saveOddsFor } from './fightSaves';
 export function withRider(monster: Monster, strike: Strike): Strike {
   if (strike.inflicts) return strike;
   const ability = monster.actions.find((a) => a.name === strike.label);
-  const inflicts = ability && riderOf(ability);
+  const inflicts = ability && riderOf(asSwing(monster, ability));
   if (!inflicts) return strike;
   // §230: a few blocks list the poison their save is for among the blow's own dice.
   const { bites } = inflicts;
@@ -89,6 +90,11 @@ export function landRider(
   // Nothing was taken, so there is nothing to save against.
   if (drained === 0 && empty) return roster;
   const no = sparedBy(seen, target, hold) ?? (spell ? null : heldBack(seen, target, { by, label, hold }));
+  // §239: a kraken's ordinary bite has nothing to say about somebody it is not
+  // holding. A Swallow aimed at them does.
+  if (no && hold.gripped && (strike.label !== 'Swallow' || no.startsWith('not grappled'))) {
+    return strike.label === 'Swallow' ? say(roster, `${name} — ${no}, so not swallowed.`) : roster;
+  }
   // §230: what cannot be poisoned can still be hurt by the poison, so it still saves.
   if (no && !bites) {
     tell?.(`${name} is unaffected.`);

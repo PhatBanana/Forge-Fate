@@ -1,7 +1,7 @@
 import type { Ability } from '../types';
 import type { Spell, SpellDamage } from '../data/spells';
 import { averageDice, cantripMultiplier, parseDice } from './dpr';
-import type { Inflicts, OnHit } from '../data/spellConditions';
+import type { Harm, Inflicts, OnHit, Within } from '../data/spellConditions';
 import type { Strike, StrikeRange } from './strikes';
 import type { Web } from './webs';
 
@@ -117,7 +117,11 @@ export interface SpellHold extends Inflicts {
   /** §209: what holds them can be destroyed, and this is what it takes. */
   web?: Web;
   /** §210: what it goes on doing at this edge of each of their turns. */
-  harms?: { dice: string; type: string; at: 'start' | 'end' };
+  harms?: Harm;
+  /** §239: only on somebody this same monster has hold of already. */
+  gripped?: true;
+  /** §239: swallowed, and what brings them back up. */
+  within?: Within;
   /** §210: no hit points come back while it lasts. */
   noHeal?: true;
   /** §210: on fire, and an action puts it out: anybody's in 2014, and in 2024
@@ -162,6 +166,8 @@ export type SpellEffect =
   | { kind: 'mark'; mark: import('../fightMarks').MarkSpell; move?: true }
   | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean;
       rollOnly?: true;
+      /** §239: nothing is saved against. It is done to whoever it is pointed at. */
+      noSave?: true;
       /** What failing does besides the damage, which may be none at all. */
       inflicts?: SpellHold;
       drains?: Drain;

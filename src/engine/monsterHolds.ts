@@ -50,7 +50,7 @@ const UNTIL =
   ].join('|') +
   ')?';
 
-const COUNT: Record<string, number> = { two: 2, four: 4, six: 6, ten: 10 };
+const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, six: 6, ten: 10 };
 const SHORT: Record<string, Ability> = {
   strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha',
 };
@@ -88,6 +88,22 @@ const lasting = (d: Draft, said: string | undefined) => {
   else if (/until the start of the/.test(said)) d.lasts = 'your next turn starts';
   else if (/until the end of the/.test(said)) d.lasts = 'your next turn ends';
   else if (/until the end of its next turn/.test(said)) d.theirs = true;
+};
+
+/** §239: what a stomach does, at the edge of a turn it names: the monster's
+    unless it says "its", and of one or two kinds. */
+const digests = (m: RegExpExecArray, d: Draft) => {
+  if (!d.within) return false;
+  const parts = [...m[0].matchAll(/\(([^)]*)\) ([a-z]+) damage/gi)].map(([, dice, type]) => ({
+    dice: dice.replace(/ /g, ''), type: type.toLowerCase(),
+  }));
+  d.harms = {
+    ...parts[0],
+    at: /at the start/i.test(m[0]) ? 'start' : 'end',
+    ...(/each of its turns/i.test(m[0]) ? {} : { mine: true as const }),
+    ...(parts[1] ? { plus: parts[1] } : {}),
+    ...(/next turn/i.test(m[0]) ? { last: true as const } : {}),
+  };
 };
 
 const save = (d: Draft, dc: string, ability: string) => {
@@ -478,6 +494,73 @@ const CLAUSES: Clause[] = [
   ),
   clause("Success: The target is immune to this [a-z]+'s [a-z' ]+? for (?:the next )?24 hours\\.", (_, d) => void (d.once = 'saved')),
 
+  // ---- §239: swallowed, and engulfed
+  clause(`If the target is a ${SIZE} or smaller creature grappled by the [a-z ]+?, that creature is swallowed, and the grapple ends\\.`, (m, d) =>
+    void Object.assign(d, { upTo: m[1], gripped: true, within: {} })),
+  clause(`The [a-z]+ swallows a ${SIZE} or smaller target it is grappling\\.`, (m, d) =>
+    void Object.assign(d, { upTo: m[1], gripped: true, within: {} })),
+  clause(`it must succeed on a DC (\\d+) ${ABILITY} saving throw or be swallowed by the [a-z]+\\.`, (m, d) => {
+    save(d, m[1], m[2]);
+    d.within = {};
+  }),
+  clause(
+    '(?:The [a-z]+ swallows the target, which is no longer Grappled|The target is swallowed(?: by the [a-z]+)?, and the Grappled condition ends|it is swallowed and no longer Grappled)\\.',
+    (_, d) => void (d.within = {}),
+  ),
+  clause(
+    '(?:While swallowed, (?:the target|the creature|a creature)|A swallowed creature|The swallowed target) ' +
+      "(?:is (blinded and restrained)|has the (Blinded and Restrained|Restrained) conditions?(?: and can't teleport)?),? (?:it )?" +
+      `has total cover against attacks and other effects outside the [a-z]+, and (?:it )?takes ${DAMAGE} at the start of each of (?:the [a-z]+'s|its) turns\\.`,
+    (m, d) => {
+      add(d, m[1] ?? m[2]);
+      return digests(m, d);
+    },
+  ),
+  clause(
+    "While swallowed, the target isn't Grappled but has the (Blinded and Restrained) conditions, and it has Total Cover against attacks and other effects outside the [a-z]+\\.",
+    (m, d) => {
+      add(d, m[1]);
+      return !!d.within;
+    },
+  ),
+  clause(`In addition, the target takes ${DAMAGE} at the end of each of the [a-z]+'s turns\\.`, digests),
+  // The frog has it down for one turn of its own, and then lets it go.
+  clause(`At the end of the [a-z]+'s next turn, the swallowed target takes ${DAMAGE}\\.`, (m, d) => {
+    d.lasts = 'your next turn ends';
+    return digests(m, d);
+  }),
+  skip("If that damage doesn't kill it, the [a-z]+ disgorges it, causing it to exit Prone\\."),
+  clause(
+    "(?:The|A) [a-z]+ can have only one (?:target|creature) (?:swallowed|engulfed) at a time(?:, and it can't use Bite while it has a swallowed target)?\\.",
+    (_, d) => void (d.holds = 1),
+  ),
+  clause(
+    'If the [a-z]+ takes (\\d+) damage or more on a single turn from (?:the swallowed creature|a creature inside it), the [a-z]+ must succeed on a DC (\\d+) Constitution saving throw at the end of that turn or regurgitate [^.]*\\.',
+    (m, d) => {
+      if (!d.within) return false;
+      d.within = { spit: { at: Number(m[1]), dc: Number(m[2]) } };
+    },
+  ),
+  skip('If the [a-z]+ dies, (?:a|any) swallowed creature (?:is )?no longer [^.]*\\.'),
+  skip("While swallowing the target, the [a-z]+ can't use Bite, and if the [a-z]+ dies, [^.]*\\."),
+  clause(`The [a-z ]+? engulfs a ${SIZE} or smaller creature grappled by it\\.`, (m, d) => {
+    add(d, 'grappled');
+    // 14 is the grapple its Multiattack takes hold with, which this goes on from.
+    Object.assign(d, { upTo: m[1], gripped: true, escape: 14 });
+  }),
+  clause(
+    `The engulfed target is blinded, restrained, and unable to breathe, and it must succeed on a DC (\\d+) ${ABILITY} saving throw at the start of each of the [a-z]+'s turns or take \\d+ \\(([^)]*)\\) ([a-z]+) damage\\.`,
+    (m, d) => {
+      d.harms = {
+        dice: m[3].replace(/ /g, ''), type: m[4].toLowerCase(), at: 'start', mine: true,
+        save: { ability: SHORT[m[2].toLowerCase()], dc: Number(m[1]) },
+      };
+      alsoSays(d, 'cannot breathe');
+      return hang(d, 'blinded') && hang(d, 'restrained');
+    },
+  ),
+  skip('If the [a-z]+ moves, the engulfed target moves with it\\.'),
+
   // ---- said, and left to the stat block
   skip('Success: Half damage(?: only)?(?:, and the target is pushed \\d+ feet straight away from the bulette)?\\.'),
   skip('Success: The chain disappears\\.'),
@@ -496,7 +579,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.harms || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks;
+  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {
@@ -571,6 +654,9 @@ function targeting(said: string, d: Draft): boolean {
   }
   const size = new RegExp(`${SIZE} or smaller`).exec(targets)?.[1];
   if (size) d.upTo = size;
+  // §239: only what it has hold of, and only as many as it has room for.
+  const room = /can have (?:only|up to) (one|two|three|four|six) creatures? swallowed at a time/i.exec(targets)?.[1];
+  if (room) Object.assign(d, { gripped: true, holds: COUNT[room.toLowerCase()] });
   return true;
 }
 
@@ -620,4 +706,12 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   if (!draft.drains && !brings(draft)) return null;
   if (draft.dc !== ability.save.dc || draft.save !== ability.save.ability) return null;
   return asRider(draft) as Required<Rider>;
+}
+
+/** §239: what is done to somebody already held, with nothing rolled at all: a
+    2024 toad's Swallow, a 2014 shambling mound's Engulf. */
+export function sureHoldOf(ability: MonsterAbility): SpellHold | null {
+  if (ability.save || ability.toHit !== undefined) return null;
+  const draft: Draft = { conditions: [] };
+  return consume(tidy(ability.desc ?? ''), draft) && draft.gripped ? asRider(draft).hold : null;
 }

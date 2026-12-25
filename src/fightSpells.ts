@@ -10,7 +10,7 @@ import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hpNowIn, maxHpOf } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { drain, landDamage, takenOf } from './fightDamage';
 import {
@@ -175,7 +175,13 @@ export function arrive(
   }
   const standing = (r: Roster, id: string) => activeEncounter(r).combatants.find((c) => c.id === id);
   if (spell) roster = targetIds.reduce((r, id) => shatter(view, r, id), roster);
-  const targets = targetIds.flatMap((id) => standing(roster, id) ?? []);
+  const aimed = targetIds.flatMap((id) => standing(roster, id) ?? []);
+  // §239: a stomach wall stops everything.
+  const walled = aimed.filter((c) => sealedOff({ encounter: activeEncounter(roster) }, by.id, c.id));
+  for (const c of walled) {
+    roster = say(roster, `${combatantName(c, roster)} — total cover from ${label}: swallowed, or shut out by it.`);
+  }
+  const targets = aimed.filter((c) => !walled.includes(c));
   if (!targets.length) return say(roster, `${by.name} — ${label} catches nobody.`);
 
   if (effect.kind === 'hp') return landHitPointSpell(view, roster, { by, label, effect, spell, tell }, targets, rng);
@@ -226,7 +232,7 @@ export function arrive(
 
     // §200: a stat block's own condition may have been had, or got over.
     const back = !spell && hold ? heldBack(seen, target, { by: by.id, label, hold }) : null;
-    if (back && (!rolled.length || isShaken(seen, id, by.id, label, hold))) {
+    if (back && (!rolled.length || hold!.gripped || isShaken(seen, id, by.id, label, hold))) {
       out = say(out, `${name} — ${back}.`);
       tell?.(`${name} is unaffected.`, id);
       continue;
@@ -244,8 +250,9 @@ export function arrive(
         tell?.(`${name} is unaffected.`, id);
         continue;
       }
-      const save = rollSave(odds, effect.ability, effect.dc, rng);
-      verdict = ` ${save.text},`;
+      // §239: nothing to roll for somebody already in its mouth.
+      const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, effect.ability, effect.dc, rng);
+      verdict = effect.noSave ? '' : ` ${save.text},`;
       failed = !save.pass;
       if (!failed && hold?.once) out = shakeOff(out, id, by.id, label);
       if (hold?.jolts === 'with the save' && failed) out = dropConcentration(out, target);

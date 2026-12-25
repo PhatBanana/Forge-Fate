@@ -324,7 +324,9 @@ tag beside a spell casts it from that slot. A dragon's breath weapon works the
 same way. A condition a spell causes goes on with the failed save, asks for the
 next save when its turn comes, and comes off when the save is made, the time runs
 out or the caster stops concentrating. A wight's or a vampire's drain comes off the
-hit point maximum, and a long rest gives it back.
+hit point maximum, and a long rest gives it back. A behir or a giant toad swallows
+whoever it holds: they are out of everybody's reach but its own, its stomach does its
+damage each turn, and enough harm from inside brings them back up.
 
 **Simulate the fight.** Beyond the expected-value forecast, run the encounter
 a thousand times: monster dice rolled for real through the app's dice engine,

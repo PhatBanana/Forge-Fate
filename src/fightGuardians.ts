@@ -9,7 +9,7 @@ import { activeEncounter, updateEncounter } from './storage';
 import type { Roster } from './storage';
 import { biteZone } from './fightZones';
 import { keepsSpell } from './fightMarks';
-import { conditionsOf, heldBy, hpNowIn } from './fightFacts';
+import { conditionsOf, heldBy, hpNowIn, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { INCAPACITATING } from './data/conditions';
 import type { Casting } from './fightSpells';
@@ -78,7 +78,7 @@ function guardiansBite(
   const guardians = live?.guardians;
   const caster = encounter.combatants.find((c) => c.id === guardians?.by);
   const turn = turnKeyOf(encounter);
-  if (!live || !guardians || !caster || !keepsSpell(roster, caster, live.label) || lostGrip(view, roster, caster) ||
+  if (!live || !guardians || !caster || sealedOff({ encounter }, caster.id, target.id) || !keepsSpell(roster, caster, live.label) || lostGrip(view, roster, caster) ||
       !guardsAgainst(live, target.id) || guardians.hit?.[target.id] === turn ||
       bitByAnother(encounter.zones, live, target.id, turn) ||
       (target.kind === 'monster' && hpNowIn(view, roster, target) <= 0)) return roster;

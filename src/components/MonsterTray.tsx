@@ -10,6 +10,7 @@ import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import { breathsOf, saveAttackOf } from '../engine/saveAttack';
+import { asSwing } from '../engine/swallow';
 import type { Casting } from '../fightSpells';
 import { casterOf } from '../monsterSpells';
 import type { MonsterSpell } from '../monsterSpells';
@@ -113,7 +114,7 @@ export function MonsterCommandMenu({
   const nimble = [...monster.traits, ...bonus].some((a) => a.name === 'Nimble Escape');
   // The older blocks list their spells in traits. Casting from that list is a DM call.
   const spellcasting = monster.traits.filter((a) => /^(Innate )?Spellcasting$/.test(a.name));
-  const abilities = [...monster.actions, ...spellcasting, ...bonus.filter((a) => a.name !== 'Nimble Escape')];
+  const abilities = [...monster.actions.map((a) => asSwing(monster, a)), ...spellcasting, ...bonus.filter((a) => a.name !== 'Nimble Escape')];
   // §209, §230: a web or a tendril is aimed like a swing, though it hurts nobody.
   const swingOf = (a: MonsterAbility) => strikeOf(a) ?? bareStrikeOf(a);
   const strikes = abilities.filter((a) => swingOf(a) !== null);

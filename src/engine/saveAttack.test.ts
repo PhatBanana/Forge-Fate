@@ -34,12 +34,15 @@ describe('a save attack read off the stat block', () => {
 
   it('refuses damage that comes later, or only to some', () => {
     for (const [monster, ability] of [
-      ['Behir', 'Swallow'], ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
+      ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
     ]) {
       const found = now.find((m) => m.name === monster)!;
       const from = [...found.actions, ...(found.bonusActions ?? []), ...(found.legendary ?? [])];
       expect(saveAttackOf(from.find((a) => a.name === ability)!), ability).toBeNull();
     }
+    // §239: being swallowed is what lands. What the stomach does comes round.
+    const maw = now.find((m) => m.name === 'Behir')!.bonusActions!.find((a) => a.name === 'Swallow')!;
+    expect(saveAttackOf(maw)?.effect).toMatchObject({ rolls: [], inflicts: { within: { spit: { at: 30, dc: 14 } } } });
     // §200: spores poison at once. What the poison deals later is still not rolled.
     expect(saveAttackOf(named('Vrock', 'Spores', now))?.effect).toMatchObject({
       rolls: [],

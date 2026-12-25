@@ -12,7 +12,7 @@ import { combatantsIn } from './zones';
 import { placeZone } from './surfaces';
 import type { Zone } from './zones';
 import { combatantName } from './hitPoints';
-import { defencesOf, hpIn, hpNowIn, maxHpOf } from './fightFacts';
+import { defencesOf, hpIn, hpNowIn, maxHpOf, swallowerOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
 import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
@@ -71,7 +71,8 @@ export function biteZone(
   if (!effect?.damage) return roster;
   const encNow = activeEncounter(roster);
   const combatant = encNow.combatants.find((c) => c.id === combatantId);
-  if (!combatant) return roster;
+  // §239: the ground does not reach somebody inside a monster standing on it.
+  if (!combatant || swallowerOf({ encounter: encNow }, combatantId)) return roster;
   const parsed = parseNotation(effect.damage.dice);
   if (!parsed) return roster;
   const dice = rollNotation(parsed, rng);

@@ -12530,3 +12530,43 @@ second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,381 tests, build inside its limit with 21.2 kB of
 first paint to spare, and `scratchpad/run238.mjs` on a phone and a desktop with no console
 errors.
+
+## 239. Swallowed
+
+A behir could bite, hold and swallow somebody, and the last of the three was read out. Now
+it happens on the board.
+
+**Who.** Behirs, purple worms, remorhazes, tarrasques, krakens, giant toads and giant frogs,
+in both editions, and a 2014 shambling mound's Engulf. The numbers come off each stat block:
+the size it can manage, how many it has room for, the save, the acid, and how much it takes
+to be brought back up. Most of them must have hold of somebody first, and the app checks.
+
+**Three ways of doing it.** In 2014 most of them swallow with a second Bite, and the block
+gives no attack bonus because it is the Bite's. So the Swallow button rolls the Bite. In 2024
+the big ones ask for a save. A 2024 toad or frog, and the mound, ask for nothing at all, so
+the button says "no save" and nobody rolls.
+
+**In there.** The grapple ends. They are blinded and restrained, or restrained only in a 2024
+kraken. The acid comes at the start of the monster's turn, not theirs. Total cover works both
+ways: nobody outside can strike or cast at them, they can reach only the monster, and no
+opportunity attack or burning ground crosses the wall. A player inside is offered the monster and nobody else.
+When it walks, their figure goes with it.
+
+**Getting out.** The app adds up what each of them deals to the monster in one turn. At the
+number on the block it makes its Constitution save as that turn ends, and a failure puts
+everyone it swallowed on the ground, prone. So does its death. A 2024 frog lets go by itself.
+
+**The stat block reader has its own file.** This section put the battle screen's file exactly
+on its limit. The part that reads stat blocks is 31 kB of that and now sits apart. It is still
+fetched with the fight and not before. The battle screen is 282.0 kB of 312.5.
+
+Not done. A gelatinous cube engulfs by moving, so it is still the DM's, and so are a
+darkmantle and a djinni's whirlwind. The grapple a 2014 mound gets for landing both slams is
+put on by hand. The app does not stop a 2024 toad or frog biting while its mouth is full, does not
+charge the feet it costs to climb out of a corpse, and does not enforce "can't teleport". "Run it" never chooses to swallow.
+The tarrasque's legendary Chomp is not joined to its Swallow. No second reviewer has looked
+at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,398 tests, build inside its limits with 21.0 kB of
+first paint to spare, and `scratchpad/run239.mjs` on a phone and a desktop with no console
+errors.

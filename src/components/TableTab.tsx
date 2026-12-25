@@ -142,6 +142,8 @@ import {
   conditionsOf as factConditionsOf,
   grapplerOf as factGrapplerOf,
   heldBy as factHeldBy,
+  sealedOff,
+  swallowerOf,
   passivePerceptionOf as factPassivePerceptionOf,
   acOf,
   noReactionYet,
@@ -1343,7 +1345,8 @@ export function TableTab({
     );
   const reactorsTo = (enc: typeof encounter, self: Combatant) =>
     enc.combatants
-      .filter((c) => c.kind !== self.kind)
+      // §239: nobody swings out of a stomach, or into one.
+      .filter((c) => c.kind !== self.kind && !sealedOff(fight, c.id, self.id))
       .map((c) => ({
         id: c.id,
         conditions: conditionsOf(c),
@@ -1531,6 +1534,17 @@ export function TableTab({
         placeCombatant(enc, dragged.id, draggedTo),
         `${nameOf(self)} drags ${nameOf(dragged)} along.`,
       );
+    }
+    // §239: and whoever it has swallowed goes where it goes. Their figures
+    // trail it, each on a square it has just left, while there is one free.
+    for (const a of enc.afflictions ?? []) {
+      if (!a.within || a.by !== self.id) continue;
+      const all = enc.combatants;
+      const spot = [...route.slice(0, -1).reverse(), self.at].find(
+        (at) => !(at.x === to.x && at.y === to.y) &&
+          !all.some((c) => c.id !== self.id && c.id !== a.on && c.at?.x === at.x && c.at.y === at.y),
+      );
+      if (spot) enc = placeCombatant(enc, a.on, spot);
     }
 
     /*
@@ -2260,7 +2274,9 @@ export function TableTab({
       ac:
         acOf(fight, c) ?? 10,
       harmless: !!cannotAct(conditionsOf(c)),
-      out: (c.kind === 'monster' && c.dormant) || c.hidden !== undefined,
+      out: (c.kind === 'monster' && c.dormant) || c.hidden !== undefined ||
+        // §239: nothing out here reaches them, and they reach nothing out here.
+        swallowerOf(fight, c.id) !== undefined,
     }));
 
   /** §206: with whoever is out of the reckoning left out of this as well. */
@@ -3217,7 +3233,7 @@ export function TableTab({
       ? encounter.combatants.find((c) => c.id === aim.attackerId)
       : undefined;
     const out = encounter.combatants
-      .filter((c) => c.id !== aim.attackerId)
+      .filter((c) => c.id !== aim.attackerId && !(aim.attackerId && sealedOff(fight, aim.attackerId, c.id)))
       .map((c) => {
         const hp = hpOf(c);
         if (!hp || hp.now === 0) return null;
@@ -3313,6 +3329,7 @@ export function TableTab({
       .flatMap((c) => {
         const hp = hpOf(c);
         if (!hp || !canBeHurt(c)) return [];
+        if (caster && sealedOff(fight, caster.id, c.id)) return [];
         if (tool.casting.excludesUndead && isUndead(c)) return [];
         const hidden = !!caster?.at && !!c.at && !clearLine(sightContext, caster.at, c.at);
         if (!tool.casting.area && tool.casting.range &&
@@ -3351,7 +3368,7 @@ export function TableTab({
             // Why it passes them by, or else how likely it is to land.
             spared: typeof odds === 'string' ? odds : undefined,
             ...(odds && typeof odds !== 'string' && effect.kind === 'save'
-              ? { fail: failChanceOf(odds, effect.dc), notes: odds.notes }
+              ? effect.noSave ? { fail: undefined, notes: [] } : { fail: failChanceOf(odds, effect.dc), notes: odds.notes }
               : { fail: undefined, notes: [] }),
           },
         ];
@@ -3373,6 +3390,7 @@ export function TableTab({
     // §213: some of them put on no condition, only what they take away.
     if (effect.inflicts?.conditions.length) does.push(listed(effect.inflicts.conditions));
     if (effect.inflicts) does.push(...hampersOf(effect.inflicts));
+    if (effect.noSave) return `no save · ${does.join(' + ')}`;
     return `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${does.join(' + ')}`;
   })();
 
@@ -8216,7 +8234,11 @@ export function TableTab({
                     {a.escape && `, escape DC ${a.escape}`}
                     {a.tear && `, an action and a DC ${a.save.dc} check to break free`}
                     {a.web && `. It can be cut: ${webNote(a.web)}`}
-                    {a.harms && `, ${a.harms.dice} ${a.harms.type} at the ${a.harms.at} of each turn`}
+                    {a.harms &&
+                      `, ${a.harms.dice} ${a.harms.type}${a.harms.plus ? ` and ${a.harms.plus.dice} ${a.harms.plus.type}` : ''} at the ${a.harms.at} of ${
+                        a.harms.mine ? (a.harms.last ? "its captor's next turn" : "each of its captor's turns") : 'each turn'
+                      }${a.harms.save ? `, ${a.harms.save.ability.toUpperCase()} save DC ${a.harms.save.dc} for none` : ''}`}
+                    {a.within?.spit && `. ${a.within.spit.at} damage from inside in one turn, and it must hold them down`}
                     {a.noHeal && ', no hit points back'}
                     {a.concentration && '. Ends with concentration'}
                     {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}{' '}

@@ -53,8 +53,9 @@ playing. The section named in each says why it was left.
 - `[ ]` **The rest of the dice that come with a hit**: Cunning Strike, a 2024 Hunter's and
   Cleric's choice of option, and what this app's own classes spend or mark to get theirs.
   **M**. §235.
-- `[ ]` **Harm that comes round and is still read out**: a 2014 mound's Engulf, a kraken's
-  Swallow, a djinni's whirlwind, and hit point maximums that fall by the day. **S**. §210.
+- `[ ]` **Harm that comes round and is still read out**: a gelatinous cube's Engulf, which
+  happens as it moves, a djinni's whirlwind, and hit point maximums that fall by the day.
+  **S**. §210, §239.
 - `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a
   spell with a use and not a slot, and Nature's Sanctuary. **M**. §199, §212.
 - `[ ]` **Rules written from memory.** What sets off Hellish Rebuke, and 2014's

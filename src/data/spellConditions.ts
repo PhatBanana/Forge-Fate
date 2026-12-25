@@ -27,6 +27,28 @@ import type { Spell } from './spells';
  */
 export type Tear = 'str' | 'athletics' | 'either';
 
+/** §210: what an affliction goes on doing at this edge of each of their turns. */
+export interface Harm {
+  dice: string;
+  type: string;
+  at: 'start' | 'end';
+  // §239: how a stomach differs from a poison.
+  /** It comes round on the turns of whoever did it to them. */
+  mine?: true;
+  /** A second kind of damage in the same bite. */
+  plus?: { dice: string; type: string };
+  /** Saved against each time. */
+  save?: { ability: Ability; dc: number };
+  /** Once, as its clock runs out. */
+  last?: true;
+}
+
+/** §239: swallowed. `spit`: hurt it this much from in there in one turn, and it
+    saves or brings everybody back up. `dealt` is the count so far this turn. */
+export interface Within {
+  spit?: { at: number; dc: number; dealt?: number };
+}
+
 /**
  * §213: what a failed save costs that is no condition. A row or a stat block
  * says it, and the affliction carries it as written.
