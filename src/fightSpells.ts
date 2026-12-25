@@ -288,7 +288,8 @@ export function arrive(
         : null;
     const does = [
       ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
-      ...(held?.landed.length ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
+      // §213: a slowing has landed without any condition to show for it.
+      ...(held && (held.landed.length || held.roster !== out) ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
         ? [failed ? 'fails the save' : 'passes the save'] : rolled.length ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);

@@ -8,10 +8,10 @@ import type { Spell } from './spells';
  * the save, the condition, and the save at the end of every turn after that to
  * whoever remembered them.
  *
- * Only conditions the app has are here, and only where casting the spell is
- * what brings the save on. Left out on purpose:
+ * Only conditions the app has, and the §213 hampers, are here, and only where
+ * casting the spell is what brings the save on. Left out on purpose:
  *
- * - Command, Confusion, Slow, Banishment: what they do is not a condition.
+ * - Command, Confusion, Banishment: what they do is neither.
  * - Ensnaring Strike: it rides on a hit. Ray of Sickness does too, below.
  *
  * What is left to the table is what the map cannot see: shaking a sleeper
@@ -27,7 +27,22 @@ import type { Spell } from './spells';
  */
 export type Tear = 'str' | 'athletics' | 'either';
 
-export interface Inflicts {
+/**
+ * §213: what a failed save costs that is no condition. A row or a stat block
+ * says it, and the affliction carries it as written.
+ */
+export interface Hampers {
+  /** One halving, however many things say so. */
+  halfSpeed?: true;
+  /** Taken off their AC, and off their Dexterity saves. */
+  acPenalty?: number;
+  dexPenalty?: number;
+  noReactions?: true;
+  /** Limits nothing here enforces, in words the table can read out. */
+  also?: string;
+}
+
+export interface Inflicts extends Hampers {
   save: Ability;
   conditions: string[];
   /**
@@ -112,9 +127,18 @@ const BOTH: Record<string, Inflicts> = {
   sunbeam: { save: 'con', conditions: ['blinded'], lasts: 'your next turn starts' },
   earthquake: { save: 'dex', conditions: ['prone'] },
   sunburst: { save: 'con', conditions: ['blinded'], lasts: '1 minute', repeat: 'end' },
+  // §213: the editions differ only in what is left to the table.
+  slow: {
+    save: 'wis', conditions: [], targets: 6, repeat: 'end',
+    halfSpeed: true, acPenalty: 2, dexPenalty: 2, noReactions: true,
+  },
 };
 
 const ONLY_2014: Record<string, Inflicts> = {
+  slow: {
+    ...BOTH.slow,
+    also: 'an action or a bonus action, not both; one melee or ranged attack a turn; a 1-action spell waits a turn on a d20 of 11+',
+  },
   'animal-friendship': { ...BOTH['animal-friendship'], clever: 4 },
   earthquake: { ...BOTH.earthquake, jolts: 'con save' },
   'tashas-hideous-laughter': {
@@ -136,6 +160,10 @@ const ONLY_2014: Record<string, Inflicts> = {
 };
 
 const ONLY_2024: Record<string, Inflicts> = {
+  slow: {
+    ...BOTH.slow,
+    also: 'an action or a Bonus Action, not both; one attack with the Attack action; a spell with a Somatic component fails 25% of the time',
+  },
   'animal-friendship': { ...BOTH['animal-friendship'], morePerSlot: true },
   entangle: { ...BOTH.entangle, tear: 'athletics' },
   'dominate-beast': { ...BOTH['dominate-beast'], longerFrom: 5 },

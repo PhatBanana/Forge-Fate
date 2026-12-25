@@ -31,6 +31,7 @@ import type { Strike } from './engine/strikes';
 import type { LightLevel } from './engine/light';
 import { combatantName } from './hitPoints';
 import {
+  acPenaltyOn,
   conditionsOf,
   defencesOf,
   exhaustionOf,
@@ -186,7 +187,9 @@ export function strikesInto(
     : { toHit: 0, notes: [] as string[] };
   // §204: a Shield put up a moment ago is still up, and one may go up below.
   const wasShielded = isShielded(updated, target);
-  let effectiveAc = targetAc + COVER_AC[cover] + targetGround.ac + (wasShielded ? SHIELD_AC : 0);
+  // §213: slowed, or choking on a dragon's breath, they are easier to hit.
+  const penalty = acPenaltyOn(now(view, updated), target.id);
+  let effectiveAc = targetAc + COVER_AC[cover] + targetGround.ac + (wasShielded ? SHIELD_AC : 0) - penalty;
   /*
     High ground, applied only if the table said so. The steps come from the
     one function that decides who is uphill; whether they are worth anything
@@ -301,6 +304,7 @@ export function strikesInto(
     uphill > 0 ? (highGround ? `high ground +${highGround}` : 'high ground') : '',
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
     wasShielded ? `Shield +${SHIELD_AC}` : '',
+    penalty ? `−${penalty} AC` : '',
     attackerGround.toHit ? `+${attackerGround.toHit} to hit from the ground` : '',
     ...targetGround.notes,
   ].filter(Boolean);

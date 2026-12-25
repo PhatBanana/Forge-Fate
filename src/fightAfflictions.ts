@@ -8,6 +8,7 @@ import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
+import type { Hampers } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
@@ -43,9 +44,18 @@ import { zoneConditionOf } from './data/zoneConditions';
 
 const says = (id: string) => (CONDITIONS_BY_ID[id]?.name ?? id).toLowerCase();
 export const listed = (ids: string[]) => ids.map(says).join(' and ');
+/** §213: what it costs them besides conditions, one phrase each. */
+export const hampersOf = (a: Hampers): string[] => [
+  ...(a.halfSpeed ? ['speed halved'] : []),
+  ...(a.acPenalty ? [`−${a.acPenalty} AC`] : []),
+  ...(a.dexPenalty ? [`−${a.dexPenalty} to Dexterity saves`] : []),
+  ...(a.noReactions ? ['no reactions'] : []),
+  ...(a.also ? [a.also] : []),
+];
 /** §210: what to call it, when it is no condition anybody has a name for. */
-export const stateOf = (a: Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
-  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal ? 'cursed' : '';
+export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
+  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal ? 'cursed'
+    : a.halfSpeed ? 'slowed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -175,9 +185,12 @@ export function heldBack(
   return hold.holds !== undefined && holding >= hold.holds ? 'there is no grip free to grapple with' : null;
 }
 
-/** `grappled and restrained (escape DC 14)`. */
-export const landedAs = (hold: SpellHold, landed: string[]) =>
-  `${stateOf({ ...hold, conditions: landed })}${hold.escape && landed.includes('grappled') ? ` (escape DC ${hold.escape})` : ''}`;
+/** `grappled and restrained (escape DC 14)`, `slowed (speed halved, no reactions)`. */
+export const landedAs = (hold: SpellHold, landed: string[]) => {
+  const hampers = hampersOf(hold);
+  return `${stateOf({ ...hold, conditions: landed })}${hold.escape && landed.includes('grappled') ? ` (escape DC ${hold.escape})` : ''}${
+    hampers.length ? ` (${hampers.join(', ')})` : ''}`;
+};
 
 /** Whether a creature type has a harder time of it: undead, against sunlight. */
 export function weakTo(view: FightView, c: Combatant, hold: SpellHold | undefined): boolean {
@@ -225,7 +238,7 @@ export function afflict(
   },
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
-  const goesOn = hold.harms || hold.noHeal;
+  const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -275,6 +288,11 @@ export function afflict(
     ...(hold.harms ? { harms: hold.harms } : {}),
     ...(hold.noHeal ? { noHeal: true as const } : {}),
     ...(needs.length ? { needs } : {}),
+    ...(hold.halfSpeed ? { halfSpeed: true as const } : {}),
+    ...(hold.acPenalty ? { acPenalty: hold.acPenalty } : {}),
+    ...(hold.dexPenalty ? { dexPenalty: hold.dexPenalty } : {}),
+    ...(hold.noReactions ? { noReactions: true as const } : {}),
+    ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),

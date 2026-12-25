@@ -85,7 +85,8 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   if (!atOnce && !hold) return null;
 
   const many = /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
-  const area = many ? groundOf(desc) : null;
+  // §213: a golem picks who it slows, so its 10 ft is a reach and no burst.
+  const area = many && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
   return {
     effect: {
       kind: 'save',

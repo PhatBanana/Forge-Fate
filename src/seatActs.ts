@@ -27,7 +27,7 @@ import { combatantName } from './hitPoints';
 import { frenzyAttack, frenzyStrike, strikeFor } from './rage';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { now, settleAfflictions } from './fightAfflictions';
+import { hampersOf, now, settleAfflictions } from './fightAfflictions';
 import { movementLeftFor } from './fightMovement';
 import { silencedAt } from './fightSight';
 import { arrive } from './fightSpells';
@@ -199,7 +199,9 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   // A spell granted and prepared both is one spell.
   const listed = new Map(slots.flatMap((slot) => spellsFor(ctx, slot)).map((s) => [s.id, s]));
   const spells: SpellOption[] = [];
-  const blocked: { label: string; why: string }[] = [];
+  // §213: what no condition on their card will tell them.
+  const blocked: { label: string; why: string }[] = (view.encounter.afflictions ?? [])
+    .flatMap((a) => (a.on === me.id && hampersOf(a).length ? [{ label: a.label, why: hampersOf(a).join(', ') }] : []));
   const silenced = me.at ? silencedAt(view.encounter, me.at) : undefined;
   for (const spell of listed.values()) {
     const option = spellOption(view, field, me, ctx, play, spell);

@@ -184,19 +184,30 @@ export const stanceOf = (view: FightView, c: Combatant): 'disengage' | 'dodge' |
 export const isDisengaged = (view: FightView, c: Combatant): boolean =>
   stanceOf(view, c) === 'disengage' || (c.kind === 'character' && !!playOf(view, c.rosterId)?.turn.disengaged);
 
-/** Armour class as it stands, §204's Shield included. */
+/** §213: the worst under each name, since a spell does not stack with itself, and the names summed. */
+const penaltyOn = (view: FightView, id: string, of: 'acPenalty' | 'dexPenalty'): number => {
+  const worst = new Map<string, number>();
+  for (const a of view.encounter.afflictions ?? []) {
+    if (a.on === id && a[of]) worst.set(a.label, Math.max(worst.get(a.label) ?? 0, a[of]!));
+  }
+  return [...worst.values()].reduce((sum, n) => sum + n, 0);
+};
+export const acPenaltyOn = (view: FightView, id: string): number => penaltyOn(view, id, 'acPenalty');
+
+/** Armour class as it stands, §204's Shield and §213's penalties included. */
 export const acOf = (view: FightView, c: Combatant): number | undefined => {
   const ac = c.kind === 'monster' ? view.monsterById(c.monsterId)?.ac : view.buildOf(c.rosterId)?.ac.total;
   const shield = c.kind === 'monster' ? c.shield : playOf(view, c.rosterId)?.turn.shield;
-  return ac === undefined ? undefined : ac + (shield ? 5 : 0);
+  return ac === undefined ? undefined : ac + (shield ? 5 : 0) - acPenaltyOn(view, c.id);
 };
 
 /** Whether their one reaction is already gone. */
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
   c.kind === 'monster' ? !!c.reactionSpent : !!playOf(view, c.rosterId)?.turn.reaction;
 
-/** SRD 5.1: surprised, "you can't take a reaction until that turn ends". */
-export const noReactionYet = (view: FightView, c: Combatant): boolean => !!c.surprised && rulesetOf(view, c) === '2014';
+/** SRD 5.1: surprised, "you can't take a reaction until that turn ends". §213: or something says they can't. */
+export const noReactionYet = (view: FightView, c: Combatant): boolean =>
+  (!!c.surprised && rulesetOf(view, c) === '2014') || !!view.encounter.afflictions?.some((a) => a.on === c.id && a.noReactions);
 
 export function hasNaturesWard(view: FightView, c: Combatant): boolean {
   const ctx = c.kind === 'character' ? view.buildOf(c.rosterId) : undefined;
@@ -230,16 +241,17 @@ export function saveBonusFor(
   c: Combatant,
   ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha',
 ): number | null {
+  const slowed = ability === 'dex' ? penaltyOn(view, c.id, 'dexPenalty') : 0;
   if (c.kind === 'monster') {
     const monster = view.monsterById(c.monsterId);
     if (!monster) return null;
-    return monster.saves[ability] ?? monsterMod(monster.scores[ability]);
+    return (monster.saves[ability] ?? monsterMod(monster.scores[ability])) - slowed;
   }
   const ctx = view.buildOf(c.rosterId);
   if (!ctx) return null;
   // §128: the character half of this is a build fact, and it is answered
   // where the build lives - the sheet and the play card ask the same one.
-  return saveBonusOf(ctx, ability);
+  return saveBonusOf(ctx, ability) - slowed;
 }
 
 /**

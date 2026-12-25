@@ -1,4 +1,4 @@
-import { speedAfterExhaustion } from './engine/exhaustion';
+import { exhaustionEffect, speedAfterExhaustion } from './engine/exhaustion';
 import { speedUnderConditions } from './engine/advantage';
 import { movementFor, standUpCost } from './engine/movement';
 import { dragSpeed } from './engine/grapple';
@@ -82,7 +82,11 @@ export function speedOf(view: FightView, c: Combatant): number {
   const stopped = rooted ? 0 : speedUnderConditions(base, conditionsOf(view, c));
   // Exhaustion halves it from level two and stops it at five - the two
   // rungs that are a movement question rather than a roll.
-  const walking = speedAfterExhaustion(stopped, exhaustionOf(view, c), rulesetOf(view, c));
+  const tired = speedAfterExhaustion(stopped, exhaustionOf(view, c), rulesetOf(view, c));
+  // §213: slowed, unless exhaustion has halved it already. Two halvings do not stack.
+  const slowed = view.encounter.afflictions?.some((a) => a.on === c.id && a.halfSpeed);
+  const walking = slowed && !exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c)).speedHalved
+    ? Math.floor(tired / 2) : tired;
   // Hauling somebody costs half your pace, unless they are two or more
   // sizes smaller, in which case they weigh nothing worth counting.
   const dragging = heldBy(view, c);

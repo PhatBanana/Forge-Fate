@@ -100,6 +100,11 @@ const repeats = (_: RegExpExecArray, d: Draft) => {
   d.repeat = 'end';
 };
 
+/** §213: what the app does not hold to is still said. */
+const alsoSays = (d: Draft, words: string) => {
+  d.also = d.also ? `${d.also}; ${words}` : words;
+};
+
 /** Two saves deep: a cockatrice, a gorgon. */
 const toStone = (d: Draft) => {
   add(d, 'restrained');
@@ -280,7 +285,10 @@ const CLAUSES: Clause[] = [
   mending("Until this poison ends, the target can't regain Hit Points\\."),
   mending(`(?:While poisoned in this way, a target|While Poisoned, the target) takes ${DAMAGE} at the start of each of its turns\\.`),
   skip('Emptying a (?:vial|flask) of holy water on the target (?:also )?ends the effect(?: on it| early)?\\.'),
-  skip("While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions\\."),
+  clause("While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions\\.", (_, d) => {
+    d.noReactions = true;
+    alsoSays(d, 'an action or a Bonus Action, not both');
+  }),
   skip('The poison lasts until it is removed by the lesser restoration spell or similar magic\\.'),
   skip('Another creature can use an action to shake the target awake\\.'),
   skip('While Deafened, the target also has Disadvantage on ability checks and attack rolls\\.'),
@@ -315,12 +323,47 @@ const CLAUSES: Clause[] = [
   skip(
     "Each time the vampire or the vampire's companions do anything harmful to the target, it can repeat the saving throw, ending the effect on itself on a success\\. Otherwise, the effect lasts 24 hours or until [^.]*\\.",
   ),
-  skip("The charmed target is under the aboleth's control and can't take reactions, and the aboleth and the target can communicate telepathically with each other over any distance\\."),
+  clause(
+    "The charmed target is under the aboleth's control and can't take reactions, and the aboleth and the target can communicate telepathically with each other over any distance\\.",
+    (_, d) => void (d.noReactions = true),
+  ),
   skip('No more than once every 24 hours, the target can also repeat the saving throw when it is at least 1 mile away from the aboleth\\.'),
   skip('While Charmed, the target acts as an ally to the aboleth and is under its control while within 60 feet of it\\.'),
   skip('In addition, the aboleth and the target can communicate telepathically with each other over any distance\\.'),
   skip(
     "The charmed target regards the vampire as a trusted friend to be heeded and protected\\. Although the target isn't under the vampire's control, it takes the vampire's requests or actions in the most favorable way it can, and it is a willing target for the vampire's bit attack\\.",
+  ),
+
+  // ---- §213: a failed save that is no condition
+  clause('the target takes a [−-](\\d+) penalty to AC until the end of its next turn\\.', (m, d) => {
+    d.acPenalty = Number(m[1]);
+    d.theirs = true;
+  }),
+  clause("the target's Speed is halved until the end of its next turn\\.", (_, d) => {
+    d.halfSpeed = true;
+    d.theirs = true;
+  }),
+  clause(
+    "The target can't take Reactions; its Speed is halved; and it can take either an action or a Bonus Action on its turn, not both\\. This effect lasts until the end of its next turn\\.",
+    (_, d) => {
+      Object.assign(d, { noReactions: true, halfSpeed: true, theirs: true });
+      alsoSays(d, 'an action or a Bonus Action, not both');
+    },
+  ),
+  clause(
+    "On a failed save, (?:the creature|a target) can't use reactions, its speed is halved, and it can't make more than one attack on its turn\\.",
+    (_, d) => {
+      Object.assign(d, { noReactions: true, halfSpeed: true });
+      alsoSays(d, 'one attack a turn');
+    },
+  ),
+  clause('In addition, the (?:creature|target) can (?:use|take) either an action or a bonus action on its turn(?:, but)?,? not both\\.', (_, d) =>
+    alsoSays(d, 'an action or a bonus action, not both'),
+  ),
+  clause('These effects last for 1 minute\\.', (_, d) => void (d.rounds = 10)),
+  clause(
+    '(?:The|A) (?:creature|target) can repeat the saving throw at the end of each of its turns, ending the effect on itself (?:with a successful save|on a success)\\.',
+    repeats,
   ),
 
   // ---- once shaken off
@@ -359,7 +402,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return d.conditions.length > 0 || !!d.harms || !!d.noHeal;
+  return d.conditions.length > 0 || !!d.harms || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions;
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
@@ -435,7 +478,7 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
     const head = /^(?:Each|One) ([^.]*?) (?=must (?:succeed on|make) a DC)/.exec(rest);
     if (!head || !targeting(head[1], draft)) return null;
     rest = `the target ${rest.slice(head[0].length)}`;
-    const bare = new RegExp(`^the target must (?:succeed on|make) a DC (\\d+) ${ABILITY} saving throw\\. `).exec(rest);
+    const bare = new RegExp(`^the target must (?:succeed on|make) a DC (\\d+) ${ABILITY} saving throw(?: against this magic)?\\. `).exec(rest);
     if (bare) {
       save(draft, bare[1], bare[2]);
       rest = rest.slice(bare[0].length);

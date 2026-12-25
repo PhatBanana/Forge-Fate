@@ -1,5 +1,5 @@
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
-import type { Tear } from './data/spellConditions';
+import type { Hampers, Tear } from './data/spellConditions';
 import type { Web } from './engine/webs';
 import type { Rng } from './engine/dice';
 import type { LightLevel, LightSource } from './engine/light';
@@ -168,7 +168,7 @@ export type Combatant = CharacterCombatant | MonsterCombatant;
  * The condition is where conditions live; this is what ends it. Read and
  * written by `fightAfflictions.ts`.
  */
-export interface Affliction {
+export interface Affliction extends Hampers {
   id: string;
   /** Combatant ids: who suffers it, and whose spell it is. */
   on: string;
@@ -404,7 +404,10 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.on === 'string' &&
       typeof a.by === 'string' &&
       present.has(a.on) &&
-      ((!!(a.rooted || a.noAction || a.harms || a.noHeal) && Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
+      ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions) &&
+        Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
+      [a.acPenalty, a.dexPenalty].every((x) => x === undefined || Number.isFinite(x)) &&
+      (a.also === undefined || typeof a.also === 'string') &&
       (a.worsens === undefined || conditions(a.worsens)) &&
       (a.needs === undefined || conditions(a.needs)) &&
       !!a.save &&
@@ -425,7 +428,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
           [a.web.immune, a.web.vulnerable].every((x) => Array.isArray(x) && x.every((t) => typeof t === 'string')))) &&
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
-      [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal].every(flag) &&
+      [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal, a.halfSpeed, a.noReactions].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
       (a.clock === undefined ||
         (Number.isFinite(a.clock?.left) && ['start', 'end'].includes(a.clock.at)))

@@ -238,7 +238,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { dropConcentration, end as endAffliction, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dropConcentration, end as endAffliction, hampersOf, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -3250,7 +3250,9 @@ export function TableTab({
     if (effect.kind === 'mark') return effect.move ? 'Move the mark' : 'Mark a creature';
     const does = effect.rolls.map((r) => `${r.dice} ${r.type}`);
     if (effect.kind !== 'save') return does.join(' + ');
-    if (effect.inflicts) does.push(listed(effect.inflicts.conditions));
+    // §213: some of them put on no condition, only what they take away.
+    if (effect.inflicts?.conditions.length) does.push(listed(effect.inflicts.conditions));
+    if (effect.inflicts) does.push(...hampersOf(effect.inflicts));
     return `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${does.join(' + ')}`;
   })();
 
@@ -7910,6 +7912,8 @@ export function TableTab({
                 .map((a) => (
                   <p key={a.id} className="rail-held">
                     <b>{a.label}</b>: {stateOf(a)}
+                    {/* §213: and what no condition says, so the DM can hold them to it. */}
+                    {hampersOf(a).length > 0 && ` (${hampersOf(a).join(', ')})`}
                     {a.repeat &&
                       `, ${a.save.ability.toUpperCase()} save DC ${a.save.dc} at the ${a.repeat} of each turn${
                         a.need && a.need > 1 ? ` (${a.passes} passed, ${a.fails} failed of ${a.need})` : ''

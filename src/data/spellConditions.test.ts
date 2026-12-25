@@ -68,7 +68,7 @@ describe('the conditions spells cause, against both SRDs', () => {
     const TABLE = new Set(['fear', 'ottos-irresistible-dance', 'eyebite', 'earthquake', 'grease', 'compulsion']);
     expect(wrong(({ id, row, prose }) => {
       if (TABLE.has(id)) return !!row.repeat && 'should be left to the table';
-      const again = /at the (start|end) of each (of|round)|repeats? the save|repeat the save/.test(prose);
+      const again = /at the (start|end) of each (of|round)|repeats? the save|repeat the save|another [a-z]+ saving throw at the end of its turn/.test(prose);
       return again !== !!row.repeat
         // Dominate repeats on damage alone.
         && !(row.onDamage === 'saves' && !row.repeat)
@@ -90,6 +90,17 @@ describe('the conditions spells cause, against both SRDs', () => {
     expect(wrong(({ row }) => {
       const first = row.either?.[0];
       return !!first && JSON.stringify({ ...row, onDamage: undefined, ...first }) !== JSON.stringify({ ...row }) && 'default differs from its first choice';
+    })).toEqual([]);
+  });
+
+  it('takes away only what the text takes away, and all of it', () => {
+    // §213: none of this is a condition, so nothing above would catch it.
+    expect(wrong(({ row, prose }) => {
+      if (!!row.halfSpeed !== /speed is halved/.test(prose)) return 'half speed';
+      const [, ac] = /takes a [-−](\d) penalty to ac and dexterity saving throws/.exec(prose) ?? [];
+      if (row.acPenalty !== (ac ? Number(ac) : undefined)) return `ac penalty: ${row.acPenalty}`;
+      if (row.dexPenalty !== (ac ? Number(ac) : undefined)) return `dex penalty: ${row.dexPenalty}`;
+      return !!row.noReactions !== /can't (use|take) reactions/.test(prose) && 'no reactions';
     })).toEqual([]);
   });
 
