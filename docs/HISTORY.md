@@ -12036,3 +12036,29 @@ always passable. Monsters do not open doors. No second reviewer has looked at th
 
 Gates: `tsc -b` and `oxlint` clean, 4,156 tests, build inside its limit, and
 `scratchpad/run220.mjs`, which passes 22 checks on a phone and on a desktop.
+
+## 221. A first game
+
+**An evening, ready to run.** A new tab, **A first game**, holds *The Bell Under the Mill*, a
+short adventure written for this app. It is for a DM who has never run one and players who
+have never played. Three fights, and two of them can be talked out of. **Set the table**
+puts both maps, the monsters, the characters and the journal where they belong, in 2014 or
+2024 rules. A fight already on the table is set aside with the other scenes.
+
+**Who plays.** Four ready-made characters, or your own from the roster. Under the button are six
+steps for running the evening, then the adventure, with the words to read aloud in boxes. It
+prints. Somebody opening the app for the first time is offered it beside the other two
+ways to start, and choosing it clears the example fighter, who would have been a fifth
+character in the party.
+
+**Two faults in the 2024 rules, found by building the characters.** The Builder refused every 2024 fighting
+style. And a 2024 dwarf did not get Dwarven Toughness, which is one more hit point a level.
+Both are fixed. A 2024 dwarf already saved in the app will show more hit points than before.
+
+Not done. The miller has no token, because he stays behind his door until the hall is clear.
+The battle screen does not fit a phone held upright, so the guide asks for a laptop or a
+tablet. Turned sideways, a phone gives the map a strip about 90 pixels high. Nobody has run
+the adventure with people yet, and no second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,182 tests, build inside its limit, and
+`scratchpad/run221.mjs`, which passes 14 checks on a phone and on a desktop.

@@ -325,6 +325,12 @@ describe('hit points', () => {
     expect(ctx.hp.total).toBe(41);
   });
 
+  it('gives a 2024 dwarf Dwarven Toughness', () => {
+    const hp = (raceId: string) =>
+      deriveBuild(build({ ruleset: '2024', raceId, classes: [{ classId: 'fighter', level: 3 }] })).hp.total;
+    expect(hp('dwarf-2024')).toBe(hp('human-2024') + 3);
+  });
+
   it('adds Tough, Dwarven Toughness and Draconic Resilience per level', () => {
     const tough = deriveBuild(
       build({

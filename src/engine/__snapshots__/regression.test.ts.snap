@@ -624,7 +624,7 @@ exports[`2024 builds derive as recorded > dwarf fighter with nothing 2024 chosen
     "1 fighting style unspent",
     "Chain mail gives disadvantage on Stealth",
   ],
-  "hp": 76,
+  "hp": 85,
   "keyAbility": "str",
   "masteries": "0/4: none taken",
   "priority": {

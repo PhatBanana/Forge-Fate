@@ -514,7 +514,8 @@ export function computeHp(
   if (featIds.has('boon-of-fortitude')) {
     lines.push({ label: 'Boon of Fortitude', value: 40 });
   }
-  if (race.id === 'dwarf-hill') {
+  // §221: every dwarf has it in 2024, and none of them were getting it.
+  if (race.id === 'dwarf-hill' || race.id === 'dwarf-2024') {
     lines.push({ label: `Dwarven Toughness (+1 × ${totalLevel} levels)`, value: totalLevel });
   }
   const sorcerer = slices.find(

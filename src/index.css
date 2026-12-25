@@ -11574,3 +11574,72 @@ body:has(.hud-aim-row) .btl-tail {
   width: 100%;
   min-height: 44px;
 }
+
+/* §221: a first game. Reading matter, so it keeps to a line people can read. */
+.first-game-cast,
+.first-game-steps {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+
+.first-game-cast li,
+.first-game-steps li {
+  margin-bottom: 6px;
+}
+
+.first-game-set > .row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.first-game-set ul,
+.first-game-set p {
+  margin: 0;
+}
+
+.first-game-steps,
+.first-game-part {
+  max-width: 72ch;
+}
+
+.first-game-part {
+  margin-bottom: 22px;
+  line-height: 1.6;
+}
+
+.first-game-part h3 {
+  margin: 0 0 8px;
+}
+
+.first-game-part p {
+  margin: 0 0 8px;
+}
+
+.first-game-part blockquote {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-sunken);
+  font-style: italic;
+}
+
+@media print {
+  .first-game-set {
+    display: none;
+  }
+
+  .first-game-part {
+    max-width: none;
+  }
+
+  .first-game-part h3 {
+    break-after: avoid;
+  }
+
+  .first-game-part blockquote {
+    break-inside: avoid;
+    background: none;
+    border-left-color: #000;
+  }
+}

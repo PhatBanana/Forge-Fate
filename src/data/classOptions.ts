@@ -850,7 +850,11 @@ const printedIn = (option: ClassOption, ruleset: Ruleset): ClassOption =>
   ruleset === '2024' && option.in2024 ? { ...option, ...option.in2024 } : option;
 
 const byIdIn = (ruleset: Ruleset): Record<string, ClassOption> =>
-  Object.fromEntries(CLASS_OPTIONS.map((o) => [o.id, printedIn(o, ruleset)]));
+  Object.fromEntries(
+    // §221: the styles last, so a 2024 character holding one is told about the
+    // 2024 one. They were found as the 2014 row, and called illegal.
+    [...CLASS_OPTIONS.map((o) => printedIn(o, ruleset)), ...(ruleset === '2024' ? fightingStyleFeats() : [])].map((o) => [o.id, o]),
+  );
 
 const BY_ID: Record<Ruleset, Record<string, ClassOption>> = {
   '2014': byIdIn('2014'),
@@ -901,7 +905,9 @@ function fightingStyleFeats(): ClassOption[] {
     source: feat.source,
     rulesets: ['2024'] as Ruleset[],
     summary: feat.summary,
-    prereq: feat.prereq?.note ? { note: feat.prereq.note } : undefined,
+    // No `prereq`: the feats' is "a class feature that grants a Fighting
+    // Style", and only that feature opens this list. Copied over, it blocked
+    // every one of them (§221).
     base: feat.base,
     rules: feat.rules,
   }));
@@ -918,11 +924,11 @@ export function kindIn(option: ClassOption, ruleset: Ruleset): ClassOptionKind {
 }
 
 export function optionsFor(kind: ClassOptionKind, ruleset: Ruleset): ClassOption[] {
-  const rows = Object.values(BY_ID[ruleset]).filter(
-    (o) => kindIn(o, ruleset) === kind && (o.rulesets ?? ['2014', '2024']).includes(ruleset),
+  return visible(
+    Object.values(BY_ID[ruleset]).filter(
+      (o) => kindIn(o, ruleset) === kind && (o.rulesets ?? ['2014', '2024']).includes(ruleset),
+    ),
   );
-  if (kind === 'fighting-style' && ruleset === '2024') rows.push(...fightingStyleFeats());
-  return visible(rows);
 }
 
 /**

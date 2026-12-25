@@ -19,7 +19,7 @@ where a lot of tables are. On a phone you can add it to your home screen.
 ## What it does
 
 It asks two things on your first visit: which Player's Handbook your table uses,
-and whether to start from a blank sheet or a worked example. The example is a
+and whether to start from a blank sheet, a worked example or a game. The example is a
 level 5 Battle Master with every panel full, so you can see what the rankings do
 before choosing anything.
 
@@ -32,6 +32,10 @@ Feats — with a rail of anchors down the top carrying a count of the choices ea
 is still waiting on, so "what have I not finished?" is answered without
 scrolling. The catalogues fold: what you have taken is always visible, and
 exactly one list of what you have not is open at a time.
+
+**A first game.** *The Bell Under the Mill* is a one-evening adventure for a DM who has
+never run one, with four ready-made characters, six steps for running it and one
+button that puts the maps, the monsters and the journal on the table. It prints.
 
 **Every choice is ranked where you make it**, with the reasons that moved the
 number: skills, class options, spells, feats and ability score improvements, all

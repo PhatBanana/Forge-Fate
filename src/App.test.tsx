@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { encodeBuild } from './share';
@@ -102,6 +102,16 @@ describe('where to start', () => {
     render(<App />);
     expect(screen.queryByText(/which rules does your table use/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/where would you like to start/i)).not.toBeInTheDocument();
+  });
+
+  it('goes to the first game, with no example fighter left behind (§221)', async () => {
+    render(<App />);
+    await answerRuleset();
+    await userEvent.click(screen.getByRole('button', { name: /show me the game/i }));
+    const set = await screen.findByRole('button', { name: 'Set the table' }, { timeout: 10000 });
+    await waitFor(() => expect(set).toBeEnabled(), { timeout: 10000 });
+    await userEvent.click(set);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(ROSTER_KEY)!).entries).toHaveLength(4));
   });
 });
 

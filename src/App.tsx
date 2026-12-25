@@ -120,6 +120,8 @@ const HandoutOver = lazy(async () => ({ default: (await import('./components/Jou
 /* §216: drawn only over the table and a seat, and both bring its chunk with them. */
 const TalkOverlay = lazy(async () => ({ default: (await import('./components/TableTalk')).TalkOverlay }));
 const TableTab = lazy(async () => ({ default: (await import('./components/TableTab')).TableTab }));
+/* §221: an evening's adventure, and the words are most of it. */
+const FirstGameTab = lazy(async () => ({ default: (await import('./components/FirstGameTab')).FirstGameTab }));
 const CampaignTab = lazy(async () => ({
   default: (await import('./components/CampaignTab')).CampaignTab,
 }));
@@ -169,6 +171,7 @@ type Tab =
   | 'dungeons'
   | 'campaign'
   | 'seat'
+  | 'first'
   | 'table';
 
 /*
@@ -191,6 +194,7 @@ const TAB_LABELS: Record<Tab, string> = {
   dungeons: 'Dungeons',
   campaign: 'Campaign',
   seat: 'Player seat',
+  first: 'A first game',
   table: 'Battle',
 };
 
@@ -916,14 +920,14 @@ export default function App() {
     setSetup('start');
   };
 
-  const chooseStart = (kind: 'blank' | 'example') => {
+  const chooseStart = (kind: 'blank' | 'example' | 'game') => {
     // Written straight to the roster rather than through `setBuild`, so that
     // answering a setup question does not become the first entry on your undo
     // stack. Undo should reach back to changes you made, not to the app's.
     setRoster((current) =>
       updateActive(
         current,
-        kind === 'blank'
+        kind !== 'example'
           ? blankBuild(activeBuild(current).ruleset)
           : // Named, so it is never mistaken later for a character you made.
             { ...activeBuild(current), name: 'Example Fighter' },
@@ -936,7 +940,7 @@ export default function App() {
       the main menu to go find them. Both answers are about building, so both
       land in the Builder; the wordmark chip is one press from the menu.
     */
-    setTab('builder');
+    setTab(kind === 'game' ? 'first' : 'builder');
   };
 
   const landCircle = activePlay(roster).landCircle;
@@ -1080,7 +1084,7 @@ export default function App() {
           {setup === 'start' && (
             <Panel
               title="Where would you like to start?"
-              subtitle="Either way nothing is locked in — you can make as many characters as you like, and delete this one."
+              subtitle="Whichever you pick, nothing is locked in — you can make as many characters as you like, and delete this one."
             >
               <details className="suggestion">
                 <summary>
@@ -1117,6 +1121,24 @@ export default function App() {
                     something in it, so the damage curve, the feat rankings and the character sheet
                     all show you what they do before you have made a single choice.
                   </p>
+                </div>
+              </details>
+
+              <details className="suggestion">
+                <summary>
+                  <span className="title">
+                    <strong>With a game</strong>
+                    <span className="src">one evening, ready to run</span>
+                  </span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => chooseStart('game')}
+                  >
+                    Show me the game
+                  </button>
+                </summary>
+                <div className="body">
+                  <p>A short adventure with its maps, monsters and four characters.</p>
                 </div>
               </details>
             </Panel>
@@ -1168,6 +1190,7 @@ export default function App() {
           label: 'Take a seat',
           hint: 'A player\'s view — your sheet, the fight, your next move',
         },
+        { id: 'first', label: 'A first game', hint: 'One evening, ready to run' },
       ],
     },
     {
@@ -1557,6 +1580,16 @@ export default function App() {
               if (!delve) say('Loaded into the battle. The map is on the board.');
             }}
             say={say}
+          />
+        )}
+        {tab === 'first' && (
+          <FirstGameTab
+            roster={roster}
+            onSet={(next) => {
+              setRoster(next);
+              setTab('table');
+              say('The table is set.');
+            }}
           />
         )}
         {tab === 'campaign' && <CampaignTab roster={roster} say={say} />}

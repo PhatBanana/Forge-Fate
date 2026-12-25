@@ -36,7 +36,7 @@ export interface WayHere {
   at: Square | null;
 }
 
-const groundOf = ({ mapSeed, mapSize, mapRooms }: EncounterState): string =>
+export const groundOf = ({ mapSeed, mapSize, mapRooms }: EncounterState): string =>
   [mapSeed, mapSize, mapRooms].join('/');
 
 export function waysHere(roster: Roster): WayHere[] {

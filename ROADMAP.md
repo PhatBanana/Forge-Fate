@@ -31,9 +31,6 @@ it yet.
 - `[ ]` **Fight rolls as dice.** Table dice are thrown across the 3D board (§217).
   Attacks, saves and a player's own sheet rolls are still only words. A monster's
   dice must stay on the DM's screen. **S**
-- `[ ]` **A first game.** Nothing walks a new DM from an empty app to people around a
-  table. A short sample adventure and a guide to running it. The adventure has to be
-  our own writing. **M**
 - `[ ]` **Drawing on the map**, by the DM and by players. **S**
 - `[ ]` **Random tables**, rolled from the DM's screen. **S**
 - `[ ]` **Weather on the 3D board.** **S**

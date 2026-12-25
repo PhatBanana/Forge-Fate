@@ -358,6 +358,17 @@ describe('fighting styles under 2024', () => {
     expect(empty).toEqual([]);
   });
 
+  it('lets a 2024 character take one, and keeps it', () => {
+    // §221. They were on the list and every one was blocked, and one that was
+    // held anyway was called illegal.
+    const group = optionGroups(at('fighter', 1, '2024')).find((g) => g.kind === 'fighting-style')!;
+    expect(group.suggestions.filter((s) => !s.eligible)).toEqual([]);
+    const bare = { ...emptyBuild(), ruleset: '2024' as const, classes: [{ classId: 'fighter' as const, level: 1 }] };
+    const held = { ...bare, defenses: { ...bare.defenses, armorId: 'chain-mail' }, classOptionIds: ['defense'] };
+    expect(reconcileClassOptions(held, deriveBuild(held)).changes).toEqual([]);
+    expect(deriveBuild(held).ac.total).toBe(deriveBuild({ ...held, classOptionIds: [] }).ac.total + 1);
+  });
+
   it('keeps the same ids in both editions, so switching rules keeps your style', () => {
     const ids = (ruleset: Ruleset) =>
       optionsFor('fighting-style', ruleset).map((o) => o.id).sort();
