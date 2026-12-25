@@ -9,7 +9,7 @@ import type { Actor, Spot } from './engine/enemyTurn';
 import { feetBetween } from './engine/enemyTurn';
 import { routineOptions } from './engine/strikes';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { bestCast, castPlanned, castReach, rechargeAtStart } from './fightMonsterCast';
+import { bestCast, castPlanned, castReach, payMonsterCast, rechargeAtStart } from './fightMonsterCast';
 import { acOf, hpNowOf } from './fightFacts';
 import { Unanswered } from './fightReact';
 import { fixtureMonster, monsterFixture, viewOf } from './test/fight';
@@ -291,5 +291,23 @@ describe('a breath', () => {
         if (block.id !== '2024:half-dragon' && !/Weakening/.test(cast?.label ?? '')) expect(cast?.label, block.id).toMatch(/Breath/);
       }
     }
+  });
+});
+
+/** §214: the one spell a 5.2 stone golem has, on a recharge. */
+describe('a spell that recharges', () => {
+  it('spends its charge, and is not cast again without it', () => {
+    const golem = (fixture2024 as unknown as { records: Monster[] }).records.find((m) => m.id === '2024:stone-golem')!;
+    let enc = addMonster(emptyEncounter(), golem, { rng: () => 0.5 });
+    enc = nextTurn(addCharacter(enc, 'c0', { initiative: 5 })).encounter;
+    const roster = updateEncounter(rosterOf(fighter()), enc);
+    const cast = (r: Roster) => payMonsterCast(
+      { ...viewOf(r, '2024'), monsterById: () => golem }, r,
+      { id: activeEncounter(r).combatants.find((c) => c.kind === 'monster')!.id, ability: 'Slow', spellId: 'slow', slot: 'bonusActionSpent' }, field, () => 0.5,
+    );
+    const first = cast(roster)!;
+    expect(first.casting?.effect.kind).toBe('save');
+    expect(activeEncounter(first.roster).combatants.find((c) => c.kind === 'monster')).toMatchObject({ recharge: { Slow: false }, bonusActionSpent: true });
+    expect(cast(first.roster)).toBeNull();
   });
 });

@@ -162,10 +162,10 @@ export function MonsterCommandMenu({
     onUse(whole, note, slotFor(whole));
   };
 
-  /** What an ability can cast inside a turn. One that recharges stays a line in
-      the log, since its die is not a count of uses. */
+  /** What an ability can cast inside a turn. A pit fiend's two Fireballs for one
+      charge stay a line in the log, since only the first could be paid for. */
   const spellsIn = (ability: MonsterAbility): MonsterSpell[] =>
-    !onSpell || parseUsage(ability.usage)?.kind === 'recharge'
+    !onSpell || /\btwice\b/.test(ability.desc)
       ? []
       : (casterOf(monster, ability, ruleset)?.spells ?? []).filter(({ spell }) => spell.castingTime === 'action' || spell.castingTime === 'bonus');
 
@@ -395,10 +395,6 @@ export function MonsterCommandMenu({
           {announced.map((ability) => {
             const usage = parseUsage(ability.usage);
             const { ok, badge } = gate(ability);
-            const spells = spellsIn(ability);
-            if (spells.length) {
-              return item(ability.name, () => setSub({ spells: ability }), 'Its spells, cast with its own save DC and slots', spells.length, slotFor(ability));
-            }
             if (usage?.kind === 'recharge' && !ok) {
               return (
                 <button
@@ -411,6 +407,10 @@ export function MonsterCommandMenu({
                   {ability.name}: roll recharge
                 </button>
               );
+            }
+            const spells = spellsIn(ability);
+            if (spells.length) {
+              return item(ability.name, () => setSub({ spells: ability }), 'Its spells, cast with its own save DC and slots', spells.length, slotFor(ability));
             }
             return breathsOf(ability).map((one) => (
               <button

@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MonsterCommandMenu } from './MonsterTray';
 import { addMonster, emptyEncounter } from '../encounter';
 import type { MonsterCombatant } from '../encounter';
+import fixture2024 from '../data/srd/srd-2024-monsters.json';
+import type { Monster } from '../data/monsters';
 import { fixtureMonster } from '../test/fight';
 
 /** §169: a creature that cannot act is not offered actions. */
@@ -63,6 +65,43 @@ describe('a monster that casts', () => {
     expect((within(container).getByRole('button', { name: /^Cone of Cold/ }) as HTMLButtonElement).disabled).toBe(true);
     press(/^Fireball/);
     expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spellcasting' }), expect.objectContaining({ level: 3 }), 'actionSpent');
+  });
+});
+
+/** §214: 5.2 puts a few spells behind a recharge. */
+describe('a spell that recharges', () => {
+  const from2024 = (id: string) => (fixture2024 as unknown as { records: Monster[] }).records.find((m) => m.id === `2024:${id}`)!;
+  const show = (id: string, more: Partial<MonsterCombatant> = {}) => {
+    const monster = from2024(id);
+    const combatant = addMonster(emptyEncounter(), monster).combatants[0] as MonsterCombatant;
+    const acts = { onSpell: vi.fn(), onUse: vi.fn() };
+    const { container } = render(
+      <MonsterCommandMenu
+        monster={monster} combatant={{ ...combatant, ...more }} ruleset="2024" {...acts}
+        onAim={vi.fn()} onRecharge={vi.fn()} running={false} onRefund={vi.fn()}
+      />,
+    );
+    const press = (name: RegExp) => fireEvent.click(within(container).getByRole('button', { name }));
+    press(/^Abilities/);
+    return { ...acts, press, names: within(container).getAllByRole('button').map((b) => b.textContent) };
+  };
+
+  it('is cast like any other, for the bonus action the block says', () => {
+    const { press, onSpell } = show('stone-golem');
+    press(/^Slow/);
+    press(/^Slow/);
+    expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ name: 'Slow' }), expect.objectContaining({ level: 3 }), 'bonusActionSpent');
+  });
+
+  it('is rolled for once it is spent', () => {
+    expect(show('stone-golem', { recharge: { Slow: false } }).names).toContain('Slow: roll recharge');
+  });
+
+  it('leaves a pit fiend its two Fireballs to do by hand', () => {
+    const { press, onSpell, onUse } = show('pit-fiend');
+    press(/^Hellfire Spellcasting/);
+    expect(onUse).toHaveBeenCalled();
+    expect(onSpell).not.toHaveBeenCalled();
   });
 });
 

@@ -63,8 +63,12 @@ export function payMonsterCast(
   if (caster?.kind !== 'monster' || !block || !list || !one) return null;
   const { spell, level, uses } = one;
   if (uses && usesLeft(caster, uses.key, uses.times) <= 0) return null;
+  // §214: a golem's Slow is a spell that recharges.
+  const charged = parseUsage(list.ability.usage)?.kind === 'recharge';
+  if (charged && !rechargeReady(caster, ability)) return null;
   let paid = setMonsterTurnSlot(enc, id, slot);
   if (uses) paid = spendMonsterUse(paid, id, uses.key);
+  if (charged) paid = setMonsterRecharge(paid, id, ability, false);
   paid = appendLog(paid, `${combatantName(caster, roster)} casts ${spell.name}${level ? ` (level ${level})` : ''}.`);
   let next = updateEncounter(roster, paid);
   // Beginning the next one is what lets go of the last.
@@ -112,7 +116,7 @@ function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
   if (!block) return [];
   const paidByAction = new Set([...block.traits, ...block.actions]);
   return castersOf(block, view.ruleset).flatMap((list) => {
-    // One that recharges stays the DM's, as it does on the menu.
+    // One that recharges stays the DM's.
     if (!paidByAction.has(list.ability) || parseUsage(list.ability.usage)?.kind === 'recharge') return [];
     return list.spells.flatMap((one): Option[] => {
       const { spell, uses } = one;
