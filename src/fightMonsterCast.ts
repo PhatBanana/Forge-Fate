@@ -252,7 +252,7 @@ export function rechargeAtStart(view: FightView, roster: Roster, id: string, rng
   const c = enc.combatants.find((one) => one.id === id);
   if (c?.kind !== 'monster' || c.hp <= 0) return roster;
   const block = view.monsterById(c.monsterId);
-  for (const { name, usage: said } of [...(block?.actions ?? []), ...(block?.bonusActions ?? []), ...(block?.traits ?? [])]) {
+  for (const { name, usage: said } of [...(block?.actions ?? []), ...(block?.bonusActions ?? []), ...(block?.reactions ?? []), ...(block?.traits ?? [])]) {
     const usage = parseUsage(said);
     if (usage?.kind !== 'recharge' || rechargeReady(c, name)) continue;
     const rolled = rollDie(6, rng);

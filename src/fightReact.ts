@@ -1,8 +1,8 @@
 import { CANNOT_REACT } from './engine/reactions';
 import { castersOf } from './monsterSpells';
-import { usesLeft, spendMonsterReaction, spendMonsterUse } from './monsterInstance';
+import { rechargeReady, setMonsterRecharge, usesLeft, spendMonsterReaction, spendMonsterUse } from './monsterInstance';
 import { blocksOn, payForCast, spellsFor, waysToPay } from './casting';
-import { rollDie } from './engine/dice';
+import { parseNotation, rollDie, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import type { Payment } from './casting';
 import { setTurnSlot } from './play';
@@ -14,6 +14,7 @@ import { combatantName } from './hitPoints';
 import { signed } from './format';
 import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
+import { deflectOf } from './engine/deflect';
 import { silencedAt } from './fightSight';
 
 /**
@@ -47,6 +48,9 @@ export interface Blow {
   level?: number;
   /** §214: the damage is done, and this is about answering it. */
   hurt?: boolean;
+  /** §247: the volley is over and this is about hitting back, or about
+      sending on what they caught, which the reaction has already paid for. */
+  then?: 'swung' | 'caught';
 }
 
 /**
@@ -81,6 +85,12 @@ export const isShielded = (roster: Roster, c: Combatant): boolean => {
   const now = activeEncounter(roster).combatants.find((one) => one.id === c.id);
   return now?.kind === 'monster' && !!now.shield;
 };
+
+/** Whether they have a reaction and are in a state to take one. Read off `roster`. */
+export function mayReact(view: FightView, roster: Roster, c: Combatant): boolean {
+  if (noReactionYet(view, c) || reactionSpentOf(view, c) || hpNowIn(view, roster, c) <= 0) return false;
+  return !conditionsOf(view, c).some((id) => CANNOT_REACT.includes(id));
+}
 
 type Pay = (roster: Roster) => Roster;
 interface Costed extends Choice {
@@ -124,9 +134,7 @@ const paidWith = (pay: Payment) => (pay.kind === 'pact' ? 'a pact slot' : `level
 function costed(view: FightView, roster: Roster, target: Combatant, want: Open): Costed[] {
   const seen = { ...view, roster, encounter: activeEncounter(roster) };
   const c = seen.encounter.combatants.find((one) => one.id === target.id);
-  if (!c || noReactionYet(seen, c) || reactionSpentOf(seen, c) || hpNowIn(view, roster, c) <= 0) return [];
-  const conditions = conditionsOf(seen, c);
-  if (conditions.some((id) => CANNOT_REACT.includes(id))) return [];
+  if (!c || !mayReact(seen, roster, c)) return [];
   // Shield has a word in it, on either side of the table.
   const silenced = !!c.at && silencedAt(seen.encounter, c.at);
   const out: Costed[] = [];
@@ -226,11 +234,19 @@ function costed(view: FightView, roster: Roster, target: Combatant, want: Open):
 
 /** SRD 5.1: "adds 2 to its AC against one melee attack that would hit it. To do
     so, the captain must see the attacker". 5.2 says the same of a hit. */
-function parryOf(view: FightView, roster: Roster, target: Combatant): number {
+function parryOf(view: FightView, roster: Roster, target: Combatant): { ac: number; back?: string } | null {
+  const desc = readyBlock(view, roster, target)?.reactions.find((a) => a.name === 'Parry' || a.name === 'Riposte')?.desc ?? '';
+  const ac = Number(/adds (\d+) to its AC/.exec(desc)?.[1] ?? 0);
+  // §247: 5.2's pirate captain swings back when it works.
+  const back = /On a miss, .*? makes one (.+?) attack/.exec(desc)?.[1];
+  return ac ? { ac, ...(back ? { back } : {}) } : null;
+}
+
+/** The stat block of a monster with a reaction to spend. */
+function readyBlock(view: FightView, roster: Roster, target: Combatant) {
   const c = activeEncounter(roster).combatants.find((one) => one.id === target.id);
-  if (c?.kind !== 'monster' || noReactionYet(view, c) || c.reactionSpent || c.hp <= 0 || c.conditions.some((id) => CANNOT_REACT.includes(id))) return 0;
-  const parry = view.monsterById(c.monsterId)?.reactions.find((a) => a.name === 'Parry');
-  return Number(/adds (\d+) to its AC/.exec(parry?.desc ?? '')?.[1] ?? 0);
+  if (c?.kind !== 'monster' || noReactionYet(view, c) || c.reactionSpent || c.hp <= 0 || c.conditions.some((id) => CANNOT_REACT.includes(id))) return undefined;
+  return view.monsterById(c.monsterId);
 }
 
 export interface Landed extends Blow {
@@ -252,6 +268,8 @@ export interface Answer {
   lasts?: boolean;
   /** §211: what comes off the whole blow's damage, before resistances. */
   less?: number | 'half';
+  /** §247: what it swings if that made the blow miss. */
+  back?: string;
   /** For the log, which the DM reads. */
   line: string;
   /** For the phones, which are not told what a monster has left. */
@@ -273,13 +291,30 @@ export function answerTo(
 ): Answer | null {
   const name = combatantName(target, roster);
   const turns = (bonus: number) => !blow.crit && blow.total! < blow.ac + bonus;
-  const parry = blow.melee && blow.seen ? parryOf(view, roster, target) : 0;
-  if (parry && turns(parry)) {
+  const spent = () => updateEncounter(roster, spendMonsterReaction(activeEncounter(roster), target.id));
+  const parry = blow.melee && blow.seen ? parryOf(view, roster, target) : null;
+  if (parry && turns(parry.ac)) {
     return {
-      roster: updateEncounter(roster, spendMonsterReaction(activeEncounter(roster), target.id)),
-      ac: parry,
-      line: `${name} parries: +${parry} AC against this one.`,
+      roster: spent(),
+      ...parry,
+      line: `${name} parries: +${parry.ac} AC against this one.`,
       plain: `${name} parries.`,
+    };
+  }
+  // §247: 5.2's stone giant, which costs it nothing it would save either.
+  // It has to be recharged first, on a 5 or a 6.
+  const hands = !blow.melee && blow.types.some((type) => SOLID.includes(type))
+    ? readyBlock(view, roster, target)?.reactions.find((r) => deflectOf(r.desc)) : undefined;
+  const up = hands && activeEncounter(roster).combatants.find((one) => one.id === target.id);
+  const catches = hands && up?.kind === 'monster' && rechargeReady(up, hands.name) && deflectOf(hands.desc);
+  const dice = catches && parseNotation(catches.less);
+  if (hands && catches && dice) {
+    const less = rollNotation(dice, rng).total;
+    const paid = spent();
+    return {
+      roster: updateEncounter(paid, setMonsterRecharge(activeEncounter(paid), target.id, hands.name, false)), less,
+      line: `${name} deflects it: ${less} less damage (${catches.less}).`,
+      plain: `${name} deflects it.`,
     };
   }
   if (!react) return null;

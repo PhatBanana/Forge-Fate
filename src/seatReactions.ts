@@ -19,8 +19,9 @@ export interface SeatQuestion {
   id: string;
   /** Whose reaction it is. Every phone is sent it, and one shows it. */
   rosterId: string;
-  /** §204: a blow has landed, §205's spell is being cast or §214's damage is done, as well as the two that come of a walk. */
-  when: 'leaves' | 'arrives' | 'hit' | 'casts' | 'hurt';
+  /** §247: a volley is over, or one of its blows was caught.
+      §204: a blow has landed, §205's spell is being cast or §214's damage is done, as well as the two that come of a walk. */
+  when: 'leaves' | 'arrives' | 'hit' | 'casts' | 'hurt' | 'swung' | 'caught';
   /** Absent when it is somebody the party cannot see as it is asked. */
   who?: string;
   /** What they would swing, or what has just hit them. */
@@ -99,6 +100,8 @@ const isShort = (v: unknown): v is string => typeof v === 'string' && v.length >
 const areChoices = (v: unknown): boolean =>
   Array.isArray(v) && v.length > 0 && v.length <= 6 && v.every((c) => !!c && isShort(c.id) && isShort(c.label));
 
+const CHOOSING: ReadonlySet<unknown> = new Set(['hit', 'casts', 'hurt', 'swung', 'caught']);
+
 /** Off the wire: read, not believed. */
 export function readQuestions(v: unknown): SeatQuestion[] {
   if (!Array.isArray(v)) return [];
@@ -109,7 +112,7 @@ export function readQuestions(v: unknown): SeatQuestion[] {
         q !== null &&
         isShort(q.id) &&
         isShort(q.rosterId) &&
-        (q.when === 'hit' || q.when === 'casts' || q.when === 'hurt' ? areChoices(q.choices) : (q.when === 'leaves' || q.when === 'arrives') && q.choices === undefined) &&
+        (q.when === 'leaves' || q.when === 'arrives' ? q.choices === undefined : CHOOSING.has(q.when) && areChoices(q.choices)) &&
         (q.total === undefined || Number.isFinite(q.total)) &&
         (q.who === undefined || isShort(q.who)) &&
         isShort(q.with),

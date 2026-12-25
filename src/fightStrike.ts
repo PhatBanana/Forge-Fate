@@ -54,6 +54,8 @@ import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
+import { replies } from './fightReply';
+import type { Swung } from './fightReply';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
 import type { ReactContext } from './fightReact';
 import { halfOf } from './fightSpells';
@@ -135,9 +137,11 @@ export function strikesInto(
   opts?: Parameters<typeof blowsInto>[6],
   rng: Rng = defaultRng,
 ): Roster {
-  const out = blowsInto(view, ctx, updated, who, strikes, targetRef, opts, rng);
+  const swung: Swung = {};
+  const out = blowsInto(view, ctx, updated, who, strikes, targetRef, { ...opts, swung }, rng);
   // §214: once the whole volley is in, as its damage lands in one write.
-  return rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
+  const burnt = rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
+  return replies(view, burnt, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
 }
 
 function blowsInto(
@@ -153,6 +157,8 @@ function blowsInto(
         class it had to beat or what the target shrugged off. */
     tell?: (line: string) => void;
     onEvocation?: () => void;
+    /** §247: filled in as the blows are rolled, for whoever may answer them. */
+    swung?: Swung;
   },
   rng: Rng = defaultRng,
 ): Roster {
@@ -439,6 +445,8 @@ function blowsInto(
     let ac = effectiveAc + ducked + duel;
     let hit = d20.natural !== 1 && (sure || d20.total >= ac);
     let tell = opts?.tell;
+    const { swung = {} } = opts ?? {};
+    swung.attacked = true;
 
     // §204: before the damage is rolled, which is when the rule asks.
     const seen = !!attacker && attacker.hidden === undefined && exchange.targetSeesAttacker !== false &&
@@ -464,6 +472,11 @@ function blowsInto(
         ctx.reacted?.(seen ? line : line.replace(who.name, 'Something'));
       };
       tell(answer.plain);
+    }
+
+    if (!hit && melee) {
+      swung.missed = true;
+      if (answer?.back) swung.parried = answer.back;
     }
 
     // §233: a wider range crits only what it hits, and so does standing over somebody helpless.
@@ -579,6 +592,9 @@ function blowsInto(
       if (extras.length) parts[parts.length - 1] += ` (${extras.join(', ')})`;
       if (added.has(index) && through.dealt > 0) felt[felt.length - 1] += ` (${added.get(index)!.join(', ')})`;
       for (const note of through.notes) rulingNotes.add(note);
+    }
+    if (hit && typeof answer?.less === 'number' && before <= answer.less) {
+      swung.stopped = { label: strike.label, type: strike.damage[0]?.type.toLowerCase() ?? 'bludgeoning', melee };
     }
     if (hit && strike.psionic) {
       psiHit = {

@@ -1,12 +1,11 @@
 import { appendLog, distanceBetween } from './encounter';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import type { Rng } from './engine/dice';
-import { CANNOT_REACT } from './engine/reactions';
 import { lineOfSight } from './engine/sight';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { combatantName } from './hitPoints';
-import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf } from './fightFacts';
+import { mayReact } from './fightReact';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
 import { now } from './fightAfflictions';
@@ -54,8 +53,7 @@ function rebuke(
   const c = live.encounter.combatants.find((one) => one.id === id);
   const foe = live.encounter.combatants.find((one) => one.id === byId);
   if (c?.kind !== 'character' || !foe || (foe.kind === 'monster' && foe.hp <= 0)) return roster;
-  if (noReactionYet(live, c) || reactionSpentOf(live, c) || hpNowIn(live, roster, c) <= 0) return roster;
-  if (conditionsOf(live, c).some((one) => CANNOT_REACT.includes(one))) return roster;
+  if (!mayReact(live, roster, c)) return roster;
   if (!knows(view, roster, c, byId, field)) return roster;
   if (c.at && foe.at && distanceBetween(c.at, foe.at) > REACH) return roster;
   const entry = roster.entries.find((e) => e.id === c.rosterId);

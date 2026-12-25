@@ -86,22 +86,19 @@ export function SeatReaction({
     onAct({ rosterId, id: newId(), turn: ask.id, act: { type: 'react', question: ask.id, take, ...(choice ? { choice } : {}) } });
   };
   const who = ask.who ?? 'Something';
+  const [said, then] = {
+    leaves: [`${who} is leaving your reach.`, 'Swing at it?'],
+    arrives: [`${who} is coming within your reach.`, 'You were ready for this. Swing?'],
+    hit: [`${who} hits you with ${ask.with}${ask.total === undefined ? '' : `, rolling ${ask.total}`}.`, 'Do something about it?'],
+    casts: [`${who} is casting ${ask.with}.`, 'Stop it?'],
+    hurt: [`${who} has hurt you.`, 'Answer with fire?'],
+    swung: [`${who} has attacked you.`, 'Hit back?'],
+    caught: [`You stopped ${ask.with} dead.`, 'Send it on?'],
+  }[ask.when];
   return (
     <section className="seat-react is-asking" aria-label="Your reaction">
       <p role="alert">
-        <b>
-          {ask.when === 'leaves'
-            ? `${who} is leaving your reach.`
-            : ask.when === 'arrives'
-              ? `${who} is coming within your reach.`
-              : ask.when === 'casts'
-                ? `${who} is casting ${ask.with}.`
-                : ask.when === 'hurt'
-                  ? `${who} has hurt you.`
-                  : `${who} hits you with ${ask.with}${ask.total === undefined ? '' : `, rolling ${ask.total}`}.`}
-        </b>{' '}
-        {ask.when === 'leaves' ? 'Swing at it?' : ask.when === 'arrives' ? 'You were ready for this. Swing?' : ask.when === 'casts' ? 'Stop it?' : ask.when === 'hurt' ? 'Answer with fire?' : 'Do something about it?'} It
-        takes your reaction.
+        <b>{said}</b> {then} {ask.when === 'caught' ? 'Your reaction is already spent.' : 'It takes your reaction.'}
       </p>
       <div className="seat-react-go">
         {ask.choices?.map((choice) => (

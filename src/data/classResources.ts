@@ -300,6 +300,17 @@ export const CLASS_RESOURCES: Partial<Record<ClassId, ClassResource[]>> = {
       display: 'pips',
       minLevel: 9,
     },
+    {
+      // §247: from memory, as neither SRD has the Battle Master.
+      id: 'superiority-dice',
+      name: 'Superiority dice',
+      max: steps([3, 4], [7, 5], [15, 6]),
+      recharge: 'short',
+      display: 'pips',
+      minLevel: 3,
+      subclass: 'battle-master',
+      detail: (level) => `d${level >= 18 ? 12 : level >= 10 ? 10 : 8}`,
+    },
   ],
 
   monk: [

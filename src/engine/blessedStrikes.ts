@@ -69,6 +69,7 @@ export function chosenDice(who: Who): ChosenDice[] {
 }
 
 export const breaksHordes = (who: Who): boolean => picked(who, 'horde-breaker');
+export const killsGiants = (who: Who): boolean => picked(who, 'giant-killer');
 
 /** Wisdom on the damage of a cantrip cast as the class that says so. */
 export function potentBonus(spell: Spell, who: Who, sources: CastingSource[] = []): number {

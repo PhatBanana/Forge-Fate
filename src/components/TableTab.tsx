@@ -4120,7 +4120,7 @@ export function TableTab({
       setPaused({
         run, rolls, answers, asked, turn: turnKey(fight), targetId: target.id,
         question: {
-          id: newId(), when: blow.hurt ? 'hurt' : blow.level === undefined ? 'hit' : 'casts', with: blow.label, choices,
+          id: newId(), when: blow.then ?? (blow.hurt ? 'hurt' : blow.level === undefined ? 'hit' : 'casts'), with: blow.label, choices,
           rosterId: target.kind === 'character' ? target.rosterId : '',
           ...(blow.by === undefined ? {} : { who: blow.by }),
           ...(blow.total === undefined ? {} : { total: blow.total }),
@@ -5833,6 +5833,10 @@ export function TableTab({
                   ? `sees ${waiting.question.who} casting ${waiting.question.with}`
                   : waiting.question.when === 'hurt'
                     ? `has been hurt by ${waiting.question.who}`
+                    : waiting.question.when === 'swung'
+                      ? `has been attacked by ${waiting.question.who ?? 'something'}, and may hit back`
+                      : waiting.question.when === 'caught'
+                        ? `has stopped ${waiting.question.with} dead, and may send it on`
                     : `is hit by ${waiting.question.with}${waiting.question.total === undefined ? '' : ` (${waiting.question.total})`}`}
                 .
                 {seatAsk && ' Asked on their phone too.'}
