@@ -69,6 +69,12 @@ export interface Hampers {
   sapped?: true;
   /** §236: advantage on the next one made at them by whoever did this. */
   exposed?: true;
+  /** §240: an action or a bonus action on their turn, and not both. */
+  oneKind?: true;
+  /** §240: one attack a turn, whatever Extra Attack or Multiattack says. */
+  oneAttack?: true;
+  /** §240: a spell with a Somatic component fails a quarter of the time. */
+  fumbles?: true;
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }
@@ -161,14 +167,14 @@ const BOTH: Record<string, Inflicts> = {
   // §213: the editions differ only in what is left to the table.
   slow: {
     save: 'wis', conditions: [], targets: 6, repeat: 'end',
-    halfSpeed: true, acPenalty: 2, dexPenalty: 2, noReactions: true,
+    halfSpeed: true, acPenalty: 2, dexPenalty: 2, noReactions: true, oneKind: true, oneAttack: true,
   },
 };
 
 const ONLY_2014: Record<string, Inflicts> = {
   slow: {
     ...BOTH.slow,
-    also: 'an action or a bonus action, not both; one melee or ranged attack a turn; a 1-action spell waits a turn on a d20 of 11+',
+    also: 'a 1-action spell waits a turn on a d20 of 11+',
   },
   'animal-friendship': { ...BOTH['animal-friendship'], clever: 4 },
   earthquake: { ...BOTH.earthquake, jolts: 'con save' },
@@ -193,7 +199,7 @@ const ONLY_2014: Record<string, Inflicts> = {
 const ONLY_2024: Record<string, Inflicts> = {
   slow: {
     ...BOTH.slow,
-    also: 'an action or a Bonus Action, not both; one attack with the Attack action; a spell with a Somatic component fails 25% of the time',
+    fumbles: true,
   },
   'animal-friendship': { ...BOTH['animal-friendship'], morePerSlot: true },
   entangle: { ...BOTH.entangle, tear: 'athletics' },

@@ -270,8 +270,9 @@ export const singleStrikes = (monster: Monster): Strike[] =>
  * planner that was handed only the first action in the list would march every
  * archer into melee.
  */
-export const routineOptions = (monster: Monster): Strike[][] => {
-  const routines = routinesFor(monster);
+export const routineOptions = (monster: Monster, oneAttack = false): Strike[][] => {
+  // §240: slowed, it has the one attack and no Multiattack.
+  const routines = oneAttack ? [] : routinesFor(monster);
   return routines.length ? routines : singleStrikes(monster).map((s) => [s]);
 };
 

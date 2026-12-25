@@ -1,10 +1,10 @@
 import { noteDice } from './fightDice';
 import { appendLog, currentCombatant } from './encounter';
 import type { Affliction, Combatant } from './encounter';
-import { setConditionSource, toggleMonsterCondition } from './monsterInstance';
+import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { setPlayConditionSource, toggleCondition } from './play';
+import { setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
 import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
@@ -57,6 +57,9 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.slower ? [`speed −${a.slower} ft`] : []),
   ...(a.sapped ? ['disadvantage on the next attack roll'] : []),
   ...(a.exposed ? ['the next attack roll at them by the same attacker has advantage'] : []),
+  ...(a.oneKind ? ['an action or a bonus action, not both'] : []),
+  ...(a.oneAttack ? ['one attack a turn'] : []),
+  ...(a.fumbles ? ['a spell with gestures fails 1 time in 4'] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
@@ -255,7 +258,7 @@ export function afflict(
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
-    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed;
+    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneAttack || hold.fumbles;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -316,6 +319,9 @@ export function afflict(
     ...(hold.slower ? { slower: hold.slower } : {}),
     ...(hold.sapped ? { sapped: true as const } : {}),
     ...(hold.exposed ? { exposed: true as const } : {}),
+    ...(hold.oneKind ? { oneKind: true as const } : {}),
+    ...(hold.oneAttack ? { oneAttack: true as const } : {}),
+    ...(hold.fumbles ? { fumbles: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
@@ -637,10 +643,49 @@ function unmend(view: FightView, before: Roster, roster: Roster, a: Affliction, 
   return say(updatePlay(roster, entry.id, { ...entry.play, currentHp: had, deathSaves }), line);
 }
 
+/**
+ * §240: slowed, they have just spent one of their two, so the other goes with
+ * it. An Attack action owes them no second swing either, nor Nick's.
+ *
+ * Only as it is spent. "Give back" on either is the DM's word, and stands.
+ */
+function slowTurn(before: Roster, after: Roster, old: Set<string>): Roster {
+  const slowed = afflictionsIn(after).filter((a) => old.has(a.id) && (a.oneKind || a.oneAttack));
+  return [...new Set(slowed.map((a) => a.on))].reduce((out, on) => {
+    const oneKind = slowed.some((a) => a.on === on && a.oneKind);
+    const oneAttack = slowed.some((a) => a.on === on && a.oneAttack);
+    const was = find(before, on);
+    const is = find(out, on);
+    if (was?.kind === 'monster' && is?.kind === 'monster') {
+      const acted = is.actionSpent && !was.actionSpent;
+      const bonus = is.bonusActionSpent && !was.bonusActionSpent;
+      if (!oneKind || !(acted || bonus) || (is.actionSpent && is.bonusActionSpent)) return out;
+      return updateEncounter(out, setMonsterTurnSlot(activeEncounter(out), on, acted ? 'bonusActionSpent' : 'actionSpent'));
+    }
+    if (is?.kind !== 'character') return out;
+    const then = before.entries.find((e) => e.id === is.rosterId)?.play;
+    const play = out.entries.find((e) => e.id === is.rosterId)?.play;
+    if (!then || !play) return out;
+    const acted = play.turn.action && !then.turn.action;
+    const bonus = play.turn.bonusAction && !then.turn.bonusAction;
+    let next = play;
+    if (oneKind && acted) next = setTurnSlot(next, 'bonusAction', true);
+    if (oneKind && bonus) next = setTurnSlot(next, 'action', true);
+    if (oneAttack && acted && next.turn.swings !== undefined && (next.turn.swings || !next.turn.nicked)) {
+      next = { ...next, turn: { ...next.turn, swings: 0, nicked: true } };
+    }
+    return next === play ? out : updatePlay(out, is.rosterId, next);
+  }, after);
+}
+
+/** §240: whether they are down to one attack a turn. */
+export const oneAttackOn = (view: FightView, id: string): boolean =>
+  !!view.encounter.afflictions?.some((a) => a.on === id && a.oneAttack);
+
 /** After any write: what the change has ended. */
 export function settleAfflictions(view: FightView, before: Roster, after: Roster, rng: Rng): Roster {
   const old = new Set(afflictionsIn(before).map((a) => a.id));
-  let out = settleSpellZones(view, freeTheGone(view, before, after));
+  let out = settleSpellZones(view, freeTheGone(view, before, slowTurn(before, after, old)));
   for (const { id } of afflictionsIn(after)) {
     const a = afflictionsIn(out).find((x) => x.id === id);
     if (!a) continue;

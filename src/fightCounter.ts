@@ -134,6 +134,18 @@ function shows(view: FightView, roster: Roster, c: Combatant, field: StrikeConte
 }
 
 /**
+ * §240: 2024's Slow spoils gestures, a quarter of the time. The slot is spent
+ * and so is the action, since only Counterspell says it is given back.
+ */
+function fumbled(roster: Roster, { caster, spell, unseen }: Cast, rng: Rng, tell?: (line: string) => void): Roster | null {
+  const slow = !unseen && spell.components?.s && activeEncounter(roster).afflictions?.find((a) => a.on === caster.id && a.fumbles);
+  if (!slow || rng() >= 0.25) return null;
+  const line = `${combatantName(caster, roster)} fumbles the gestures under ${slow.label}, and ${spell.name} fails.`;
+  tell?.(line);
+  return say(roster, line);
+}
+
+/**
  * Whether the spell is stopped, and by which edition's rule: 5.2 gives the slot
  * back. The caller has paid for the casting already and lands it if it stands.
  *
@@ -150,6 +162,8 @@ export function counters(
   answering = false,
 ): { roster: Roster; stopped?: Ruleset } {
   const { react } = field;
+  const spoiled = fumbled(roster, cast, rng, tell);
+  if (spoiled) return { roster: spoiled, stopped: '2014' };
   if (!react || cast.level === 0) return { roster };
   const { caster, spell, level } = cast;
   const by = combatantName(caster, roster);

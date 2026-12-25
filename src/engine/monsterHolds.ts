@@ -404,7 +404,7 @@ const CLAUSES: Clause[] = [
   skip('Emptying a (?:vial|flask) of holy water on the target (?:also )?ends the effect(?: on it| early)?\\.'),
   clause("While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions\\.", (_, d) => {
     d.noReactions = true;
-    alsoSays(d, 'an action or a Bonus Action, not both');
+    d.oneKind = true;
   }),
   skip('The poison lasts until it is removed by the lesser restoration spell or similar magic\\.'),
   skip('Another creature can use an action to shake the target awake\\.'),
@@ -462,21 +462,20 @@ const CLAUSES: Clause[] = [
   }),
   clause(
     "The target can't take Reactions; its Speed is halved; and it can take either an action or a Bonus Action on its turn, not both\\. This effect lasts until the end of its next turn\\.",
-    (_, d) => {
-      Object.assign(d, { noReactions: true, halfSpeed: true, theirs: true });
-      alsoSays(d, 'an action or a Bonus Action, not both');
-    },
+    (_, d) => void Object.assign(d, { noReactions: true, halfSpeed: true, theirs: true, oneKind: true }),
   ),
   clause(
     "On a failed save, (?:the creature|a target) can't use reactions, its speed is halved, and it can't make more than one attack on its turn\\.",
-    (_, d) => {
-      Object.assign(d, { noReactions: true, halfSpeed: true });
-      alsoSays(d, 'one attack a turn');
-    },
+    (_, d) => void Object.assign(d, { noReactions: true, halfSpeed: true, oneAttack: true }),
   ),
   clause('In addition, the (?:creature|target) can (?:use|take) either an action or a bonus action on its turn(?:, but)?,? not both\\.', (_, d) =>
-    alsoSays(d, 'an action or a bonus action, not both'),
+    void (d.oneKind = true),
   ),
+  // §240: the balor's Lightning Blade.
+  clause("(?:and )?the target can't take Reactions until the start of the [a-z]+'s next turn\\.", (_, d) => {
+    d.noReactions = true;
+    d.lasts = 'your next turn starts';
+  }),
   clause('These effects last for 1 minute\\.', (_, d) => void (d.rounds = 10)),
   clause(
     '(?:The|A) (?:creature|target) can repeat the saving throw at the end of each of its turns, ending the effect on itself (?:with a successful save|on a success)\\.',
@@ -579,7 +578,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks;
+  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneAttack;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {

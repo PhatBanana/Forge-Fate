@@ -254,7 +254,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -2321,7 +2321,7 @@ export function TableTab({
     return planTurn({
       self: actors.find((a) => a.id === active.id)!,
       actors,
-      options: routineOptions(monster),
+      options: routineOptions(monster, oneAttackOn(fight, active.id)),
       budget: walkBudget,
       // The caller's own pricing, hazards and all: a plan can never route
       // through a wall of fire that the DM's own click would have gone round.
@@ -2408,7 +2408,7 @@ export function TableTab({
           const [x, y] = key.split(',').map(Number);
           spots.push({ x, y });
         }
-        const routines = routineOptions(monster);
+        const routines = routineOptions(monster, oneAttackOn(fight, c.id));
         const reachFeet = Math.max(castReach(fight, c), ...(routines.length ? routines.map(routineReach) : [5]));
         for (const key of threatened(spots, reachFeet, passes)) dangerKeys.add(key);
       }
@@ -2422,7 +2422,7 @@ export function TableTab({
         const plan = planTurn({
           self: actors.find((a) => a.id === c.id)!,
           actors,
-          options: routineOptions(monster),
+          options: routineOptions(monster, oneAttackOn(fight, c.id)),
           budget,
           priceOf: (at) => mWalk.cost.get(keyOf(at)) ?? null,
           candidates,
@@ -7472,6 +7472,7 @@ export function TableTab({
           monster={selectedMonster}
           combatant={selected}
           actionLost={losesActionInZone(fight, selected.id)}
+          oneAttack={oneAttackOn(fight, selected.id)}
           onAim={(strikes, slot, ability) => {
             putDownTools();
             setAim({ attacker: nameOf(selected), attackerId: selected.id, strikes, monsterCost: { slot, ability } });

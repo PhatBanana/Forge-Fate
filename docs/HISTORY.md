@@ -12570,3 +12570,33 @@ at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,398 tests, build inside its limits with 21.0 kB of
 first paint to spare, and `scratchpad/run239.mjs` on a phone and a desktop with no console
 errors.
+
+## 240. What Slow takes away
+
+Slow halved the speed, took two off the Armor Class and stopped reactions. The rest of what
+it says was printed beside the name for somebody to remember.
+
+**An action or a bonus action, not both.** Spending one now spends the other. This covers
+characters and monsters. It is the same for a stone golem's Slow, a copper dragon's breath
+and a 2024 dretch's cloud.
+
+**One attack a turn.** A slowed fighter has no swing left after the first, from Extra Attack
+or from Nick. A slowed monster's menu has its single attacks and no Multiattack. "Run it",
+the danger wash and the intents all count one attack too.
+
+**A fumbled spell.** In 2024 a spell with gestures fails one time in four. The app rolls that
+as the spell is cast, the slot stays spent, and the log says so.
+
+**A balor's Lightning Blade** stops the reactions of whoever it hits until the balor's next
+turn starts.
+
+Not done. In 2014 a slowed caster rolls a d20, and on 11 or more the spell waits for their
+next turn. That is still printed for the DM. Action Surge in 2014 still gives another attack.
+Cleave's extra swing is not stopped, nor are the extra rays of a spell. An action that a
+player marks spent on their own sheet, and not on the board, does not spend the bonus action.
+That a 2024 Multiattack counts as the one attack is from memory. A 2014 dretch's cloud is
+still not read. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,411 tests, build inside its limits with 20.9 kB of
+first paint to spare, and `scratchpad/run240.mjs` on a phone and a desktop, against a fight
+with nobody slowed, with no console errors.

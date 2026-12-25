@@ -419,7 +419,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.by === 'string' &&
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks ||
-        a.slower || a.sapped || a.exposed) &&
+        a.slower || a.sapped || a.exposed || a.oneKind || a.oneAttack || a.fumbles) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       [a.acPenalty, a.dexPenalty, a.slower].every((x) => x === undefined || Number.isFinite(x)) &&
       (a.badSaves === undefined || Array.isArray(a.badSaves)) &&
@@ -445,7 +445,8 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
           [a.web.immune, a.web.vulnerable].every((x) => Array.isArray(x) && x.every((t) => typeof t === 'string')))) &&
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
-      [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal, a.halfSpeed, a.noReactions, a.sapped, a.exposed].every(flag) &&
+      [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal, a.halfSpeed, a.noReactions, a.sapped, a.exposed,
+        a.oneKind, a.oneAttack, a.fumbles].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
       (a.clock === undefined ||
         (Number.isFinite(a.clock?.left) && ['start', 'end'].includes(a.clock.at)))

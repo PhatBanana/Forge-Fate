@@ -4,7 +4,7 @@ import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, p
 import { generateDungeon } from './engine/dungeon';
 import { riderOf, saveRiderOf } from './engine/monsterHolds';
 import { breathsOf, legendarySaveOf, saveAttackOf } from './engine/saveAttack';
-import { strikeOf } from './engine/strikes';
+import { routineOptions, strikeOf } from './engine/strikes';
 import { hampersOf, releaseHeldBy, settleAfflictions, turnEdge } from './fightAfflictions';
 import { acOf, noReactionYet, saveBonusFor } from './fightFacts';
 import { speedOf } from './fightMovement';
@@ -13,6 +13,10 @@ import { castersOf } from './monsterSpells';
 import { arrive } from './fightSpells';
 import type { ArrivingEffect } from './fightSpells';
 import { strikesInto } from './fightStrike';
+import { counters } from './fightCounter';
+import { setMonsterTurnSlot } from './monsterInstance';
+import { setTurnSlot, takeSwing } from './play';
+import type { PlayState } from './play';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { turnFor } from './seatActs';
 import { activeEncounter, hydrateRoster, updateEncounter, updatePlay } from './storage';
@@ -266,7 +270,78 @@ describe('a monster’s slowness', () => {
 
   it('has its words for the DM', () => {
     expect(hampersOf(saveRiderOf(ability('2014', 'stone-golem', 'Slow'))!.hold)).toEqual([
-      'speed halved', 'no reactions', 'one attack a turn; an action or a bonus action, not both',
+      'speed halved', 'no reactions', 'an action or a bonus action, not both', 'one attack a turn',
     ]);
   });
+});
+
+describe.each(EDITIONS)('§240: what a slowed turn has room for, %s', (e) => {
+  /** The fighter does something, and the write is settled. */
+  const does = (r: Roster, change: (play: PlayState) => PlayState) =>
+    settle(e, r, updatePlay(r, 'c1', change(r.entries[1].play)));
+  const turn = (r: Roster) => r.entries[1].play.turn;
+  const slots = (r: Roster) => {
+    const c = who(r, 0);
+    return c.kind === 'monster' ? [!!c.actionSpent, !!c.bonusActionSpent] : [];
+  };
+
+  it('is an action or a bonus action', () => {
+    expect(turn(does(slowed(e), (p) => setTurnSlot(p, 'action', true)))).toMatchObject({ action: true, bonusAction: true });
+    expect(turn(does(slowed(e), (p) => setTurnSlot(p, 'bonusAction', true)))).toMatchObject({ action: true, bonusAction: true });
+    expect(turn(does(table(e), (p) => setTurnSlot(p, 'action', true)))).toMatchObject({ action: true, bonusAction: false });
+  });
+
+  it('is one attack, with no second swing and no Nick', () => {
+    expect(turn(does(table(e), (p) => takeSwing(p, 2)))).toMatchObject({ swings: 1 });
+    expect(turn(does(slowed(e), (p) => takeSwing(p, 2)))).toMatchObject({ action: true, swings: 0, nicked: true });
+  });
+
+  it('leaves what the DM gives back', () => {
+    const spent = does(slowed(e), (p) => takeSwing(p, 2));
+    const back = does(spent, (p) => setTurnSlot(p, 'bonusAction', false));
+    expect(turn(back)).toMatchObject({ action: true, bonusAction: false });
+  });
+
+  it('takes nothing from somebody slowed after they acted', () => {
+    const acted = does(table(e), (p) => takeSwing(p, 2));
+    expect(turn(slowed(e, [FIGHTER], acted))).toMatchObject({ action: true, bonusAction: false, swings: 1 });
+  });
+
+  it('holds a monster to the same, and takes its Multiattack', () => {
+    const start = slowed(e, [0], table(e, 'young-copper-dragon'));
+    const spend = (slot: 'actionSpent' | 'bonusActionSpent', from = start) =>
+      settle(e, from, updateEncounter(from, setMonsterTurnSlot(activeEncounter(from), who(from, 0).id, slot)));
+    expect(slots(spend('actionSpent'))).toEqual([true, true]);
+    expect(slots(spend('bonusActionSpent'))).toEqual([true, true]);
+    expect(slots(spend('actionSpent', table(e)))).toEqual([true, false]);
+    const dragon = block(e, 'young-copper-dragon');
+    expect(routineOptions(dragon)[0].length).toBeGreaterThan(1);
+    expect(routineOptions(dragon, true).every((round) => round.length === 1)).toBe(true);
+  });
+
+  it('spoils gestures one time in four, in 2024 only', () => {
+    const cast = (r: Roster, id: string, rng: () => number, unseen = false) => {
+      const lines: string[] = [];
+      const out = counters(see(r, e), r, { caster: who(r, WIZARD), spell: spellById(id, e)!, level: 0, unseen }, field, rng, (l) => lines.push(l));
+      return { stopped: out.stopped, lines, log: log(out.roster) };
+    };
+    const r = slowed(e, [WIZARD]);
+    const spoiled = cast(r, 'fire-bolt', () => 0.24);
+    // The slot is not given back: that is Counterspell's kindness.
+    expect(spoiled.stopped).toBe(e === '2024' ? '2014' : undefined);
+    if (e === '2024') {
+      expect(spoiled.lines).toEqual([expect.stringMatching(/fumbles the gestures under Slow, and Fire Bolt fails/)]);
+      expect(spoiled.log).toContain(spoiled.lines[0]);
+    }
+    expect(cast(r, 'fire-bolt', () => 0.25).stopped).toBeUndefined();
+    expect(cast(r, 'fire-bolt', () => 0, true).stopped).toBeUndefined();
+    // Words only.
+    expect(cast(r, 'healing-word', () => 0).stopped).toBe(spellById('healing-word', e)!.components!.s && e === '2024' ? '2014' : undefined);
+    expect(cast(table(e), 'fire-bolt', () => 0).stopped).toBeUndefined();
+  });
+});
+
+it('§240: the balor’s blade stops reactions until its next turn', () => {
+  const blade = ability('2024', 'balor', 'Lightning Blade');
+  expect(riderOf(blade)!.hold).toMatchObject({ noReactions: true, lasts: 'your next turn starts' });
 });

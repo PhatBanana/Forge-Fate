@@ -65,6 +65,7 @@ export function MonsterCommandMenu({
   running,
   onRefund,
   actionLost,
+  oneAttack = false,
 }: {
   monster: Monster;
   combatant: MonsterCombatant;
@@ -88,6 +89,8 @@ export function MonsterCommandMenu({
   running: boolean;
   onRefund: (slot: MonsterTurnSlot) => void;
   actionLost?: 'action' | 'both';
+  /** §240: slowed, so its Multiattack is not on offer. */
+  oneAttack?: boolean;
   /** Roll Stealth and hide, through the battlefield's own machinery. */
   onHide?: (slot: MonsterTurnSlot) => void;
   /** Arm a shove or a grapple; the next click on a combatant resolves the contest. */
@@ -109,7 +112,7 @@ export function MonsterCommandMenu({
 }) {
   const [sub, setSub] = useState<null | 'attack' | 'abilities' | { spells: MonsterAbility }>(null);
 
-  const routines = routinesFor(monster);
+  const routines = oneAttack ? [] : routinesFor(monster);
   const bonus = monster.bonusActions ?? [];
   const nimble = [...monster.traits, ...bonus].some((a) => a.name === 'Nimble Escape');
   // The older blocks list their spells in traits. Casting from that list is a DM call.
