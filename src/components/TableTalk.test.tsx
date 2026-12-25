@@ -6,7 +6,7 @@ import { useTableTalk } from './useTableTalk';
 import type { TableTalkHandle } from './useTableTalk';
 import { SeatBoard } from './SeatBoard';
 import { DungeonMap } from './DungeonMap';
-import { packSquares } from '../playersView';
+import { packSquares } from '../squares';
 import type { PlayersBoard } from '../playersView';
 import { dungeonFrom } from '../engine/dungeon';
 import type { Talk } from '../tableTalk';

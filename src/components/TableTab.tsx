@@ -122,7 +122,8 @@ import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
 import { TablePanel } from './TablePanel';
-import { isKnownTo, playersView, stepsFor, whoSteps, withLandings } from '../playersView';
+import { isKnownTo, knownFor, playersView, seenFor, stepsFor, whoSteps } from '../playersView';
+import { mapsWith, packSquares } from '../squares';
 import { onStorey } from '../mapStorey';
 import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
 import { FloorPicker } from './FloorPicker';
@@ -153,7 +154,8 @@ import type { Placed } from '../castGround';
 import {
   eyesOf as sightEyesOf,
   lightingOf as sightLightingOf,
-  partyVisible as sightPartyVisible,
+  eachSees as sightEachSees,
+  together,
   silencedAt as sightSilencedAt,
 } from '../fightSight';
 import {
@@ -1002,12 +1004,12 @@ export function TableTab({
   };
   // §167: whatever this change ends - a spell nobody is concentrating on any
   // more, a sleeper who was just hit - ends in the same step.
+  const settled = (next: Roster) => {
+    const moved = guardiansOnPlacement(fight, roster, next, defaultRng, strikeContext);
+    return settleMarks(fight, settleGuardians(fight, settleAfflictions(fight, roster, moved, defaultRng)));
+  };
   const onChange = (next: Roster) => {
-    if (next !== roster) {
-      const moved = guardiansOnPlacement(fight, roster, next, defaultRng, strikeContext);
-      const settled = settleAfflictions(fight, roster, moved, defaultRng);
-      commit(settleMarks(fight, settleGuardians(fight, settled)));
-    }
+    if (next !== roster) commit(settled(next));
   };
 
   /*
@@ -1849,11 +1851,12 @@ export function TableTab({
     whole point of darkvision: the dwarf sees the unlit corridor and the human
     beside him does not.
   */
-  const partyVisible = useMemo(
-    () => sightPartyVisible(fight, sightContext, dungeon, litAt),
+  const eachSees = useMemo(
+    () => sightEachSees(fight, sightContext, dungeon, litAt),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [encounter.fog, encounter.combatants, sightContext, dungeon.width, dungeon.height, roster.entries, litAt],
   );
+  const partyVisible = useMemo(() => together(eachSees), [eachSees]);
 
   /*
     The fog's bookkeeping lives in ONE effect below (memory, activation,
@@ -1871,7 +1874,7 @@ export function TableTab({
     effect from chasing its own writes.
   */
   useEffect(() => {
-    if (!encounter.fog || !partyVisible) return;
+    if (!encounter.fog || !eachSees || !partyVisible) return;
     let enc = encounter;
     let changed = false;
 
@@ -1881,6 +1884,13 @@ export function TableTab({
     const fresh = [...partyVisible].filter((key) => !known.has(key));
     if (fresh.length) {
       enc = { ...enc, explored: [...(enc.explored ?? []), ...fresh] };
+      changed = true;
+    }
+    // §218: and each of them for themselves, whether or not the DM has the
+    // players on maps of their own. They may be, later in the evening.
+    const mapped = mapsWith(encounter.mapped, eachSees, dungeon, encounter.explored);
+    if (mapped !== encounter.mapped) {
+      enc = { ...enc, mapped };
       changed = true;
     }
 
@@ -1950,7 +1960,12 @@ export function TableTab({
       }
     }
 
-    if (changed) setEncounter(enc);
+    /*
+      §218: written without a step of its own to undo. It follows from the
+      move before it, and as a step it could never be got past: Undo took
+      back the noticing, the fog noticed again, and nobody ever moved back.
+    */
+    if (changed) writeRoster(settled(updateEncounter(roster, enc)));
     // derived/hpOf/nameOf derive from these same stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encounter, partyVisible, sightContext]);
@@ -3840,7 +3855,10 @@ export function TableTab({
   };
 
   /** §173: the ground a player's ask is judged on. */
-  const field = { ...strikeContext, visible: partyVisible };
+  const field = {
+    ...strikeContext,
+    visible: active?.kind === 'character' ? seenFor(encounter, eachSees, partyVisible, active.rosterId) : partyVisible,
+  };
   /*
     §170: what the players see, handed up for the wire. Every write to the
     fight changes it, so it is worked out once per change and only while
@@ -4002,7 +4020,7 @@ export function TableTab({
             view: fight,
             sight: sightContext,
             visible: partyVisible,
-            litAt,
+            each: eachSees,
             gloom,
             tokens,
             moves: playersMove,
@@ -4014,7 +4032,7 @@ export function TableTab({
         : null,
     // `fight` and `tokens` are rebuilt every render from exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!onPlayersView, roster, byId, ruleset, sightContext, partyVisible, litAt, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks, faceOf],
+    [!onPlayersView, roster, byId, ruleset, sightContext, eachSees, gloom, playersMove, told, held, seatAsk, flashes, floats, lunges, walks, faceOf],
   );
   useEffect(() => {
     onPlayersView?.(shared);
@@ -4033,15 +4051,14 @@ export function TableTab({
     if ('why' in who) return who.why;
     const { mover } = who;
     const key = keyOf(ask.to);
-    const known = partyVisible
-      ? withLandings([...(encounter.explored ?? []), ...partyVisible], dungeon.flights)
-      : null;
+    const sees = seenFor(encounter, eachSees, partyVisible, ask.rosterId);
+    const known = knownFor(encounter, dungeon, sees, ask.rosterId);
     if (encounter.combatants.some((c) => c.id !== mover.id && c.at && keyOf(c.at) === key)) {
       return 'Something is in the way.';
     }
     const plan = moveWalkPlanFor(fight, sightContext, mover, encounter.zones);
     if (isRunning(encounter)) {
-      const allowed = stepsFor(fight, mover, plan, known, partyVisible);
+      const allowed = stepsFor(fight, mover, plan, known, sees);
       const next = allowed.some((s) => keyOf(s.at) === key)
         ? walkInto(roster, mover, ask.to, plan)
         : null;
@@ -6139,6 +6156,33 @@ export function TableTab({
           />
           <span>Fog of war</span>
         </label>
+        {encounter.fog && (
+          <label className="checkbox" style={{ margin: 0 }} title="Each phone shows what that character sees and has seen. Off, everybody has the party's map.">
+            <input
+              type="checkbox"
+              checked={!!encounter.apart}
+              onChange={(e) => setEncounter({ ...encounter, apart: e.target.checked || undefined })}
+            />
+            <span>Each player has their own map</span>
+          </label>
+        )}
+        {encounter.fog && encounter.apart && (
+          <button
+            className="btn btn-sm"
+            title="They meet, and tell each other what they found. Everybody gets the party's map."
+            onClick={() => {
+              const all = packSquares(encounter.explored ?? [], dungeon);
+              setEncounter({
+                ...encounter,
+                mapped: Object.fromEntries(
+                  encounter.combatants.flatMap((c) => (c.kind === 'character' ? [[c.rosterId, all]] : [])),
+                ),
+              });
+            }}
+          >
+            They compare maps
+          </button>
+        )}
       </div>
 
 

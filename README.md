@@ -258,7 +258,8 @@ The DM can set a sound for the place, and each player chooses whether to hear it
 **A building kit.** Floors, stairs, furniture, fences, wells and trees, painted
 square by square on the plan or straight onto the 3D board. Or lay a battle map
 you already own under the grid. With the fog on, players are only sent the parts
-of it they have found.
+of it they have found. If the party splits up, each player can keep a map of their
+own until they meet and compare.
 
 **More than one floor.** Add a storey above or a level below, laid out for you or
 drawn by hand, and join them with stairs. The board follows whoever is up from

@@ -75,7 +75,8 @@ same in code, comments, HISTORY and reviews. Deeper reasoning lives in
   is cornered.
 - **Explored** — the squares the party has seen. What is not explored is
   not *drawn* (§148), in any projection: a wash cannot hide a wall that
-  stands up out of the tile beside it.
+  stands up out of the tile beside it. Each character's own share of it is
+  kept too (`mapped`, §218), and a DM can have the players see only that.
 - **Family** — which of fifteen bodies a monster stands as, read off its
   type line (`beasts.ts`, §149). With a colour per monster and a scale per
   size, that is every stat block in the book - and all forty-three dragons

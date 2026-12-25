@@ -1,4 +1,5 @@
 import type { KeptView } from '../keep';
+import { ownBoard } from '../playersView';
 import { SeatJournal } from './Journal';
 import { SeatBoard } from './SeatBoard';
 import { Panel } from './shared';
@@ -16,7 +17,7 @@ export function AwayTable({ view, seatId, onLeave }: {
     <div className="stack">
     <Panel title="The table">
       <p role="status">The DM is away. This is the table as it was left.</p>
-      <SeatBoard board={{ ...view.board, moves: false, steps: null }} rosterId={seatId ?? ''}
+      <SeatBoard board={{ ...ownBoard(view.board, seatId), moves: false, steps: null }} rosterId={seatId ?? ''}
         combatantId={own?.id} running={(encounter?.turnIndex ?? -1) >= 0} linkUp={false}
         refusal={null} />
       <button className="btn btn-sm" onClick={onLeave}>Leave the table</button>

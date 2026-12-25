@@ -3,7 +3,8 @@ import type { Rng } from './engine/dice';
 import { MAP_SIZES } from './engine/dungeon';
 import { onMap } from './engine/storeys';
 import type { Square } from './encounter';
-import { unpackSquares } from './playersView';
+import { ownBoard } from './playersView';
+import { unpackSquares } from './squares';
 import type { PlayersBoard } from './playersView';
 import { keyOf } from './terrain';
 import { signed } from './format';
@@ -259,7 +260,7 @@ export function hostAnswer(ask: TalkAsk, world: HostWorld): Talk | null {
   switch (ask.t) {
     case 'ask-ping': {
       const board = world.board();
-      if (!board || !knownSquare(board, ask.at)) return null;
+      if (!board || !knownSquare(ownBoard(board, ask.from), ask.at)) return null;
       return { t: 'ping', id: world.id(), from: ask.from, by, at: { x: ask.at.x, y: ask.at.y } };
     }
     case 'ask-chat': {

@@ -111,20 +111,32 @@ export function eyesOf(view: FightView, c: Combatant): Eyes | null {
  * Only those still standing look: a character at nought has their eyes
  * shut, which is what makes a party wipe dark rather than omniscient.
  */
-export function partyVisible(
+export const partyVisible = (...asked: Parameters<typeof eachSees>): Set<string> | null =>
+  together(eachSees(...asked));
+
+/** §218: the same, one character at a time, by roster id. */
+export function eachSees(
   view: FightView,
   sight: SightContext,
   size: { width: number; height: number },
   litAt: (at: Square) => LightLevel,
-): Set<string> | null {
+): Map<string, Set<string>> | null {
   if (!view.encounter.fog) return null;
-  const eyes = view.encounter.combatants
-    .filter(
-      (c) => c.kind === 'character' && c.at && hpNowOf(view, c) > 0,
-    )
-    .map((c) => eyesOf(view, c))
-    .filter((e): e is Eyes => !!e);
-  return visibleFrom(sight, eyes, size.width, size.height, litAt);
+  const out = new Map<string, Set<string>>();
+  for (const c of view.encounter.combatants) {
+    if (c.kind !== 'character' || hpNowOf(view, c) <= 0) continue;
+    const eyes = eyesOf(view, c);
+    if (eyes) out.set(c.rosterId, visibleFrom(sight, [eyes], size.width, size.height, litAt));
+  }
+  return out;
+}
+
+/** §218: what they see between them. */
+export function together(each: ReadonlyMap<string, Set<string>> | null): Set<string> | null {
+  if (!each) return null;
+  const out = new Set<string>();
+  for (const seen of each.values()) for (const key of seen) out.add(key);
+  return out;
 }
 
 /** Whether this watcher's eyes can make out that square, light and all. */

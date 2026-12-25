@@ -11930,3 +11930,37 @@ eight dice the card says how many more there were.
 Gates: `tsc -b` and `oxlint` clean, 4,105 tests, build inside its limit, and
 `scratchpad/run217.mjs`, which passes 24 checks with a phone and a desktop. The numbers
 on the dice in its pictures were compared by eye with the rolls that were sent.
+
+## 218. A map for each player
+
+**The party can split up.** The fog used to lift for everybody at once, so a rogue
+scouting ahead drew the map for the friends who stayed at the door. The DM can now tick
+"Each player has their own map" beside the fog. Each phone then shows the ground that
+character has seen, the monsters and friends in their sight, and a turn order that names
+nobody else. It is off unless the DM asks for it.
+
+**They can compare maps.** A button beside the tick gives every character what the party
+has found between them.
+
+**The table keeps to it as well.** On a character's turn, what they may target and where
+they may put a spell go by their own sight. A walk goes by ground they know. A player
+cannot point at a square they have not found, and does not see a friend's ring on one.
+
+**Each character's map is kept from the first step in the fog**, whether or not the tick
+is on, so a DM can turn it on when the party splits. A game saved before this starts
+everybody from the party's map. `src/squares.ts` keeps the maps, and `ownBoard` in
+`src/playersView.ts` cuts the board down to one character by the rules that made the
+party's.
+
+**Undo works in the fog.** What the fog writes down by itself used to be a step of its
+own. Undo took that back, the fog wrote it again, and the move before it could not be
+undone. It is now part of the move.
+
+Not done. The relay sends one message to every phone, so each phone still receives the
+whole party's ground and picks out its own share. Somebody reading their phone's memory
+could find what a friend has seen, but none of the DM's secrets. The DM's own screen
+shows the party's sight, with no way to look through one character's eyes.
+
+Gates: `tsc -b` and `oxlint` clean, 4,114 tests, build inside its limit, and
+`scratchpad/run218.mjs`, which passes 24 checks with two players on phones and two on
+desktops.

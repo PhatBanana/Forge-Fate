@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { SeatBoard } from './SeatBoard';
-import { packSquares } from '../playersView';
+import { packSquares } from '../squares';
 import type { PlayersBoard } from '../playersView';
 import type { SeatTurn } from '../seatTurn';
 

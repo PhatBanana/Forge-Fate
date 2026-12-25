@@ -47,6 +47,7 @@ import { useTableTalk } from './components/useTableTalk';
 import { emptyJournal, journalSender, takeNews } from './journal';
 import type { Jotting, SharedEntry } from './journal';
 import { makeLimiter } from './tableTalk';
+import { ownBoard } from './playersView';
 import type { PlayersBoard, PlayersView, StepAsk } from './playersView';
 import type { ActAsk } from './seatTurn';
 import type { SessionRole, TableSession } from './sync';
@@ -515,7 +516,7 @@ export default function App() {
   const [art] = useState(() => artSender((cut) => sessionRef.current?.say({ kind: 'art', ...cut })));
   /* §216: and the faces its tokens wear. */
   const [heldFaces, setHeldFaces] = useState<Record<string, string>>({});
-  const seatBoard = useMemo(() => withFaces(board, heldFaces), [board, heldFaces]);
+  const seatBoard = useMemo(() => withFaces(board && ownBoard(board, seatId), heldFaces), [board, seatId, heldFaces]);
   const [faces] = useState(() => faceSender((face) => sessionRef.current?.say({ kind: 'face', ...face })));
   const publish = useCallback((view: PlayersView | null) => {
     viewRef.current = view;

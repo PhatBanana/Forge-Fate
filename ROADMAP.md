@@ -31,9 +31,6 @@ it yet.
 - `[ ]` **Fight rolls as dice.** Table dice are thrown across the 3D board (§217).
   Attacks, saves and a player's own sheet rolls are still only words. A monster's
   dice must stay on the DM's screen. **S**
-- `[ ]` **Sight for each player.** The fog is lifted for the whole party at once. Each
-  character's own view is worked out and sent to the phones already (§170), but
-  everybody shares one explored map. **M**
 - `[ ]` **Maps from other tools.** A picture can go under a map (§175), but its walls,
   doors and lights have to be drawn by hand. The Universal VTT format carries all
   three. **M**

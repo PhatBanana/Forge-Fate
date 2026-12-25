@@ -4,10 +4,10 @@ import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } fr
 import type { EncounterState, MonsterCombatant } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { dungeonFrom, corridorSquares } from './engine/dungeon';
+import { dungeonFrom, corridorSquares, MAP_SIZES } from './engine/dungeon';
 import type { DungeonLayout } from './engine/dungeon';
 import { seen } from './engine/furniture';
-import { lightingOf, partyVisible } from './fightSight';
+import { eachSees, lightingOf, together } from './fightSight';
 import { fixtureMonster, viewOf } from './test/fight';
 import { addScene } from './scenes';
 import { addWay } from './ways';
@@ -15,12 +15,14 @@ import { fighter, rosterOf, wizard } from './test/factories';
 import {
   boardDungeon,
   encounterFor,
-  packSquares,
+  knownFor,
+  ownBoard,
+  ownFight,
   playersView,
   readBoard,
-  unpackSquares,
   whoSteps,
 } from './playersView';
+import { mapsWith, packSquares, unpackSquares } from './squares';
 import type { Token } from './components/DungeonMap';
 
 /**
@@ -79,11 +81,12 @@ function share(roster: Roster, moves = true, dress: (token: Token) => Token = (t
   const dungeon = seen(dungeonFrom('x', 'small', 0, enc.mapLayout), enc.revealed);
   const sight = { dungeon, terrain: enc.terrain ?? {}, elevation: enc.elevation ?? {} };
   const { litAt, gloom } = lightingOf(enc, dungeon);
+  const each = eachSees(view, sight, dungeon, litAt);
   return playersView({
     view,
     sight,
-    visible: partyVisible(view, sight, dungeon, litAt),
-    litAt,
+    visible: together(each),
+    each,
     gloom,
     tokens: tokenOf(enc).map(dress),
     moves,
@@ -97,6 +100,96 @@ const named = (enc: EncounterState, label: string) =>
 const change = (enc: EncounterState, label: string, to: Partial<MonsterCombatant>) => ({
   ...enc,
   combatants: enc.combatants.map((c) => (c === named(enc, label) ? { ...c, ...to } : c)),
+});
+
+describe('§218: a map for each player', () => {
+  // The wizard goes round to the ogre's room; the fighter stays with the goblin.
+  const split = (enc: EncounterState): EncounterState => {
+    const [, b] = enc.combatants;
+    return { ...running(placeCombatant(enc, b.id, { x: 21, y: 18 })), apart: true };
+  };
+  const names = (board: ReturnType<typeof share>['board']) => board.tokens.map((t) => t.title.split(' ')[0]);
+  const size = MAP_SIZES.small;
+
+  it('is not sent at all until the DM asks for it', () => {
+    const { board } = share(fight((enc) => ({ ...split(enc), apart: undefined })));
+    expect(board.own).toBeUndefined();
+    expect(ownBoard(board, 'c0')).toBe(board);
+  });
+
+  it('shows each the monsters and rooms in their own sight', () => {
+    const { board, roster } = share(fight(split));
+    expect(names(board)).toEqual(expect.arrayContaining(['Goblin', 'Ogre']));
+    const [near, far] = ['c0', 'c1'].map((id) => ownBoard(board, id));
+    expect(names(near)).toContain('Goblin');
+    expect(names(near)).not.toContain('Ogre');
+    expect(names(far)).toContain('Ogre');
+    expect(names(far)).not.toContain('Goblin');
+    expect(near.tokens).toHaveLength(2);
+    expect(far.tokens).toHaveLength(2);
+    expect(near.layout.rooms).not.toEqual(far.layout.rooms);
+    expect(Object.keys(near.own!)).toEqual(['c0']);
+    // And the turn order beside it.
+    const order = JSON.stringify(ownFight(near, activeEncounter(roster)));
+    expect(order).toContain('Goblin');
+    expect(order).not.toContain('Ogre');
+  });
+
+  it('survives the wire, and cutting it twice is cutting it once', () => {
+    const { board } = share(fight(split));
+    const read = readBoard(JSON.parse(JSON.stringify(board)))!;
+    const mine = ownBoard(read, 'c0');
+    expect(read.own).toEqual(board.own);
+    expect(mine.fog).toEqual(ownBoard(board, 'c0').fog);
+    expect(ownBoard(mine, 'c0')).toEqual(mine);
+  });
+
+  it('remembers ground, and keeps it from the friend who was not there', () => {
+    const board = share(fight((enc) => ({ ...split(enc), mapped: { c0: packSquares(['12,12'], size) } }))).board;
+    const has = (id: string) => unpackSquares(ownBoard(board, id).fog!.explored, size);
+    expect(has('c0').has('12,12')).toBe(true);
+    expect(has('c1').has('12,12')).toBe(false);
+  });
+
+  it('leaves somebody who is down their own square, and a stranger nothing', () => {
+    const up = fight(split);
+    const roster = updatePlay(up, 'c1', { ...up.entries[1].play, currentHp: 0 });
+    const { board } = share(roster);
+    const down = ownBoard(board, 'c1');
+    expect([...unpackSquares(down.fog!.visible, size)]).toEqual(['21,18']);
+    expect(down.tokens).toHaveLength(1);
+    expect(ownBoard(board, 'nobody').tokens).toEqual([]);
+  });
+
+  it('knows its own ground or the party’s, as the DM has it', () => {
+    const enc = { ...fight().encounter!, explored: ['1,1'], mapped: { c0: packSquares(['2,2'], size) } };
+    const dungeon = dungeonFrom('x', 'small', 0, LAYOUT);
+    const seenNow = new Set(['3,3']);
+    expect([...knownFor(enc, dungeon, seenNow, 'c0')!].sort()).toEqual(['1,1', '3,3']);
+    expect([...knownFor({ ...enc, apart: true }, dungeon, seenNow, 'c0')!].sort()).toEqual(['2,2', '3,3']);
+    expect(knownFor(enc, dungeon, null, 'c0')).toBeNull();
+  });
+});
+
+describe('§218: what each has mapped', () => {
+  const size = { width: 10, height: 10 };
+  const sees = (of: Record<string, string[]>) => new Map(Object.entries(of).map(([id, keys]) => [id, new Set(keys)]));
+  const read = (maps: Record<string, string> | undefined, id: string) => [...unpackSquares(maps![id], size)].sort();
+
+  it('starts an old save from the party’s map, and a latecomer from nothing', () => {
+    const first = mapsWith(undefined, sees({ a: ['1,1'], b: ['2,2'] }), size, ['5,5']);
+    expect(read(first, 'a')).toEqual(['1,1', '5,5']);
+    expect(read(first, 'b')).toEqual(['2,2', '5,5']);
+    const next = mapsWith(first, sees({ c: ['3,3'] }), size, ['5,5']);
+    expect(read(next, 'c')).toEqual(['3,3']);
+    expect(read(next, 'a')).toEqual(['1,1', '5,5']);
+  });
+
+  it('is the same object when nothing is new, or the effect would never rest', () => {
+    const maps = mapsWith(undefined, sees({ a: ['1,1'] }), size);
+    expect(mapsWith(maps, sees({ a: ['1,1'] }), size)).toBe(maps);
+    expect(mapsWith(undefined, sees({}), size, ['5,5'])).toBeUndefined();
+  });
 });
 
 describe('what never leaves the DM’s screen', () => {

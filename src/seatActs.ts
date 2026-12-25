@@ -35,7 +35,7 @@ import { arrive } from './fightSpells';
 import type { Casting } from './fightSpells';
 import { mayTarget, strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
-import { isKnownTo } from './playersView';
+import { isKnownTo, knownFor } from './playersView';
 import { movingMark } from './fightMarks';
 import { placeGuardians } from './fightGuardians';
 
@@ -54,7 +54,8 @@ import { placeGuardians } from './fightGuardians';
 
 /** Where the fight is happening, for the rules that need the ground. */
 export interface Field extends StrikeContext {
-  /** What the party sees now, or null with the fog off. */
+  /** What the party sees now, or this character where they keep their own map
+      (§218). Null with the fog off. */
   visible: ReadonlySet<string> | null;
 }
 
@@ -447,7 +448,8 @@ function layGround(
   const { area } = option;
   const placed = placeOf(area, me.at, act.at, act.toward);
   if (!placed) return { why: 'Point it somewhere first.' };
-  const known = !field.visible || field.visible.has(keyOf(placed.at)) || !!view.encounter.explored?.includes(keyOf(placed.at));
+  const ground = knownFor(view.encounter, field.sight.dungeon, field.visible, entry.id);
+  const known = !ground || ground.has(keyOf(placed.at));
   if (!isRooted(area) && !known) return { why: 'You do not know that ground yet.' };
   if (!mayPlace(field.sight, area, me.at, area.range ?? Infinity, placed.at)) {
     return { why: `${option.label} cannot be put there from here.` };

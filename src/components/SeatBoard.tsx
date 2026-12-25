@@ -15,7 +15,8 @@ import { keysOn, onStorey } from '../mapStorey';
 import { FloorPicker } from './FloorPicker';
 import type { ArtPiece } from '../mapArt';
 import type { Square } from '../encounter';
-import { boardDungeon, unpackSquares } from '../playersView';
+import { boardDungeon } from '../playersView';
+import { unpackSquares } from '../squares';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
 import { caughtIn, groundOf, isRooted, mayPlace } from '../castGround';
@@ -270,6 +271,8 @@ export function SeatBoard({
   };
   const dashing = !!chosen && tiles.some((t) => t.dash && keyOf(t.at) === keyOf(chosen));
 
+  // §218: a friend pointing at ground this one has not seen.
+  const pings = board.own ? talk?.pings.filter((p) => knownSquare(board, p.at)) : talk?.pings;
   const props: MapCoreProps = {
     dungeon,
     art,
@@ -304,7 +307,7 @@ export function SeatBoard({
     onCamera: setCamera,
     focus: token?.at ?? null,
     onPaint: canWalk || inHand || pointer.armed ? choose : undefined,
-    pings: talk?.pings,
+    pings,
     dice: talk?.lastRoll,
     pointing: pointer.armed,
     onPoint: talk && pointer.point,
@@ -380,7 +383,7 @@ export function SeatBoard({
             </button>
           ))}
         </span>
-        <FloorPicker storeys={storeys} storey={storey} tokens={board.tokens} pings={talk?.pings} onPick={goStorey} />
+        <FloorPicker storeys={storeys} storey={storey} tokens={board.tokens} pings={pings} onPick={goStorey} />
         <span className="seg" role="group" aria-label="Zoom">
           <button
             type="button"
@@ -424,7 +427,8 @@ export function SeatBoard({
             </button>
           </span>
         )}
-        {party && eyes && (
+        {board.own && <span className="hint" style={{ alignSelf: 'center' }}>Your own map</span>}
+        {party && eyes && !board.own && (
           <span className="seg" role="group" aria-label="Whose eyes">
             <button type="button" className={mine ? 'is-on' : ''} aria-pressed={mine} onClick={() => setMine(true)}>
               My eyes

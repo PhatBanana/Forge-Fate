@@ -345,6 +345,11 @@ export interface EncounterState {
   /** Squares the party has laid eyes on, by key - the fog's memory. On the
       encounter because what has been explored is a fact about the session. */
   explored?: string[];
+  /** §218: the same memory, one character at a time, by roster id. Packed
+      (`squares.ts`), or a party of five would be five lists of names. */
+  mapped?: Record<string, string>;
+  /** §218: the players see their own character's map and not the party's. */
+  apart?: boolean;
   /** How many rounds the last fight ran, stamped by `endEncounter` - the
       round counter itself resets to 0. */
   endedAfter?: number;

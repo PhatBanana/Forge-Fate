@@ -193,6 +193,7 @@ export function applyDungeon(
     elevation: map.elevation,
     zones: undefined,
     explored: undefined,
+    mapped: undefined,
     combatants: encounter.combatants.map((c) => ({ ...c, at: undefined })),
   };
   for (const denizen of map.denizens ?? []) {

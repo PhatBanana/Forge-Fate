@@ -14,7 +14,7 @@ import {
   tidy,
 } from './tableTalk';
 import type { ChatLine, HostWorld, Talk } from './tableTalk';
-import { packSquares } from './playersView';
+import { packSquares } from './squares';
 import type { PlayersBoard } from './playersView';
 import { hostApply, isTableMessage, pairedWires, seatApply, tableSession } from './sync';
 import type { SessionEvents, SessionWorld } from './sync';
@@ -154,6 +154,10 @@ describe('the DM’s rules', () => {
     expect(hostAnswer({ t: 'ask-ping', from: 'a', at }, world())).toMatchObject({ t: 'ping', by: 'Wren', at });
     expect(hostAnswer({ t: 'ask-ping', from: 'a', at: { x: 20, y: 20 } }, world())).toBeNull();
     expect(hostAnswer({ t: 'ask-ping', from: 'a', at }, world({ board: () => null }))).toBeNull();
+    // §218: found by a friend is not found, when each has their own map.
+    const apart = board({ own: { a: packSquares(['2,2'], { width: 36, height: 27 }) } });
+    expect(hostAnswer({ t: 'ask-ping', from: 'a', at }, world({ board: () => apart }))).toBeNull();
+    expect(hostAnswer({ t: 'ask-ping', from: 'a', at: { x: 2, y: 2 } }, world({ board: () => apart }))).not.toBeNull();
     // With the fog off it is only a question of being on the board.
     expect(knownSquare(board({ fog: null }), { x: 35, y: 26 })).toBe(true);
     expect(knownSquare(board({ fog: null }), { x: 36, y: 0 })).toBe(false);

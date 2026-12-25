@@ -32,6 +32,7 @@ import { performRoll, rollOptionsFor } from '../seatRolls';
 import type { RollOption, SeatRoll } from '../seatRolls';
 import type { D20Mode } from '../engine/dice';
 import type { RelayConfig } from '../sync';
+import { ownFight } from '../playersView';
 import type { PlayersBoard, StepAsk } from '../playersView';
 import type { ActAsk } from '../seatTurn';
 import type { Say } from '../toast';
@@ -291,7 +292,7 @@ export function SeatTab({
   }
 
   const name = entry.build.name || 'Unnamed';
-  const encounter = activeEncounter(roster);
+  const encounter = ownFight(board, activeEncounter(roster));
   const running = isRunning(encounter);
   /** §188: what was done, whether the control said so or it has to be read off. */
   const mark = (next: PlayState, said = markOf(ctx, entry.play, next)) => said && onPlay(entry.id, said);

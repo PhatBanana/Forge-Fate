@@ -2115,6 +2115,29 @@ describe('the pointer’s loop', () => {
     expect(document.querySelectorAll('.dmap-token.monster').length).toBe(1);
   });
 
+  it('§218: Undo takes back a step in the fog, and not just the noticing', async () => {
+    const user = userEvent.setup();
+    const start = party();
+    const id = start.entries[0].id;
+    let enc = addCharacter(emptyEncounter(), id, { initiative: 10 });
+    enc = placeCombatant(enc, enc.combatants[0].id, { x: 10, y: 10 });
+    const view = setup({ ...start, encounter: { ...enc, mapRooms: 0 } });
+    await open(user, 'Field');
+    expect(screen.queryByLabelText('Each player has their own map')).toBeNull();
+    await user.click(screen.getByLabelText(/fog of war/i));
+    await waitFor(() => expect(view.encounter.mapped?.[id]).toBeTruthy());
+
+    await user.click(screen.getByLabelText('Each player has their own map'));
+    expect(view.encounter.apart).toBe(true);
+    const undo = screen.getByRole('button', { name: /↶ Undo/ });
+    await user.click(undo);
+    expect(view.encounter.apart).toBeUndefined();
+    expect(view.encounter.fog).toBe(true);
+    await user.click(undo);
+    expect(view.encounter.fog).toBeFalsy();
+    expect(undo).toBeDisabled();
+  });
+
   it('§186: the camera does not go to a monster nobody can see', async () => {
     const wall = Object.fromEntries(Array.from({ length: 36 }, (_, y) => [`20,${y}`, 'wall' as const]));
     const start = party();
