@@ -106,6 +106,8 @@ export interface Strike {
    * and callers treat that as ordinary melee rather than as unlimited.
    */
   range?: StrikeRange;
+  /** §237: what is different about it when it leaves the hand. */
+  thrown?: Partial<Strike>;
 }
 
 /**
@@ -192,12 +194,14 @@ export const strikeOfLine = (line: Attack): Strike => ({
   /*
     Reach, which the monsters have carried since §25.1 and the characters
     never did - nothing asked until an opportunity attack needed to know
-    whether a glaive reaches the man walking away. A thrown melee weapon
-    counts as melee here on purpose: a dagger in the hand is a dagger in the
-    hand.
+    whether a glaive reaches the man walking away. §237: a thrown melee
+    weapon has both, and distance says which. `asMelee` leaves the stab.
   */
   range: line.weapon.melee
-    ? { reach: line.weapon.properties.includes('reach') ? 10 : 5 }
+    ? {
+        reach: line.weapon.properties.includes('reach') ? 10 : 5,
+        ...(line.thrown && line.weapon.range ? { ranged: line.weapon.range } : {}),
+      }
     : { ranged: line.weapon.range ?? { normal: 20, long: 60 } },
   damage: [
     {

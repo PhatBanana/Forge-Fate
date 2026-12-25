@@ -4,6 +4,7 @@ import type { MasteryProperty, Weapon, WeaponCategory } from '../data/weapons';
 import type { Line } from './defense';
 import type { HeldFeature } from './features';
 import type { PactBlade } from './pactBlade';
+import { signed } from '../format';
 
 /**
  * What a character is holding, and what that means.
@@ -174,6 +175,8 @@ export interface Attack {
   ability: Ability;
   toHit: number;
   damage: { dice: string; bonus: number; type: string };
+  /** §237: the same when a melee weapon is thrown: one hand on it, and its own fighting style. */
+  thrown?: { dice: string; bonus: number };
   /** §185: damage of another type on every hit, as 2014's Lifedrinker has. */
   extra?: { dice: string; type: string };
   /** The pact weapon, for what a hit with it lets a Warlock do. */
@@ -370,9 +373,16 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
     bonus += 2;
     damageLines.push({ label: 'Duelling fighting style', value: 2 });
   }
-  if (options.has('thrown-weapon-fighting') && weapon.properties.includes('thrown')) {
-    bonus += 2;
-    damageLines.push({ label: 'Thrown Weapon Fighting style', value: 2 });
+  // §237: only for the throw. A dart has no other use, so its line has it.
+  const throws = weapon.properties.includes('thrown');
+  const style = throws && options.has('thrown-weapon-fighting') ? 2 : 0;
+  if (style && !weapon.melee) {
+    bonus += style;
+    damageLines.push({ label: 'Thrown Weapon Fighting style', value: style });
+  }
+  const thrown = throws && weapon.melee ? { dice: damageDice(weapon, false), bonus: bonus + style } : undefined;
+  if (thrown && (style || thrown.dice !== dice)) {
+    notes.push(`Thrown, it deals ${thrown.dice}${thrown.bonus ? signed(thrown.bonus) : ''}.`);
   }
   // §152: "a melee weapon that you are wielding with two hands" - so not a
   // longbow (two-handed, not melee), and not a versatile weapon gripped in
@@ -422,6 +432,7 @@ function oneAttack(weapon: Weapon, hand: 'main' | 'off', input: AttackInput): At
     damage: { dice, bonus, type: weapon.damage.type },
     ...(pact ? { pact: true as const } : {}),
     ...(extra ? { extra } : {}),
+    ...(thrown ? { thrown } : {}),
     toHitLines,
     damageLines,
     notes,

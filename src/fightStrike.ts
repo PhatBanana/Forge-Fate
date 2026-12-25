@@ -27,7 +27,7 @@ import { flanked, heightAdvantage } from './engine/tactics';
 import { highGroundBonus } from './houseRules';
 import type { HouseRules } from './houseRules';
 import { ammunitionCarried } from './engine/inventory';
-import { isMelee, singleStrikes } from './engine/strikes';
+import { asMelee, singleStrikes } from './engine/strikes';
 import { opportunityStrike } from './engine/reactions';
 import type { Strike } from './engine/strikes';
 import type { LightLevel } from './engine/light';
@@ -45,7 +45,7 @@ import {
 } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
-import { isFar, isShot } from './engine/aim';
+import { fromHere, isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
@@ -269,6 +269,7 @@ function blowsInto(
 
   // §233: how far off they are, and what being invisible is worth from there.
   const feet = attackerAt && target.at ? distanceBetween(attackerAt, target.at) : undefined;
+  strikes = strikes.map((s) => fromHere(s, feet));
   const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
   const targetHas = new Set([...conditionsOf(view, target), ...(felled ? ['unconscious', 'prone'] : [])]);
   const attackerHas = new Set(attacker ? conditionsOf(view, attacker) : []);
@@ -548,7 +549,7 @@ function blowsInto(
       if (added.has(index) && through.dealt > 0) felt[felt.length - 1] += ` (${added.get(index)!.join(', ')})`;
       for (const note of through.notes) rulingNotes.add(note);
     }
-    if (hit && strike.smites && melee) smiteHit = { on: nowUp, id: target.id, ...(crit ? { crit: true as const } : {}) };
+    if (hit && strike.smites) smiteHit = { on: nowUp, id: target.id, ...(crit ? { crit: true as const } : {}) };
     if (hit && strike.pact) {
       pactHit = true;
       pactCrit ||= crit;
@@ -769,7 +770,7 @@ export function opportunitySwing(
     const monster = view.monsterById(c.monsterId);
     return monster ? opportunityStrike(monster) : [];
   }
-  const melee = strikesForCharacter(c).filter(isMelee);
+  const melee = strikesForCharacter(c).flatMap((s) => asMelee(s) ?? []);
   return melee.length ? [melee[0]] : [];
 }
 

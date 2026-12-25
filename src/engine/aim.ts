@@ -40,6 +40,19 @@ function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
 export const radiantHits = (ctx: BuildContext, line: Attack): boolean =>
   line.weapon.melee && (has(ctx, 'Improved Divine Smite') || has(ctx, 'Radiant Strikes'));
 
+/**
+ * §237: what a throw changes. 2014 words Rage, Reckless Attack and Divine Smite
+ * as melee attacks, and Sharpshooter as ranged ones, so a throw loses three and
+ * gains one. 2024 asks for Strength or a melee weapon, which a throw still is.
+ */
+export function thrownAim(ctx: BuildContext): Partial<Strike> {
+  if (ctx.build.ruleset === '2024') return {};
+  return {
+    strength: undefined, smites: undefined,
+    ...(feats(ctx)('sharpshooter') ? { farOk: true as const, pastCover: true as const } : {}),
+  };
+}
+
 /** What this character does with this weapon that somebody else would not. */
 export function weaponAim(ctx: BuildContext, line: Attack): Aim {
   const feat = feats(ctx);
@@ -81,6 +94,10 @@ export function spellAim(ctx: BuildContext): Aim {
 /** Whether it leaves the hand from this far away. A dagger in reach is a stab. */
 export const isShot = (strike: Strike, feet?: number): boolean =>
   !!strike.range?.ranged && !(strike.range.reach && (feet === undefined || feet <= strike.range.reach));
+
+/** §237: the strike as it is from here, thrown or held. */
+export const fromHere = (strike: Strike, feet?: number): Strike =>
+  strike.thrown && isShot(strike, feet) ? { ...strike, ...strike.thrown } : strike;
 
 /** Past its normal range, where the feats do not say otherwise. */
 export const isFar = (strike: Strike, feet: number): boolean => {

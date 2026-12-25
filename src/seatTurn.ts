@@ -20,7 +20,9 @@ export interface AttackOption {
   targets: string[];
   /** §233: the ones past its normal range, which are harder to hit. */
   far?: string[];
-  /** §233: a shot, with an enemy beside them. */
+  /** §237: the ones it has to be thrown at. */
+  thrown?: string[];
+  /** §233: a shot or a throw, with an enemy beside them. */
   crowded?: true;
 }
 
@@ -205,7 +207,7 @@ export const isActAsk = (v: unknown): v is ActAsk =>
   isObject(v) && isId(v.rosterId) && isId(v.id) && isId(v.turn) && isAct(v.act);
 
 const isAttack = (v: unknown): v is AttackOption =>
-  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets) && orNone(v.far, isIds) && orNone(v.crowded, (c) => c === true);
+  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets) && orNone(v.far, isIds) && orNone(v.thrown, isIds) && orNone(v.crowded, (c) => c === true);
 
 const isWay = (v: unknown): v is CastWay =>
   isObject(v) &&

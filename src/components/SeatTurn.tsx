@@ -29,6 +29,14 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
  * whoever the thing in hand can reach, and the list here names them, for a
  * thumb, a keyboard and a screen reader alike.
  */
+/** §237: what is worse about aiming this at them than at somebody in reach. */
+function howFar({ thrown, far, crowded }: AttackOption, id: string) {
+  const long = far?.includes(id);
+  const flung = thrown?.includes(id);
+  const said = [flung && 'thrown', long && 'long range', (long || (flung && crowded)) && 'disadvantage'].filter(Boolean);
+  return said.length ? <>{' '}<small>{said.join(', ')}</small></> : null;
+}
+
 export function SeatTurn({
   hand,
   told,
@@ -123,7 +131,7 @@ export function SeatTurn({
             : limit > 1
               ? `up to ${limit}${spell?.near ? `, the others within ${spell.near} feet of the first` : ''}. ${picks.length} chosen.`
               : item ? 'who drinks it?' : 'who at?'}
-          {(attack ?? spell)?.crowded && ' An enemy beside you puts it at disadvantage.'}
+          {(attack ?? spell)?.crowded && !attack?.thrown && ' An enemy beside you puts it at disadvantage.'}
         </p>
         {spell && spell.ways.length > 1 && (
           <select
@@ -165,7 +173,7 @@ export function SeatTurn({
                 onClick={() => hand.pick(id)}
               >
                 {names[id] ?? 'Somebody'}
-                {attack?.far?.includes(id) && <small>long range, disadvantage</small>}
+                {attack && howFar(attack, id)}
                 {each && times > 0 ? ` ×${times}` : ''}
               </button>
             );

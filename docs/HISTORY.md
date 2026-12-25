@@ -12471,3 +12471,32 @@ Gates: `tsc -b` and `oxlint` clean, 4,363 tests, build inside its limit with 23.
 first paint to spare, and `scratchpad/run236.mjs` on a phone and a desktop with no console
 errors. The battle screen's own file is 0.7 kB under its limit, so the next thing added to
 it has to move something out.
+
+## 237. Thrown weapons
+
+A character's dagger, handaxe, javelin, light hammer, spear and trident counted as melee
+weapons and nothing else, so a player could not aim one past five feet.
+
+**Distance decides.** In reach it is a stab. Past that it is thrown, with disadvantage
+beyond its normal range or with an enemy at your elbow, and the log says "Javelin, thrown".
+The player's list of targets says which ones it has to be thrown at, and which of those are
+harder. An opportunity attack is still the stab.
+
+**A throw is not quite the same blow.** A spear held in two hands loses the bigger die when
+it leaves them. In 2014, Rage's damage, Reckless Attack and Divine Smite are worded for
+melee attacks, so a throw gets none of them, and Sharpshooter does cover it. In 2024 they
+ask for Strength or a melee weapon, and a thrown axe has both. Improved Divine Smite's d8
+stays in either edition.
+
+**Thrown Weapon Fighting counted when nothing was thrown.** Its +2 was in the ordinary
+number for a dagger or an axe. Now the sheet's number is the stab, and a note beside it
+gives the throw. A character with that style will see their number go down by two.
+
+Not done. The weapon stays in the hand after the throw, so nobody has to fetch it or draw
+another. The DM can still click a target past the long range. The 2014 wording of Reckless
+Attack, Divine Smite and Sharpshooter is from memory. No second reviewer has looked at this
+section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,371 tests, build inside its limit with 22.4 kB of
+first paint to spare, and `scratchpad/run237.mjs` on a phone and a desktop with no console
+errors.

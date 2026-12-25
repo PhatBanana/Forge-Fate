@@ -18,7 +18,7 @@ import { defaultRng } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { clearLine, lineOfSight } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
-import { isFar, isShot } from './engine/aim';
+import { fromHere, isFar, isShot } from './engine/aim';
 import { maxReach } from './engine/strikes';
 import type { Strike } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
@@ -245,12 +245,14 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
       const off = line.hand === 'off';
       const offer = (id: string, label: string, strike: Strike, bonus: boolean): AttackOption => {
         const at = within(view, field, me, maxReach(strike)).filter((c) => mayTarget(view, field.visible, c));
-        const far = at.filter((c) => isFar(strike, distanceBetween(me.at!, c.at!))).map((c) => c.id);
+        const far = at.filter((c) => isFar(fromHere(strike, distanceBetween(me.at!, c.at!)), distanceBetween(me.at!, c.at!))).map((c) => c.id);
+        const thrown = strike.thrown ? at.filter((c) => isShot(strike, distanceBetween(me.at!, c.at!))).map((c) => c.id) : [];
         return {
           id, label, ...(bonus ? { bonus: true } : {}),
           targets: at.map((c) => c.id),
           ...(far.length ? { far } : {}),
-          ...(crowded && isShot(strike) && !strike.closeOk ? { crowded: true } : {}),
+          ...(thrown.length ? { thrown } : {}),
+          ...(crowded && (thrown.length || isShot(strike)) && !strike.closeOk ? { crowded: true } : {}),
         };
       };
       const attacks: AttackOption[] = [];

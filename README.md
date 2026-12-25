@@ -543,7 +543,8 @@ is written from the books, and the app says which is which.
   twice. What it will not do is judge a *description*: whether what you just
   narrated needed an action, or a bonus action, or nothing at all, is the
   table's call and stays one.
-- **Thrown ranges are shown, not enforced.**
+- **A thrown weapon stays in your hand.** The throw is rolled as one, with its range and
+  its disadvantage. Picking the javelin up again is the table's to track.
 
 **And three limits of scope.**
 

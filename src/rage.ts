@@ -1,6 +1,6 @@
 import { ARMOR_BY_ID } from './data/armor';
 import type { BuildContext } from './engine/character';
-import { radiantHits, weaponAim } from './engine/aim';
+import { radiantHits, thrownAim, weaponAim } from './engine/aim';
 import type { Attack } from './engine/attacks';
 import type { Defences } from './engine/defences';
 import { rageDamage } from './engine/rageDamage';
@@ -124,9 +124,9 @@ export function rageAfterTurn(ctx: BuildContext, play: PlayState): { play: PlayS
   return kept ? { play: { ...rest, rage }, ended: false } : { play: endRage(rest), ended: true };
 }
 
-/** What Rage adds to a hit with this. 2014 asks for a melee weapon as well. */
-const rageBonus = (ctx: BuildContext, play: PlayState, line: Attack): number =>
-  isRaging(ctx, play) && line.ability === 'str' && (line.weapon.melee || ctx.build.ruleset === '2024')
+/** What Rage adds to a hit with this. 2014 asks for a melee attack as well, which a throw is not. */
+const rageBonus = (ctx: BuildContext, play: PlayState, line: Attack, thrown = false): number =>
+  isRaging(ctx, play) && line.ability === 'str' && ((line.weapon.melee && !thrown) || ctx.build.ruleset === '2024')
     ? rageDamage(ctx.slices)
     : 0;
 
@@ -138,8 +138,17 @@ export function damageOf(ctx: BuildContext, play: PlayState, line: Attack): stri
 
 /** An attack line as a strike, as it would land right now. */
 export function strikeFor(ctx: BuildContext, play: PlayState, line: Attack): Strike {
-  const strike = { ...strikeOfLine(line), ...weaponAim(ctx, line), ...(line.ability === 'str' ? { strength: true as const } : {}) };
+  const strike: Strike = { ...strikeOfLine(line), ...weaponAim(ctx, line), ...(line.ability === 'str' ? { strength: true as const } : {}) };
   if (radiantHits(ctx, line)) strike.damage = [...strike.damage, { dice: '1d8', type: 'radiant' }];
+  if (line.thrown) {
+    const more = rageBonus(ctx, play, line, true);
+    const bonus = line.thrown.bonus + more;
+    strike.thrown = {
+      ...thrownAim(ctx),
+      label: `${strike.label}, thrown${more ? ` (Rage ${signed(more)})` : ''}`,
+      damage: [{ ...strike.damage[0], dice: `${line.thrown.dice}${bonus ? signed(bonus) : ''}` }, ...strike.damage.slice(1)],
+    };
+  }
   const extra = rageBonus(ctx, play, line);
   if (!extra) return strike;
   return {
