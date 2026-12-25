@@ -343,6 +343,8 @@ export interface EncounterState {
    * that one field is what makes darkvision matter.
    */
   ambientLight?: LightLevel;
+  /** §229: what is coming down here. See `weather.ts`. */
+  weather?: string;
   /** Fog of war: the map shows only what the party can see or has seen. */
   fog?: boolean;
   /** Squares the party has laid eyes on, by key - the fog's memory. On the

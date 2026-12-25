@@ -107,6 +107,16 @@ const change = (enc: EncounterState, label: string, to: Partial<MonsterCombatant
   combatants: enc.combatants.map((c) => (c === named(enc, label) ? { ...c, ...to } : c)),
 });
 
+describe('§229: weather', () => {
+  it('goes to every phone, and to each on a map of its own', () => {
+    const { board } = share(fight((enc) => ({ ...running(enc), apart: true, weather: 'rain' })));
+    const read = readBoard(JSON.parse(JSON.stringify(board)))!;
+    expect(read.weather).toBe('rain');
+    expect(ownBoard(read, 'c0').weather).toBe('rain');
+    expect(readBoard({ ...board, weather: { id: 'rain' } })!.weather).toBeUndefined();
+  });
+});
+
 describe('§227: drawings', () => {
   const ink = (id: string, from: string | null, ...squares: number[]) => ({
     id, from, by: 'x', tint: 0, line: squares.map((n) => n * 16 + 8),

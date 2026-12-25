@@ -264,7 +264,8 @@ models stay in TaleSpire, so the build is drawn with the pieces this app has.
 **In three dimensions.** Press **3D** and the map is a board: walls, light and
 shadows, a miniature for every class and monster, and a camera you can turn, tilt
 and bring down to the table. Players get it on their own devices too, phones
-included. It is drawn from the same map, so nothing has to be set up twice.
+included. It is drawn from the same map, so nothing has to be set up twice. The DM
+can add rain, snow, mist or falling ash.
 
 **Around the table.** Point at a square and everybody sees the ring. Anybody can
 draw on the map, on the plan or in 3D, and everybody who knows that ground sees

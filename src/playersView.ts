@@ -84,6 +84,8 @@ export interface PlayersBoard {
   turn?: SeatTurn | null;
   /** §173: what the last thing a player asked for came to, while that turn lasts. */
   told?: Told | null;
+  /** §229: what is coming down. */
+  weather?: string;
   /** §227: lines drawn on ground they know. */
   drawings?: Stroke[];
   /** §196: reactions somebody is being asked about on another's turn. */
@@ -453,6 +455,7 @@ export function playersView({
       sprung: (encounter.sprung ?? []).filter((key) => !known || known.has(key)),
       ...(ways.length && { ways }),
       ...(drawings?.length && { drawings }),
+      weather: encounter.weather,
       gloom: only(gloom, known),
       zones: (encounter.zones ?? []).flatMap((zone) =>
         zoneFor({ id: zone.id, label: zone.label, tint: zone.tint, origin: zone.at, squares: zoneSquares(zone) }, visible),
@@ -643,6 +646,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     sprung: listOf(raw.sprung, isText),
     ways: listOf(raw.ways, isSquare),
     drawings: readInk(raw.drawings),
+    ...(isText(raw.weather) && { weather: raw.weather }),
     gloom: Object.fromEntries(
       Object.entries(isObject(gloom) ? gloom : {}).filter(([, level]) =>
         ['dim', 'dark', 'magical-dark'].includes(level as string),

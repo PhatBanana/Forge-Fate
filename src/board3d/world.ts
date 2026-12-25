@@ -9,7 +9,7 @@ import type { Token } from '../components/DungeonMap';
 import type { Square } from '../encounter';
 import { INKS } from '../inkLines';
 import type { Point } from '../inkLines';
-import { FOV, eyeOf, facingOf, pickPost, pickSquare, squaresPerPixel, turnTowards } from '../engine/orbit';
+import { FOV, boundsOf, eyeOf, facingOf, pickPost, pickSquare, squaresPerPixel, turnTowards } from '../engine/orbit';
 import type { Orbit, Vec3 } from '../engine/orbit';
 import { keyOf } from '../terrain';
 import { openPicture } from '../mapArt';
@@ -26,6 +26,8 @@ import { dropLabel, fitLabel, label } from './labels';
 import type { LabelLine } from './labels';
 import { DiceTray } from './dice';
 import { clearStretch } from '../diceLanding';
+import { isWeather } from '../weather';
+import { BEAT, SKIES, Sky } from './weather';
 
 /**
  * §171: the 3D board itself: ground, light, miniatures and everything drawn
@@ -139,6 +141,9 @@ export class World {
   private pings = new Map<string, Pointing>();
   private minis = new Map<string, Mini>();
   private tray = new DiceTray();
+  /** §229: what is coming down, and when a frame of it was last drawn. */
+  private air = new Sky();
+  private drawn = { at: 0, busy: true };
   /** The last roll heard of, and the part of the board it was thrown on. */
   private rolled: { id?: string; on: ReturnType<typeof clearStretch> } = { on: null };
   private surfaces = new Map<string, MeshStandardMaterial>();
@@ -172,7 +177,7 @@ export class World {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(
       this.sky, this.fill, this.sun, this.sun.target, this.lamp, this.land, ...this.whole, ...this.curbs, this.marks,
-      this.ink, this.wet,
+      this.ink, this.wet, this.air.group,
     );
   }
 
@@ -190,6 +195,9 @@ export class World {
   look(orbit: Orbit) {
     this.orbit = orbit;
     const eye = eyeOf(orbit);
+    // A camera on the move is drawn at every chance, whatever the weather.
+    this.drawn.busy ||= this.camera.position.distanceTo(eye as Vector3) > 1e-4;
+    this.air.look(orbit, (this.high * this.renderer.getPixelRatio()) / (2 * Math.tan(FOV / 2)));
     this.camera.position.set(eye.x, eye.y, eye.z);
     this.camera.lookAt(orbit.x, 0, orbit.z);
     this.camera.updateMatrixWorld();
@@ -297,7 +305,14 @@ export class World {
       this.remade('gloom', props.gloom, JSON.stringify),
     ].includes(true);
     if (land) this.buildLand(props);
-    if (this.changed('theme', props.theme) || land) this.lightUp(props);
+    const lit = [this.changed('theme', props.theme), this.changed('weather', props.weather)].includes(true);
+    if (lit) this.air.set(isWeather(props.weather) ? props.weather : null, props.theme === 'dark');
+    if (lit || land) this.lightUp(props);
+    if (land) {
+      const { cells, floorAt } = this.ground!;
+      const floors = cells.map(floorAt).sort((a, b) => a - b);
+      this.air.over(boundsOf(cells), floors[floors.length >> 1] ?? 0);
+    }
     const { reach, zones, cursor, sight, intents, ruler, arc, note, noteAt } = props;
     const drawn = JSON.stringify([reach, zones, cursor, sight, intents, ruler, arc, note, noteAt]);
     if (this.changed('marks', drawn) || land) this.buildMarks(props);
@@ -575,16 +590,17 @@ export class World {
     }
   }
 
-  private lightUp({ dungeon, theme }: WorldProps) {
+  private lightUp({ dungeon, theme, weather }: WorldProps) {
+    const over = isWeather(weather) ? SKIES[weather] : null;
     const indoors = dungeon.rooms.length > 0;
     const night = theme === 'dark';
-    this.scene.background = new Color(night ? 0x0b0c13 : indoors ? 0x211c18 : 0x9fb4bf);
+    this.scene.background = new Color(night ? 0x0b0c13 : indoors ? 0x211c18 : (over?.sky ?? 0x9fb4bf));
     this.sky.color.set(night ? 0x93a6d6 : 0xfff3dc);
     this.sky.groundColor.set(night ? 0x262033 : 0x6d5d4a);
     this.sky.intensity = night ? 1 : 1.25;
     this.fill.intensity = night ? 0.25 : 0.35;
     this.sun.color.set(night ? 0xb9c9ff : 0xffe9c4);
-    this.sun.intensity = night ? 1.7 : 3;
+    this.sun.intensity = (night ? 1.7 : 3) * (over?.sun ?? 1);
     this.lamp.intensity = night ? 14 : 0;
 
     // The sun's shadow hugs the board, so a small room gets a sharp shadow
@@ -1058,14 +1074,25 @@ export class World {
         ring.material.opacity = 1 - t;
       });
     }
+    /*
+      §229: rain is always moving, and a phone that drew it at every chance
+      would be warm by the second round. When nothing else moves it gets half
+      the frames.
+    */
+    const falls = this.air.falling && !this.props?.still;
+    if (falls && !moving && !this.drawn.busy && now - this.drawn.at < BEAT) return true;
+    if (falls) this.air.tick(now);
     this.renderer.render(this.scene, this.camera);
-    return this.tray.frame(this.renderer, this.camera, now) || moving;
+    moving = this.tray.frame(this.renderer, this.camera, now) || moving;
+    this.drawn = { at: now, busy: moving };
+    return moving || falls;
   }
 
   destroy() {
     for (const id of [...this.minis.keys()]) this.dropMini(id);
     for (const id of [...this.pings.keys()]) this.dropPing(id);
     this.tray.destroy();
+    this.air.clear();
     for (const group of [this.land, ...this.whole, ...this.curbs, this.marks, this.ink, this.wet]) empty(group);
     this.words.forEach(dropLabel);
     for (const material of this.surfaces.values()) {

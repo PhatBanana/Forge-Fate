@@ -94,6 +94,8 @@ export interface MapCoreProps {
       bright. Under the fog: the fog is what the party knows, the gloom
       is what is there. */
   gloom?: Record<string, 'dim' | 'dark' | 'magical-dark'>;
+  /** §229: rain and the like, by its id in `weather.ts`. The 3D board draws it. */
+  weather?: string;
   onMove?: (id: string, to: Square) => void;
   /** Present while a terrain brush is selected; once per square entered. */
   onPaint?: (at: Square) => void;

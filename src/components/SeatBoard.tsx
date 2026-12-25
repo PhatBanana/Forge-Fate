@@ -374,6 +374,7 @@ export function SeatBoard({
     pings,
     dice: talk?.lastRoll,
     drawings,
+    weather: board.weather,
     pen: penDown ? { tint, draw: drawInk } : undefined,
     pointing: pointer.armed,
     onPoint: talk && pointer.point,

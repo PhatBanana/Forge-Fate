@@ -41,6 +41,7 @@ import type { Roster } from '../storage';
 import { activeEncounter, newId, updateEncounter, updatePlay } from '../storage';
 import type { Combatant } from '../encounter';
 import { addLight, removeLight, setAmbientLight, toggleLightOut } from '../encounterLights';
+import { WEATHERS } from '../weather';
 import {
   addCharacter,
   addMonster,
@@ -5899,6 +5900,7 @@ export function TableTab({
             pointing: pointer.armed,
             onPoint: talk && pointer.point,
             drawings,
+            weather: encounter.weather,
             pen: penDown ? { tint: 0, draw: drawInk } : undefined,
             onTokenOpen: (id: string) => popOut(id),
             camera,
@@ -6412,6 +6414,19 @@ export function TableTab({
             <option value="bright">Bright — daylight</option>
             <option value="dim">Dim — dusk, or a lit hall beyond the lamps</option>
             <option value="dark">Dark — an unlit dungeon</option>
+          </select>
+        </label>
+        <label className="field field-sm" style={{ margin: 0 }} title="Everybody sees it on the 3D board. It changes no rolls.">
+          <span>Weather, on the 3D board</span>
+          <select
+            aria-label="Weather"
+            value={encounter.weather ?? ''}
+            onChange={(e) => setEncounter({ ...encounter, weather: e.target.value || undefined })}
+          >
+            <option value="">None</option>
+            {WEATHERS.map(({ id, label }) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
           </select>
         </label>
       </div>
@@ -8024,7 +8039,7 @@ export function TableTab({
   );
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
-    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog and the camera', content: <>{scenesPanel}{fieldPanel}</> },
+    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}{fieldPanel}</> },
     { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <>{zonePanel}{savesPanel}{askPanel}</> },
     { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded

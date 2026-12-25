@@ -12270,3 +12270,24 @@ this, still wants a tablet or wider. No second reviewer has looked at this secti
 
 Gates: `tsc -b` and `oxlint` clean, 4,271 tests, build inside its limit with 0.3 kB of first paint to spare, and `scratchpad/run228.mjs`
 on a tablet and a desktop with no console errors.
+
+## 229. Weather on the 3D board
+
+Rain, snow, mist and falling ash. The DM picks one in the Field drawer, beside the light, and everybody who has the 3D board open sees it.
+
+**It belongs to the scene.** It is there when the DM comes back to that map and after a reload. A newly loaded dungeon starts dry.
+
+**Players are sent one word.** The drops are worked out on each device's own graphics card. They fall only over the ground that
+board already knows, so the weather gives away nothing about what is hidden. A word this copy of the app does not know draws nothing.
+
+**The board has to keep drawing while it falls.** The 3D board normally draws only when something changes. With weather on it draws about 30
+times a second, and with none it goes back to not drawing at all. For somebody who has asked their device for less motion the
+weather is there and holds still.
+
+Not done. It falls inside rooms as well as outside, because the map does not know what has a roof. It is not drawn on the plan. No
+rule reads it, so heavy rain hides nobody. There is no way to turn it off on one device, and what it does to a phone's battery has not been
+measured. The ground does not get wet or white. It does not start the rain sound, which is still its own choice. No second reviewer
+has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,278 tests, build inside its limit with 0.3 kB of first paint to spare, and `scratchpad/run229.mjs`
+on a phone and a desktop with no console errors.
