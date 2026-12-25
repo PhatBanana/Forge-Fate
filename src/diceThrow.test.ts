@@ -4,6 +4,9 @@ import type { Solid } from './diceShapes';
 import { diceOf, SHOWN, throwAt } from './diceThrow';
 
 const solids: Solid[] = [4, 6, 8, 10, 12, 20];
+const of = (sides: number, values: number[]) => ({
+  parts: [{ from: null, by: 'DM', what: '', total: 0, dice: values.map((value) => ({ sides, value })) }],
+});
 const die = (solid: Solid, face: number) => ({ solid, face, labels: [] });
 
 describe('§217: dice across the board', () => {
@@ -56,9 +59,9 @@ describe('§217: dice across the board', () => {
   });
 
   it('makes a hundred out of two dice and counts what it leaves out', () => {
-    const faces = (value: number) => diceOf({ sides: 100, values: [value] }).dice.map((d) => d.labels[d.face]);
+    const faces = (value: number) => diceOf(of(100, [value])).dice.map((d) => d.labels[d.face]);
     expect(faces(47)).toEqual(['40', '7']);
     expect(faces(100)).toEqual(['00', '0']);
-    expect(diceOf({ sides: 6, values: Array(20).fill(3) })).toMatchObject({ more: 12, dice: { length: 8 } });
+    expect(diceOf(of(6, Array(20).fill(3)))).toMatchObject({ more: 12, dice: { length: 8 } });
   });
 });

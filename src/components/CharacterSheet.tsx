@@ -1,3 +1,4 @@
+import { noteDice } from '../fightDice';
 import { agonizingBonus } from '../engine/agonizingBlast';
 import { LAND_RESISTANCE, land2024Of, landDruidLevel, landName } from '../data/landSpells';
 import { RestLandSelect } from './RestLandSelect';
@@ -374,14 +375,20 @@ export function CharacterSheet({
   /** A d20 roll under the current advantage setting: checks, saves, attacks. */
   // §183: advantage on whatever Strength is rolled for.
   const raging = isRaging(ctx, play);
-  const rollCheck = (kind: RollKind, label: string, modifier: number, up = false) =>
-    logRoll(play, kind, label, rollD20(modifier, up ? raised(mode) : mode, defaultRng));
+  const rollCheck = (kind: RollKind, label: string, modifier: number, up = false) => {
+    const d20 = rollD20(modifier, up ? raised(mode) : mode, defaultRng);
+    noteDice(undefined, label, d20);
+    logRoll(play, kind, label, d20);
+  };
 
   /** Damage, which is not a d20 and so is never rolled with advantage. */
   const rollDamageLine = (label: string, notation: string, crit: boolean) => {
     const parsed = parseNotation(notation);
     if (!parsed) return;
-    logRoll(play, 'damage', crit ? `${label} (critical)` : label, rollDamage(parsed, crit, defaultRng));
+    const said = crit ? `${label} (critical)` : label;
+    const rolled = rollDamage(parsed, crit, defaultRng);
+    noteDice(undefined, said, rolled);
+    logRoll(play, 'damage', said, rolled);
   };
 
   /**
@@ -394,6 +401,7 @@ export function CharacterSheet({
   const rollHitDie = (classId: ClassId, die: number, total: number, className: string) => {
     const face = rollDie(die, defaultRng);
     const healed = Math.max(0, face + ctx.mods.con);
+    noteDice(undefined, `${className} hit die`, { groups: [{ die, values: [face] }], total: healed });
     const conPart = ctx.mods.con ? ` ${signed(ctx.mods.con)}` : '';
     logRoll(
       heal(spendHitDie(play, classId, total), healed, max),
@@ -432,6 +440,7 @@ export function CharacterSheet({
     const parsed = parseNotation(heals);
     if (!parsed) return;
     const rolled = rollNotation(parsed, defaultRng);
+    noteDice(undefined, resolved.name, rolled);
     logRoll(heal(play, rolled.total, max), 'check', `${resolved.name}`, {
       total: rolled.total,
       working: `${rolled.working} healed`,
@@ -443,6 +452,7 @@ export function CharacterSheet({
     // Never with advantage: a death save has no ability behind it, so nothing
     // that grants advantage on a check or a save reaches it by default.
     const result = rollD20(0, 'normal', defaultRng);
+    noteDice(undefined, 'Death save', result);
     const outcome =
       result.natural === 20
         ? 'up with 1 hit point'

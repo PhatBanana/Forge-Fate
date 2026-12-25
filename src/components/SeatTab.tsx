@@ -10,6 +10,8 @@ import { SeatJournal } from './Journal';
 import type { ComponentProps } from 'react';
 import { PlanComposer } from './PlanComposer';
 import { ScreenSheet } from './ScreenSheet';
+import { noteDice, takeDice } from '../fightDice';
+import { NAME_LIMIT } from '../tableTalk';
 import { defaultRng, rollD20 } from '../engine/dice';
 import { isRaging } from '../rage';
 import { signed } from '../format';
@@ -295,7 +297,12 @@ export function SeatTab({
   const encounter = ownFight(board, activeEncounter(roster));
   const running = isRunning(encounter);
   /** §188: what was done, whether the control said so or it has to be read off. */
-  const mark = (next: PlayState, said = markOf(ctx, entry.play, next)) => said && onPlay(entry.id, said);
+  const mark = (next: PlayState, said = markOf(ctx, entry.play, next)) => {
+    showDice();
+    if (said) onPlay(entry.id, said);
+  };
+  /** §226: whatever was just rolled here, for the whole table to see. */
+  const showDice = () => talk?.showMine(name.slice(0, NAME_LIMIT), takeDice());
   const me = encounter.combatants.find(
     (c) => c.kind === 'character' && c.rosterId === entry.id,
   );
@@ -435,6 +442,7 @@ export function SeatTab({
           if (!option) return;
           const result = performRoll(option, option.kind === 'd20' ? rollMode : 'normal', defaultRng);
           setLastRoll({ label: option.label, ...result });
+          showDice();
           onRoll?.({
             rosterId: entry.id,
             label: option.label,
@@ -565,6 +573,8 @@ export function SeatTab({
                   defaultRng,
                 );
                 setRolled(roll.total);
+                noteDice(undefined, `${answer.name} save`, roll);
+                showDice();
                 onAnswer(entry.id, roll.total);
               }}
             >

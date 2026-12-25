@@ -1,4 +1,4 @@
-import { rollNotation } from './engine/dice';
+import { rollNotation, TABLE_DICE } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { MAP_SIZES } from './engine/dungeon';
 import { onMap } from './engine/storeys';
@@ -31,7 +31,7 @@ import type { Sealed } from './whisper';
 export const CHAT_LIMIT = 300;
 export const HISTORY_LIMIT = 100;
 export const PING_MS = 3000;
-export const DICE = [4, 6, 8, 10, 12, 20, 100] as const;
+export const DICE = TABLE_DICE;
 export const MAX_DICE = 20;
 export const MAX_MODIFIER = 99;
 /** A name as it is printed beside a ping or a line. */
@@ -49,6 +49,52 @@ export interface TableRoll {
   total: number;
   /** The DM's own, never sent. */
   secret?: true;
+}
+
+/** §226: one die as it lies on the table. */
+export interface ThrownDie {
+  sides: number;
+  value: number;
+  /** The d20 that advantage or disadvantage dropped. */
+  out?: true;
+}
+
+/** What one creature rolled for one thing. */
+export interface ThrowPart {
+  /** The roster entry whose it is; null is the DM. */
+  from: string | null;
+  by: string;
+  /** `Longsword to hit`, `2d6+3`. Never whom it was aimed at or what it had to beat. */
+  what: string;
+  dice: ThrownDie[];
+  total: number;
+  /** The DM's own, never sent. */
+  secret?: true;
+}
+
+/** Everything that hits the table at once. */
+export interface Throw {
+  id: string;
+  parts: ThrowPart[];
+  /** Said somewhere else already, so the card need not be read out. */
+  quiet?: true;
+}
+
+/** What a seat says it rolled for itself. The DM's device adds the name. */
+export type ShownRoll = Pick<ThrowPart, 'what' | 'dice' | 'total'>;
+
+export const MAX_PARTS = 12;
+export const MAX_THROWN = 60;
+const WHAT_LIMIT = 80;
+
+/** Cut to what the other end will take. */
+export const trimmed = <T extends ShownRoll>(parts: T[]): T[] =>
+  parts.slice(0, MAX_PARTS).map((p) => ({ ...p, what: p.what.slice(0, WHAT_LIMIT), dice: p.dice.slice(0, MAX_THROWN) }));
+
+/** What the players may see of it, or null when that is nothing. */
+export function openThrow(thrown: Throw): Throw | null {
+  const parts = thrown.parts.filter((p) => !p.secret);
+  return parts.length ? { id: thrown.id, parts } : null;
 }
 
 export interface ChatLine {
@@ -72,17 +118,19 @@ export type Talk =
   | { t: 'ask-ping'; from: string; at: Square }
   | { t: 'ask-chat'; from: string; text: string; whisper?: boolean }
   | { t: 'ask-roll'; from: string; count: number; sides: number; modifier: number }
+  | { t: 'ask-show'; from: string; id: string; parts: ShownRoll[] }
   // Host → seats.
   | { t: 'ping'; id: string; from: string | null; by: string; at: Square }
   | { t: 'line'; line: ChatLine }
   | { t: 'roll'; roll: TableRoll; at: number }
+  | { t: 'throw'; throw: Throw }
   | { t: 'table'; mood: Mood; lines: ChatLine[] }
   | { t: 'no'; to: string; why: string }
   // §181, both ways: the public half of this page's key, and a whisper.
   | { t: 'key'; from: string | null; key: string }
   | Sealed;
 
-export type TalkAsk = Extract<Talk, { t: 'ask-ping' | 'ask-chat' | 'ask-roll' }>;
+export type TalkAsk = Extract<Talk, { t: 'ask-ping' | 'ask-chat' | 'ask-roll' | 'ask-show' }>;
 
 export const isAsk = (talk: Talk): talk is TalkAsk => talk.t.startsWith('ask-');
 
@@ -113,6 +161,26 @@ const isRoll = (v: unknown): v is TableRoll =>
   // The total is worked out again rather than believed.
   v.total === (v.values as number[]).reduce((sum, face) => sum + face, v.modifier as number);
 
+const isThrown = (v: unknown): v is ThrownDie =>
+  isObject(v) && isDie(v.sides) && isInt(v.value, 1, v.sides) && (v.out === undefined || v.out === true);
+
+const isShown = (v: unknown): v is ShownRoll =>
+  isObject(v) &&
+  isText(v.what, WHAT_LIMIT) &&
+  Number.isInteger(v.total) &&
+  Array.isArray(v.dice) &&
+  v.dice.length >= 1 &&
+  v.dice.length <= MAX_THROWN &&
+  v.dice.every(isThrown);
+
+const areParts = (v: unknown, each: (part: unknown) => boolean): v is unknown[] =>
+  Array.isArray(v) && v.length >= 1 && v.length <= MAX_PARTS && v.every(each);
+
+const isThrow = (v: unknown): v is Throw =>
+  isObject(v) &&
+  isText(v.id, 64) &&
+  areParts(v.parts, (p) => isShown(p) && isFrom((p as ThrowPart).from) && isText((p as ThrowPart).by, NAME_LIMIT));
+
 const isLine = (v: unknown): v is ChatLine =>
   isObject(v) &&
   isText(v.id, 64) &&
@@ -137,6 +205,10 @@ export function isTalk(v: unknown): v is Talk {
         isDie(v.sides) &&
         isInt(v.modifier, -MAX_MODIFIER, MAX_MODIFIER)
       );
+    case 'ask-show':
+      return isText(v.from, 80) && isText(v.id, 64) && areParts(v.parts, isShown);
+    case 'throw':
+      return isThrow(v.throw);
     case 'ping':
       return isText(v.id, 64) && isFrom(v.from) && isText(v.by, NAME_LIMIT) && isSquare(v.at);
     case 'line':
@@ -201,7 +273,7 @@ export function makeLimiter(span = 10_000) {
 export type Limiter = ReturnType<typeof makeLimiter>;
 
 /** How many of each one sender may send in ten seconds, and the whole room. */
-const PER_SENDER = { 'ask-ping': 6, 'ask-chat': 8, 'ask-roll': 6 } as const;
+const PER_SENDER = { 'ask-ping': 6, 'ask-chat': 8, 'ask-roll': 6, 'ask-show': 10 } as const;
 const PER_ROOM = 40;
 
 export interface HostWorld {
@@ -228,6 +300,20 @@ export function makeRoll(
 /** `2d6+3` */
 export const rollName = (roll: TableRoll): string =>
   `${roll.values.length}d${roll.sides}${roll.modifier ? signed(roll.modifier) : ''}`;
+
+export const asThrow = (roll: TableRoll): Throw => ({
+  id: roll.id,
+  parts: [
+    {
+      from: roll.from,
+      by: roll.by,
+      what: rollName(roll),
+      dice: roll.values.map((value) => ({ sides: roll.sides, value })),
+      total: roll.total,
+      ...(roll.secret ? { secret: true as const } : {}),
+    },
+  ],
+});
 
 /** The line a roll leaves in the chat. */
 export function rollLine(roll: TableRoll, at: number): ChatLine {
@@ -283,6 +369,15 @@ export function hostAnswer(ask: TalkAsk, world: HostWorld): Talk | null {
         t: 'roll',
         roll: makeRoll({ from: ask.from, by }, ask, world.rng, world.id()),
         at: world.now,
+      };
+    case 'ask-show':
+      // Theirs to roll, as it is over `applySeatRoll`'s wire. The name is ours.
+      return {
+        t: 'throw',
+        throw: {
+          id: ask.id,
+          parts: ask.parts.map(({ what, dice, total }) => ({ from: ask.from, by, what: tidy(what) || 'dice', dice, total })),
+        },
       };
   }
 }

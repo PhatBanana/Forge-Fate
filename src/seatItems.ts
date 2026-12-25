@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import type { ItemOption } from './seatTurn';
 import type { Combatant } from './encounter';
 import { appendLog } from './encounter';
@@ -47,7 +48,9 @@ export function drink(
   const index = ctx.items.findIndex(({ item }) => item?.id === itemId);
   const item = ctx.items[index].item!;
   const parsed = item.use?.heals ? parseNotation(item.use.heals) : null;
-  const amount = parsed ? rollNotation(parsed, rng).total : 0;
+  const dice = parsed && rollNotation(parsed, rng);
+  if (dice) noteDice(me.id, item.name, dice);
+  const amount = dice?.total ?? 0;
   const name = combatantName(me, view.roster);
   const does = target.id === me.id ? `drinks ${item.name}` : `gives ${combatantName(target, view.roster)} ${item.name}`;
   // What the others do lasts, and the app has nowhere to keep it. Said, so that somebody does.

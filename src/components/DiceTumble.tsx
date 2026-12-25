@@ -3,7 +3,7 @@ import { cross, dot, facesOf, resting, spin, times, turn, unit } from '../diceSh
 import type { Vec } from '../diceShapes';
 import { diceOf, seed, TUMBLE_MS, underlined } from '../diceThrow';
 import type { Pictured } from '../diceThrow';
-import type { TableRoll } from '../tableTalk';
+import type { Throw } from '../tableTalk';
 
 const LIGHT = unit([-0.4, 0.55, 0.75]);
 const RADIUS = 30;
@@ -22,7 +22,7 @@ function Die({ die, t, thrown }: { die: Pictured; t: number; thrown: string }) {
   // A square has the most room for a number; a twentieth of a die the least.
   const size = die.solid === 6 ? 19 : die.solid === 20 ? 10 : die.solid === 4 ? 15 : 12;
   return (
-    <svg className="talk-die" viewBox="-34 -34 68 68" data-face={die.labels[die.face]} aria-hidden="true">
+    <svg className={`talk-die${die.secret ? ' is-secret' : ''}${die.out ? ' is-out' : ''}`} viewBox="-34 -34 68 68" data-face={die.labels[die.face]} aria-hidden="true">
       <g transform={`translate(0 ${-hop.toFixed(2)})`}>
         {faces.map((face, i) => {
           const normal = turn(m, face.normal);
@@ -63,7 +63,7 @@ function Die({ die, t, thrown }: { die: Pictured; t: number; thrown: string }) {
  * was drawn; the movement only delivers them. `still` is for those who asked
  * for no movement: the dice are simply there.
  */
-export function DiceTumble({ roll, still }: { roll: TableRoll; still: boolean }) {
+export function DiceTumble({ roll, still }: { roll: Throw; still: boolean }) {
   const [t, setT] = useState(still ? 1 : 0);
   useEffect(() => {
     if (still || typeof requestAnimationFrame === 'undefined') {
@@ -83,7 +83,7 @@ export function DiceTumble({ roll, still }: { roll: TableRoll; still: boolean })
 
   const { dice, more } = diceOf(roll);
   return (
-    <div className={`talk-dice${roll.secret ? ' is-secret' : ''}`} data-settled={t === 1}>
+    <div className="talk-dice" data-settled={t === 1}>
       {dice.map((die, i) => (
         <Die key={i} die={die} t={t} thrown={`${roll.id}:${i}`} />
       ))}

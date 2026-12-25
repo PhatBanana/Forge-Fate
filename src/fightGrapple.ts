@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, distanceBetween, placeCombatant } from './encounter';
 import { setHidden, toggleMonsterCondition, setConditionSource, setMonsterTurnSlot } from './monsterInstance';
 import type { Affliction, Combatant, EncounterState } from './encounter';
@@ -411,7 +412,9 @@ export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng
   const tired = exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c));
   const down = conditionsOf(view, c).includes('poisoned') || (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0);
   const mode: D20Mode = up === down ? 'normal' : up ? 'advantage' : 'disadvantage';
-  const { total } = rollD20(bonus - tired.d20Penalty, mode, rng);
+  const d20 = rollD20(bonus - tired.d20Penalty, mode, rng);
+  noteDice(c.id, `${athletics ? 'Athletics' : nimble ? 'Dexterity' : 'Strength'} check`, d20);
+  const { total } = d20;
   const { dc } = snare.save;
   const check = `${athletics ? 'Athletics' : nimble ? 'Dexterity' : 'Strength'} ${total} vs DC ${dc}${mode === 'normal' ? '' : ` (${mode})`}`;
   const updated = total >= dc
@@ -536,7 +539,9 @@ export function rollHide(
         monsterMod(view.monsterById(c.monsterId)?.scores.dex ?? 10))
       : (view.buildOf(c.rosterId)?.proficiencies.skills.find((s) => s.skill === 'stealth')
           ?.modifier ?? 0);
-  const roll = rollD20(bonus, raging?.up ? 'advantage' : 'normal', rng).total;
+  const d20 = rollD20(bonus, raging?.up ? 'advantage' : 'normal', rng);
+  noteDice(c.id, 'Stealth', d20);
+  const roll = d20.total;
   // §176: 2024 asks for a 15 before anybody's Perception comes into it.
   const fails = rulesetOf(view, c) === '2024' && roll < 15;
   let updated = updateEncounter(

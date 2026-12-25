@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, currentCombatant, isRunning, placeCombatant, turnKeyOf } from './encounter';
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -82,7 +83,9 @@ function conditionBite(
   const failed = save !== undefined && !save.pass;
   const notes: string[] = [];
   if (tentacles && (alreadyCaught || failed)) {
-    const rolled = rollNotation(parseNotation('3d6')!, rng).total;
+    const dice = rollNotation(parseNotation('3d6')!, rng);
+    noteDice(undefined, `${zone.label} damage`, dice);
+    const rolled = dice.total;
     const through = applyDefences(rolled, { type: 'bludgeoning', spell: true, magical: true }, defencesOf(live, c));
     const damage = through.dealt;
     notes.push(`takes ${damage} bludgeoning${through.notes.length ? ` (${through.notes.join('; ')})` : ''}`);

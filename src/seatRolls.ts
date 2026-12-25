@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { ABILITIES, ABILITY_NAMES } from './types';
 import type { Ability } from './types';
 import { saveBonusOf } from './engine/character';
@@ -88,9 +89,11 @@ export function performRoll(
 ): { total: number; detail: string; natural: 20 | 1 | null } {
   if (option.kind === 'd20') {
     const roll = rollD20(option.modifier, option.up ? raised(mode) : mode, rng);
+    noteDice(undefined, option.label, roll);
     return { total: roll.total, detail: roll.working, natural: roll.natural };
   }
   const roll = rollDamage(parseNotation(option.notation)!, option.crit, rng);
+  noteDice(undefined, option.label, roll);
   return { total: roll.total, detail: roll.working, natural: null };
 }
 

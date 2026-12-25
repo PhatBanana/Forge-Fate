@@ -1,6 +1,6 @@
 import { cross, facesOf, spin, times, turn } from './diceShapes';
 import type { Face, Matrix, Solid, Vec } from './diceShapes';
-import type { TableRoll } from './tableTalk';
+import type { Throw, ThrownDie } from './tableTalk';
 
 /**
  * §217: one roll as dice in the air. Shared by the card, which draws them flat
@@ -17,13 +17,16 @@ export interface Pictured {
   /** Which face was rolled. */
   face: number;
   labels: string[];
+  /** Rolled and not counted (§226). */
+  out?: true;
+  secret?: true;
 }
 
 const marks = (n: number, from: (i: number) => number | string) =>
   Array.from({ length: n }, (_, i) => String(from(i)));
 
 /** A d100 is thrown the way it is at a table: a tens die and a units die. */
-function pictured(sides: number, value: number): Pictured[] {
+function pictured({ sides, value }: ThrownDie): Pictured[] {
   if (sides === 100) {
     const past = value % 100;
     return [
@@ -35,8 +38,12 @@ function pictured(sides: number, value: number): Pictured[] {
 }
 
 /** The dice worth drawing, and how many were left out. */
-export function diceOf(roll: Pick<TableRoll, 'sides' | 'values'>): { dice: Pictured[]; more: number } {
-  const all = roll.values.flatMap((value) => pictured(roll.sides, value));
+export function diceOf({ parts }: Pick<Throw, 'parts'>): { dice: Pictured[]; more: number } {
+  const all = parts.flatMap(({ dice, secret }) =>
+    dice.flatMap((die) =>
+      pictured(die).map((one) => ({ ...one, ...(die.out ? { out: true as const } : {}), ...(secret ? { secret } : {}) })),
+    ),
+  );
   return { dice: all.slice(0, SHOWN), more: Math.max(0, all.length - SHOWN) };
 }
 

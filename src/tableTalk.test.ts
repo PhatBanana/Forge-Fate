@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CHAT_LIMIT,
   HISTORY_LIMIT,
+  MAX_PARTS,
+  MAX_THROWN,
   addLines,
   hostAnswer,
   isTalk,
@@ -9,9 +11,11 @@ import {
   makeLimiter,
   makeRoll,
   openLines,
+  openThrow,
   rollLine,
   showsLine,
   tidy,
+  trimmed,
 } from './tableTalk';
 import type { ChatLine, HostWorld, Talk } from './tableTalk';
 import { packSquares } from './squares';
@@ -245,5 +249,43 @@ describe('through the session', () => {
     host.say({ kind: 'talk', talk: { t: 'no', to: 'a', why: 'no' } });
     expect(atHost).toHaveBeenCalledWith(ask);
     expect(atSeat).toHaveBeenCalledWith({ t: 'no', to: 'a', why: 'no' });
+  });
+});
+
+describe('§226: dice from the fight', () => {
+  const part = { what: 'Longsword to hit', dice: [{ sides: 20, value: 4, out: true as const }, { sides: 20, value: 17 }], total: 22 };
+  const mine = { ...part, from: 'a', by: 'Wren' };
+
+  it('takes a throw off the wire only when it is one', () => {
+    const ask = (parts: unknown) => isTalk({ t: 'ask-show', from: 'a', id: 'x', parts });
+    expect(ask([part])).toBe(true);
+    expect(isTalk({ t: 'throw', throw: { id: 'x', parts: [mine, { ...mine, from: null }] } })).toBe(true);
+    for (const bad of [
+      [],
+      Array(MAX_PARTS + 1).fill(part),
+      [{ ...part, dice: [] }],
+      [{ ...part, dice: Array(MAX_THROWN + 1).fill({ sides: 6, value: 1 }) }],
+      [{ ...part, dice: [{ sides: 7, value: 1 }] }],
+      [{ ...part, dice: [{ sides: 6, value: 7 }] }],
+      [{ ...part, what: 'x'.repeat(81) }],
+      [{ ...part, total: '22' }],
+    ]) expect(ask(bad)).toBe(false);
+    expect(isTalk({ t: 'throw', throw: { id: 'x', parts: [part] } })).toBe(false);
+  });
+
+  it('keeps the DM’s own parts back, and says nothing when that is all', () => {
+    const secret = { ...mine, from: null, by: 'Ogre', secret: true as const };
+    expect(openThrow({ id: 'x', parts: [secret, mine] })).toEqual({ id: 'x', parts: [mine] });
+    expect(openThrow({ id: 'x', parts: [secret] })).toBeNull();
+  });
+
+  it('puts the name on a player’s roll itself', () => {
+    const answer = hostAnswer({ t: 'ask-show', from: 'a', id: 'x', parts: [{ ...part, by: 'The DM' } as never] }, world());
+    expect(answer).toEqual({ t: 'throw', throw: { id: 'x', parts: [mine] } });
+  });
+
+  it('cuts a long throw to what the other end takes', () => {
+    const long = trimmed(Array(20).fill({ ...part, what: 'x'.repeat(200), dice: Array(90).fill({ sides: 6, value: 1 }) }));
+    expect(isTalk({ t: 'ask-show', from: 'a', id: 'x', parts: long })).toBe(true);
   });
 });

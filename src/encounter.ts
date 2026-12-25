@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
 import type { Hampers, Tear } from './data/spellConditions';
 import type { Web } from './engine/webs';
@@ -787,7 +788,9 @@ export function rollMonsterInitiative(
       const monster = monsters.get(c.monsterId);
       const modifier = monster ? initiativeMod(monster) : 0;
       const mode = c.surprised && ruleset === '2024' ? 'disadvantage' : 'normal';
-      return { ...c, initiative: rollD20(modifier, mode, rng).total };
+      const d20 = rollD20(modifier, mode, rng);
+      noteDice(c.id, 'initiative', d20);
+      return { ...c, initiative: d20.total };
     }),
   };
 }

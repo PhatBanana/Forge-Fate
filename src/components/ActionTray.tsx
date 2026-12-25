@@ -1,3 +1,4 @@
+import { noteDice } from '../fightDice';
 import { useState } from 'react';
 import { signed } from '../format';
 import type { Build } from '../types';
@@ -215,24 +216,20 @@ export function CommandMenu({
     const turn = reckless || (ownTurn && canDeclareReckless(ctx, play))
       ? { ...next.turn, attacked: true as const, ...(reckless ? { reckless: 'active' as const } : {}) }
       : next.turn;
-    log(
-      { ...next, turn },
-      'attack',
-      `${line.weapon.name} to hit`,
-      rollD20(line.toHit, reckless && line.ability === 'str' ? 'advantage' : 'normal', defaultRng),
-    );
+    const label = `${line.weapon.name} to hit`;
+    const d20 = rollD20(line.toHit, reckless && line.ability === 'str' ? 'advantage' : 'normal', defaultRng);
+    noteDice(undefined, label, d20);
+    log({ ...next, turn }, 'attack', label, d20);
   };
 
   const damageFor = (i: number, crit: boolean) => {
     const line = ctx.attacks[i];
     const parsed = parseNotation(damageOf(ctx, play, line));
     if (!parsed) return;
-    log(
-      play,
-      'damage',
-      `${line.weapon.name} damage${crit ? ' (critical)' : ''}`,
-      rollDamage(parsed, crit, defaultRng),
-    );
+    const label = `${line.weapon.name} damage${crit ? ' (critical)' : ''}`;
+    const rolled = rollDamage(parsed, crit, defaultRng);
+    noteDice(undefined, label, rolled);
+    log(play, 'damage', label, rolled);
   };
 
   // ----------------------------------------------------------------- spells
@@ -371,6 +368,7 @@ export function CommandMenu({
     const parsed = heals ? parseNotation(heals) : null;
     if (parsed) {
       const rolled = rollNotation(parsed, defaultRng);
+      noteDice(undefined, resolved.name, rolled);
       setLastRoll(`${resolved.name}: ${rolled.total}`);
       onAct({
         build,

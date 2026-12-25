@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, distanceBetween } from './encounter';
 import type { Affliction, Combatant } from './encounter';
 import { setHidden, setMonsterTurnSlot } from './monsterInstance';
@@ -109,15 +110,18 @@ export function cutWeb(view: FightView, roster: Roster, c: Combatant, { web: a, 
   });
   const said = describeOdds(odds);
   const d20 = rollD20(strike.toHit - exhaustionEffect(exhaustionOf(view, c), ruleset).d20Penalty, odds.mode, rng);
+  noteDice(c.id, `${strike.label} to hit`, d20);
   const crit = d20.natural === 20;
   const hit = d20.natural !== 1 && (crit || d20.total >= web.ac);
   let dealt = 0;
   if (hit) {
-    for (const part of strike.damage) {
+    for (const [i, part] of strike.damage.entries()) {
       const parsed = parseNotation(part.dice);
       if (!parsed) continue;
+      const rolled = rollDamage(parsed, crit, rng);
+      noteDice(c.id, `${strike.label} damage`, rolled, i > 0);
       dealt += applyDefences(
-        Math.max(0, rollDamage(parsed, crit, rng).total),
+        Math.max(0, rolled.total),
         { type: part.type.toLowerCase(), magical: strike.magical, spell: strike.spell },
         web,
       ).dealt;

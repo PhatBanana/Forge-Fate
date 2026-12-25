@@ -12181,3 +12181,34 @@ has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,218 tests, build inside its limit, `scratchpad/run225.mjs` with no console errors, and
 `scratchpad/run223.mjs`, which still passes its 14 checks.
+
+## 226. The fight's dice, on the table
+
+Table dice have crossed the board since §217, but an attack was still a line in the log. Now attacks, damage, saves,
+concentration, death saves, morale, initiative and everything a player rolls from a sheet are thrown as dice too.
+
+**One change, one throw.** An attack is worked out a dozen calls deep, and all it returns is the fight as it now stands.
+Whoever rolls also notes the dice in `src/fightDice.ts`, and the one place that keeps a change picks the notes up. A roll
+nobody kept is forgotten before the next change. An attack that waits for a player's Shield throws its dice once, when the
+answer is in. Undo and redo throw nothing.
+
+**A monster's dice stay on the DM's screen.** They are grey-blue there and marked "in secret". `openThrow` drops them before
+anything is sent, so a phone gets the party's saves against a dragon's breath and nothing of the breath. The label on a
+throw is what was rolled, never whom it was aimed at or what it had to beat.
+
+**A player's own roll** shows at once on their screen, and the DM's device passes it to the others under the name it
+has for that seat.
+
+**Several rolls are a list.** The first eight dice tumble, and the card lists up to six rolls and counts the rest. The d20
+that advantage dropped lies there faded. On a wide screen the card sits at the left. In the middle it covered the
+dragon that had just breathed. Clicks go through it to the map.
+
+**A switch for one screen.** "Dice for attacks, saves and sheet rolls, on this screen" in the Table dice panel turns them off
+there and nowhere else. Dice rolled from that panel are still shown.
+
+Not done. Shoves, grapples and escapes give back totals only, so they throw no dice, and neither do recharge rolls. The dice to hit
+and the dice for damage land together. An old copy of the app at either end ignores these throws. No
+second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,233 tests, build inside its limit with 1.4 kB of first paint to spare, and `scratchpad/run226.mjs`
+on a phone and a desktop with no console errors.

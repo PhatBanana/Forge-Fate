@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, currentCombatant } from './encounter';
 import type { Affliction, Combatant } from './encounter';
 import { setConditionSource, toggleMonsterCondition } from './monsterInstance';
@@ -385,7 +386,9 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
 /** What it does to them now, on top of holding them. */
 function hurtBy(view: FightView, roster: Roster, a: Affliction, c: Combatant, { dice, type }: { dice: string; type: string }, rng: Rng, line = a.label): Roster {
   const parsed = parseNotation(dice);
-  const dealt = parsed ? rollNotation(parsed, rng).total : 0;
+  const rolled = parsed && rollNotation(parsed, rng);
+  if (rolled) noteDice(a.by, `${a.label} damage`, rolled);
+  const dealt = rolled?.total ?? 0;
   const through = applyDefences(
     dealt,
     { type: type.toLowerCase(), magical: a.save.spell, spell: a.save.spell },

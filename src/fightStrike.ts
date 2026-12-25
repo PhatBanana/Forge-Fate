@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, currentCombatant, isRunning, recordDamage, turnKeyOf } from './encounter';
 import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterReaction } from './monsterInstance';
 import type { Combatant, Square } from './encounter';
@@ -382,6 +383,7 @@ function blowsInto(
       odds.mode,
       rng,
     );
+    noteDice(attacker?.id, `${strike.label} to hit`, d20);
     // The face of the die that *counted*. This read `d20.rolls[d20.kept]` until
     // §165, but `kept` is a face and not a position: under advantage a dropped 1
     // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
@@ -449,6 +451,7 @@ function blowsInto(
       }
       const full = rollDamage({ ...parsed, modifier: parsed.modifier + add }, crit, rng);
       full.total = Math.max(0, full.total);
+      noteDice(attacker?.id, `${strike.label} damage`, full, index > 0);
       let rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
       if (answer?.less) {
         const whole = rolled.total;
@@ -482,7 +485,7 @@ function blowsInto(
       pactHit = true;
       pactCrit ||= crit;
       if (mayDrain) {
-        const { rolled, type, through } = drainInto(view, target, crit, rng);
+        const { rolled, type, through } = drainInto(view, target, crit, rng, attacker?.id);
         mayDrain = false;
         drained = true;
         dealt += through.dealt;

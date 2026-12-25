@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import type { Combatant } from './encounter';
 import { activeEncounter } from './storage';
 import type { Roster } from './storage';
@@ -54,6 +55,8 @@ export interface SaveOdds {
    * evading anything - and in 2024 not while incapacitated at all.
    */
   evasion: boolean;
+  /** Whose it is, so their dice can be shown (§226). */
+  who?: string;
 }
 
 const HELPLESS = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
@@ -124,6 +127,7 @@ export function saveOddsFor(
   const fails = physical && helpless !== undefined;
   const sheltered = ability === 'dex' ? COVER_AC[cover] : 0;
   return {
+    who: c.id,
     bonus:
       base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered,
     mode,
@@ -155,7 +159,9 @@ export function rollSave(odds: SaveOdds, ability: Ability, dc: number, rng: Rng)
   const why = odds.notes.length ? ` (${odds.notes.join('; ')})` : '';
   const name = `${ability.toUpperCase()} save`;
   if (odds.fails) return { total: null, pass: false, text: `${name} vs DC ${dc}${why}: FAIL` };
-  const total = rollD20(odds.bonus, odds.mode, rng).total;
+  const d20 = rollD20(odds.bonus, odds.mode, rng);
+  noteDice(odds.who, name, d20);
+  const { total } = d20;
   const pass = total >= dc;
   return { total, pass, text: `${name} ${total} vs DC ${dc}${why}: ${pass ? 'pass' : 'FAIL'}` };
 }
@@ -172,7 +178,9 @@ export function rollConcentration(
   const up = ctx && concentrationAdvantageOf(ctx);
   const odds = saveOddsFor({ ...view, roster }, roster, target, 'con', { spell: false, up });
   const dc = concentrationDc(damage);
-  const roll = rollD20(odds?.bonus ?? 0, odds?.mode ?? 'normal', rng).total;
+  const d20 = rollD20(odds?.bonus ?? 0, odds?.mode ?? 'normal', rng);
+  noteDice(target.id, 'CON save', d20);
+  const roll = d20.total;
   const held = roll >= dc;
   const why = odds?.notes.length ? ` (${odds.notes.join('; ')})` : '';
   return { held, text: `CON save ${roll} vs DC ${dc}${why} to hold ${spell}: ${held ? 'holds' : 'LOST'}.` };

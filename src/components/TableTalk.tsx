@@ -3,8 +3,8 @@ import type { FormEvent } from 'react';
 import { MOODS, moodName } from '../ambience';
 import { placeName } from '../engine/storeys';
 import type { Mood } from '../ambience';
-import { CHAT_LIMIT, DICE, MAX_DICE, MAX_MODIFIER, rollName, showsLine } from '../tableTalk';
-import type { ChatLine, TableRoll } from '../tableTalk';
+import { CHAT_LIMIT, DICE, MAX_DICE, MAX_MODIFIER, showsLine } from '../tableTalk';
+import type { ChatLine, Throw, ThrowPart } from '../tableTalk';
 import { clearStretch } from '../diceLanding';
 import { diceOf } from '../diceThrow';
 import { DiceTumble } from './DiceTumble';
@@ -14,6 +14,8 @@ import type { TableTalkHandle } from './useTableTalk';
 /** §181: what a whisper promises, and it keeps it or is not sent. */
 const SEALED = 'Only the two of you can read it. Others can tell that a whisper was sent.';
 const CARD_MS = 5000;
+/** More rolls than this in one throw and the card is a list. */
+const ROWS = 6;
 
 const whole = (text: string, least: number, most: number, otherwise: number) => {
   const n = Math.round(Number(text));
@@ -188,6 +190,10 @@ export function TableTalk({
             In secret — never sent to the players
           </label>
         )}
+        <label className="talk-row">
+          <input type="checkbox" checked={talk.fightDice} onChange={(e) => talk.setFightDice(e.target.checked)} />
+          Dice for attacks, saves and sheet rolls, on this screen
+        </label>
       </details>
 
       <details>
@@ -236,12 +242,20 @@ function boardThrows(): boolean {
   return !!board && !!clearStretch(board);
 }
 
-/** One roll, tumbling, and then its total. */
-function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; onClose: () => void }) {
+const told = ({ by, what, secret }: ThrowPart) => (
+  <>
+    <b>{by}</b> rolls {what}
+    {secret && <i> in secret</i>}
+  </>
+);
+
+/** One throw, tumbling, and then what it came to. */
+function RollCard({ roll, aloud, onClose }: { roll: Throw; aloud: boolean; onClose: () => void }) {
   const still = useReducedMotion();
   const [settled, setSettled] = useState(still);
   const [onBoard] = useState(boardThrows);
   const { more } = diceOf(roll);
+  const one = roll.parts.length === 1 ? roll.parts[0] : null;
   useEffect(() => {
     const land = setTimeout(() => setSettled(true), still ? 0 : 1200);
     const away = setTimeout(onClose, CARD_MS);
@@ -252,25 +266,34 @@ function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; o
   }, [still, onClose]);
 
   return (
-    <div className="talk-card">
-      <p>
-        <b>{roll.by}</b> rolls {rollName(roll)}
-        {roll.secret && <i> in secret</i>}
-      </p>
+    <div className={`talk-card${roll.quiet ? ' is-quiet' : ''}`}>
+      {one && <p>{told(one)}</p>}
       {!onBoard && <DiceTumble roll={roll} still={still} />}
       {onBoard && more > 0 && <p className="talk-more">and {more} more dice</p>}
       {/* An open log says it already. */}
-      <p className="talk-total" role={aloud ? 'status' : undefined}>
-        {settled && (
-          <>
-            <b>{roll.total}</b>
-            <span className="sr-only">
-              {' '}
-              rolled by {roll.by}: {roll.values.join(', ')}
-            </span>
-          </>
-        )}
-      </p>
+      {one ? (
+        <p className="talk-total" role={aloud ? 'status' : undefined}>
+          {settled && (
+            <>
+              <b>{one.total}</b>
+              <span className="sr-only">
+                {' '}
+                rolled by {one.by}: {one.dice.map((d) => d.value).join(', ')}
+              </span>
+            </>
+          )}
+        </p>
+      ) : (
+        <ul className="talk-rows">
+          {roll.parts.slice(0, ROWS).map((part, i) => (
+            <li key={i}>
+              <span>{told(part)}</span>
+              <b>{settled ? part.total : '…'}</b>
+            </li>
+          ))}
+          {roll.parts.length > ROWS && <li>and {roll.parts.length - ROWS} more rolls</li>}
+        </ul>
+      )}
       <button type="button" className="talk-close" aria-label="Put the dice away" onClick={onClose}>
         ×
       </button>
@@ -285,10 +308,10 @@ function RollCard({ roll, aloud, onClose }: { roll: TableRoll; aloud: boolean; o
 export function TalkOverlay({ talk }: { talk: TableTalkHandle }) {
   const { lastRoll: roll, notice, pings, dismissRoll } = talk;
   const ping = pings[pings.length - 1];
-  const shown = roll && (talk.side === 'dm' || !roll.secret) ? roll : null;
+  const shown = roll && (talk.side === 'dm' || !roll.parts.some((p) => p.secret)) ? roll : null;
   return (
     <div className="talk-over">
-      {shown && <RollCard key={shown.id} roll={shown} aloud={talk.side === 'dm' || talk.unread > 0} onClose={dismissRoll} />}
+      {shown && <RollCard key={shown.id} roll={shown} aloud={!roll?.quiet && (talk.side === 'dm' || talk.unread > 0)} onClose={dismissRoll} />}
       {notice && showsLine(notice, talk.side, talk.me) && (
         // In a seat an open log reads it out itself; this is the sighted copy.
         <p

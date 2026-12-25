@@ -212,6 +212,10 @@ import type { ReactContext } from '../fightReact';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
 import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll } from '../play';
+import { noteDice, signDice, takeDice } from '../fightDice';
+import type { Noted } from '../fightDice';
+import { NAME_LIMIT } from '../tableTalk';
+import type { ThrowPart } from '../tableTalk';
 import { defaultRng, expectedTotal, parseNotation, rollD20, taped } from '../engine/dice';
 import { CONDITIONS, CONDITIONS_BY_ID, conditionTextFor } from '../data/conditions';
 import { hitChance } from '../engine/dpr';
@@ -1008,8 +1012,18 @@ export function TableTab({
     reached for. See its header.
   */
   const [history, setHistory] = useState<History<Roster>>(emptyHistory);
+  /** §226: whose dice they were. Whatever is not a player's is the DM's own. */
+  const thrownBy = ({ who, what, dice, total }: Noted): ThrowPart => {
+    const c = encounter.combatants.find((x) => x.id === who);
+    const id = c?.kind === 'character' ? c.rosterId : who;
+    const entry = roster.entries.find((e) => e.id === id);
+    const by = (entry ? entry.build.name || 'Unnamed' : c ? combatantName(c, roster) : 'DM').slice(0, NAME_LIMIT);
+    return { from: entry?.id ?? null, by, what, dice, total, ...(entry ? {} : { secret: true as const }) };
+  };
   const commit = (next: Roster) => {
+    const dice = takeDice();
     if (next === roster) return;
+    if (dice.length) talk?.throwFight(dice.map(thrownBy));
     setHistory((current) => recordStep(current, roster));
     writeRoster(next);
   };
@@ -3630,6 +3644,7 @@ export function TableTab({
       const max = maxHpOf(began.rosterId);
       if (!resumed && now && hpNow(now.play, max) <= 0 && now.play.deathSaves.failures < 3) {
         const d20 = rollD20(0, 'normal', defaultRng);
+        noteDice(began.id, 'Death save', d20);
         const { natural } = d20;
         const roll = { total: d20.total, natural };
         const after = applyDeathSaveRoll(now.play, roll, max);
@@ -3681,6 +3696,7 @@ export function TableTab({
       if (hp && hp.now > 0 && hp.now <= Math.floor(hp.max / 2) && monster) {
         const bonus = saveBonusFor(began, 'wis') ?? 0;
         const roll = rollD20(bonus, 'normal', defaultRng);
+        noteDice(began.id, 'morale', roll);
         if (roll.total < 10) {
           updated = updateEncounter(
             updated,
@@ -4019,6 +4035,7 @@ export function TableTab({
       else if (lines.length && asked.length) setTold({ id: newId(), turn: turnKey(fight), lines, asked });
     } catch (stop) {
       if (!(stop instanceof Unanswered)) throw stop;
+      takeDice(); // §226: it is all done again, with the same dice.
       const { target, blow, choices } = stop;
       setPaused({
         run, rolls, answers, asked, turn: turnKey(fight), targetId: target.id,
@@ -4350,9 +4367,9 @@ export function TableTab({
     // on this one roll. The DM's checkbox in the order is what arms it.
     const mode =
       combatant.surprised && rulesetOf(combatant) === '2024' ? 'disadvantage' : 'normal';
-    setEncounter(
-      setInitiative(encounter, combatant.id, rollD20(mod, mode, defaultRng).total),
-    );
+    const d20 = rollD20(mod, mode, defaultRng);
+    noteDice(combatant.id, 'initiative', d20);
+    setEncounter(setInitiative(encounter, combatant.id, d20.total));
   };
 
   const selectedEntry =
@@ -7114,7 +7131,10 @@ export function TableTab({
       // answers "what can they do", no pip press first.
       standing
       ownTurn={isRunning(encounter) && selected.id === active?.id}
-      onPlayChange={(next) => onChange(updatePlay(roster, selectedEntry.id, next))}
+      onPlayChange={(next) => {
+        signDice(selectedEntry.id);
+        onChange(updatePlay(roster, selectedEntry.id, next));
+      }}
       onPopOut={() => popOut(selected.id)}
       onAim={(strikes) => {
         // §134: one tool in hand - aiming puts every other one down.
@@ -7200,6 +7220,7 @@ export function TableTab({
           updated = updateEncounter(updated, appendLog(encounter, `${nameOf(selected)} ${log}`));
         }
         if (play) updated = updatePlay(updated, selectedEntry.id, play);
+        signDice(selectedEntry.id);
         onChange(updated);
       }}
       onHide={() => rollHide(selected, true)}
@@ -7581,7 +7602,10 @@ export function TableTab({
                 <CharacterSheet
                   ctx={derived.get(entry.id)!.ctx}
                   play={entry.play}
-                  onPlayChange={(next) => onChange(updatePlay(roster, entry.id, next))}
+                  onPlayChange={(next) => {
+                    signDice(entry.id);
+                    onChange(updatePlay(roster, entry.id, next));
+                  }}
                   onBuildChange={(build) =>
                     onChange({
                       ...roster,

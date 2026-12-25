@@ -1,3 +1,4 @@
+import { noteDice } from '../fightDice';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import { signed } from '../format';
 import type { Ability } from '../types';
@@ -449,7 +450,9 @@ export function PlayCard({
               className="btn btn-sm"
               title="Roll a death save — a 20 brings them back with 1 hp, a 1 is two failures"
               onClick={() => {
-                const { total, rolls } = rollD20(0, 'normal', defaultRng);
+                const d20 = rollD20(0, 'normal', defaultRng);
+                noteDice(undefined, 'Death save', d20);
+                const { total, rolls } = d20;
                 const roll = { total, natural: rolls[0] === 20 ? 20 : rolls[0] === 1 ? 1 : null } as const;
                 onPlayChange(applyDeathSaveRoll(play, roll, max), { do: 'deathSave', ...roll });
               }}

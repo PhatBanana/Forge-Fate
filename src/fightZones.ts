@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { ENVIRONMENT, appendLog } from './encounter';
 import { damageMonster } from './monsterInstance';
 import type { EncounterState } from './encounter';
@@ -73,7 +74,9 @@ export function biteZone(
   if (!combatant) return roster;
   const parsed = parseNotation(effect.damage.dice);
   if (!parsed) return roster;
-  const rolled = rollNotation(parsed, rng).total;
+  const dice = rollNotation(parsed, rng);
+  noteDice(undefined, `${zone.label} damage`, dice);
+  const rolled = dice.total;
 
   // A fire elemental standing in a wall of fire is the case this fixes.
   const through = applyDefences(
@@ -132,7 +135,9 @@ export function healFromZone(
   // before and after of the whole turn would not see the healing in it.
   const curse = encNow.afflictions?.find((a) => a.on === c.id && a.noHeal);
   if (curse) return updateEncounter(roster, appendLog(encNow, `${combatantName(c, roster)} regains nothing — ${curse.label}.`));
-  const rolled = rollNotation(parsed, rng).total;
+  const back = rollNotation(parsed, rng);
+  noteDice(undefined, 'healing ground', back);
+  const rolled = back.total;
   const enc = appendLog(
     encNow,
     `${combatantName(c, roster)} ends their turn on healing ground — ${rolled} back.`,

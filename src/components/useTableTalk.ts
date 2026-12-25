@@ -4,11 +4,13 @@ import type { Ambience, Mood } from '../ambience';
 import { defaultRng } from '../engine/dice';
 import type { Square } from '../encounter';
 import type { PlayersBoard } from '../playersView';
+import { read, write } from '../persist';
 import { newId } from '../storage';
 import {
   NAME_LIMIT,
   PING_MS,
   addLines,
+  asThrow,
   hostAnswer,
   isAsk,
   knownSquare,
@@ -16,11 +18,13 @@ import {
   makeLimiter,
   makeRoll,
   openLines,
+  openThrow,
   rollLine,
   showsLine,
   tidy,
+  trimmed,
 } from '../tableTalk';
-import type { ChatLine, Talk, TableRoll } from '../tableTalk';
+import type { ChatLine, ShownRoll, Talk, TableRoll, Throw, ThrowPart } from '../tableTalk';
 import { makeSealer } from '../whisper';
 import type { Sealed } from '../whisper';
 import type { MapPing } from './mapContract';
@@ -30,12 +34,14 @@ const PATIENCE_MS = 5000;
 const NOTICE_MS = 4500;
 /** §181: sealed frames a DM's device will open in ten seconds. */
 const MOST_SEALED = 40;
+/** §226: whether this screen throws dice for attacks, saves and sheets. */
+const FIGHT_DICE = 'dnd-forge:fight-dice:v1';
 
 interface State {
   lines: ChatLine[];
   pings: MapPing[];
   mood: Mood;
-  lastRoll: TableRoll | null;
+  lastRoll: Throw | null;
   notice: ChatLine | null;
   note: string | null;
   unread: number;
@@ -139,10 +145,23 @@ export function useTableTalk(options: {
 
   const showRoll = useCallback(
     (roll: TableRoll, at: number) => {
-      commit(() => ({ lastRoll: roll }));
+      commit(() => ({ lastRoll: asThrow(roll) }));
       showLine(rollLine(roll, at));
     },
     [commit, showLine],
+  );
+
+  // §226: this device's own say. Off, the DM's still sends them to the rest.
+  const [fightDice, setFightDice] = useState(() => read(FIGHT_DICE) !== '0');
+  const wanted = useRef(fightDice);
+  wanted.current = fightDice;
+  /** What this seat threw itself: the DM's copy of it is no news. */
+  const threw = useRef<string[]>([]);
+  const showThrow = useCallback(
+    (thrown: Throw) => {
+      if (wanted.current) commit(() => ({ lastRoll: { ...thrown, quiet: true } }));
+    },
+    [commit],
   );
 
   const show = useCallback(
@@ -150,11 +169,13 @@ export function useTableTalk(options: {
       if (talk.t === 'ping') showPing({ id: talk.id, at: talk.at, by: talk.by });
       else if (talk.t === 'line') showLine(talk.line);
       else if (talk.t === 'roll') showRoll(talk.roll, talk.at);
-      else if (talk.t === 'table') {
+      else if (talk.t === 'throw') {
+        if (!threw.current.includes(talk.throw.id)) showThrow(talk.throw);
+      } else if (talk.t === 'table') {
         commit((now) => ({ mood: talk.mood, lines: addLines(now.lines, talk.lines) }));
       }
     },
-    [commit, showLine, showPing, showRoll],
+    [commit, showLine, showPing, showRoll, showThrow],
   );
 
   // ------------------------------------------------------------- §181: whispers
@@ -405,6 +426,41 @@ export function useTableTalk(options: {
     [ask, showRoll],
   );
 
+  /** §226: the dice of a change to the fight. A monster's stay on this screen. */
+  const throwFight = useCallback(
+    (parts: ThrowPart[]) => {
+      const { side, say } = world.current;
+      if (side !== 'dm' || !parts.length) return;
+      const thrown = { id: newId(), parts };
+      showThrow(thrown);
+      const open = openThrow(thrown);
+      if (open) say({ t: 'throw', throw: { ...open, parts: trimmed(open.parts) } });
+    },
+    [showThrow],
+  );
+
+  /** §226: a player's own roll: here at once, and on everybody else's screen. */
+  const showMine = useCallback(
+    (by: string, rolls: ShownRoll[]) => {
+      const { side, me, say } = world.current;
+      if (side !== 'seat' || !me || !rolls.length) return;
+      const parts = trimmed(rolls.map(({ what, dice, total }) => ({ what, dice, total })));
+      const id = newId();
+      threw.current = [...threw.current, id].slice(-20);
+      showThrow({ id, parts: parts.map((p) => ({ from: me, by, ...p })) });
+      say({ t: 'ask-show', from: me, id, parts });
+    },
+    [showThrow],
+  );
+
+  const chooseFightDice = useCallback(
+    (on: boolean) => {
+      setFightDice(on);
+      write(FIGHT_DICE, on ? '1' : '0');
+    },
+    [],
+  );
+
   const setMood = useCallback(
     (mood: Mood) => {
       if (world.current.side !== 'dm') return;
@@ -436,6 +492,10 @@ export function useTableTalk(options: {
     ping,
     chat,
     throwDice,
+    throwFight,
+    showMine,
+    fightDice,
+    setFightDice: chooseFightDice,
     setMood,
     setReading,
     dismissRoll,

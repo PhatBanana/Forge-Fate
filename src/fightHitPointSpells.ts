@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog } from './encounter';
 import type { Combatant } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -38,7 +39,9 @@ export function landHitPointSpell(
   targets: Combatant[], rng: Rng,
 ): Roster {
   const pool = 'dice' in rule;
-  let left = pool ? rollNotation(parseNotation(rule.dice)!, rng).total : 0;
+  const dice = pool ? rollNotation(parseNotation(rule.dice)!, rng) : null;
+  if (dice) noteDice(by.id, label, dice);
+  let left = dice?.total ?? 0;
   const opening = `${by.name} — ${label}${pool ? `: ${left} hit points` : ''}.`;
   // The roll for a pool is one total, even when some targets are immune.
   tell?.(opening);
@@ -95,7 +98,9 @@ export function landHitPointSpell(
         out = kill(seen, out, c);
         note('dies');
       } else if (rule.ruleset === '2024') {
-        const rolled = rollNotation(parseNotation('12d12')!, rng).total;
+        const twelves = rollNotation(parseNotation('12d12')!, rng);
+        noteDice(by.id, `${label} damage`, twelves);
+        const rolled = twelves.total;
         const through = applyDefences(rolled, { type: 'psychic', spell: true, magical: true }, defencesOf(seen, c));
         const takes = `takes ${through.dealt} psychic`;
         note(`${takes}${through.notes.length ? ` (${through.notes.join('; ')})` : ''}`, takes);

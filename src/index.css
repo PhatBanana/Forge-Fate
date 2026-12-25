@@ -10888,8 +10888,13 @@ body:has(.hud-aim-row) .btl-tail {
   margin: 4px 0;
 }
 
-.talk-dice.is-secret {
+.talk-die.is-secret {
   --die: #3f4f63;
+}
+
+/* The die advantage dropped: there, and plainly not the one that counts. */
+.talk-die.is-out {
+  opacity: 0.4;
 }
 
 .talk-die {
@@ -10914,6 +10919,38 @@ body:has(.hud-aim-row) .btl-tail {
   min-height: 1.4em;
   font-size: 30px;
   line-height: 1.4;
+}
+
+/* §226: it comes up by itself in the middle of a fight, so the board under it
+   can still be clicked. */
+.talk-card.is-quiet {
+  pointer-events: none;
+}
+
+.talk-card.is-quiet .talk-close {
+  pointer-events: auto;
+}
+
+/* Off the middle of the map, where the blow it was thrown for just landed. */
+@media (min-width: 900px) {
+  .talk-card.is-quiet {
+    align-self: flex-start;
+    width: 276px;
+    margin-left: 8px;
+  }
+}
+
+.talk-rows {
+  margin: 4px 28px 6px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.talk-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .talk-close {

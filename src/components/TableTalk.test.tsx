@@ -380,3 +380,50 @@ describe('pointing', () => {
     expect(mark.textContent).toBe('Odo');
   });
 });
+
+describe('§226: dice from the fight', () => {
+  afterEach(done);
+  const bite = { from: null, by: 'Goblin 1', what: 'Bite to hit', dice: [{ sides: 20, value: 12 }], total: 16, secret: true as const };
+  const slash = { from: 'a', by: 'Wren', what: 'Longsword to hit', dice: [{ sides: 20, value: 3, out: true as const }, { sides: 20, value: 18 }], total: 25 };
+
+  it('shows the DM a monster’s and never sends it', () => {
+    const { handles, sent, section, faces } = mountTable();
+    act(() => handles.dm.throwFight([bite]));
+    expect(section('dm').querySelector('.talk-card')!.textContent).toMatch(/Goblin 1 rolls Bite to hit in secret/);
+    expect(faces('dm')).toHaveLength(1);
+    expect(sent.dm).toEqual([]);
+    act(() => handles.dm.throwFight([bite, slash]));
+    expect(JSON.stringify(sent.dm)).not.toMatch(/Goblin|Bite/);
+    expect(section('dm').querySelectorAll('.talk-rows li')).toHaveLength(2);
+    expect(section('seat').querySelector('.talk-card')!.textContent).toMatch(/Wren rolls Longsword to hit/);
+    expect(section('seat').querySelectorAll('.talk-die.is-out')).toHaveLength(1);
+  });
+
+  it('shows a player’s own roll on both screens, and once on theirs', () => {
+    const { handles, sent, section } = mountTable();
+    act(() => handles.seat.showMine('Wren', [slash]));
+    expect(sent.seat).toMatchObject([{ t: 'ask-show', from: 'a' }]);
+    expect(sent.dm).toMatchObject([{ t: 'throw' }]);
+    expect(section('dm').querySelector('.talk-card')!.textContent).toMatch(/Wren rolls Longsword/);
+    act(() => handles.seat.dismissRoll());
+    act(() => handles.seat.receive(sent.dm[0]));
+    expect(section('seat').querySelector('.talk-card')).toBeNull();
+  });
+
+  it('can be turned off on one screen, and stays off', () => {
+    const { handles, section, sent } = mountTable();
+    act(() => handles.dm.setFightDice(false));
+    act(() => handles.dm.throwFight([slash]));
+    expect(section('dm').querySelector('.talk-card')).toBeNull();
+    expect(section('seat').querySelector('.talk-card')).not.toBeNull();
+    expect(sent.dm).toHaveLength(1);
+    cleanup();
+    expect(mountTable().handles.dm.fightDice).toBe(false);
+  });
+
+  it('counts what a long list leaves out', () => {
+    const { handles, section } = mountTable();
+    act(() => handles.dm.throwFight(Array(9).fill(bite)));
+    expect(section('dm').querySelector('.talk-rows')!.textContent).toMatch(/and 3 more rolls/);
+  });
+});

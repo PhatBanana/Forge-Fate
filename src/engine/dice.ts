@@ -47,6 +47,9 @@ export function taped<T>(rolls: number[], run: () => T): T {
   }
 }
 
+/** The dice there are to throw. A d3 is a number, not a picture. */
+export const TABLE_DICE = [4, 6, 8, 10, 12, 20, 100] as const;
+
 /** One face, one die. */
 export function rollDie(die: number, rng: Rng): number {
   return Math.floor(rng() * die) + 1;

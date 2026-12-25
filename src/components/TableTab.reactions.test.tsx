@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { TableTab } from './TableTab';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, turnKeyOf } from '../encounter';
+import type { TableTalkHandle } from './useTableTalk';
+import type { ThrowPart } from '../tableTalk';
 import type { EncounterState } from '../encounter';
 import { activeEncounter, updateEncounter, updatePlay } from '../storage';
 import type { Roster } from '../storage';
@@ -49,6 +51,7 @@ async function table(initial: Roster, { seated = ['c0'], watched = true, up = 'm
   const onPlayersView = (next: PlayersView | null) => {
     view = next;
   };
+  const throwFight = vi.fn<(parts: ThrowPart[]) => void>();
   let redraw = () => {}; // the fog is first explored as it mounts
   const draw = () => (
     <TableTab
@@ -59,6 +62,7 @@ async function table(initial: Roster, { seated = ['c0'], watched = true, up = 'm
       }}
       bestiary={[]}
       ruleset="2014"
+      talk={{ lines: [], pings: [], lastRoll: null, sound: {}, throwFight } as unknown as TableTalkHandle}
       seats={seats}
       onPlayersView={watched ? onPlayersView : undefined}
       steps={steps}
@@ -79,6 +83,7 @@ async function table(initial: Roster, { seated = ['c0'], watched = true, up = 'm
   return {
     enc,
     goblin,
+    throwFight,
     view: () => view,
     asks: () => view?.board.asks ?? [],
     play: (i: number) => roster.entries[i].play,
@@ -315,6 +320,25 @@ describe('§204: a hit that waits for an answer', () => {
     expect(t.play(0).turn.reaction).toBe(false);
     expect(t.play(0).slotsSpent[0] ?? 0).toBe(0);
     expect(t.log()).not.toMatch(/Bite/);
+  });
+
+  it('§226: throws its dice once, with the answer, and not again on an undo', async () => {
+    const t = await table(bitten());
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await runIt();
+    expect(prompt()).toBeTruthy();
+    expect(t.throwFight).not.toHaveBeenCalled();
+    press('Take it');
+    await vi.waitFor(() => expect(t.throwFight).toHaveBeenCalledTimes(1));
+    const [parts] = t.throwFight.mock.calls[0];
+    expect(parts).toMatchObject([
+      { from: null, secret: true, by: expect.stringMatching(/^Wolf/), what: 'Bite to hit', dice: [{ sides: 20, value: 11 }], total: 15 },
+      { from: null, secret: true, what: 'Bite damage' },
+      { from: 'c0', what: 'STR save', dice: [{ sides: 20, value: 11 }] },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.log()).not.toMatch(/Bite/);
+    expect(t.throwFight).toHaveBeenCalledTimes(1);
   });
 
   it('shows the phones no walk that has not been walked yet', async () => {

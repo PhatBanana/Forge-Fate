@@ -8,7 +8,7 @@ import type { Face, Solid, Vec } from '../diceShapes';
 import { diceOf, throwAt, TUMBLE_MS, underlined } from '../diceThrow';
 import type { Pictured } from '../diceThrow';
 import { DOWN } from '../diceLanding';
-import type { TableRoll } from '../tableTalk';
+import type { Throw } from '../tableTalk';
 
 /**
  * §217: the table's dice, thrown across the 3D board.
@@ -139,7 +139,7 @@ export class DiceTray {
     this.scene.add(new HemisphereLight(0xffffff, 0x6d5d4a, 1.5), key);
   }
 
-  place(roll: TableRoll | null | undefined, now: number, still: boolean, stance: () => Stance) {
+  place(roll: Throw | null | undefined, now: number, still: boolean, stance: () => Stance) {
     if (roll?.id === this.thrown?.id) return;
     this.clear();
     if (!roll) return;
@@ -154,7 +154,7 @@ export class DiceTray {
     root.scale.setScalar(view * SIZE);
     this.shade ??= softShadow();
     const dice = diceOf(roll).dice.map((die) => {
-      const mesh = new Mesh(this.solid(die.solid), this.skin(die, !!roll.secret));
+      const mesh = new Mesh(this.solid(die.solid), this.skin(die));
       mesh.matrixAutoUpdate = false;
       const shadow = new Mesh(
         this.ground,
@@ -195,9 +195,10 @@ export class DiceTray {
     return made;
   }
 
-  private skin(die: Pictured, secret: boolean): MeshStandardMaterial {
-    const name = `${die.solid}/${die.labels[0]}/${secret}`;
-    const made = this.skins.get(name) ?? skin(die, secret ? '#3f4f63' : '#9b2f27');
+  private skin(die: Pictured): MeshStandardMaterial {
+    const colour = die.out ? '#77736b' : die.secret ? '#3f4f63' : '#9b2f27';
+    const name = `${die.solid}/${die.labels[0]}/${colour}`;
+    const made = this.skins.get(name) ?? skin(die, colour);
     this.skins.set(name, made);
     return made;
   }

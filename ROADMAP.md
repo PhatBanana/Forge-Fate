@@ -28,9 +28,6 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **Fight rolls as dice.** Table dice are thrown across the 3D board (§217).
-  Attacks, saves and a player's own sheet rolls are still only words. A monster's
-  dice must stay on the DM's screen. **S**
 - `[ ]` **Drawing on the map**, by the DM and by players. **S**
 - `[ ]` **Random tables**, rolled from the DM's screen. **S**
 - `[ ]` **Weather on the 3D board.** **S**

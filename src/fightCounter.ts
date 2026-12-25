@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog } from './encounter';
 import type { Combatant } from './encounter';
 import { distanceBetween } from './encounter';
@@ -188,7 +189,9 @@ export function counters(
     }
     let stopped = true;
     if (edition === '2014' && level > way.slotLevel) {
-      const check = rollD20(way.mod, 'normal', rng).total;
+      const d20 = rollD20(way.mod, 'normal', rng);
+      noteDice(c.id, `${way.spell.name} check`, d20);
+      const check = d20.total;
       stopped = check >= 10 + level;
       heard(
         `${name} — ability check ${check} vs DC ${10 + level}: ${stopped ? 'pass' : 'FAIL'}.`,

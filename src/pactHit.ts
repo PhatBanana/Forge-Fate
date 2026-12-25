@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog, turnKeyOf } from './encounter';
 import type { Combatant, EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -37,8 +38,11 @@ export function drainInto(
   target: Combatant,
   crit: boolean,
   rng: Rng,
+  by?: string,
 ): { rolled: number; type: string; through: DamageOutcome } {
-  const rolled = rollDamage({ terms: [{ count: 1, die: 6 }], modifier: 0 }, crit, rng).total;
+  const dice = rollDamage({ terms: [{ count: 1, die: 6 }], modifier: 0 }, crit, rng);
+  noteDice(by, 'Lifedrinker damage', dice);
+  const rolled = dice.total;
   const ways = DRAINS.map((type) => ({
     rolled,
     type,
@@ -107,7 +111,9 @@ export function doPact(
 
   if (id === 'drain') {
     const pool = dieLeft(ctx, play);
-    const back = Math.max(1, rollDie(pool.die, rng) + ctx.mods.con);
+    const face = rollDie(pool.die, rng);
+    const back = Math.max(1, face + ctx.mods.con);
+    noteDice(me.id, 'a Hit Die', { groups: [{ die: pool.die, values: [face] }], total: back });
     const line = `${name} — Lifedrinker, a Hit Die spent: ${back} hit points back.`;
     const paid = spendHitDie(play, pool.classId, pool.total);
     const next = heal({ ...paid, turn: { ...paid.turn, fed: now } }, back, ctx.hp.total);
@@ -115,7 +121,9 @@ export function doPact(
   }
 
   const pact = sheetOf(ctx, play).pact!;
-  const rolled = rollDamage({ terms: [{ count: 1 + pact.level, die: 8 }], modifier: 0 }, !!hit.crit, rng).total;
+  const dice = rollDamage({ terms: [{ count: 1 + pact.level, die: 8 }], modifier: 0 }, !!hit.crit, rng);
+  noteDice(me.id, 'Eldritch Smite damage', dice);
+  const rolled = dice.total;
   const { dealt, notes } = applyDefences(rolled, { type: 'force', magical: true }, defencesOf(view, target!));
   const paid = spendPact(play, pact.total);
   let roster = updatePlay(view.roster, me.rosterId, { ...paid, turn: { ...paid.turn, smote: now } });

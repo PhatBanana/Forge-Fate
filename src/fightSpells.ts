@@ -1,3 +1,4 @@
+import { noteDice } from './fightDice';
 import { appendLog } from './encounter';
 import { damageMonster } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -138,10 +139,13 @@ export function halved(amounts: number[]): number[] {
   });
 }
 
-const rollAll = (rolls: SpellRoll[], rng: Rng) =>
-  rolls.flatMap((roll) => {
+const rollAll = (rolls: SpellRoll[], rng: Rng, by: string, label: string) =>
+  rolls.flatMap((roll, i) => {
     const parsed = parseNotation(roll.dice);
-    return parsed ? [{ type: roll.type, amount: Math.max(0, rollNotation(parsed, rng).total) }] : [];
+    if (!parsed) return [];
+    const dice = rollNotation(parsed, rng);
+    noteDice(by, `${label} damage`, dice, i > 0);
+    return [{ type: roll.type, amount: Math.max(0, dice.total) }];
   });
 
 const concentrates = (roster: Roster, c: Combatant) =>
@@ -179,7 +183,9 @@ export function arrive(
   if (effect.kind === 'heal') {
     const parsed = parseNotation(effect.dice);
     if (!parsed) return roster;
-    const amount = Math.max(0, rollNotation(parsed, rng).total);
+    const dice = rollNotation(parsed, rng);
+    noteDice(by.id, `${label} healing`, dice);
+    const amount = Math.max(0, dice.total);
     const names = targets.map((c) => combatantName(c, roster)).join(', ');
     const line = `${by.name} — ${label}: ${amount} back to ${names}.`;
     tell?.(line);
@@ -196,7 +202,7 @@ export function arrive(
     return out;
   }
 
-  const rolled = rollAll(effect.rolls, rng);
+  const rolled = rollAll(effect.rolls, rng, by.id, label);
   const hold = effect.kind === 'save' ? effect.inflicts : undefined;
   // One held spell at a time: casting it afresh lets go of the last ones.
   let out = hold?.concentration ? releaseHeldBy(view, roster, by.id) : roster;
