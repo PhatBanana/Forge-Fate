@@ -5,6 +5,7 @@ import type { RollRecord } from './engine/dice';
 import type { ShortRestReturn } from './engine/resources';
 import type { Build, ClassId, CustomResource } from './types';
 import { INCAPACITATING } from './data/conditions';
+import type { HeldSpell } from './encounter';
 
 /**
  * What changes during a session rather than between them.
@@ -205,6 +206,8 @@ export interface PlayState {
   rolls: RollRecord[];
   /** What is left of this turn. See `TurnState`. */
   turn: TurnState;
+  /** §245: not on the turn, since it is the next one that finishes it. */
+  held?: HeldSpell;
   /**
    * Where each user-defined counter stands, by its id. Stored as the value on
    * screen rather than as an amount spent, because these run both ways - a

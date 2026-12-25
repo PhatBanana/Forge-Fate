@@ -38,7 +38,6 @@ Also absent, and not planned until somebody asks: hex maps, a turn timer, and vo
 The fight runs the core rules. These are the ones it still leaves to the people
 playing. The section named in each says why it was left.
 
-- `[ ]` **A 2014 Slow delaying a spell** to the next turn on a d20 of 11 or more. **S**. §240.
 - `[ ]` **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
   ground, a save against one creature, a burst for a bonus action, and a breath or a
   spell in place of one attack of a Multiattack. The same goes for a roper's tendrils. Its

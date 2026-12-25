@@ -248,7 +248,7 @@ export function SeatTurn({
     return (
       <button key={`${one.id}${one.bonus ?? ''}`} className="btn" disabled={busy || nobody} onClick={take}>
         {one.label}
-        <small>{[note, one.bonus && 'bonus action', 'crowded' in one && one.crowded && 'enemy beside you', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
+        <small>{[note, 'finish' in one && one.finish && 'finish it', one.bonus && 'bonus action', 'crowded' in one && one.crowded && 'enemy beside you', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
       </button>
     );
   };
@@ -303,6 +303,11 @@ export function SeatTurn({
           )}
         </div>
       )}
+      {turn.spells.filter((s) => s.finish).map((s) => (
+        <p key={s.id} className="hint">
+          {s.label} is only half cast. Finish it with your action this turn, at no further cost, or it is lost.
+        </p>
+      ))}
       {[...new Set(turn.blocked?.map((b) => b.why))].map((why) => (
         <p key={why} className="hint">
           {turn.blocked!.filter((b) => b.why === why).map((b) => b.label).join(', ')}: {why}.

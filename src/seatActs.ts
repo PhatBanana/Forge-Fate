@@ -21,7 +21,7 @@ import { spellReach } from './engine/spellEffects';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { maxReach } from './engine/strikes';
 import type { Strike } from './engine/strikes';
-import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
+import { blocksOn, castingOf, isFinishing, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import { choicesOf, withChoice } from './spellChoice';
 import type { SpellChoice } from './spellChoice';
 import { counters } from './fightCounter';
@@ -157,7 +157,7 @@ function spellOption(
     hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
     if (casting.guardians) guardians = true;
-    return [{ slot: pay?.kind === 'pact' ? 'pact' : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
+    return [{ slot: pay?.kind === 'pact' ? 'pact' : pay?.kind === 'held' ? 0 : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
   });
   if (!ways.length) return unaimed ? 'unaimed' : null;
   const mends = kind === 'heal';
@@ -169,6 +169,7 @@ function spellOption(
     label: spell.name,
     level: spell.level,
     ...(spell.castingTime === 'bonus' ? { bonus: true } : {}),
+    ...(isFinishing(play, spell) ? { finish: true } : {}),
     ...(mends ? { mends: true } : {}),
     ...(kind === 'strikes' || kind === 'sure' ? { each: true } : {}),
     // "Each you choose" is as many as there are.
@@ -438,7 +439,9 @@ function castInto(
   tell: (line: string) => void,
 ): { roster: Roster; stopped?: true } {
   const paid = payInto(view, { ctx, entry, who: combatantName(me, view.roster) }, spell, way, rng);
-  const { roster, stopped } = counters(now(view, paid), paid, { caster: me, spell, level: way.slot === 0 ? 0 : way.level }, field, rng, tell);
+  const { roster, stopped } = counters(now(view, paid), paid, {
+    caster: me, spell, level: spell.level === 0 ? 0 : way.level, finishing: isFinishing(entry.play, spell),
+  }, field, rng, tell);
   if (!stopped) return { roster };
   const playIn = (r: Roster) => r.entries.find((e) => e.id === entry.id)!.play;
   return { roster: updatePlay(roster, entry.id, wastedCast(entry.play, playIn(paid), spell, stopped === '2024', playIn(roster))), stopped: true };

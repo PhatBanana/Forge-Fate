@@ -30,7 +30,7 @@ export interface AttackOption {
 
 /** One slot a spell may be cast with. */
 export interface CastWay {
-  /** 0 for a cantrip, which takes none. */
+  /** 0 for a cantrip, which takes none, and for one that is only being finished. */
   slot: number | 'pact';
   level: number;
   /** How many creatures it is pointed at - or rays loosed, or darts. */
@@ -65,6 +65,8 @@ export interface SpellOption {
   choices?: { id: string; label: string }[];
   /** §233: as for an attack. */
   crowded?: true;
+  /** §245: put off by a Slow, and lost unless it is finished this turn. */
+  finish?: true;
 }
 
 /** §180: something in the pack that is drunk. */
@@ -251,6 +253,7 @@ const isSpell = (v: unknown): v is SpellOption =>
   v.ways.length > 0 &&
   v.ways.every(isWay) &&
   isIds(v.targets) &&
+  orNone(v.finish, (f) => f === true) &&
   orNone(v.area, isGround) &&
   orNone(v.near, Number.isFinite) &&
   orNone(v.guardians, (g) => g === true) &&

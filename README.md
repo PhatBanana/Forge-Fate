@@ -311,6 +311,9 @@ before the swing to trip, poison, daze, blind or knock out, or to slip away. A R
 a reckoning and a Harrier names a quarry from the turn bar, and the first hit on that creature
 each turn carries the die. An Adept is offered Psionic Strike after a hit.
 
+**A spell held up.** A caster under a 2014 Slow rolls a d20 for a spell of 1 action. On 11 or
+more they have to finish it with their next turn's action, or it is lost.
+
 **Weapon masteries.** A 2024 character's mastered weapons do what they say. Graze, Sap,
 Slow and Vex happen with the swing. Push, Topple and Cleave are offered under "You hit",
 and Nick lets the off-hand swing come with the Attack action.

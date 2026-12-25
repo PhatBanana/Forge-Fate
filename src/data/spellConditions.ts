@@ -77,6 +77,8 @@ export interface Hampers {
   oneAttack?: true;
   /** §240: a spell with a Somatic component fails a quarter of the time. */
   fumbles?: true;
+  /** §245: a spell of 1 action waits for their next turn on a d20 of 11 or more. */
+  delays?: true;
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }
@@ -176,7 +178,7 @@ const BOTH: Record<string, Inflicts> = {
 const ONLY_2014: Record<string, Inflicts> = {
   slow: {
     ...BOTH.slow,
-    also: 'a 1-action spell waits a turn on a d20 of 11+',
+    delays: true,
   },
   'animal-friendship': { ...BOTH['animal-friendship'], clever: 4 },
   earthquake: { ...BOTH.earthquake, jolts: 'con save' },

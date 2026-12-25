@@ -212,7 +212,7 @@ import { rebukes } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
-import { castingOf, payForCast, wastedCast } from '../casting';
+import { castingOf, isFinishing, payForCast, wastedCast } from '../casting';
 import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
@@ -2782,7 +2782,7 @@ export function TableTab({
     const paid = payForCast(ctx, entry.play, spell, pay);
     const said = updateEncounter(roster, appendLog(encounter, `${nameOf(caster)} ${paid.log}`));
     const { roster: next, stopped } = counters(
-      fight, updatePlay(said, entry.id, paid.play), { caster, spell, level: pay?.level ?? 0 }, strikeContext, defaultRng,
+      fight, updatePlay(said, entry.id, paid.play), { caster, spell, level: pay?.level ?? 0, finishing: isFinishing(entry.play, spell) }, strikeContext, defaultRng,
     );
     if (stopped) {
       const { play } = next.entries.find((e) => e.id === entry.id)!;
@@ -7448,6 +7448,11 @@ export function TableTab({
           </button>
         </p>
       )}
+      {selected.kind === 'monster' && selected.held && (
+        <p className="hint" style={{ marginTop: 0 }}>
+          {selected.held.name} is only half cast. {selected.held.ready ? 'Finish it with its action this turn, or it is lost.' : 'It takes the action of its next turn to finish.'}
+        </p>
+      )}
       {selected.kind === 'monster' && (selected.reactionSpent || selected.stance) && (
         <p className="hint" style={{ marginTop: 0 }}>
           {[
@@ -8039,6 +8044,9 @@ export function TableTab({
       ([id, rounds]) => `${(CONDITIONS_BY_ID[id]?.name ?? id).toLowerCase()} ${rounds}`,
     );
     if (entry?.play.concentratingOn) notes.push(`conc: ${entry.play.concentratingOn}`);
+    // §245: a spell a Slow has put off.
+    const waiting = c.kind === 'monster' ? c.held : entry?.play.held;
+    if (waiting) notes.push(`${waiting.ready ? 'finish' : 'half cast'}: ${waiting.name}`);
     if (c.kind === 'monster' && c.dormant) notes.unshift('dormant');
     if (c.hidden !== undefined) notes.unshift(`hidden ${c.hidden}`);
     // §159: the DM's own words lead - they are why the note was written.

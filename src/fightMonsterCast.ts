@@ -29,7 +29,7 @@ import { withRider } from './fightHits';
 import { acOf, conditionsOf, heldBy, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
-import { dropConcentration, isShaken, now, sparedBy } from './fightAfflictions';
+import { dropConcentration, isShaken, now, setHeld, sparedBy } from './fightAfflictions';
 import { isShielded } from './fightReact';
 import { counters } from './fightCounter';
 import { rebukes } from './fightRebuke';
@@ -62,19 +62,22 @@ export function payMonsterCast(
   const one = list?.spells.find((s) => s.spell.id === spellId);
   if (caster?.kind !== 'monster' || !block || !list || !one) return null;
   const { spell, level, uses } = one;
-  if (uses && usesLeft(caster, uses.key, uses.times) <= 0) return null;
+  // §245: what a Slow put off was paid for on its last turn.
+  const finishing = !!caster.held?.ready && caster.held.id === spellId && caster.held.ability === ability;
+  if (!finishing && uses && usesLeft(caster, uses.key, uses.times) <= 0) return null;
   // §214: a golem's Slow is a spell that recharges.
-  const charged = parseUsage(list.ability.usage)?.kind === 'recharge';
+  const charged = !finishing && parseUsage(list.ability.usage)?.kind === 'recharge';
   if (charged && !rechargeReady(caster, ability)) return null;
   let paid = setMonsterTurnSlot(enc, id, slot);
-  if (uses) paid = spendMonsterUse(paid, id, uses.key);
+  if (uses && !finishing) paid = spendMonsterUse(paid, id, uses.key);
   if (charged) paid = setMonsterRecharge(paid, id, ability, false);
-  paid = appendLog(paid, `${combatantName(caster, roster)} casts ${spell.name}${level ? ` (level ${level})` : ''}.`);
+  paid = appendLog(paid, `${combatantName(caster, roster)} ${finishing ? 'finishes casting' : 'casts'} ${spell.name}${level ? ` (level ${level})` : ''}.`);
   let next = updateEncounter(roster, paid);
+  if (finishing) next = setHeld(next, id, undefined);
   // Beginning the next one is what lets go of the last.
   if (spell.concentration) next = dropConcentration(next, caster);
   const met = counters(
-    now(view, next), next, { caster, spell, level, unseen: /requiring no (?:spell )?components/i.test(list.ability.desc) }, field, rng,
+    now(view, next), next, { caster, spell, level, ability, finishing, unseen: /requiring no (?:spell )?components/i.test(list.ability.desc) }, field, rng,
   );
   if (met.stopped) return { roster: met.roster, casting: null, stopped: true };
   let out = met.roster;
@@ -114,6 +117,8 @@ const rangeOf = (spell: Spell): number => {
 function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
   const block = view.monsterById(caster.monsterId);
   if (!block) return [];
+  // §245: one put off is finished before another is begun, which could be put off too.
+  const { held } = caster;
   const paidByAction = new Set([...block.traits, ...block.actions]);
   return castersOf(block, view.ruleset).flatMap((list) => {
     // One that recharges stays the DM's.
@@ -121,7 +126,8 @@ function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
     return list.spells.flatMap((one): Option[] => {
       const { spell, uses } = one;
       if (spell.castingTime !== 'action' || (spell.concentration && caster.concentratingOn)) return [];
-      const left = uses && usesLeft(caster, uses.key, uses.times);
+      if (held?.ready && (held.id !== spell.id || held.ability !== list.ability.name)) return [];
+      const left = held?.ready ? undefined : uses && usesLeft(caster, uses.key, uses.times);
       if (left === 0) return [];
       const casting = monsterCastingOf(block, list, one, view.ruleset);
       const effect = casting?.effect;

@@ -31,7 +31,10 @@ import { zoneConditionOf } from './data/zoneConditions';
  */
 
 /** A slot that can carry a spell. `level` is what it is cast at. */
-export type Payment = { kind: 'slot' | 'pact'; level: number };
+export type Payment = { kind: 'slot' | 'pact' | 'held'; level: number };
+
+/** §245: put off by a 2014 Slow last turn, paid for then, and theirs to finish now. */
+export const isFinishing = (play: PlayState, spell: Spell) => !!play.held?.ready && play.held.id === spell.id;
 
 /** The spells one pip can pay for, cantrips first. */
 export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reaction'): Spell[] {
@@ -59,6 +62,7 @@ export function spellsFor(ctx: BuildContext, slot: 'action' | 'bonus' | 'reactio
     A cantrip wants none, so it has none. */
 export function waysToPay(ctx: BuildContext, play: PlayState, spell: Spell): Payment[] {
   if (spell.level === 0) return [];
+  if (isFinishing(play, spell)) return [{ kind: 'held', level: play.held!.level }];
   const { pact } = ctx.spellcasting;
   return [
     ...sheetOf(ctx, play).slots.flatMap(({ left }, i): Payment[] =>
@@ -201,7 +205,10 @@ export function payForCast(
 ): { play: PlayState; log: string } {
   let next = play;
   let cost = 'cantrip';
-  if (pay?.kind === 'pact') {
+  if (isFinishing(play, spell)) {
+    next = { ...next, held: undefined };
+    cost = 'finishing it, at no further cost';
+  } else if (pay?.kind === 'pact') {
     next = spendPact(next, ctx.spellcasting.pact?.count ?? 0);
     cost = 'pact slot';
   } else if (pay) {
@@ -213,7 +220,7 @@ export function payForCast(
   if (spell.castingTime === 'reaction') next = setTurnSlot(next, 'reaction', true);
   // Remembered so the next cast this turn can be judged against it - see
   // `maySpend`, which has each edition's rule.
-  next = recordSpellCast(next, spell.castingTime, !!pay);
+  next = recordSpellCast(next, spell.castingTime, !!pay && pay.kind !== 'held');
 
   let note = cost;
   if (spell.concentration) {

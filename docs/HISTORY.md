@@ -12737,3 +12737,40 @@ looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,480 tests, build inside its limits with 12.7 kB of
 first paint to spare, and `scratchpad/run244.mjs` on a phone and a desktop with no console
 errors.
+
+## 245. A 2014 Slow holds up a spell
+
+2014's Slow says a creature that casts a spell of 1 action rolls a d20. On an 11 or higher the
+spell waits until its next turn, and it has to use that turn's action to finish. §240 left that
+to the DM. The app does it now, for characters and monsters.
+
+**The roll.** It comes after the caster has paid. On 10 or less the spell goes ahead and the
+log says what was rolled. On 11 or more nothing happens yet, and the slot stays spent. The table
+hears that Slow held the spell up. Only the DM's log has the number.
+
+**Finishing it.** On the caster's next turn that spell is marked "finish it" and costs the
+action and nothing else. It goes off at the level it was first cast at. The choice of target is
+made then. The turn bar says it is only half cast, and so does the DM's rail for a monster. The
+turn order carries a note of it as well.
+
+**Losing it.** If the turn ends without it, the spell is lost and the log says so. Slow wearing
+off in between changes nothing, because the spell is already half cast. The end of the fight
+clears it.
+
+**Counterspell waits too.** Nobody is asked about a spell that has been held up. They are asked
+when it is finished.
+
+**"Run it" finishes what it started.** A monster with a spell to finish is offered only that one
+out of its spells.
+
+Not done. "Run it" does not weigh the chance of being held up when it picks a spell. A caster who
+spends the action on something else keeps the half-cast spell until the turn ends, though it can
+no longer be finished. The 2024 limit of one slot a turn may refuse the finish to a 2024 caster
+under a 2014 Slow who has already spent a slot that turn. A Slow already running in an old save
+keeps its reminder text and does not roll. The 2014 golems' own Slow is a different rule and does
+not hold spells up. There is no roll outside a running fight. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,489 tests, build inside its limits with 12.6 kB of
+first paint to spare, and `scratchpad/run245.mjs` on a phone and a desktop with no console
+errors.

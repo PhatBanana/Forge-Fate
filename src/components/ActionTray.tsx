@@ -31,7 +31,7 @@ import { attacksPerAction } from '../engine/features';
 import { offHandCost, swingOffHand } from '../nick';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
-import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from '../casting';
+import { blocksOn, castingOf, isFinishing, payForCast, spellsFor, waysToPay } from '../casting';
 import type { Payment } from '../casting';
 import { innateLabel, innateNote, innateSorcery, startInnate } from '../innateSorcery';
 
@@ -269,6 +269,7 @@ export function CommandMenu({
    */
   const slotFor = (spell: Spell): Payment | null => {
     const ways = waysToPay(ctx, play, spell);
+    if (ways[0]?.kind === 'held') return ways[0];
     const pact = ways.find((w) => w.kind === 'pact');
     if (castWith === 'pact' && pact) return pact;
     const least = typeof castWith === 'number' ? castWith : 0;
@@ -871,6 +872,7 @@ export function CommandMenu({
                 lead to completely different next moves.
               */
               const blocked = blocksFor(spell);
+              const finishing = isFinishing(play, spell);
               return (
                 <button
                   key={spell.id}
@@ -886,6 +888,8 @@ export function CommandMenu({
                         : `${spell.name} — a spell was already cast this turn, so no bonus-action spell can follow`
                       : blocked.length > 0
                         ? `${spell.name} — ${blocked.map((b) => b.why).join('; and ')}`
+                        : finishing
+                        ? `${spell.name} — held up last turn. Finish it now at no further cost, or it is lost`
                         : spell.level === 0
                           ? `${spell.name} — cantrip. ${spell.summary}`
                           : payable
@@ -895,7 +899,7 @@ export function CommandMenu({
                   onClick={() => cast(spell)}
                 >
                   {spell.name}
-                  <em>{spell.level === 0 ? 'c' : spell.level}</em>
+                  <em>{finishing ? 'finish' : spell.level === 0 ? 'c' : spell.level}</em>
                 </button>
               );
             })}

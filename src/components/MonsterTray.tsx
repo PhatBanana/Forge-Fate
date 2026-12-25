@@ -361,7 +361,9 @@ export function MonsterCommandMenu({
         <div className="cmd-sub">
           {spellsIn(sub.spells).map((one) => {
             const { spell, level, uses } = one;
-            const left = uses ? usesLeft(combatant, uses.key, uses.times) : null;
+            const { held } = combatant;
+            const finishing = !!held?.ready && held.id === spell.id && held.ability === sub.spells.name;
+            const left = uses && !finishing ? usesLeft(combatant, uses.key, uses.times) : null;
             const slot = spell.castingTime === 'bonus' ? 'bonusActionSpent' : slotFor(sub.spells);
             return (
               <button
@@ -376,7 +378,7 @@ export function MonsterCommandMenu({
               >
                 {spell.name}
                 <em>{level === 0 ? 'cantrip' : `level ${level}`}</em>
-                {uses && <em>{left}/{uses.times}</em>}
+                {finishing ? <em>finish</em> : uses && <em>{left}/{uses.times}</em>}
               </button>
             );
           })}

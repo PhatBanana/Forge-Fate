@@ -1,6 +1,6 @@
 import { noteDice } from './fightDice';
 import { appendLog, currentCombatant } from './encounter';
-import type { Affliction, Combatant } from './encounter';
+import type { Affliction, Combatant, HeldSpell } from './encounter';
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -61,6 +61,7 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.oneThing ? ['a move, an action or a bonus action, and only one of them'] : []),
   ...(a.oneAttack ? ['one attack a turn'] : []),
   ...(a.fumbles ? ['a spell with gestures fails 1 time in 4'] : []),
+  ...(a.delays ? ['a spell of 1 action waits a turn on a d20 of 11 or more'] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
@@ -259,7 +260,7 @@ export function afflict(
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
-    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles;
+    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -324,6 +325,7 @@ export function afflict(
     ...(hold.oneThing ? { oneThing: true as const } : {}),
     ...(hold.oneAttack ? { oneAttack: true as const } : {}),
     ...(hold.fumbles ? { fumbles: true as const } : {}),
+    ...(hold.delays ? { delays: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
@@ -382,15 +384,37 @@ export function end(view: FightView, roster: Roster, a: Affliction, why: string)
   );
 }
 
+export const waitingOn = (roster: Roster, c: Combatant): HeldSpell | undefined =>
+  c.kind === 'monster' ? c.held : roster.entries.find((e) => e.id === c.rosterId)?.play.held;
+
+/** §245: the spell a 2014 Slow has put off, or none. */
+export function setHeld(roster: Roster, id: string, held: HeldSpell | undefined): Roster {
+  const c = find(roster, id);
+  if (!c || waitingOn(roster, c) === held) return roster;
+  if (c.kind === 'character') return updatePlay(roster, c.rosterId, { ...roster.entries.find((e) => e.id === c.rosterId)!.play, held });
+  const enc = activeEncounter(roster);
+  return updateEncounter(roster, { ...enc, combatants: enc.combatants.map((one) => (one === c ? { ...c, held } : one)) });
+}
+
+/** Their turn has come, so it can be finished. Or gone, so it cannot. */
+function heldAtEdge(roster: Roster, id: string, edge: 'start' | 'end'): Roster {
+  const c = find(roster, id);
+  const held = c && waitingOn(roster, c);
+  if (!held) return roster;
+  if (edge === 'start') return setHeld(roster, id, { ...held, ready: true });
+  if (!held.ready) return roster;
+  return say(setHeld(roster, id, undefined), `${combatantName(c, roster)} never finished ${held.name}, and it is lost.`);
+}
+
 /**
  * §214: the clocks stop with the rounds, so what had a minute or less to run is
  * over with the fight, or it would be waiting at the start of the next one.
  * Concentration is the caster's to drop, and what turns to stone stays the DM's.
  */
 export const fightOver = (view: FightView, roster: Roster): Roster =>
-  afflictionsIn(roster)
+  activeEncounter(roster).combatants.reduce((out, c) => setHeld(out, c.id, undefined), afflictionsIn(roster)
     .filter((a) => a.clock && a.clock.left <= 10 && !a.concentration && !a.lasting)
-    .reduce((out, a) => end(view, out, a, 'the fight is over'), roster);
+    .reduce((out, a) => end(view, out, a, 'the fight is over'), roster));
 
 /** Another save against it, and whatever that settles. */
 function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, advantage = false): Roster {
@@ -508,7 +532,7 @@ export function turnEdge(
   rng: Rng,
   sight?: SightContext,
 ): Roster {
-  let out = roster;
+  let out = heldAtEdge(roster, id, edge);
   const enc = activeEncounter(out);
   if (edge === 'start' && enc.zones?.some((z) => z.condition?.by === id && z.rounds !== undefined)) {
     const zones = enc.zones.flatMap((z) =>
@@ -593,6 +617,12 @@ function timesHurt(view: FightView, before: Roster, after: Roster, id: string): 
  */
 function freeTheGone(view: FightView, before: Roster, after: Roster): Roster {
   let out = after;
+  for (const c of activeEncounter(before).combatants) {
+    if (c.kind !== 'character' || !waitingOn(after, c)) continue;
+    if (activeEncounter(after).combatants.some((x) => x.kind === 'character' && x.rosterId === c.rosterId)) continue;
+    const entry = after.entries.find((e) => e.id === c.rosterId)!;
+    out = updatePlay(out, entry.id, { ...entry.play, held: undefined });
+  }
   for (const a of afflictionsIn(before)) {
     const c = find(before, a.on);
     if (c?.kind !== 'character') continue;

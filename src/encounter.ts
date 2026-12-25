@@ -76,6 +76,21 @@ export interface CharacterCombatant {
   surprised?: boolean;
 }
 
+/**
+ * §245: a spell paid for and not yet cast, because a 2014 Slow has put it off.
+ * `ready` from the start of its caster's next turn. An action finishes it then,
+ * and the end of that turn loses it.
+ */
+export interface HeldSpell {
+  id: string;
+  name: string;
+  /** What it was cast at, and 0 for a cantrip. */
+  level: number;
+  /** The ability on the stat block it came off. */
+  ability?: string;
+  ready?: true;
+}
+
 export interface MonsterCombatant {
   kind: 'monster';
   id: string;
@@ -120,6 +135,7 @@ export interface MonsterCombatant {
   /** §205: the spell it is holding up. Empty once it has lost one, which is not
       the same as never having held any. */
   concentratingOn?: string;
+  held?: HeldSpell;
   /** Feet of movement spent this turn. Reset when its turn begins. */
   moved?: number;
   /** §197: turn slots on the DM's side of the fight. */
@@ -421,7 +437,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.by === 'string' &&
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks ||
-        a.slower || a.sapped || a.exposed || a.oneKind || a.oneThing || a.oneAttack || a.fumbles) &&
+        a.slower || a.sapped || a.exposed || a.oneKind || a.oneThing || a.oneAttack || a.fumbles || a.delays) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       [a.acPenalty, a.dexPenalty, a.slower].every((x) => x === undefined || Number.isFinite(x)) &&
       (a.badSaves === undefined || Array.isArray(a.badSaves)) &&
@@ -448,7 +464,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
       [a.together, a.rooted, a.brittle, a.lasting, a.concentration, a.noHeal, a.halfSpeed, a.noReactions, a.sapped, a.exposed,
-        a.oneKind, a.oneThing, a.oneAttack, a.fumbles].every(flag) &&
+        a.oneKind, a.oneThing, a.oneAttack, a.fumbles, a.delays].every(flag) &&
       (a.hurts === undefined || (typeof a.hurts?.dice === 'string' && typeof a.hurts.type === 'string')) &&
       (a.clock === undefined ||
         (Number.isFinite(a.clock?.left) && ['start', 'end'].includes(a.clock.at)))

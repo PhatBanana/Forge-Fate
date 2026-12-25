@@ -1,5 +1,5 @@
 import { noteDice } from './fightDice';
-import { appendLog } from './encounter';
+import { appendLog, isRunning } from './encounter';
 import type { Combatant } from './encounter';
 import { distanceBetween } from './encounter';
 import { spendMonsterReaction, spendMonsterUse, usesLeft } from './monsterInstance';
@@ -17,6 +17,7 @@ import { combatantName } from './hitPoints';
 import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
+import { setHeld } from './fightAfflictions';
 import { badCheckOn } from './fightGrapple';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { castersOf } from './monsterSpells';
@@ -54,6 +55,10 @@ export interface Cast {
   level: number;
   /** "Requiring no spell components": nothing there to see being cast. */
   unseen?: boolean;
+  /** §245: the stat block's ability it came off, to be found there again. */
+  ability?: string;
+  /** §245: put off last turn, and being finished now. */
+  finishing?: boolean;
 }
 
 export const calledSlot = (pay: Payment) => (pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`);
@@ -151,6 +156,24 @@ function fumbled(roster: Roster, { caster, spell, unseen }: Cast, rng: Rng, tell
 }
 
 /**
+ * §245: 2014's Slow puts off a spell of 1 action on a d20 of 11 or more. What
+ * it cost stays spent. Whoever would counter it waits as well, since it has
+ * not been cast until it is finished.
+ */
+function putOff(roster: Roster, { caster, spell, level, ability, finishing }: Cast, rng: Rng, tell?: (line: string) => void): { roster: Roster; waits?: true } {
+  const enc = activeEncounter(roster);
+  const slow = !finishing && spell.castingTime === 'action' && isRunning(enc) && enc.afflictions?.find((a) => a.on === caster.id && a.delays);
+  if (!slow) return { roster };
+  const d20 = rollD20(0, 'normal', rng);
+  noteDice(caster.id, slow.label, d20);
+  if (d20.total < 11) return { roster: say(roster, `${combatantName(caster, roster)} rolls ${d20.total} under ${slow.label}, and ${spell.name} is not held up.`) };
+  const line = `${slow.label} holds up ${combatantName(caster, roster)}, and ${spell.name} has to be finished with an action next turn.`;
+  tell?.(line);
+  const held = { id: spell.id, name: spell.name, level, ...(ability ? { ability } : {}) };
+  return { roster: setHeld(say(roster, `${line} The d20 was ${d20.total}.`), caster.id, held), waits: true };
+}
+
+/**
  * Whether the spell is stopped, and by which edition's rule: 5.2 gives the slot
  * back. The caller has paid for the casting already and lands it if it stands.
  *
@@ -169,11 +192,13 @@ export function counters(
   const { react } = field;
   const spoiled = fumbled(roster, cast, rng, tell);
   if (spoiled) return { roster: spoiled, stopped: '2014' };
-  if (!react || cast.level === 0) return { roster };
+  const slowed = putOff(roster, cast, rng, tell);
+  if (slowed.waits) return { roster: slowed.roster, stopped: '2014' };
+  let out = slowed.roster;
+  if (!react || cast.level === 0) return { roster: out };
   const { caster, spell, level } = cast;
   const by = combatantName(caster, roster);
-  let out = roster;
-  for (const c of watchers(view, roster, cast, field)) {
+  for (const c of watchers(view, out, cast, field)) {
     const ways = countersOf(view, out, c, level);
     if (!ways.length) continue;
     const said = react(c, { by, label: spell.name, level }, ways.map(({ id, label }) => ({ id, label })));
