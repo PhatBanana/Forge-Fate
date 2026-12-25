@@ -12864,3 +12864,35 @@ second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,537 tests, build inside its limits with 10.3 kB of
 first paint to spare, and `scratchpad/run247.mjs` on a phone and a desktop with no console
 errors.
+
+## 248. Every spell on a player's screen
+
+A player's screen left out every spell the app has no rules for, without saying so. That was not
+only Darkness. Bless, Misty Step, Mage Armor, Haste, Invisibility and Mage Hand were all missing,
+and a player who had prepared them had to ask the DM to press the button.
+
+**They are offered now**, marked "DM settles it". The player picks a slot, names whoever it is for
+or nobody, and casts. The action and the slot go, concentration starts, and a Counterspell is asked
+about as for any other spell. The log then says "Bless on Vex, Ash: the app has no rules for this
+one, so the DM settles it." One undo takes all of it back.
+
+**Who can be named** is anybody the player knows of, in range and in a clear line. The caster is
+on the list too. A spell with a range of Self asks for nobody. The names are only a word to the DM.
+
+**Two are left off** because they already have a button of their own: Spare the Dying, and the 2024
+Divine Smite.
+
+**The hands and the silence count for these as well.** A spell that cannot be cast because both
+hands are full, or because of a Silence, is now listed with the reason.
+
+**The sheet lists a race's spells**, in a box after the features, with the save DC, the attack
+bonus, and which of them can be cast without a slot. It is on the first page because a fighter has
+no spell page.
+
+Not done. The app does not work out what these spells do. The DM sees that one was cast in the log
+only, with nothing that stays on the screen until it is dealt with. Bless does not go up to four
+names by itself, so a player can name more than the spell allows. A spell with a casting time
+longer than an action is still not on the list. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,544 tests, build inside its limits with 10.3 kB of first
+paint to spare, and `scratchpad/run248.mjs` on a phone and a desktop with no console errors.

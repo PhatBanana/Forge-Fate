@@ -135,6 +135,8 @@ export function SeatTurn({
             ? costOf(deed) ? `${costOf(deed)}${deed.bonus ? ' and your bonus action' : ''}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
             : each
             ? `aim all ${limit}. ${picks.length} aimed.`
+            : spell?.told
+            ? `${hand.targets.length ? 'say who it is for, if anybody. The' : 'the'} DM settles what it does.`
             : limit > 1
               ? `up to ${limit}${spell?.near ? `, the others within ${spell.near} feet of the first` : ''}. ${picks.length} chosen.`
               : item ? 'who drinks it?' : 'who at?'}
@@ -245,11 +247,11 @@ export function SeatTurn({
   }
 
   const choice = (one: AttackOption | SpellOption | DeedOption | ItemOption, note: string, take: () => void) => {
-    const nobody = !('area' in one) && one.targets?.length === 0;
+    const nobody = !('area' in one) && !('told' in one) && one.targets?.length === 0;
     return (
       <button key={`${one.id}${one.bonus ?? ''}`} className="btn" disabled={busy || nobody} onClick={take}>
         {one.label}
-        <small>{[note, 'finish' in one && one.finish && 'finish it', one.bonus && 'bonus action', 'crowded' in one && one.crowded && 'enemy beside you', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
+        <small>{[note, 'finish' in one && one.finish && 'finish it', 'told' in one && 'DM settles it', one.bonus && 'bonus action', 'crowded' in one && one.crowded && 'enemy beside you', nobody && 'nobody in reach'].filter(Boolean).join(' · ')}</small>
       </button>
     );
   };

@@ -56,6 +56,22 @@ function setup(build: Build, initial: PlayState = emptyPlay()) {
   };
 }
 
+describe('§248: what a race can cast', () => {
+  it('is on the sheet of somebody who is no caster', () => {
+    setup({ ...fighter(), raceId: 'tiefling' });
+    const box = screen.getByRole('heading', { name: 'Tiefling spells' }).parentElement!;
+    expect(box.textContent).toMatch(/Thaumaturgy/);
+    expect(box.textContent).toMatch(/Hellish Rebuke.*once a day without a slot, at level 2/);
+    expect(box.textContent).toMatch(/Darkness concentration/);
+    expect(box.textContent).toMatch(/DC \d+/);
+  });
+
+  it('and not on that of somebody whose race has none', () => {
+    setup(fighter());
+    expect(screen.queryByRole('heading', { name: / spells$/ })).toBeNull();
+  });
+});
+
 const track = (label: string | RegExp) =>
   screen
     .getAllByText(label)

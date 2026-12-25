@@ -453,6 +453,23 @@ describe('acting from the seat', () => {
     expect(onAct.mock.calls[0][0].act).toEqual({ type: 'cast', spellId: 'hex', slot: 1, targets: ['orc'], choice: 'wis' });
   });
 
+  it('§248: casts one the app has nothing for at nobody, or at whoever is named', () => {
+    const bless = { id: 'bless', label: 'Bless', level: 1, told: true as const, targets: ['orc', 'elf'], ways: [{ slot: 1, level: 1, picks: 2 }] };
+    const step = { id: 'step', label: 'Misty Step', level: 2, told: true as const, targets: [], ways: [{ slot: 2, level: 2, picks: 1 }] };
+    const go = (chip: RegExp, names: RegExp[], button: RegExp) => {
+      const { onAct } = mount({ board: acting({ turn: turn({ spells: [bless, step] }) }) });
+      press(chip);
+      expect(screen.getByText(/DM settles what it does/)).toBeTruthy();
+      names.forEach((n) => press(n));
+      press(button);
+      cleanup();
+      return onAct.mock.calls[0][0].act;
+    };
+    expect(go(/^Misty Step/, [], /^Cast Misty Step$/)).toEqual({ type: 'cast', spellId: 'step', slot: 2, targets: [] });
+    expect(go(/^Bless/, [/^Orc/, /^Elf/], /^Cast Bless: Orc, Elf/).targets).toEqual(['orc', 'elf']);
+    expect(go(/^Bless/, [], /^Cast Bless$/).targets).toEqual([]);
+  });
+
   it('will not aim where it cannot reach', () => {
     const { onAct, tap } = mount({ board: acting() });
     press(/Longsword/);

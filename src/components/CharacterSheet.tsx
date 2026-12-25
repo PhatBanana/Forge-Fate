@@ -1,3 +1,4 @@
+import { bornSpellsOf } from '../engine/bornSpells';
 import { noteDice } from '../fightDice';
 import { agonizingBonus } from '../engine/agonizingBlast';
 import { LAND_RESISTANCE, land2024Of, landDruidLevel, landName } from '../data/landSpells';
@@ -474,6 +475,7 @@ export function CharacterSheet({
   const shortRechargeKeys = restoredOn(ctx, 'short');
   const encounterKeys = restoredOn(ctx, 'encounter');
 
+  const born = bornSpellsOf(ctx);
   const spellsByLevel = new Map<number, typeof casting.chosen>();
   const grantedIds = new Set(casting.granted.map((s) => s.id));
   for (const spell of [...casting.castable].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -1545,6 +1547,32 @@ export function CharacterSheet({
               )}
             </ul>
           </Box>
+
+          {/* §248. Here and not in the spellbook: a fighter has no second page. */}
+          {born.length > 0 && (
+            <Box label={`${ctx.race.name} spells`}>
+              <p className="cs-para">
+                DC {born[0].source.saveDc} · {signed(born[0].source.attackBonus)} to hit
+              </p>
+              <ul className="cs-plain">
+                {born.map(({ spell, free, slots }) => (
+                  <li key={spell.id}>
+                    <b>{spell.name}</b>
+                    {spell.concentration && <em> concentration</em>}
+                    <div className="sub">
+                      {describeSpell(spell)} · {CASTING_TIME_LABELS[spell.castingTime]}
+                      {free
+                        ? ` · ${free.max === 1 ? 'once' : `${free.max} times`} a day without a slot, at level ${free.level}${slots ? ', then with your slots' : ''}`
+                        : ' · cantrip'}
+                    </div>
+                    <div className="cs-screen">
+                      <RulesDisclosure kind="spell" name={spell.name} ruleset={build.ruleset} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          )}
 
           {build.notes && (
             <Box label="Notes">

@@ -212,6 +212,11 @@ weapons, and says which and on whom before you press it. Where the stat block le
 it do one in place of an attack, or as well as its attacks, it does both. A breath
 that has been used is rolled for as its owner's turn starts.
 
+A player can cast every spell they have ready from their own screen, as long as it takes an
+action or a bonus action. The app works out the ones it has rules for. For the rest, such as
+Bless or Misty Step, it takes the slot and the action, keeps the concentration, asks about a
+Counterspell, and tells the DM who it was for. Those say **DM settles it** on the button.
+
 Ending a turn is the other half. When the order comes round to a character, the
 app gives them back their action, bonus action, reaction and movement — the rule
 their sheet already tracks, applied at the moment the rules apply it rather than

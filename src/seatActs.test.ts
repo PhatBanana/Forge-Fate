@@ -113,14 +113,52 @@ describe('what the one who is up can do', () => {
     }
   });
 
-  it('only the spells the fight resolves, and the ground for one that has some', () => {
+  it('the spells the fight resolves, and the ground for one that has some', () => {
     const { spells } = table(fight('c1')).turn!;
     const ids = spells.map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining(['fire-bolt', 'magic-missile', 'scorching-ray', 'hold-person', 'fireball']));
-    for (const not of ['shield', 'mage-armor']) expect(ids).not.toContain(not);
+    expect(ids).not.toContain('shield');
     expect(spells.find((s) => s.id === 'fireball')).toMatchObject({
       targets: [],
       area: { shape: 'sphere', feet: 20, self: false, range: 150 },
+    });
+  });
+
+  describe('§248: a spell the app has nothing for', () => {
+    const cast = (spellId: string, targets: string[] = [], slot = 1): Act & { type: 'cast' } => ({ type: 'cast', spellId, slot, targets });
+
+    it('is offered for whoever is in reach, the caster too', () => {
+      const t = table(fight('c1'));
+      const armor = t.turn!.spells.find((s) => s.id === 'mage-armor')!;
+      expect(armor).toMatchObject({ told: true, ways: [{ slot: 1, level: 1, picks: 3 }, { slot: 2 }, { slot: 3 }, { slot: 4 }, { slot: 5 }] });
+      expect(new Set(armor.targets)).toEqual(new Set([t.id('c0'), t.id('c1'), t.id('Goblin')]));
+      expect(readTurn(JSON.parse(JSON.stringify(t.turn)))!.spells).toEqual(t.turn!.spells);
+    });
+
+    it('takes the slot and the action, and says the DM has the rest', () => {
+      const t = table(fight('c1'));
+      const after = done(t.act('c1', cast('mage-armor', [t.id('c0')], 2)));
+      const { play } = after.roster.entries[1];
+      expect(play.turn.action).toBe(true);
+      expect([play.slotsSpent[0] ?? 0, play.slotsSpent[1]]).toEqual([0, 1]);
+      expect(after.lines).toEqual([expect.stringMatching(/^Mage Armor on .+: .*the DM settles it\.$/)]);
+      expect(activeEncounter(after.roster).log!.map((l) => l.text).join('\n')).toMatch(/casts Mage Armor[^]*the DM settles it|the DM settles it[^]*casts Mage Armor/);
+    });
+
+    it('may name nobody, where one the app resolves may not', () => {
+      const t = table(fight('c1'));
+      expect(done(t.act('c1', cast('mage-armor'))).lines[0]).toMatch(/^Mage Armor: /);
+      expect(isActAsk({ rosterId: 'c1', id: 'a', turn: 'k', act: cast('mage-armor') })).toBe(true);
+      expect(t.act('c1', cast('hold-person', [], 2))).toEqual({ why: 'Choose who it is for first.' });
+      expect(t.act('c1', cast('mage-armor', [t.id('Orc')]))).toEqual({ why: 'You cannot reach them with that from here.' });
+    });
+
+    it('holds the concentration of one that needs it', () => {
+      const roster = fight('c1');
+      const known = { ...roster.entries[1].build, spellIds: ['invisibility'], preparedIds: ['invisibility'] };
+      const t = table({ ...roster, entries: roster.entries.map((e, i) => (i === 1 ? { ...e, build: known } : e)) });
+      const after = done(t.act('c1', cast('invisibility', [t.id('c1')], 2)));
+      expect(JSON.stringify(after.roster.entries[1].play.concentratingOn)).toMatch(/invisibility/i);
     });
   });
 
@@ -728,7 +766,6 @@ describe('whose act it is', () => {
       { type: 'win' },
       { type: 'attack', attackId: 0, target: 'm' },
       { type: 'cast', spellId: 'x', slot: 'all', targets: ['m'] },
-      { type: 'cast', spellId: 'x', slot: 1, targets: [] },
       { type: 'cast', spellId: 'x', slot: 1, targets: Array(101).fill('m') },
       { type: 'place', spellId: 'x', slot: 1, at: { x: 1.5, y: 2 } },
       { type: 'place', spellId: 'x', slot: 1, at: '1,2' },

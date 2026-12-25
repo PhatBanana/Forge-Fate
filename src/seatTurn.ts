@@ -68,6 +68,9 @@ export interface SpellOption {
   choices?: { id: string; label: string }[];
   /** §233: as for an attack. */
   crowded?: true;
+  /** §248: the app has nothing for it. It is paid for and announced, naming
+      nobody or whoever it is for, and the DM does the rest. */
+  told?: true;
   /** §245: put off by a Slow, and lost unless it is finished this turn. */
   finish?: true;
 }
@@ -201,7 +204,7 @@ function isAct(v: unknown): v is Act {
     case 'attack':
       return isId(v.attackId) && isId(v.target) && orNone(v.cunning, isIds);
     case 'cast':
-      return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0 && orNone(v.choice, isId);
+      return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && orNone(v.choice, isId);
     case 'place':
       return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare) && orNone(v.spared, isIds);
     case 'deed':
@@ -257,6 +260,7 @@ const isSpell = (v: unknown): v is SpellOption =>
   v.ways.every(isWay) &&
   isIds(v.targets) &&
   orNone(v.finish, (f) => f === true) &&
+  orNone(v.told, (t) => t === true) &&
   orNone(v.area, isGround) &&
   orNone(v.near, Number.isFinite) &&
   orNone(v.guardians, (g) => g === true) &&

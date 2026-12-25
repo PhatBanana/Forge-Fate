@@ -1,7 +1,7 @@
 import type { Act, ActAsk, AttackOption, CastWay, GroundOption, SeatTurn, SpellOption } from './seatTurn';
 import type { Combatant, Square } from './encounter';
 import { appendLog, currentCombatant, distanceBetween, isRunning, turnKeyOf } from './encounter';
-import { updateEncounter, updatePlay } from './storage';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
@@ -127,6 +127,12 @@ function picksOf({ effect, area }: Casting): number | null {
   }
 }
 
+/** §248: these have a button of their own among the deeds. */
+const HAS_A_DEED = new Set(['divine-smite', 'spare-the-dying']);
+
+const slotOf = (pay: Payment | null): CastWay['slot'] =>
+  !pay || pay.kind === 'held' ? 0 : pay.kind === 'slot' ? pay.level : pay.kind;
+
 function spellOption(
   view: FightView,
   field: Field,
@@ -142,6 +148,7 @@ function spellOption(
   let area: GroundOption | null = null;
   let near: number | undefined;
   let unaimed = false;
+  let known = false;
   let guardians: true | undefined;
   let hard = false;
   let choices: SpellChoice[] = [];
@@ -149,6 +156,7 @@ function spellOption(
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, play, spell, level);
     const picks = casting && picksOf(casting);
+    if (casting) known = true;
     if (casting && picks === null) unaimed = true;
     if (!casting || !picks) return [];
     near = casting.near;
@@ -157,8 +165,22 @@ function spellOption(
     hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
     if (casting.guardians) guardians = true;
-    return [{ slot: pay?.kind === 'pact' || pay?.kind === 'free' ? pay.kind : pay?.kind === 'held' ? 0 : level, level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
+    return [{ slot: slotOf(pay), level, picks, ...(casting.sculpt ? { sculpt: casting.sculpt } : {}) }];
   });
+  if (!known && pays.length && !HAS_A_DEED.has(spell.id)) {
+    // Who it is for is only a word to the DM, so anybody they know of in range will do.
+    const for_ = /^Self/.test(spell.range) ? [] : within(view, field, me, feetOf(spell)).map((c) => c.id);
+    return {
+      id: spell.id,
+      label: spell.name,
+      level: spell.level,
+      told: true,
+      ...(spell.castingTime === 'bonus' ? { bonus: true } : {}),
+      ...(isFinishing(play, spell) ? { finish: true } : {}),
+      ways: pays.map((pay) => ({ slot: slotOf(pay), level: pay?.level ?? 0, picks: Math.max(1, for_.length) })),
+      targets: for_,
+    };
+  }
   if (!ways.length) return unaimed ? 'unaimed' : null;
   const mends = kind === 'heal';
   const targets = (guardians ? within(view, field, me, Infinity) : area ? [] : within(view, field, me, feetOf(spell)))
@@ -386,7 +408,8 @@ export function takeAct(
   const spell = spellOf(ctx, act.spellId);
   const way = (option as SpellOption).ways.find((w) => w.slot === act.slot);
   if (!way) return { why: 'You have no slot like that left.' };
-  const { each } = option as SpellOption;
+  const { each, told } = option as SpellOption;
+  if (!targets.length && !told) return { why: 'Choose who it is for first.' };
   if (each ? targets.length !== way.picks : targets.length > way.picks || new Set(targetIds).size !== targets.length) {
     return { why: `${spell.name} is aimed at ${way.picks} with that slot.` };
   }
@@ -394,6 +417,14 @@ export function takeAct(
   const first = targets[0]?.at;
   if (near && first && targets.some((c) => c.at && distanceBetween(first, c.at) > near)) {
     return { why: `The others have to be within ${near} feet of the first.` };
+  }
+  if (told) {
+    const { roster, stopped } = castInto(view, field, { ctx, entry, me }, spell, way, rng, tell);
+    if (stopped) return { roster, lines };
+    const on = targets.map((c) => combatantName(c, view.roster)).join(', ');
+    const line = `${spell.name}${on ? ` on ${on}` : ''}: the app has no rules for this one, so the DM settles it.`;
+    tell(line);
+    return { roster: updateEncounter(roster, appendLog(activeEncounter(roster), line)), lines, toward };
   }
   const plain = castingOf(ctx, entry.play, spell, way.level)!.effect;
   // §241: a phone from before this says nothing, and gets the first of them.

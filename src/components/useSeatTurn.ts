@@ -69,7 +69,7 @@ export function useSeatTurn(
   const limit = way?.picks ?? 1;
   const each = !!spell?.each && limit > 1;
   const picks = chosen.filter((id) => targets.includes(id)).slice(0, limit);
-  const ready = ending || !!placed || (!!deed && !deed.targets) || (each ? picks.length === limit : picks.length > 0);
+  const ready = ending || !!placed || (!!deed && !deed.targets) || (!!way && !!spell?.told) || (each ? picks.length === limit : picks.length > 0);
 
   const arm = (next: Armed | null) => {
     setArmed(next);
@@ -104,7 +104,7 @@ export function useSeatTurn(
         // A smaller slot picked since spares fewer.
         ...(spared.length ? { spared: spell.guardians ? spared : spared.slice(0, way.sculpt ?? 0) } : {}),
       });
-    } else if (spell && way && at.length) {
+    } else if (spell && way && (at.length || spell.told)) {
       onAct({ type: 'cast', spellId: spell.id, slot: way.slot, targets: at, ...(choice ? { choice } : {}) });
     }
   };
