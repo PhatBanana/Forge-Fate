@@ -179,6 +179,8 @@ import {
   resolveGrab as grappleResolve,
   rollHide as grappleRollHide,
   standUpFrom as grappleStandUp,
+  snareOn,
+  tearFree,
 } from '../fightGrapple';
 import type { FightEvent } from '../fightEvents';
 import {
@@ -2203,6 +2205,8 @@ export function TableTab({
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
+      // The try is the action, and a second one would be a free roll.
+      ...(active.actionSpent ? {} : { snare: snareOn(fight, active)?.label }),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encounter, tool, active, selected, byId, derived, walkPlan, walk, walkBudget, partyApproach]);
@@ -2295,6 +2299,7 @@ export function TableTab({
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
+          snare: snareOn(fight, c)?.label,
         });
 
         const standAt = plan.move?.to ?? c.at;
@@ -2554,7 +2559,8 @@ export function TableTab({
       }
     }
 
-    if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast) {
+    if (enemyPlan.tear) updated = tearFree(fight, updated, active);
+    else if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast) {
       updated = updateEncounter(
         updated,
         appendLog(activeEncounter(updated), `${nameOf(active)} holds.`),
@@ -2884,6 +2890,12 @@ export function TableTab({
   const escapeGrapple = (c: Combatant) => {
     if (!grapplerOf(c)) return;
     onChange(grappleEscape(fight, roster, c));
+  };
+
+  /** §208: the way out of a web, on their own turn, for either menu. */
+  const snareFor = (c: Combatant) => {
+    const held = !isRunning(encounter) || c.id === active?.id ? snareOn(fight, c) : undefined;
+    return held && { label: held.label, act: () => onChange(tearFree(fight, roster, c)) };
   };
 
   /**
@@ -6957,6 +6969,7 @@ export function TableTab({
           ? () => escapeGrapple(selected)
           : undefined
       }
+      snare={snareFor(selected)}
       /* Letting go is free, so it needs no turn - a DM should be able to
          release a hold whenever the fiction says the hand opened. */
       onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
@@ -7152,6 +7165,7 @@ export function TableTab({
               ? () => escapeGrapple(selected)
               : undefined
           }
+          snare={snareFor(selected)}
           onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
           onStance={
             !isRunning(encounter) || selected.id === active?.id
@@ -7871,6 +7885,7 @@ export function TableTab({
                         a.need && a.need > 1 ? ` (${a.passes} passed, ${a.fails} failed of ${a.need})` : ''
                       }`}
                     {a.escape && `, escape DC ${a.escape}`}
+                    {a.tear && `, an action and a DC ${a.save.dc} check to break free`}
                     {a.concentration && '. Ends with concentration'}
                     {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}
                   </p>

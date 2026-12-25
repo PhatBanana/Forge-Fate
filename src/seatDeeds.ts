@@ -18,7 +18,7 @@ import { lightSees } from './fightSight';
 import { mayTarget } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
-import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, standUpFrom } from './fightGrapple';
+import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom, tearFree } from './fightGrapple';
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
@@ -58,6 +58,7 @@ const LABELS: Record<Deed, string> = {
   'smite-prone': 'Eldritch Smite, knocked prone',
   drain: 'Lifedrinker',
   'move-mark': 'Move the mark',
+  tear: 'Break free',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -108,6 +109,8 @@ export function deedsFor(
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
   }
   if (left.action && grapplerOf(view, me)) deeds.push({ id: 'escape', label: LABELS.escape });
+  const snare = left.action && snareOn(view, me);
+  if (snare) deeds.push({ id: 'tear', label: `${LABELS.tear} of ${snare.label}` });
   const holds = heldBy(view, me);
   if (holds) deeds.push({ id: 'release', label: LABELS.release, free: true });
   if (swing) {
@@ -210,6 +213,13 @@ export function doDeed(
       const free = !conditionsOf({ ...view, roster: out }, me).includes('grappled');
       // The log has the number to beat in it.
       return { roster: out, lines: [`${name} ${free ? 'breaks free' : 'cannot break the hold'}.`] };
+    }
+    case 'tear': {
+      const snare = snareOn(view, me);
+      if (!snare) return { why: 'You cannot do that now.' };
+      const out = tearFree(view, view.roster, me, rng);
+      const free = !activeEncounter(out).afflictions?.some((a) => a.id === snare.id);
+      return { roster: out, lines: [`${name} ${free ? 'breaks free of' : 'cannot break free of'} ${snare.label}.`] };
     }
     case 'hide':
       return said(change(rollHide(view, view.roster, me, false, rng), (play) => setTurnSlot(play, slot, true)));

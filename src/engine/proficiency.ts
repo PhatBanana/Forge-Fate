@@ -8,7 +8,7 @@ import { featById } from '../data/feats';
 import { optionsHeld } from '../data/classOptions';
 import { ARMOR_BY_ID } from '../data/armor';
 import type { ClassSlice } from './character';
-import { featureCount, featuresFor, featureWithTag, hasFeatureTag, ordersOf } from './features';
+import { featureCount, featuresFor, hasFeatureTag, ordersOf } from './features';
 import type { HeldFeature } from './features';
 
 /**
@@ -29,7 +29,7 @@ export interface SkillLine {
   modifier: number;
   proficient: boolean;
   expertise: boolean;
-  /** Jack of All Trades and Remarkable Athlete: half proficiency, rounded down. */
+  /** Jack of All Trades and Remarkable Athlete: half proficiency. */
   halfProficiency: boolean;
   /** "Soldier background", "Fighter skill picks", "Wood Elf". */
   sources: string[];
@@ -121,11 +121,20 @@ export interface ProficiencyInput extends PickContext {
 /**
  * Jack of All Trades and Remarkable Athlete both give half your proficiency
  * bonus on checks you are *not* proficient in, and expertise supersedes both
- * rather than stacking. Which features do this is declared in the feature
- * table; the feature's own name is what gets shown.
+ * rather than stacking. §208: the Athlete's is for Strength, Dexterity and
+ * Constitution alone and rounds up, where the bard's rounds down.
  */
-function halfProficiencySource(input: ProficiencyInput): string | null {
-  return featureWithTag(input.features, 'half-proficiency')?.name ?? null;
+export function halfProficiencyFor(
+  features: HeldFeature[], ability: Ability, proficiency: number,
+): { name: string; bonus: number; rounded: 'up' | 'down' } | null {
+  const held = features.flatMap(({ name, tags }) => {
+    if (!tags?.includes('half-proficiency')) return [];
+    const athlete = name === 'Remarkable Athlete';
+    if (athlete && !['str', 'dex', 'con'].includes(ability)) return [];
+    const rounded = athlete ? 'up' as const : 'down' as const;
+    return [{ name, rounded, bonus: athlete ? Math.ceil(proficiency / 2) : Math.floor(proficiency / 2) }];
+  });
+  return held.sort((x, y) => y.bonus - x.bonus)[0] ?? null;
 }
 
 export function computeProficiencies(input: ProficiencyInput): ProficiencyResult {
@@ -211,7 +220,6 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
   const openExpertisePicks = Math.max(0, expertisePicks - expertise.size);
 
   // --- the lines ------------------------------------------------------------
-  const half = halfProficiencySource(input);
   const armor = ARMOR_BY_ID[build.defenses.armorId];
   const observant = allFeatIds.some((id) => featById(id, ruleset)?.grants?.passive?.length);
 
@@ -222,12 +230,12 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
     const sources = granted.get(skill.id) ?? [];
     const proficient = sources.length > 0;
     const hasExpertise = expertise.has(skill.id);
-    const halfApplies = !proficient && half !== null;
+    const half = proficient ? null : halfProficiencyFor(input.features, skill.ability, proficiency);
 
     let modifier = mods[skill.ability];
     if (hasExpertise) modifier += proficiency * 2;
     else if (proficient) modifier += proficiency;
-    else if (halfApplies) modifier += Math.floor(proficiency / 2);
+    else if (half) modifier += half.bonus;
 
     const lineNotes: string[] = [];
     for (const order of orders) {
@@ -235,7 +243,7 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
       modifier += wisdom;
       lineNotes.push(`${order.name}: +${wisdom} from your Wisdom.`);
     }
-    if (halfApplies) lineNotes.push(`${half}: half your proficiency bonus, rounded down.`);
+    if (half) lineNotes.push(`${half.name}: half your proficiency bonus, rounded ${half.rounded}.`);
     if (hasExpertise) lineNotes.push('Expertise: double proficiency bonus.');
     if (skill.id === 'stealth' && armor?.stealthDisadvantage) {
       lineNotes.push(`${armor.name} gives disadvantage on this, whatever the modifier says.`);
@@ -251,8 +259,8 @@ export function computeProficiencies(input: ProficiencyInput): ProficiencyResult
       modifier,
       proficient,
       expertise: hasExpertise,
-      halfProficiency: halfApplies,
-      sources: proficient ? sources : half ? [half] : [],
+      halfProficiency: half !== null,
+      sources: proficient ? sources : half ? [half.name] : [],
       notes: lineNotes,
     };
   });

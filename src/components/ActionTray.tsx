@@ -70,6 +70,7 @@ export function CommandMenu({
   onMoveCommand,
   onGrab,
   onEscapeGrapple,
+  snare,
   onStandUp,
   onReleaseGrapple,
   onHit,
@@ -117,6 +118,8 @@ export function CommandMenu({
   onGrab?: (mode: GrabMode) => void;
   /** Offered only while this character is held: the action that gets them out. */
   onEscapeGrapple?: () => void;
+  /** §208: what holds them that an action could tear them out of. */
+  snare?: { label: string; act: () => void };
   /**
    * Getting up, when they are on the floor and can afford it. Absent means
    * either - which is why this is a prop rather than a `prone` flag: the
@@ -670,6 +673,15 @@ export function CommandMenu({
                   done();
                 },
                 'Your Athletics or Acrobatics, whichever is better, against their Athletics',
+              )}
+            {slot === 'action' && snare &&
+              item(
+                `Break free of ${snare.label}`,
+                () => {
+                  snare.act();
+                  done();
+                },
+                'A check against the spell’s save DC. The action is spent either way',
               )}
             {onReleaseGrapple &&
               item(

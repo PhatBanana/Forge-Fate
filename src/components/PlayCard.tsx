@@ -64,6 +64,7 @@ export function PlayCard({
   onMoveCommand,
   onGrab,
   onEscapeGrapple,
+  snare,
   onStandUp,
   onReleaseGrapple,
   onHit,
@@ -103,6 +104,7 @@ export function PlayCard({
   onGrab?: (mode: GrabMode) => void;
   /** Offered only while this character is held, and only by the battle. */
   onEscapeGrapple?: () => void;
+  snare?: { label: string; act: () => void };
   onStandUp?: { feet: number; act: () => void };
   /** Offered only while they are holding somebody. */
   onReleaseGrapple?: () => void;
@@ -289,6 +291,7 @@ export function PlayCard({
           onMoveCommand={onMoveCommand}
           onGrab={onGrab}
           onEscapeGrapple={onEscapeGrapple}
+          snare={snare}
           onStandUp={onStandUp}
           onReleaseGrapple={onReleaseGrapple}
           onHit={onHit}

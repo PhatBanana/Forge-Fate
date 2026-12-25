@@ -392,6 +392,29 @@ describe('everything else an action goes on', () => {
 });
 
 /** §180: hands on somebody. */
+describe('§208: held in a web', () => {
+  it('offers the way out, says how it went with no number in it, and spends the action', () => {
+    const start = fight('c0');
+    const me = activeEncounter(start).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c0')!;
+    const stuck = updateEncounter(
+      updatePlay(start, 'c0', { ...start.entries[0].play, conditions: ['restrained'] }),
+      { ...activeEncounter(start), afflictions: [{
+        id: 'a1', on: me.id, by: 'gone', label: 'Web', conditions: ['restrained'],
+        save: { ability: 'dex', dc: 15, spell: true }, passes: 0, fails: 0, tear: 'str',
+      }] },
+    );
+    const t = table(stuck);
+    expect(t.turn!.deeds).toContainEqual({ id: 'tear', label: 'Break free of Web' });
+    const act = (rng: () => number) => done(t.act('c0', { type: 'deed', deed: 'tear' }, rng));
+    const out = act(() => 0.95);
+    expect(out.lines).toEqual(['Basher breaks free of Web.']);
+    expect(out.roster.entries[0].play).toMatchObject({ conditions: [], turn: { action: true } });
+    const not = act(() => 0);
+    expect(not.lines).toEqual(['Basher cannot break free of Web.']);
+    expect(table(not.roster).turn!.deeds.some((d) => d.id === 'tear')).toBe(false);
+  });
+});
+
 describe('grappling and shoving', () => {
   const wins = (): (() => number) => { let n = 0; return () => (n++ % 2 ? 0.05 : 0.95); };
   const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], target?: string, rng = wins()) =>

@@ -97,6 +97,8 @@ export interface TurnPlan {
   strikes: Strike[];
   /** §206: or the spell it casts instead. */
   cast?: CastPlan;
+  /** §208: or it spends the action getting out of what holds it. */
+  tear?: true;
   /** One sentence for the DM, saying why. This is what makes overriding it
       a judgement rather than a guess. */
   reason: string;
@@ -150,6 +152,8 @@ export interface TurnInput {
   /** §206: the best spell it could cast from one of these squares. The caller's,
       because what a spell does and who is in it are the battle's to know. */
   castFrom?: (spots: Spot[]) => CastPlan | null;
+  /** §208: the web or vines it could spend its action tearing out of. */
+  snare?: string;
 }
 
 /** Feet between two squares, on the one rule every distance here runs on:
@@ -248,7 +252,11 @@ export function planTurn(input: TurnInput): TurnPlan {
     is choosing a direction. The Dash is always allowed: there is no attack
     to protect, which is the same reason Rule 3 allows it.
   */
+  const tear: TurnPlan | null = input.snare
+    ? { strikes: [], tear: true, reason: `${self.name} is held by ${input.snare} and tries to break free.` }
+    : null;
   if (input.fleeing) {
+    if (tear) return tear;
     const awayFrom = (at: Square): number =>
       input.approach
         ? (input.approach(at) ?? Infinity)
@@ -349,6 +357,8 @@ export function planTurn(input: TurnInput): TurnPlan {
   }
 
   if (best) return best.plan;
+  // Nobody to hit from here, and it is not going anywhere until it is out.
+  if (tear) return tear;
 
   /*
     Rule 3. Nothing can be attacked from anywhere it can afford to stand, so

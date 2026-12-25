@@ -11088,3 +11088,31 @@ want a choice. A save against one creature, such as a naga's spittle, is not pla
 Gates: `scratchpad/run207.mjs`, a red and a silver dragon against one sorcerer, with the player on a
 phone and on a desktop: a breath landed and spent, a 4 that does not bring it back, a 6 that does, and
 the silver one's two buttons. Every block in both editions was also run once and its choice read.
+
+## 208. Out of the web
+
+§201 left breaking out of a web to the table, on the ground that it is an action and a check. So is
+escaping a grapple, which has had a button since §39.
+
+**Whoever is held gets one**: "Break free of Web" on a player's phone, in either of the DM's menus, and
+in "Run it", which has a held monster try it when it can hit nobody from where it stands or wants to
+run. Entangle has it as well. The action goes on the try, and nobody is offered a second one.
+
+**Each text asks for its own check**, against the caster's spell save DC. 2014's web and vines want
+plain Strength, and its tentacles Strength or Dexterity, whichever is better. All three want Athletics
+in 2024. Rage helps, poison and exhaustion hurt. The player hears whether they got out and the DM's log
+has the numbers. Somebody who gets out of a web and stays in it is asked again when their next turn
+starts, which is what the spell says.
+
+**What the review found** was older. A 2024 Champion has advantage on Athletics and never got it, for a
+grapple or anything else. A 2014 Champion's Remarkable Athlete rounded down where the text rounds up,
+and it was being added to Arcana and every other skill, where the text says Strength, Dexterity and
+Constitution.
+
+Not done. A web a giant spider or an ettercap shoots is an attack with no damage, which the battle screen
+does not aim, so both it and the way out are read off the block. Ensnaring Strike still restrains nobody by
+itself. Fright is not counted against the check, and the grapple's own escape still ignores poison and
+exhaustion. A fight saved with somebody already in a web has no button until they are caught again.
+
+Gates: `scratchpad/run208.mjs`, a player failing and then getting out from a phone and from a desktop,
+a fighter freed from the DM's menu, and a wolf by "Run it".

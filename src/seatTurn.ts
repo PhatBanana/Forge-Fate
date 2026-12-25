@@ -73,6 +73,8 @@ export const DEEDS = [
   // §185: added to a hit already made.
   'smite', 'smite-prone', 'drain',
   'move-mark',
+  // §208: out of a web, vines or tentacles.
+  'tear',
 ] as const;
 export type Deed = (typeof DEEDS)[number];
 

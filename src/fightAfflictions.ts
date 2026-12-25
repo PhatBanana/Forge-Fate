@@ -261,6 +261,7 @@ export function afflict(
     ...(hold.together ? { together: true as const } : {}),
     ...(hold.rooted ? { rooted: true as const } : {}),
     ...(hold.brittle ? { brittle: true as const } : {}),
+    ...(hold.tear ? { tear: hold.tear } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
     ...(hold.concentration ? { concentration: true as const } : {}),
     ...(untilTurnEnd ? { clock: { at: 'end' as const, left: 1 } } : clock ? { clock } : {}),
@@ -273,7 +274,7 @@ export function afflict(
 }
 
 /** It ends: off come the conditions, unless another spell is holding them on. */
-function end(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
+export function end(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
   const rest = afflictionsIn(roster).filter((x) => x.id !== a.id);
   let out = withAfflictions(roster, rest);
   if (a.once) out = shakeOff(out, a.on, a.by, a.label);

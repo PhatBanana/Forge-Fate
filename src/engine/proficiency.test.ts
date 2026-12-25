@@ -158,6 +158,9 @@ describe('skill modifiers', () => {
     const seven = bare({ classes: [{ classId: 'fighter', level: 7, subclassId: 'champion' }] });
     expect(line(six, 'acrobatics').halfProficiency).toBe(false);
     expect(line(seven, 'acrobatics').halfProficiency).toBe(true);
+    // §208: Strength, Dexterity and Constitution only, and rounded up.
+    expect(line(seven, 'arcana').halfProficiency).toBe(false);
+    expect(line(seven, 'acrobatics').modifier - line(six, 'acrobatics').modifier).toBe(2);
   });
 
   it('notes Reliable Talent from Rogue 11', () => {

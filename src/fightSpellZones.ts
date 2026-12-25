@@ -57,7 +57,7 @@ function conditionBite(
     zones: enc.zones?.map((z) => z.id === zone.id ? { ...z, condition: { ...source, seen: { turn, targets: [...seen, id] } } } : z),
   }) : roster;
   const live = now(view, out);
-  const hold = { save: rule.ability, conditions: rule.conditions, concentration: false };
+  const hold = { save: rule.ability, conditions: rule.conditions, concentration: false, ...(rule.tear ? { tear: rule.tear } : {}) };
   const text = `${combatantName(c, out)} ${HOW[when]} ${zone.label}`;
   const cloud = rule.id === 'stinking-cloud';
   const sleet = rule.id === 'sleet-storm';

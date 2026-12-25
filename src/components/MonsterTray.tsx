@@ -55,6 +55,7 @@ export function MonsterCommandMenu({
   onHide,
   onGrab,
   onEscapeGrapple,
+  snare,
   onReleaseGrapple,
   onStance,
   moveSpent = false,
@@ -90,6 +91,8 @@ export function MonsterCommandMenu({
   onGrab?: (mode: GrabMode) => void;
   /** Offered only while this monster is held: the action that gets it out. */
   onEscapeGrapple?: () => void;
+  /** §208: what holds it that an action could tear it out of. */
+  snare?: { label: string; act: () => void };
   /** Offered only while it is holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /**
@@ -278,6 +281,8 @@ export function MonsterCommandMenu({
               () => onEscapeGrapple(),
               'Its Athletics or Acrobatics, whichever is better, against the grappler’s Athletics',
             )}
+          {snare &&
+            item(`Break free of ${snare.label}`, snare.act, 'A check against the spell’s save DC. The action is spent either way')}
           {onReleaseGrapple &&
             item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
           {onStance &&

@@ -163,9 +163,11 @@ export function skillFor(
   const raging = !!ragingAs(view, c);
   // Primal Knowledge makes a Strength check of a few that are not.
   const primal = raging && line ? primalModifier(line, ctx) : null;
+  // §208: 2024's Remarkable Athlete. 2014's has the name and not the advantage.
+  const athlete = skill === 'athletics' && ctx.build.ruleset === '2024' && ctx.features.some((f) => f.name === 'Remarkable Athlete');
   return {
     bonus: primal ?? line?.modifier ?? ctx.mods[fallback],
-    up: raging && (primal !== null || (line?.ability ?? fallback) === 'str'),
+    up: athlete || (raging && (primal !== null || (line?.ability ?? fallback) === 'str')),
   };
 }
 

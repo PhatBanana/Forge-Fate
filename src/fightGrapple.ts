@@ -1,12 +1,11 @@
 import { appendLog, placeCombatant } from './encounter';
 import { setHidden, toggleMonsterCondition, setConditionSource, setMonsterTurnSlot } from './monsterInstance';
-import type { Combatant, EncounterState } from './encounter';
+import type { Affliction, Combatant, EncounterState } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { moveBy, setPlayConditionSource, setTurnSlot, takeSwing, toggleCondition } from './play';
-import { attacksPerAction } from './engine/features';
 import { defaultRng, rollD20 } from './engine/dice';
-import type { Rng } from './engine/dice';
+import type { D20Mode, Rng } from './engine/dice';
 import { GRAPPLED, canGrapple, escapeCheck, escapeContest } from './engine/grapple';
 import type { GrabMode } from './engine/grapple';
 import {
@@ -14,6 +13,7 @@ import {
   fallDamage,
   fallFeet,
   grabDc,
+  picksDex,
   pushedTo,
   saveAgainstGrab,
   shoveContest,
@@ -22,7 +22,11 @@ import { walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { elevationAt } from './terrain';
 import { combatantName } from './hitPoints';
-import { grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor } from './fightFacts';
+import { conditionsOf, exhaustionOf, grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor } from './fightFacts';
+import { end, listed } from './fightAfflictions';
+import { exhaustionEffect } from './engine/exhaustion';
+import { attacksPerAction } from './engine/features';
+import { halfProficiencyFor } from './engine/proficiency';
 import { monsterMod } from './data/monsters';
 import type { FightView } from './fightFacts';
 import { movementLeftFor, speedOf, standUpCostFor } from './fightMovement';
@@ -360,6 +364,59 @@ export function escapeGrapple(
         : `${combatantName(c, roster)} struggles against ${combatantName(grappler, roster)} — ${roll}: still held.`,
     ),
   );
+  if (c.kind === 'monster') {
+    return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));
+  }
+  const entry = updated.entries.find((e) => e.id === c.rosterId);
+  return entry ? updatePlay(updated, entry.id, setTurnSlot(entry.play, 'action', true)) : updated;
+}
+
+/** §208: a web, vines or tentacles that have hold of them, and can be torn out of. */
+export const snareOn = (view: FightView, c: Combatant): Affliction | undefined =>
+  view.encounter.afflictions?.find((a) => a.on === c.id && a.tear);
+
+/** An ability check with no skill in it, which is what 2014 asks for. */
+function bareCheck(view: FightView, c: Combatant, ability: 'str' | 'dex'): { bonus: number; up: boolean } {
+  if (c.kind === 'monster') {
+    const monster = view.monsterById(c.monsterId);
+    return { bonus: monster ? monsterMod(monster.scores[ability]) : 0, up: false };
+  }
+  const ctx = view.buildOf(c.rosterId);
+  if (!ctx) return { bonus: 0, up: false };
+  // "Any ability check you make that doesn't already include your proficiency bonus."
+  // 2024's is for a skill they lack, and there is no skill in this.
+  const half = ctx.build.ruleset === '2014' ? halfProficiencyFor(ctx.features, ability, ctx.proficiency) : null;
+  return {
+    bonus: ctx.mods[ability] + (half?.bonus ?? 0),
+    up: ability === 'str' && !!ragingAs(view, c),
+  };
+}
+
+/**
+ * §208: an action, and a check against the spell's save DC.
+ *
+ * Spent on the try, as the grapple's is. Whoever is still standing in a web
+ * when their next turn starts saves against it again, so the way out is to walk.
+ */
+export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng = defaultRng): Roster {
+  const snare = snareOn(view, c);
+  if (!snare) return roster;
+  const athletics = snare.tear === 'athletics';
+  const str = athletics ? skillFor(view, c, 'athletics', 'str') : bareCheck(view, c, 'str');
+  const dex = snare.tear === 'either' ? bareCheck(view, c, 'dex') : null;
+  const nimble = !!dex && picksDex(str.bonus, dex.bonus, { str: str.up });
+  const { bonus, up } = nimble ? dex : str;
+  const tired = exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c));
+  const down = conditionsOf(view, c).includes('poisoned') || (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0);
+  const mode: D20Mode = up === down ? 'normal' : up ? 'advantage' : 'disadvantage';
+  const { total } = rollD20(bonus - tired.d20Penalty, mode, rng);
+  const { dc } = snare.save;
+  const check = `${athletics ? 'Athletics' : nimble ? 'Dexterity' : 'Strength'} ${total} vs DC ${dc}${mode === 'normal' ? '' : ` (${mode})`}`;
+  const updated = total >= dc
+    ? end(view, roster, snare, `broke free, ${check}`)
+    : updateEncounter(roster, appendLog(
+      activeEncounter(roster), `${combatantName(c, roster)} strains against ${snare.label} — ${check}: still ${listed(snare.conditions)}.`,
+    ));
   if (c.kind === 'monster') {
     return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));
   }

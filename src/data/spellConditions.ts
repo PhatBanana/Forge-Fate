@@ -15,12 +15,18 @@ import type { Spell } from './spells';
  * - Ensnaring Strike: it rides on a hit. Ray of Sickness does too, below.
  *
  * What is left to the table is what the map cannot see: shaking a sleeper
- * awake, tearing free of the vines,
- * walking where Compulsion points.
+ * awake, walking where Compulsion points.
  *
  * Every row is checked against its own edition's text in
  * `spellConditions.test.ts`.
  */
+/**
+ * §208: the check an action buys against what holds them, at the spell's save
+ * DC. 2014 asks for the bare ability, and 2024 for Athletics. The tentacles of
+ * 2014 are the one that lets them choose Dexterity.
+ */
+export type Tear = 'str' | 'athletics' | 'either';
+
 export interface Inflicts {
   save: Ability;
   conditions: string[];
@@ -66,6 +72,7 @@ export interface Inflicts {
   rooted?: true;
   /** Any other spell aimed at them ends it. */
   brittle?: true;
+  tear?: Tear;
   /** Held to the end of its duration, what it worsened into is there to stay. */
   lasting?: true;
   /** What it does to a concentrating creature: gone with the failed save, or a Constitution save of its own. */
@@ -85,7 +92,7 @@ const BOTH: Record<string, Inflicts> = {
   'charm-person': {
     save: 'wis', conditions: ['charmed'], only: 'humanoid', wary: true, onDamage: 'ends', morePerSlot: true,
   },
-  entangle: { save: 'str', conditions: ['restrained'] },
+  entangle: { save: 'str', conditions: ['restrained'], tear: 'str' },
   grease: { save: 'dex', conditions: ['prone'] },
   'blindness-deafness': {
     save: 'con', conditions: ['blinded'], either: [{ conditions: ['blinded'] }, { conditions: ['deafened'] }],
@@ -130,6 +137,7 @@ const ONLY_2014: Record<string, Inflicts> = {
 
 const ONLY_2024: Record<string, Inflicts> = {
   'animal-friendship': { ...BOTH['animal-friendship'], morePerSlot: true },
+  entangle: { ...BOTH.entangle, tear: 'athletics' },
   'dominate-beast': { ...BOTH['dominate-beast'], longerFrom: 5 },
   earthquake: { ...BOTH.earthquake, jolts: 'with the save' },
   'color-spray': { save: 'con', conditions: ['blinded'], lasts: 'your next turn ends' },

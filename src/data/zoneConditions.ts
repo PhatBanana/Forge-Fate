@@ -1,5 +1,6 @@
 import type { Ability, Ruleset } from '../types';
 import type { SpellArea } from './spellAreas';
+import type { Tear } from './spellConditions';
 
 export type ZoneSpellId = 'web' | 'stinking-cloud' | 'sleet-storm' | 'grease' | 'evards-black-tentacles';
 export type ZoneTrigger = 'place' | 'start' | 'enter' | 'end';
@@ -16,6 +17,8 @@ export interface ZoneCondition extends SpellArea {
   /** What fire does to it, by the same table as the hand-placed ground. */
   surface?: 'web' | 'grease';
   difficult?: true;
+  /** §208: how whoever it holds gets out. */
+  tear?: Tear;
   rounds: number;
   concentration: boolean;
 }
@@ -43,18 +46,18 @@ const TENTACLES: Row = {
 };
 const ROWS: Record<Ruleset, Record<ZoneSpellId, Row>> = {
   '2014': {
-    web: { ...WEB, ownTurn: true },
+    web: { ...WEB, ownTurn: true, tear: 'str' },
     'stinking-cloud': { ...CLOUD, conditions: [] },
     'sleet-storm': SLEET,
     grease: { ...GREASE, surface: 'grease' },
-    'evards-black-tentacles': TENTACLES,
+    'evards-black-tentacles': { ...TENTACLES, tear: 'either' },
   },
   '2024': {
-    web: { ...WEB, once: 'entry' },
+    web: { ...WEB, once: 'entry', tear: 'athletics' },
     'stinking-cloud': CLOUD,
     'sleet-storm': { ...SLEET, feet: 20 },
     grease: GREASE,
-    'evards-black-tentacles': { ...TENTACLES, ability: 'str', triggers: ['place', 'enter', 'end'], once: 'turn' },
+    'evards-black-tentacles': { ...TENTACLES, ability: 'str', triggers: ['place', 'enter', 'end'], once: 'turn', tear: 'athletics' },
   },
 };
 

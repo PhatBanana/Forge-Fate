@@ -1,4 +1,5 @@
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
+import type { Tear } from './data/spellConditions';
 import type { Rng } from './engine/dice';
 import type { LightLevel, LightSource } from './engine/light';
 import type { Monster } from './data/monsters';
@@ -203,6 +204,8 @@ export interface Affliction {
   clock?: { at: 'start' | 'end'; left: number; theirs?: true };
   /** §200: the DC to break a monster's grip. */
   escape?: number;
+  /** §208: an action and this check, against `save.dc`, gets them out. */
+  tear?: Tear;
   /** §200: what holds once it has worsened. */
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
   /** §200: over once, it cannot be done to them again. See `shaken`. */
@@ -403,6 +406,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       oneOf(a.repeat, ['start', 'end']) &&
       flag(a.repeatOutOfSight) &&
       oneOf(a.noAction, ['action', 'both']) &&
+      oneOf(a.tear, ['str', 'athletics', 'either']) &&
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
       [a.together, a.rooted, a.brittle, a.lasting, a.concentration].every(flag) &&
