@@ -1,7 +1,7 @@
 import type { SpellArea } from './data/spellAreas';
 import type { Square } from './encounter';
 import { distanceBetween } from './encounter';
-import { lineOfSight } from './engine/sight';
+import { clearLine } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { keyOf } from './terrain';
 import { ZONE_SHAPES, zoneSquares } from './zones';
@@ -48,7 +48,7 @@ export const groundOf = ({ shape, feet }: CastArea, placed: Placed): Square[] =>
 export function mayPlace(sight: SightContext, area: CastArea, me: Square, range: number, at: Square): boolean {
   if (isRooted(area)) return true;
   if (area.self) return groundOf(area, { at, angle: 0 }).some((s) => distanceBetween(me, s) <= 5);
-  return distanceBetween(me, at) <= range && lineOfSight(sight, me, at).visible;
+  return distanceBetween(me, at) <= range && clearLine(sight, me, at);
 }
 
 /**
@@ -69,6 +69,6 @@ export function caughtIn<T extends { id: string; at?: Square }>(
       c.at &&
       inside.has(keyOf(c.at)) &&
       !((area.self || area.notYou) && c.id === casterId) &&
-      lineOfSight(sight, placed.at, c.at).visible,
+      clearLine(sight, placed.at, c.at),
   );
 }

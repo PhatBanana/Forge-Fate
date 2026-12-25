@@ -16,6 +16,7 @@ import { hydrateMonster } from '../bestiary';
 import { hydrateEncounters } from '../encounters';
 import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, placeCombatant, startEncounter } from '../encounter';
 import { fixtureMonster } from '../test/fight';
+import { squaresIn } from '../test/squares';
 import type { Affliction } from '../encounter';
 import {
   activeCampaign,
@@ -2103,7 +2104,7 @@ describe('the pointer’s loop', () => {
     fireEvent.pointerDown(mapEl(), { clientX: 305, clientY: 105 });
 
     // The dark exists, the goblin's token does not, the memory recorded.
-    expect(document.querySelectorAll('.dmap-fog').length).toBeGreaterThan(0);
+    expect(squaresIn('.dmap-fog')).toBeGreaterThan(0);
     expect(document.querySelectorAll('.dmap-token.monster').length).toBe(0);
     expect(document.querySelectorAll('.dmap-token.character').length).toBe(1);
     await waitFor(() => expect(view.encounter.explored?.length ?? 0).toBeGreaterThan(0));
@@ -2111,7 +2112,7 @@ describe('the pointer’s loop', () => {
     // Fog off: the world comes back.
     await open(user, 'Field');
     await user.click(screen.getByLabelText(/fog of war/i));
-    expect(document.querySelectorAll('.dmap-fog').length).toBe(0);
+    expect(squaresIn('.dmap-fog')).toBe(0);
     expect(document.querySelectorAll('.dmap-token.monster').length).toBe(1);
   });
 
@@ -3767,8 +3768,8 @@ describe('grappling, and getting free', () => {
  */
 describe('light and darkness', () => {
 
-  const darkSquares = () => document.querySelectorAll('.dmap-gloom.is-dark').length;
-  const dimSquares = () => document.querySelectorAll('.dmap-gloom.is-dim').length;
+  const darkSquares = () => squaresIn('.dmap-gloom.is-dark');
+  const dimSquares = () => squaresIn('.dmap-gloom.is-dim');
 
   /** A blank grid with the party on it, and the Field drawer open. */
   const field = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -3861,7 +3862,7 @@ describe('light and darkness', () => {
     ordinary dark and has to draw as one - a DM who cannot tell them apart is
     back to ruling darkvision from memory.
   */
-  const magicalSquares = () => document.querySelectorAll('.dmap-gloom.is-magical-dark').length;
+  const magicalSquares = () => squaresIn('.dmap-gloom.is-magical-dark');
 
   it('draws magical darkness apart from the ordinary kind', async () => {
     const user = userEvent.setup();
@@ -3962,7 +3963,7 @@ describe('light and darkness', () => {
     // A party with no darkvision and no light knows the square it stands on
     // and nothing else - which is what a pitch-dark dungeon is.
     const eyes = view.encounter.combatants.filter((c) => c.kind === 'character' && c.at).length;
-    const clear = document.querySelectorAll('.dmap-fog').length;
+    const clear = squaresIn('.dmap-fog');
     const total = 40 * 30;
     expect(total - clear).toBeLessThanOrEqual(eyes);
   });

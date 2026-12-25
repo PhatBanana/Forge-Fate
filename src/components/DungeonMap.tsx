@@ -1,6 +1,5 @@
-import { useId, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import { corridorSquares } from '../engine/dungeon';
 import type { Square } from '../encounter';
 import { toUserSpace, viewBoxAttr } from '../engine/letterbox';
 import type { ViewBox } from '../engine/letterbox';
@@ -11,8 +10,8 @@ import { useMapCamera } from './useMapCamera';
 import { PingMarks } from './PingMarks';
 import { usePointCapture } from './usePointer';
 import { squareOf } from '../terrain';
-import { MARKS } from '../terrainMarks';
-import type { TerrainKind } from '../terrain';
+import { Edges, Fog, Gloom, Heights, Plan, Reach, Terrain } from './mapGround';
+import { CELL, regionPath } from '../mapPaths';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
 
 /**
@@ -96,139 +95,8 @@ export interface Token {
   title: string;
 }
 
-/** Pixels per grid square in the drawing's own coordinates. */
-const CELL = 14;
-
 /** §216: a face's disc, a little larger than a plain one so there is a face to see. */
 const faceRadius = (token: Token) => CELL * 0.46 * (token.beast?.scale ?? 1);
-
-/**
- * The outline around a set of squares: every tile edge not shared with
- * another tile in the set, as one path. This is X-COM's move perimeter -
- * the wash says "roughly here", the line says "exactly this far".
- */
-function perimeterPath(cells: Square[]): string {
-  const set = new Set(cells.map((c) => `${c.x},${c.y}`));
-  const parts: string[] = [];
-  for (const c of cells) {
-    const x = c.x * CELL;
-    const y = c.y * CELL;
-    if (!set.has(`${c.x},${c.y - 1}`)) parts.push(`M ${x} ${y} H ${x + CELL}`);
-    if (!set.has(`${c.x},${c.y + 1}`)) parts.push(`M ${x} ${y + CELL} H ${x + CELL}`);
-    if (!set.has(`${c.x - 1},${c.y}`)) parts.push(`M ${x} ${y} V ${y + CELL}`);
-    if (!set.has(`${c.x + 1},${c.y}`)) parts.push(`M ${x + CELL} ${y} V ${y + CELL}`);
-  }
-  return parts.join(' ');
-}
-
-/**
- * One square's worth of terrain, drawn in the map's ink.
- *
- * Glyphs rather than icons: a pillar is a filled circle, a tree a canopy ring,
- * rubble a scatter of dots - the marks a DM makes on graph paper, which is the
- * register the whole map draws in. Each carries a `<title>` so hovering
- * (and a screen reader) says what the mark means.
- */
-function TerrainGlyph({
-  at,
-  kind,
-  hatch,
-}: {
-  at: Square;
-  kind: TerrainKind;
-  /** §150: the id of this drawing's hatch pattern, for the wall's face. */
-  hatch: string;
-}) {
-  const x = at.x * CELL;
-  const y = at.y * CELL;
-  const cx = x + CELL / 2;
-  const cy = y + CELL / 2;
-
-  const body = (() => {
-    switch (kind) {
-      case 'wall':
-        /*
-          §150: a solid rect and a hatch over it, rather than one rect with a
-          patterned fill. Two elements because the fill is the theme's and
-          the hatch is the ink's - a single patterned rect would have had to
-          choose, and hatched masonry is how a plan drawing has said "this is
-          built, and you cannot walk through it" since long before this app.
-        */
-        return (
-          <g>
-            <rect className="dmap-t-wall" x={x} y={y} width={CELL} height={CELL} />
-            <rect
-              className="dmap-t-hatch"
-              x={x}
-              y={y}
-              width={CELL}
-              height={CELL}
-              fill={`url(#${hatch})`}
-            />
-          </g>
-        );
-      case 'floor':
-        return <rect className="dmap-t-floor" x={x} y={y} width={CELL} height={CELL} />;
-      case 'water':
-        return (
-          <g>
-            <rect className="dmap-t-water" x={x} y={y} width={CELL} height={CELL} />
-            <path
-              className="dmap-t-wave"
-              d={`M ${x + 2} ${cy} q 2.5 -2.5 5 0 t 5 0`}
-              fill="none"
-            />
-          </g>
-        );
-      case 'pillar':
-        return <circle className="dmap-t-pillar" cx={cx} cy={cy} r={CELL * 0.3} />;
-      case 'rock':
-        return (
-          <polygon
-            className="dmap-t-rock"
-            points={`${cx - 4},${cy + 3} ${cx - 1},${cy - 4} ${cx + 3},${cy - 2} ${cx + 4},${cy + 3}`}
-          />
-        );
-      case 'tree':
-        return (
-          <g>
-            <circle className="dmap-t-tree" cx={cx} cy={cy} r={CELL * 0.38} />
-            <circle className="dmap-t-trunk" cx={cx} cy={cy} r={1.4} />
-          </g>
-        );
-      case 'rubble':
-        return (
-          <g className="dmap-t-rubble">
-            <circle cx={cx - 3} cy={cy + 2} r={1.2} />
-            <circle cx={cx + 1} cy={cy - 2} r={1.5} />
-            <circle cx={cx + 3} cy={cy + 3} r={1} />
-          </g>
-        );
-      default: {
-        // §175: the building kit, one path a kind.
-        const mark = MARKS[kind];
-        return (
-          mark && (
-            <path
-              className={mark.floor ? 'dmap-t-ground' : 'dmap-t-thing'}
-              transform={`translate(${cx} ${cy})`}
-              d={mark.d}
-              fill={mark.fill}
-              fillRule="evenodd"
-            />
-          )
-        );
-      }
-    }
-  })();
-
-  return (
-    <g className="dmap-terrain">
-      <title>{kind[0].toUpperCase() + kind.slice(1)}</title>
-      {body}
-    </g>
-  );
-}
 
 /**
  * §149: the pawn a monster stands as on the flat map.
@@ -288,15 +156,19 @@ function pawnPoints(family: BeastFamily, radius: number): string {
 const inkOn = ([r, g, b]: readonly [number, number, number]): string =>
   0.299 * r + 0.587 * g + 0.114 * b > 0.55 ? 'var(--ink)' : 'var(--paper)';
 
+/** §225: one of each, so leaving a prop out twice is not a change. */
+const NONE: never[] = [];
+const BARE = {};
+
 export function DungeonMap({
   dungeon,
-  tokens = [],
-  terrain = {},
-  elevation = {},
-  sight = [],
-  intents = [],
-  zones = [],
-  reach = [],
+  tokens = NONE,
+  terrain = BARE,
+  elevation = BARE,
+  sight = NONE,
+  intents = NONE,
+  zones = NONE,
+  reach = NONE,
   cursor = null,
   note,
   noteAt = null,
@@ -314,8 +186,8 @@ export function DungeonMap({
   onCamera,
   focus = null,
   authoring = false,
-  sprung = [],
-  ways = [],
+  sprung = NONE,
+  ways = NONE,
   art,
   pings,
   pointing,
@@ -385,15 +257,6 @@ MapCoreProps & TopDownExtraProps) {
 
   const pointer = usePointCapture(onPoint, pointing, squareAt);
 
-  // Which squares the corridors cover, deduplicated, so overlapping runs are
-  // drawn once rather than stacking their strokes into a darker line.
-  const floor = new Map<string, { x: number; y: number }>();
-  for (const corridor of dungeon.corridors) {
-    for (const square of corridorSquares(corridor)) {
-      floor.set(`${square.x},${square.y}`, square);
-    }
-  }
-
   /*
     §148: what the party has explored, as one clipping shape.
 
@@ -410,17 +273,12 @@ MapCoreProps & TopDownExtraProps) {
     reach wash) are deliberately outside it: those are the DM's own sight,
     not the party's.
 
-    One path rather than a rect per square, and one path with a subpath per
-    square rather than many: adjacent rects in a single path fill as one
-    region, so there is no hairline seam where two squares meet.
+    One path rather than a rect per square: adjacent runs in a single path
+    fill as one region, so there is no hairline seam where two squares meet.
   */
   const clipId = useId();
-  const known = fog
-    ? [...fog.explored]
-        .map((key) => squareOf(key))
-        .map((at) => `M ${at.x * CELL} ${at.y * CELL} h ${CELL} v ${CELL} h ${-CELL} Z`)
-        .join(' ')
-    : null;
+  const explored = fog?.explored;
+  const known = useMemo(() => explored && regionPath([...explored].map(squareOf)), [explored]);
 
   return (
     <svg
@@ -537,7 +395,7 @@ MapCoreProps & TopDownExtraProps) {
       </defs>
       <rect width={w} height={h} fill="url(#dmap-grid)" />
 
-      {known !== null && (
+      {known !== undefined && (
         <defs>
           <clipPath id={`dmap-known-${clipId}`}>
             {/* Empty is legal and means exactly what it says: the party has
@@ -547,224 +405,17 @@ MapCoreProps & TopDownExtraProps) {
         </defs>
       )}
 
-      <g clipPath={known !== null ? `url(#dmap-known-${clipId})` : undefined}>
-        {/* Corridors under the rooms, so a room's wall draws over the join. */}
-        {[...floor.values()].map((square) => (
-          <rect
-            key={`${square.x},${square.y}`}
-            className="dmap-floor"
-            x={square.x * CELL}
-            y={square.y * CELL}
-            width={CELL}
-            height={CELL}
-          />
-        ))}
-
-        {/* §175: the picture, over the paper and under the ink. */}
-        {art && (
-          <g className="dmap-art" pointerEvents="none">
-            {art.map((piece) => (
-              <image
-                key={`${piece.x},${piece.y}`}
-                href={piece.src}
-                x={piece.x * CELL}
-                y={piece.y * CELL}
-                width={piece.w * CELL}
-                height={piece.h * CELL}
-                preserveAspectRatio="none"
-              />
-            ))}
-            <rect width={w} height={h} fill="url(#dmap-grid)" />
-          </g>
-        )}
-
-        {dungeon.rooms.map((room) => (
-          <g key={room.id}>
-            <rect
-              className={`dmap-room ${room.hidden ? 'is-hidden' : ''}`}
-              x={room.x * CELL}
-              y={room.y * CELL}
-              width={room.w * CELL}
-              height={room.h * CELL}
-            />
-            {/* §186: a room is somewhere feet are counted, so its squares show. */}
-            {!art && (
-              <rect
-                x={room.x * CELL}
-                y={room.y * CELL}
-                width={room.w * CELL}
-                height={room.h * CELL}
-                fill="url(#dmap-grid-floor)"
-                pointerEvents="none"
-              />
-            )}
-            {/* The number a DM says out loud, so it has to survive printing at
-                whatever size the page ends up. */}
-            <text
-              className="dmap-number"
-              x={(room.x + room.w / 2) * CELL}
-              y={(room.y + room.h / 2) * CELL}
-              textAnchor="middle"
-              dominantBaseline="central"
-            >
-              {room.id}
-            </text>
-          </g>
-        ))}
-
-        {dungeon.doors.map((door) => (
-          <g key={`${door.x},${door.y}`}>
-            <rect
-              className={`dmap-door ${door.locked ? 'is-locked' : ''}`}
-              x={door.x * CELL + CELL * 0.2}
-              y={door.y * CELL + CELL * 0.2}
-              width={CELL * 0.6}
-              height={CELL * 0.6}
-            />
-            {/* §81: the bar across a locked door. A shape rather than only a
-                colour, for the same reason the turn marker is a bar - a map
-                that says "locked" in a hue alone says it to some people. */}
-            {door.locked && (
-              <line
-                className="dmap-bar"
-                x1={door.x * CELL + CELL * 0.1}
-                y1={(door.y + 0.5) * CELL}
-                x2={door.x * CELL + CELL * 0.9}
-                y2={(door.y + 0.5) * CELL}
-              />
-            )}
-            {door.locked && <title>Locked door</title>}
-          </g>
-        ))}
-
-        {/*
-          §81: traps. In the editor every one is marked, because that is where
-          they are placed; at the table only the sprung ones, because a trap
-          the party can see on the shared board is not a trap.
-        */}
-        {dungeon.traps
-          .filter((trap) => authoring || sprung.includes(`${trap.x},${trap.y}`))
-          .map((trap) => {
-            const cx = (trap.x + 0.5) * CELL;
-            const cy = (trap.y + 0.5) * CELL;
-            const armed = !sprung.includes(`${trap.x},${trap.y}`);
-            return (
-              <g key={`t${trap.x},${trap.y}`} className={`dmap-trap ${armed ? '' : 'is-sprung'}`}>
-                <circle cx={cx} cy={cy} r={CELL * 0.32} />
-                <line x1={cx - CELL * 0.18} y1={cy - CELL * 0.18} x2={cx + CELL * 0.18} y2={cy + CELL * 0.18} />
-                <line x1={cx + CELL * 0.18} y1={cy - CELL * 0.18} x2={cx - CELL * 0.18} y2={cy + CELL * 0.18} />
-                <title>
-                  {armed ? 'Trap' : 'Sprung trap'}
-                  {trap.note ? ` — ${trap.note}` : ''}
-                </title>
-              </g>
-            );
-          })}
-
-        {/* §190: a frame on the floor with an arrow out of it. The shape says
-            it, not the colour, and the DM's says where to. */}
-        {ways.map(({ at, label }) => (
-          <g
-            key={`w${at.x},${at.y}`}
-            className="dmap-way"
-            transform={`translate(${at.x * CELL} ${at.y * CELL}) scale(${CELL})`}
-          >
-            <rect x={0.08} y={0.08} width={0.84} height={0.84} rx={0.12} />
-            <path d="M.26 .5H.7M.52 .3 .72 .5 .52 .7" />
-            <title>{label ? `Way to ${label}` : 'A way out'}</title>
-          </g>
-        ))}
-
-        {/*
-          Height first, terrain over it, tokens over both. Elevation is a wash on
-          the square - darker the deeper, lighter the higher - with the level
-          written in the corner, because a wash alone cannot say whether +2 is
-          higher than +1 without a legend nobody will read.
-        */}
-        {Object.entries(elevation).map(([key, level]) => {
-          const at = squareOf(key);
-          return (
-            <g key={`z${key}`} className={level > 0 ? 'dmap-z-up' : 'dmap-z-down'}>
-              <rect
-                x={at.x * CELL}
-                y={at.y * CELL}
-                width={CELL}
-                height={CELL}
-                opacity={Math.min(0.55, 0.18 + Math.abs(level) * 0.12)}
-              />
-              <text x={at.x * CELL + 1.5} y={at.y * CELL + 5} className="dmap-z-label">
-                {level > 0 ? `+${level}` : level}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Painted terrain, over the rooms and under the tokens: a pillar stands
-            on the floor and somebody can stand on the map in front of it. */}
-        {Object.entries(terrain).map(([key, kind]) => (
-          <TerrainGlyph key={key} at={squareOf(key)} kind={kind} hatch={`dmap-hatch-${clipId}`} />
-        ))}
-
-        {/* §219: walls and doors on the lines between squares. */}
-        {dungeon.walls?.map(({ x, y, w: east, h: south }) => (
-          <line
-            key={`e${x},${y},${east}`}
-            className="dmap-edge"
-            x1={x * CELL}
-            y1={y * CELL}
-            x2={(x + east) * CELL}
-            y2={(y + south) * CELL}
-          />
-        ))}
-        {dungeon.gates?.map(({ x, y, w: east, h: south, open, locked }) => (
-          // Lying along x, then turned to stand along y. An open one swings out.
-          <g
-            key={`g${x},${y},${east}`}
-            className={`dmap-gate ${open ? 'is-open' : locked ? 'is-locked' : ''}`}
-            transform={`translate(${x * CELL} ${y * CELL})${south ? ' rotate(90)' : ''}`}
-          >
-            <rect x={0} y={-1.6} width={(east + south) * CELL} height={3.2} transform={open ? 'rotate(-75)' : undefined} />
-            <title>{open ? 'Open door' : locked ? 'Locked door' : 'Shut door'}</title>
-          </g>
-        ))}
+      <g clipPath={known !== undefined ? `url(#dmap-known-${clipId})` : undefined}>
+        <Plan dungeon={dungeon} art={art} authoring={authoring} sprung={sprung} ways={ways} />
+        <Heights elevation={elevation} id={clipId} />
+        <Terrain terrain={terrain} id={clipId} />
+        <Edges dungeon={dungeon} />
       </g>
 
       {/* Where the selected combatant can still get to, washed under
           everything that acts. The wash is also the mis-click guard: for a
           character, clicks outside it do nothing. */}
-      {reach.map(({ at, dash }) => (
-        <rect
-          key={`r${at.x},${at.y}`}
-          className={`dmap-reach ${dash ? 'is-dash' : ''}`}
-          /* Named, so a probe can ask where this square was drawn and click
-             exactly there - the check that catches a camera the hit test does
-             not share. */
-          data-at={`${at.x},${at.y}`}
-          x={at.x * CELL}
-          y={at.y * CELL}
-          width={CELL}
-          height={CELL}
-        >
-          <title>{dash ? 'Reachable with a Dash' : 'Reachable this turn'}</title>
-        </rect>
-      ))}
-
-      {/* The perimeters: one line around what plain movement covers, one
-          around what a Dash adds. The wash says roughly, the line exactly. */}
-      {reach.length > 0 && (
-        <>
-          <path
-            className="dmap-reach-edge is-dash"
-            d={perimeterPath(reach.map((r) => r.at))}
-            fill="none"
-          />
-          <path
-            className="dmap-reach-edge"
-            d={perimeterPath(reach.filter((r) => !r.dash).map((r) => r.at))}
-            fill="none"
-          />
-        </>
-      )}
+      <Reach reach={reach} />
 
       {/*
         Zones under the sight lines and tokens: a wall of fire is something
@@ -935,23 +586,7 @@ MapCoreProps & TopDownExtraProps) {
         because a torch does not light a room by lighting the floor - the
         whole square is dim or is not.
       */}
-      {gloom && Object.keys(gloom).length > 0 && (
-        <g className="dmap-gloom-layer" pointerEvents="none">
-          {Object.entries(gloom).map(([key, level]) => {
-            const { x, y } = squareOf(key);
-            return (
-              <rect
-                key={`gloom${key}`}
-                className={`dmap-gloom is-${level}`}
-                x={x * CELL}
-                y={y * CELL}
-                width={CELL}
-                height={CELL}
-              />
-            );
-          })}
-        </g>
-      )}
+      {gloom && <Gloom gloom={gloom} />}
 
       {/*
         The fog, over everything that stands and under the measuring tools:
@@ -959,26 +594,7 @@ MapCoreProps & TopDownExtraProps) {
         party cannot see were filtered before they got here - the fog is the
         picture's honesty, not its only guard.
       */}
-      {fog && (
-        <g className="dmap-fog-layer" pointerEvents="none">
-          {Array.from({ length: dungeon.height }, (_, y) =>
-            Array.from({ length: dungeon.width }, (_, x) => {
-              const key = `${x},${y}`;
-              if (fog.visible.has(key)) return null;
-              return (
-                <rect
-                  key={`fog${key}`}
-                  className={`dmap-fog ${fog.explored.has(key) ? 'is-known' : ''}`}
-                  x={x * CELL}
-                  y={y * CELL}
-                  width={CELL}
-                  height={CELL}
-                />
-              );
-            }),
-          )}
-        </g>
-      )}
+      {fog && <Fog wide={dungeon.width} high={dungeon.height} visible={fog.visible} explored={fog.explored} />}
 
       {/* The measurement, drawn: centre to centre, dashed so it never reads
           as a wall or a sight line. */}

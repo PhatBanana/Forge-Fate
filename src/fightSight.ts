@@ -1,8 +1,10 @@
 import { canSeeInto, lightAt, placeLights } from './engine/light';
 import type { Eyes, LightLevel, LightSource } from './engine/light';
 import { sensesFor, sensesForMonster } from './engine/senses';
-import { lineOfSight } from './engine/sight';
+import { clearLine } from './engine/sight';
 import type { SightContext } from './engine/sight';
+import { fieldOf } from './engine/field';
+import type { Field } from './engine/field';
 import { visibleFrom } from './engine/fog';
 import { squaresOf } from './engine/storeys';
 import type { Extent } from './engine/storeys';
@@ -114,6 +116,27 @@ export function eyesOf(view: FightView, c: Combatant): Eyes | null {
 export const partyVisible = (...asked: Parameters<typeof eachSees>): Set<string> | null =>
   together(eachSees(...asked));
 
+/**
+ * §225: what each pair of eyes saw, for as long as the lights stand still.
+ * Somebody who has not moved gets the same answer back, the very same set, so
+ * nothing downstream redraws for them. Nobody may write in one.
+ */
+const looked = new WeakMap<(at: Square) => LightLevel, Map<string, { field: Field; seen: Set<string> }>>();
+
+function seenBy(sight: SightContext, eyes: Eyes, size: Extent, litAt: (at: Square) => LightLevel): Set<string> {
+  let kept = looked.get(litAt);
+  if (!kept) looked.set(litAt, (kept = new Map()));
+  const { at, ...senses } = eyes;
+  const who = `${keyOf(at)} ${JSON.stringify(senses)}`;
+  const field = fieldOf(sight);
+  const last = kept.get(who);
+  if (last?.field === field) return last.seen;
+  const seen = visibleFrom(sight, [eyes], size.width, size.height, litAt);
+  if (kept.size >= 64) kept.delete(kept.keys().next().value!);
+  kept.set(who, { field, seen });
+  return seen;
+}
+
 /** §218: the same, one character at a time, by roster id. */
 export function eachSees(
   view: FightView,
@@ -126,7 +149,7 @@ export function eachSees(
   for (const c of view.encounter.combatants) {
     if (c.kind !== 'character' || hpNowOf(view, c) <= 0) continue;
     const eyes = eyesOf(view, c);
-    if (eyes) out.set(c.rosterId, visibleFrom(sight, [eyes], size.width, size.height, litAt));
+    if (eyes) out.set(c.rosterId, seenBy(sight, eyes, size, litAt));
   }
   return out;
 }
@@ -156,7 +179,7 @@ export const canSeeFrom =
   (id: string): boolean => {
     const other = view.encounter.combatants.find((c) => c.id === id);
     if (!watcher.at || !other?.at) return false;
-    return lineOfSight(sight, watcher.at, other.at).visible;
+    return clearLine(sight, watcher.at, other.at);
   };
 
 /** Whether a square sits under something that swallows sound - asked of

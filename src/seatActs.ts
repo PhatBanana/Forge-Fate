@@ -16,7 +16,7 @@ import type { Spell } from './data/spells';
 import { cannotAct } from './engine/advantage';
 import { defaultRng } from './engine/dice';
 import type { Rng } from './engine/dice';
-import { lineOfSight } from './engine/sight';
+import { clearLine, lineOfSight } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
 import { preferredReach, strikeOfLine } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
@@ -74,7 +74,7 @@ function within(view: FightView, { sight, visible }: Field, me: Combatant, feet:
       !!c.at &&
       isKnownTo(c, visible) &&
       distanceBetween(me.at, c.at) <= feet &&
-      (c.id === me.id || lineOfSight(sight, me.at, c.at).visible),
+      (c.id === me.id || clearLine(sight, me.at, c.at)),
   );
 }
 

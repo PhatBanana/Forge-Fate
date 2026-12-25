@@ -1,8 +1,9 @@
 import type { Square } from '../encounter';
 import type { SightContext } from './sight';
-import { lineOfSight } from './sight';
+import { lookRound } from './sight';
+import { fieldOf } from './field';
 import { keyOf } from '../terrain';
-import { squaresOf, storeyOf } from './storeys';
+import { STOREY, storeyOf } from './storeys';
 import { canSeeInto } from './light';
 import type { Eyes, LightLevel } from './light';
 
@@ -45,15 +46,19 @@ export function visibleFrom(
   // Your own square is yours whatever the light: a creature in a pitch-dark
   // room still knows where it is standing.
   for (const eye of eyes) out.add(keyOf(eye.at));
-  for (const at of squaresOf({ width, height, storeys: ctx.dungeon.storeys })) {
-    const key = keyOf(at);
-    if (out.has(key)) continue;
-    for (const eye of eyes) {
-      if (storeyOf(eye.at) !== storeyOf(at)) continue;
-      if (lit && !canSeeInto(eye, at, lit(at))) continue;
-      if (lineOfSight(ctx, eye.at, at).visible) {
-        out.add(key);
-        break;
+  const { keys } = fieldOf(ctx);
+  for (const eye of eyes) {
+    const storey = storeyOf(eye.at);
+    const clear = lookRound(ctx, eye.at);
+    if (!clear) continue;
+    // One square, moved along, rather than a new one for each.
+    const at = { x: 0, y: 0 };
+    for (at.y = 0; at.y < height; at.y++) {
+      for (let x = 0; x < width; x++) {
+        const i = at.y * width + x;
+        if (!clear[i]) continue;
+        at.x = storey * STOREY + x;
+        if (!lit || canSeeInto(eye, at, lit(at))) out.add(keys[storey * width * height + i]);
       }
     }
   }

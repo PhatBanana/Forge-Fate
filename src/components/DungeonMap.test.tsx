@@ -25,9 +25,9 @@ const fabricOf = (container: HTMLElement) =>
 const admitted = (container: HTMLElement): Set<string> => {
   const d = container.querySelector('clipPath path')?.getAttribute('d') ?? '';
   const out = new Set<string>();
-  // Each subpath opens "M <x*CELL> <y*CELL>"; CELL is 14 in the drawing.
-  for (const move of d.matchAll(/M (-?\d+) (-?\d+)/g)) {
-    out.add(`${Number(move[1]) / 14},${Number(move[2]) / 14}`);
+  // §225: each subpath is a run of squares in one row; CELL is 14.
+  for (const [, x, y, across] of d.matchAll(/M(-?\d+) (-?\d+)h(\d+)/g)) {
+    for (let i = 0; i < Number(across) / 14; i++) out.add(`${Number(x) / 14 + i},${Number(y) / 14}`);
   }
   return out;
 };

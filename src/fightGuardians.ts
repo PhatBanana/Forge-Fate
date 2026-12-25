@@ -15,7 +15,7 @@ import { INCAPACITATING } from './data/conditions';
 import type { Casting } from './fightSpells';
 import { dropConcentration } from './fightAfflictions';
 import type { Rng } from './engine/dice';
-import { lineOfSight } from './engine/sight';
+import { clearLine } from './engine/sight';
 import { lightSees } from './fightSight';
 import type { StrikeContext } from './fightStrike';
 
@@ -82,7 +82,7 @@ function guardiansBite(
       !guardsAgainst(live, target.id) || guardians.hit?.[target.id] === turn ||
       bitByAnother(encounter.zones, live, target.id, turn) ||
       (target.kind === 'monster' && hpNowIn(view, roster, target) <= 0)) return roster;
-  if (field && targetAt && !lineOfSight(field.sight, origin, targetAt).visible) return roster;
+  if (field && targetAt && !clearLine(field.sight, origin, targetAt)) return roster;
   if (live.label === 'Conjure Woodland Beings' && (caster.kind === target.kind || target.hidden ||
       (field && targetAt && !lightSees(view, { ...caster, at: origin }, targetAt, field.litAt)))) return roster;
   const hit = counts ? { ...guardians.hit, [target.id]: turn } : guardians.hit;

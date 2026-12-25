@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { slabText } from '../slabWrite.fixture';
 import { DungeonsTab } from './DungeonsTab';
+import { squaresIn } from '../test/squares';
 
 /**
  * The dungeon workshop.
@@ -268,7 +269,7 @@ describe('undo', () => {
     fireEvent.pointerMove(mapSvg(), { clientX: 75, clientY: 45, buttons: 1 });
     fireEvent.pointerMove(mapSvg(), { clientX: 85, clientY: 45, buttons: 1 });
     fireEvent.pointerUp(mapSvg());
-    expect(document.querySelectorAll('.dmap-t-pillar').length).toBeGreaterThan(1);
+    expect(squaresIn('[data-kind=pillar]')).toBeGreaterThan(1);
 
     await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
     // The whole stroke, in one press - not three more waiting behind it.
@@ -372,8 +373,7 @@ describe('the camera keys', () => {
 });
 
 describe('§178: more than one floor', () => {
-  const stairs = () =>
-    [...document.querySelectorAll('.dmap-terrain title')].filter((t) => t.textContent === 'Stairs').length;
+  const stairs = () => squaresIn('[data-kind=stairs]');
 
   it('adds one laid out and joined, draws on it, and takes it off again', async () => {
     const user = userEvent.setup();

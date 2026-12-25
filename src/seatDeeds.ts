@@ -12,7 +12,7 @@ import { handsFree, handsOf } from './engine/components';
 import { canShove } from './engine/shove';
 import type { GrabMode } from './engine/grapple';
 import { shutSides, wallOnLine } from './engine/edges';
-import { lineOfSight } from './engine/sight';
+import { clearLine } from './engine/sight';
 import { conditionsOf, grapplerOf, heldBy, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { lightSees } from './fightSight';
@@ -88,7 +88,7 @@ const watcher = (view: FightView, { sight, litAt, visible }: Field, me: Combatan
   view.encounter.combatants.find((c) => {
     if (c.kind !== 'monster' || !c.at || !me.at || c.hp <= 0 || c.dormant || !isKnownTo(c, visible)) return false;
     const blind = conditionsOf(view, c).some((id) => id === 'blinded' || id === 'unconscious');
-    return !blind && lineOfSight(sight, c.at, me.at).visible && lightSees(view, c, me.at, litAt);
+    return !blind && clearLine(sight, c.at, me.at) && lightSees(view, c, me.at, litAt);
   });
 
 export function deedsFor(
@@ -129,7 +129,7 @@ export function deedsFor(
         !!c.at &&
         distanceBetween(me.at, c.at) <= 5 &&
         mayTarget(view, field.visible, c) &&
-        lineOfSight(field.sight, me.at, c.at).visible &&
+        clearLine(field.sight, me.at, c.at) &&
         canShove(sizeOf(view, me), sizeOf(view, c)),
     );
     const grab = (id: Deed, who: Combatant[]) =>

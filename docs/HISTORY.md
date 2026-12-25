@@ -12133,3 +12133,51 @@ find their own. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,211 tests, build inside its limit, and `scratchpad/run223.mjs`, which passes
 14 checks in the workshop, on a phone and on a desktop.
+
+## 225. Faster, and measured
+
+`scratchpad/run225.mjs` times how long the app is busy after each thing a hand does. These are milliseconds of
+main thread a step, before and after, in the minified build on a desktop. The phone rows run at a quarter of the speed.
+Giant means 128 by 96 with every square painted, 17 combatants and fog.
+
+| | medium before | after | giant before | after |
+| --- | ---: | ---: | ---: | ---: |
+| Open the table | 217 | 182 | 1,064 | 255 |
+| Hover a square | 1.9 | 1.2 | 19 | 1.4 |
+| Pan | 5.9 | 3.0 | 67 | 3.0 |
+| Pick somebody | 15 | 7.6 | 207 | 11 |
+| End a turn | 64 | 23 | 707 | 39 |
+| Undo | 67 | 27 | 730 | 37 |
+| End a turn, 3D | 57 | 22 | 567 | 32 |
+| Phone: sit down | 393 | 304 | 1,404 | 356 |
+| Phone: zoom | 60 | 34 | 292 | 36 |
+| Phone: hear a turn end | 73 | 44 | 330 | 55 |
+| Workshop: open a map | | | 545 | 17 |
+| Workshop: hover with a brush | | | 50 | 1.5 |
+| Workshop: paint | | | 76 | 12 |
+
+**The map was one element a square.** A painted giant map was tens of thousands of SVG elements, and React compared
+all of them on every mouse move. `src/components/mapGround.tsx` now draws one path for each kind of ground, height, gloom and
+fog, with the marks as a repeating tile. Each layer is drawn again only when what it shows is a new object. Old and new
+screenshots match, except that the lines between grass squares and between planks are thinner. They used to be drawn twice.
+
+**The rules were worked out again when nobody had moved.** What each character sees, the light, and the party's way to
+its enemies are now kept until somebody moves or the ground changes. `src/engine/field.ts` answers "what is
+on this square" from an array. A test checks it against the old slow way on 60 random maps.
+
+**A player's phone took every board as a new one.** `useKeptParts` keeps the parts of a sent board that did not change,
+so a turn ending no longer redraws the ground.
+
+**Smaller ones.** The 3D board spells out its ground only when it is a new object, and draws its shadows again only when
+something that casts one has moved. A floor cut from a map of several is kept with its fog, ways out and reach. A dice string such
+as `2d6+3` is read once, where the forecast used to read it thousands of times a turn.
+
+**What was already fine.** A letter typed in the Builder costs 9 ms, and the first words show in about 270 ms with or
+without a giant fight saved. Neither was changed.
+
+Not done. The whole board is still sent to each player on every change. No real phone has been timed, only a slowed desktop.
+Probes older than this section that count map squares by element need `data-squares` instead. No second reviewer
+has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,218 tests, build inside its limit, `scratchpad/run225.mjs` with no console errors, and
+`scratchpad/run223.mjs`, which still passes its 14 checks.

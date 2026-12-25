@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVER_AC, lineOfSight, lineSquares, walkable } from './sight';
+import { COVER_AC, clearLine, lineOfSight, walkable } from './sight';
 import type { SightContext } from './sight';
 import { generateDungeon } from './dungeon';
 import { paint } from '../terrain';
@@ -164,13 +164,14 @@ describe('cover', () => {
 
 describe('the line itself', () => {
   it('excludes both endpoints, so nobody blocks their own sight', () => {
-    const squares = [...lineSquares({ x: 0, y: 0 }, { x: 4, y: 0 })];
-    expect(squares.some((s) => s.at.x === 0 && s.at.y === 0)).toBe(false);
-    expect(squares.some((s) => s.at.x === 4 && s.at.y === 0)).toBe(false);
-    expect(squares.map((s) => s.at.x)).toEqual([1, 2, 3]);
+    let terrain = paint({}, { x: 0, y: 0 }, 'pillar');
+    terrain = paint(terrain, { x: 4, y: 0 }, 'pillar');
+    expect(clearLine(open(terrain), { x: 0, y: 0 }, { x: 4, y: 0 })).toBe(true);
+    expect(clearLine(open(terrain), { x: 0, y: 0 }, { x: 6, y: 0 })).toBe(false);
   });
 
   it('is empty between adjacent squares', () => {
-    expect([...lineSquares({ x: 2, y: 2 }, { x: 3, y: 3 })]).toEqual([]);
+    const terrain = paint(paint({}, { x: 3, y: 2 }, 'wall'), { x: 2, y: 3 }, 'wall');
+    expect(clearLine(open(terrain), { x: 2, y: 2 }, { x: 3, y: 3 })).toBe(true);
   });
 });

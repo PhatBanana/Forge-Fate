@@ -2,6 +2,7 @@ import { useTyping } from './useTyping';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from './shared';
 import { DungeonMap } from './DungeonMap';
+import { useKeptParts } from './useKept';
 import { Board3D } from './Board3D';
 import type { Lens } from './Board3D';
 import { canUseWebGl } from '../engine/gl/context';
@@ -60,7 +61,7 @@ function framing(known: Set<string> | null | undefined, width: number, height: n
  * thumb landing one square off.
  */
 export function SeatBoard({
-  board,
+  board: sent,
   art,
   rosterId,
   combatantId,
@@ -86,6 +87,8 @@ export function SeatBoard({
   /** §172: absent where there is no table to point at. */
   talk?: TableTalkHandle;
 }) {
+  // §225: it comes whole each time. The ground in it seldom has changed.
+  const board = useKeptParts(sent);
   const [view, setView] = useState<View>(() =>
     read(VIEW_KEY) === '3d' && canUseWebGl() ? '3d' : 'map',
   );
@@ -98,7 +101,10 @@ export function SeatBoard({
   const { width, height } = MAP_SIZES[board.size];
   const storeys = board.layout.storeys ?? 1;
   const extent = useMemo(() => ({ width, height, storeys }), [width, height, storeys]);
-  const dungeon = useMemo(() => boardDungeon(board), [board]);
+  const dungeon = useMemo(
+    () => boardDungeon({ size: board.size, layout: board.layout }),
+    [board.size, board.layout],
+  );
   const party = useMemo(
     () =>
       board.fog && {

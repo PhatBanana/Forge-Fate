@@ -60,8 +60,8 @@ export interface DiceTerm {
 }
 
 export interface Notation {
-  terms: DiceTerm[];
-  modifier: number;
+  readonly terms: readonly Readonly<DiceTerm>[];
+  readonly modifier: number;
 }
 
 /**
@@ -74,6 +74,20 @@ export interface Notation {
  * average-damage path has no business accepting a modifier it would ignore.
  */
 export function parseNotation(input: string): Notation | null {
+  let known = parsed.get(input);
+  if (known === undefined) {
+    // A box being typed in asks about every half-written word.
+    if (parsed.size > 2000) parsed.clear();
+    parsed.set(input, (known = parse(input)));
+  }
+  return known;
+}
+
+/** §225: a forecast plays a fight hundreds of times over and reads the same few
+    strings each time. Shared, so nobody may write on what comes back. */
+const parsed = new Map<string, Notation | null>();
+
+function parse(input: string): Notation | null {
   /*
     Spaces are dropped only where they surround an operator, so `2d6 + 3` is
     read and `2d6 3` is not. Collapsing all whitespace first would turn the

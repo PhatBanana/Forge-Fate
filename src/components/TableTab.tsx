@@ -10,7 +10,7 @@ import { isCustom, mergeBestiary } from '../bestiary';
 import { srdName, useMonsters } from './useMonsters';
 import { beastArtOf } from '../engine/beasts';
 import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
-import { lineOfSight, walkable } from '../engine/sight';
+import { clearLine, lineOfSight, walkable } from '../engine/sight';
 import { routeTo, walkMap } from '../engine/path';
 import {
   ZONE_PRESETS,
@@ -224,7 +224,7 @@ import {
   perceptionPenalty,
   seenAs,
 } from '../engine/light';
-import type { LightLevel } from '../engine/light';
+import type { LightLevel, LightSource } from '../engine/light';
 import { ConfirmButton, DamageField, Panel } from './shared';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { MonsterCard } from './MonsterCard';
@@ -238,7 +238,7 @@ import { routineOptions, routineReach } from '../engine/strikes';
 import { strikeFor } from '../rage';
 import { doPact, pactOffers } from '../pactHit';
 import { applyDefences } from '../engine/defences';
-import { defencesOf } from '../fightFacts';
+import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
 import { dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
@@ -278,6 +278,7 @@ import type { Actor } from '../engine/enemyTurn';
 import { WHOLE_MAP, clampCamera, closest, panBy } from '../engine/camera';
 import { cameraOn, fightGround } from '../fightFrame';
 import type { Camera } from '../engine/camera';
+import { useKept } from './useKept';
 import { DungeonMap } from './DungeonMap';
 import type { Token } from './DungeonMap';
 import { Board3D } from './Board3D';
@@ -410,6 +411,12 @@ type Tool =
 
 /** §170: whether players may walk their own tokens, and since §173 play the
     rest of their turn. On unless switched off. */
+const NO_LIGHTS: LightSource[] = [];
+const spotOf = (c: Combatant | undefined) => (c?.at ? keyOf(c.at) : '');
+/** §225: the same people seeing the very same sets. */
+const sameSights = (a: ReturnType<typeof sightEachSees>, b: ReturnType<typeof sightEachSees>) =>
+  !!a && a.size === b?.size && [...a].every(([id, seen]) => b.get(id) === seen);
+
 const PLAYERS_MOVE_KEY = 'dnd-forge:players-move:v1';
 
 /** §196: what the players answered about a walk, and where to say what came of it. */
@@ -1322,7 +1329,7 @@ export function TableTab({
   const seesComing = (enc: typeof encounter, self: Combatant, where: Square) => (watcherId: string) => {
     if (self.hidden !== undefined) return false;
     const watcher = enc.combatants.find((c) => c.id === watcherId);
-    return !!watcher?.at && lineOfSight(sightContext, watcher.at, where).visible;
+    return !!watcher?.at && clearLine(sightContext, watcher.at, where);
   };
 
   /**
@@ -1850,10 +1857,13 @@ export function TableTab({
     and both draw nothing at all - which is what every fight from before §40
     is, and what a table that never touches the light control stays.
   */
+  const bearers = (encounter.lights ?? NO_LIGHTS)
+    .map(({ carriedBy }) => carriedBy && spotOf(encounter.combatants.find((c) => c.id === carriedBy)))
+    .join(' ');
   const lighting = useMemo(
     () => sightLightingOf(encounter, dungeon),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [encounter.lights, encounter.combatants, encounter.ambientLight, dungeon.width, dungeon.height, dungeon.storeys],
+    [encounter.lights, bearers, encounter.ambientLight, dungeon.width, dungeon.height, dungeon.storeys],
   );
   const { ambient, litAt, gloom } = lighting;
 
@@ -1882,12 +1892,16 @@ export function TableTab({
     whole point of darkvision: the dwarf sees the unlit corridor and the human
     beside him does not.
   */
-  const eachSees = useMemo(
+  const eachLooks = useMemo(
     () => sightEachSees(fight, sightContext, dungeon, litAt),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [encounter.fog, encounter.combatants, sightContext, dungeon.width, dungeon.height, roster.entries, litAt],
   );
+  // §225: a turn that ended changed the fight and nobody's view of it.
+  const eachSees = useKept(eachLooks, sameSights);
   const partyVisible = useMemo(() => together(eachSees), [eachSees]);
+  const explored = useMemo(() => new Set(encounter.explored), [encounter.explored]);
+  const fog = useMemo(() => partyVisible && { visible: partyVisible, explored }, [partyVisible, explored]);
 
   /*
     The fog's bookkeeping lives in ONE effect below (memory, activation,
@@ -1957,7 +1971,7 @@ export function TableTab({
         const spotter = watchers.find((watcher) => {
           const passive = passiveOf(watcher);
           if (passive === null || passive < c.hidden!) return false;
-          return lineOfSight(sightContext, watcher.at!, c.at!).visible;
+          return clearLine(sightContext, watcher.at!, c.at!);
         });
         if (spotter) {
           // Recomputed rather than smuggled out of the predicate; litAt is
@@ -1980,7 +1994,7 @@ export function TableTab({
       if (c.kind !== 'character' || c.hidden === undefined || !c.at) continue;
       const spotter = encounter.combatants.find((m) => {
         if (m.kind !== 'monster' || !m.at || m.dormant || (hpOf(m)?.now ?? 0) === 0) return false;
-        return passivePerceptionOf(m) >= c.hidden! && lineOfSight(sightContext, m.at!, c.at!).visible;
+        return passivePerceptionOf(m) >= c.hidden! && clearLine(sightContext, m.at!, c.at!);
       });
       if (spotter) {
         enc = appendLog(
@@ -2143,10 +2157,13 @@ export function TableTab({
    * "which way should I step". The step itself is still priced by
    * `routeTo`, which does prefer the unburned route.
    */
+  const partyStands = encounter.combatants
+    .map((c) => (c.kind === 'character' && hpNowOf(fight, c) > 0 ? spotOf(c) : ''))
+    .join(' ');
   const partyApproach = useMemo(
     () => movePartyApproach(fight, sightContext, encounter.zones),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [encounter.combatants, encounter.zones, roster.entries, sightContext],
+    [partyStands, encounter.zones, sightContext],
   );
 
   const reach = useMemo((): { at: Square; dash?: boolean }[] => {
@@ -2223,7 +2240,7 @@ export function TableTab({
   const webFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
     bestWeb(fight, sightContext, c, knownFoes(actors), spots);
 
-  const canReach = (from: Square, to: Square) => lineOfSight(sightContext, from, to).visible;
+  const canReach = (from: Square, to: Square) => clearLine(sightContext, from, to);
 
   const enemyPlan = useMemo(() => {
     /*
@@ -2754,7 +2771,7 @@ export function TableTab({
     if (tool.casting.guardians) return;
     if (tool.casting.range && !area.self) {
       const from = encounter.combatants.find((c) => c.id === tool.casterId)?.at;
-      if (from && (distanceBetween(from, at) > tool.casting.range || !lineOfSight(sightContext, from, at).visible)) return;
+      if (from && (distanceBetween(from, at) > tool.casting.range || !clearLine(sightContext, from, at))) return;
     }
     const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
     if (aimed && (!tool.from || (tool.placed && !area.self))) {
@@ -3261,7 +3278,7 @@ export function TableTab({
         const hp = hpOf(c);
         if (!hp || !canBeHurt(c)) return [];
         if (tool.casting.excludesUndead && isUndead(c)) return [];
-        const hidden = !!caster?.at && !!c.at && !lineOfSight(sightContext, caster.at, c.at).visible;
+        const hidden = !!caster?.at && !!c.at && !clearLine(sightContext, caster.at, c.at);
         if (!tool.casting.area && tool.casting.range &&
             (hidden || (caster?.at && c.at && distanceBetween(caster.at, c.at) > tool.casting.range))) return [];
         if (tool.casting.guardians && c.id === tool.casterId) return [];
@@ -5814,9 +5831,7 @@ export function TableTab({
               tool?.kind === 'zone' && hover && (tool.from ?? selected?.at)
                 ? { from: (tool.from ?? selected?.at)!, to: hover }
                 : null,
-            fog: partyVisible
-              ? { visible: partyVisible, explored: new Set(encounter.explored ?? []) }
-              : null,
+            fog,
             gloom,
             onMove,
             onPaint: pointer.armed ? pointer.point : paintAt,

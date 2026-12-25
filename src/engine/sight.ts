@@ -1,10 +1,10 @@
 import type { Square } from '../encounter';
-import type { Dungeon } from './dungeon';
-import { corridorSquares } from './dungeon';
 import { shutSides, sideBetween, wallOnLine } from './edges';
-import { STOREY, onMap, storeyOf } from './storeys';
-import { TERRAIN_BY_KIND, keyOf } from '../terrain';
-import type { ElevationMap, TerrainMap } from '../terrain';
+import { cutBetween, fieldOf, indexIn, looksFrom, wallBetween } from './field';
+import type { SightContext } from './field';
+import { STOREY, storeyOf } from './storeys';
+
+export type { SightContext } from './field';
 
 /**
  * Line of sight, on the grid, with height.
@@ -51,12 +51,6 @@ import type { ElevationMap, TerrainMap } from '../terrain';
  * making it.
  */
 
-export interface SightContext {
-  dungeon: Dungeon;
-  terrain: TerrainMap;
-  elevation: ElevationMap;
-}
-
 /** How much of the target is behind something. Total cover is `visible: false`. */
 export type Cover = 'none' | 'half' | 'three-quarters';
 
@@ -82,45 +76,6 @@ export interface SightResult {
   cover: Cover;
 }
 
-/** Eyes are half a step above the ground stood on. */
-const EYE = 0.5;
-
-const groundAt = (ctx: SightContext, at: Square): number =>
-  ctx.elevation[keyOf(at)] ?? 0;
-
-const grounds = new WeakMap<Dungeon, Uint8Array>();
-
-/**
- * §224: which squares are open by the drawing alone, worked out once for each
- * dungeon. Sight asks this of every square on every line, and going through
- * the rooms and corridors each time took seconds on the largest map.
- */
-function groundOf(dungeon: Dungeon): Uint8Array {
-  let mine = grounds.get(dungeon);
-  if (mine) return mine;
-  const { width, height, storeys = 1, rooms, corridors, flights } = dungeon;
-  mine = new Uint8Array(width * height * storeys);
-  // §178: a storey nothing was drawn on has nothing to be inside of.
-  const drawn = new Set(rooms.map(storeyOf));
-  for (let n = 0; n < storeys; n++) if (!drawn.has(n)) mine.fill(1, n * width * height, (n + 1) * width * height);
-  const open = (at: Square) => {
-    if (onMap(dungeon, at)) mine![indexOf(dungeon, at)] = 1;
-  };
-  for (const r of rooms) {
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) open({ x, y });
-  }
-  for (const c of corridors) corridorSquares(c).forEach(open);
-  // §178: a landing is floor, whatever was or was not built around it.
-  for (const f of flights ?? []) [f, { x: f.x + STOREY, y: f.y }].forEach(open);
-  grounds.set(dungeon, mine);
-  return mine;
-}
-
-const indexOf = ({ width, height }: Dungeon, at: Square): number => {
-  const storey = storeyOf(at);
-  return (storey * height + at.y) * width + at.x - storey * STOREY;
-};
-
 /**
  * Open ground on a generated map is room, corridor or painted floor; the rest
  * is rock. A blank grid - no rooms - is all open, because there is nothing
@@ -131,61 +86,52 @@ export function walkable(ctx: SightContext, at: Square): boolean {
   // check, a blank map was open in every direction without end - and the
   // uncapped walk the ruler runs on would explore it forever, freezing the
   // whole screen the moment a token was selected on a zero-room arena.
-  if (!onMap(ctx.dungeon, at)) return false;
-  return !!groundOf(ctx.dungeon)[indexOf(ctx.dungeon, at)] || ctx.terrain[keyOf(at)] === 'floor';
-}
-
-/** How high a square reaches: its ground, plus what stands on it. */
-function topOf(ctx: SightContext, at: Square): number {
-  if (!walkable(ctx, at)) return Infinity;
-  const kind = ctx.terrain[keyOf(at)];
-  if (kind === 'wall') return Infinity;
-  const stands = kind && TERRAIN_BY_KIND[kind].blocksSight ? 1 : 0;
-  return groundAt(ctx, at) + stands;
+  const i = indexIn(ctx.dungeon, at);
+  return i >= 0 && !!fieldOf(ctx).open[i];
 }
 
 /**
- * The squares a segment crosses between two centres, endpoints excluded, each
- * with how far along the line it sits.
+ * Whether there is a clear line at all, for the callers that ask it of every
+ * square and have no use for the cover.
  *
  * Sampled rather than Bresenham'd, at four points a square: the corner cases
  * of grid walking - does a diagonal squeeze between two pillars - become
  * "does the line actually pass through the square", which is the question a
  * ruler on a battle mat answers.
  */
-export function* lineSquares(from: Square, to: Square): Generator<{ at: Square; t: number }> {
-  const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) * 4;
-  let last = from;
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const x = Math.round(from.x + (to.x - from.x) * t);
-    const y = Math.round(from.y + (to.y - from.y) * t);
-    // Keep the first crossing: the earliest t is where the line met the square.
-    // A straight line never comes back to one it has left.
-    if ((x === last.x && y === last.y) || (x === to.x && y === to.y)) continue;
-    last = { x, y };
-    yield { at: last, t };
-  }
+export function clearLine(ctx: SightContext, from: Square, to: Square): boolean {
+  // §178: a floor is in the way, and so is the ceiling of the one below.
+  if (storeyOf(from) !== storeyOf(to)) return false;
+  const a = indexIn(ctx.dungeon, from);
+  const b = indexIn(ctx.dungeon, to);
+  if (a < 0 || b < 0) return false;
+  const field = fieldOf(ctx);
+  // Somebody has already looked round from here, so the answer is written down.
+  const looked = field.seen.get(a);
+  if (looked) return !!looked[b % looked.length];
+  return !wallBetween(field, a, to.x - from.x, to.y - from.y) && cutBetween(field, a, b) < 0;
 }
 
+/** Every square of a storey with a clear line from one of them, in map order. */
+export const lookRound = (ctx: SightContext, from: Square): Uint8Array | null => {
+  const i = indexIn(ctx.dungeon, from);
+  return i < 0 ? null : looksFrom(fieldOf(ctx), i);
+};
+
 export function lineOfSight(ctx: SightContext, from: Square, to: Square): SightResult {
-  // §178: a floor is in the way, and so is the ceiling of the one below.
-  if (storeyOf(from) !== storeyOf(to)) return { visible: false, blockedBy: to, cover: 'none' };
-  const wall = wallOnLine(shutSides(ctx.dungeon), from, to);
-  if (wall) return { visible: false, blockedBy: wall, cover: 'none' };
-  const eyeFrom = groundAt(ctx, from) + EYE;
-  const eyeTo = groundAt(ctx, to) + EYE;
-
-  for (const { at, t } of lineSquares(from, to)) {
-    const top = topOf(ctx, at);
-    if (top === Infinity) return { visible: false, blockedBy: at, cover: 'none' };
-    const lineHeight = eyeFrom + (eyeTo - eyeFrom) * t;
-    // Strictly above: grazing the top of a ridge passes. This is what lets an
-    // archer a step up clear the mid-field rock while the same rock still
-    // hides whoever is crouched directly behind it.
-    if (top > lineHeight) return { visible: false, blockedBy: at, cover: 'none' };
+  const a = indexIn(ctx.dungeon, from);
+  const b = indexIn(ctx.dungeon, to);
+  if (a < 0 || b < 0 || storeyOf(from) !== storeyOf(to)) return { visible: false, blockedBy: to, cover: 'none' };
+  const field = fieldOf(ctx);
+  if (wallBetween(field, a, to.x - from.x, to.y - from.y)) {
+    return { visible: false, blockedBy: wallOnLine(shutSides(ctx.dungeon), from, to) ?? to, cover: 'none' };
   }
-
+  const cut = cutBetween(field, a, b);
+  if (cut >= 0) {
+    const { width, height } = field;
+    const x = (cut % width) + storeyOf(from) * STOREY;
+    return { visible: false, blockedBy: { x, y: Math.floor(cut / width) % height }, cover: 'none' };
+  }
   return { visible: true, cover: coverFor(ctx, from, to) };
 }
 
@@ -213,13 +159,15 @@ function coverFor(ctx: SightContext, from: Square, to: Square): Cover {
     { x: 0, y: -1 },
   ];
   const shut = shutSides(ctx.dungeon);
+  const { ground, top } = fieldOf(ctx);
+  const floor = ground[indexIn(ctx.dungeon, to)];
   const blocking = sides.filter((side) => {
     const at = { x: to.x + side.x, y: to.y + side.y };
     if (at.x === from.x && at.y === from.y) return false;
     if (side.x * toward.x + side.y * toward.y <= 0) return false;
     // Cover has to actually rise above the target's own ground, or be a wall
     // along that side of the target's square.
-    return topOf(ctx, at) > groundAt(ctx, to) || shut.has(sideBetween(to, at)!);
+    return (top[indexIn(ctx.dungeon, at)] ?? Infinity) > floor || shut.has(sideBetween(to, at)!);
   }).length;
   if (blocking >= 2) return 'three-quarters';
   return blocking === 1 ? 'half' : 'none';

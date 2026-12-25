@@ -15,7 +15,7 @@ import type { CastPlan, Spot } from './engine/enemyTurn';
 import { expectedTotal, parseNotation } from './engine/dice';
 import { rollDie } from './engine/dice';
 import type { Rng } from './engine/dice';
-import { lineOfSight, walkable } from './engine/sight';
+import { clearLine, lineOfSight, walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { reachOf } from './engine/spellEffects';
 import type { SpellRoll } from './engine/spellEffects';
@@ -209,7 +209,7 @@ export function bestWeb(view: FightView, sight: SightContext, caster: MonsterCom
       }
       for (const { at, cost } of squares) {
         if (best && (chance < best.chance || (chance === best.chance && cost >= best.plan.cost))) continue;
-        if (chance <= 0 || distanceBetween(at, c.at) > range || !lineOfSight(sight, at, c.at).visible) continue;
+        if (chance <= 0 || distanceBetween(at, c.at) > range || !clearLine(sight, at, c.at)) continue;
         best = {
           chance,
           plan: { ability, label, at, cost, ...(recharge ? { recharge } : {}), targetIds: [c.id], expected: {}, kills: 0, dealt: 0 },
@@ -323,7 +323,7 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
     const { area, effect } = casting;
     const worth = new Map(enemies.map((c) => [c.id, worthOf(view, c, casting, caster.id)]));
     const speaks = (at: Square) => !spoken || !silencedAt(encounter, at);
-    const sees = (from: Square, to: Square) => distanceBetween(from, to) <= range && lineOfSight(sight, from, to).visible;
+    const sees = (from: Square, to: Square) => distanceBetween(from, to) <= range && clearLine(sight, from, to);
 
     const rank = (hit: Combatant[], cost: number): Rank => {
       const value = (c: Combatant) => worth.get(c.id)!;
@@ -387,10 +387,10 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
       for (const spot of spots) {
         // A cone reaches only whom it can see, and drawing one is the dear part.
         const close = enemies.filter((c) => distanceBetween(c.at!, spot.at) <= within
-          && (!isRooted(area) || lineOfSight(sight, spot.at, c.at!).visible));
+          && (!isRooted(area) || clearLine(sight, spot.at, c.at!)));
         if (!close.length || !beats(rank(close, spot.cost), best?.rank) || !speaks(spot.at)) continue;
         const ways: Placed[] = !isRooted(area)
-          ? centres(sight, area, close).filter((at) => mayPlace(sight, area, spot.at, range, at) && lineOfSight(sight, spot.at, at).visible).map((at) => ({ at, angle: 0 }))
+          ? centres(sight, area, close).filter((at) => mayPlace(sight, area, spot.at, range, at) && clearLine(sight, spot.at, at)).map((at) => ({ at, angle: 0 }))
           : isAimed(area)
             ? close.map((c) => ({ at: spot.at, angle: Math.atan2(c.at!.y - spot.at.y, c.at!.x - spot.at.x) }))
             : [{ at: spot.at, angle: 0 }];

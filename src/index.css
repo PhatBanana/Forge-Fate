@@ -6775,8 +6775,8 @@ input.pcard-amount {
 
 /* Height: a wash and a numeral. Up washes light, down washes dark, and the
    numeral is what makes +2 legible against +1 without a legend. */
-.dmap-z-up rect { fill: #fdfaf1; }
-.dmap-z-down rect { fill: #2c261e; }
+.dmap-z-up { fill: #fdfaf1; }
+.dmap-z-down { fill: #2c261e; }
 .dmap-z-label {
   font-family: var(--mono);
   font-size: 4.5px;

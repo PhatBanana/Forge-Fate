@@ -19,7 +19,7 @@ import { conditionsOf, exhaustionOf, hpNowIn, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { lightSees } from './fightSight';
 import type { StrikeContext } from './fightStrike';
-import { lineOfSight } from './engine/sight';
+import { clearLine } from './engine/sight';
 import { combatantName } from './hitPoints';
 import { canDeclareReckless, strikeFor } from './rage';
 
@@ -79,7 +79,7 @@ export function cutsFor(view: FightView, c: Combatant, { sight }: Pick<Field, 's
     if (!web?.web) continue;
     const self = held.id === c.id;
     const feet = self ? 0 : c.at && held.at ? distanceBetween(c.at, held.at) : Infinity;
-    if (!self && (feet === Infinity || !lineOfSight(sight, c.at!, held.at!).visible)) continue;
+    if (!self && (feet === Infinity || !clearLine(sight, c.at!, held.at!))) continue;
     const near = mine.filter((s) => preferredReach(s) >= feet);
     const [best] = near.map((strike) => ({ strike, does: worth(strike, web.web!) })).sort((a, b) => b.does - a.does);
     if (best?.does > 0) cuts.push({ web: web as Cut['web'], held, strike: best.strike });

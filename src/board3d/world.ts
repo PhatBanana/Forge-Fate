@@ -113,6 +113,8 @@ const GLOOM = {
 };
 const UP = new Vector3(0, 1, 0);
 
+const keysOf = (keys: ReadonlySet<string> | undefined) => keys && [...keys].join(' ');
+
 export class World {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -137,6 +139,8 @@ export class World {
   private solids = new Map<string, BufferGeometry>();
   private pictures = new Map<string, HTMLImageElement>();
   private signs = new Map<string, unknown>();
+  /** §225: the very objects last looked at, by the same names. */
+  private held = new Map<string, unknown>();
   private cloth: { texture: CanvasTexture; size: string; drawn: Map<string, string> } | null = null;
   private props: WorldProps | null = null;
   private orbit: Orbit = { x: 0, z: 0, yaw: 0, pitch: 1, dist: 30 };
@@ -237,6 +241,14 @@ export class World {
     return true;
   }
 
+  /** The same for something big. It is only spelled out when it is not the
+      object it was: a giant map is a quarter of a megabyte of squares. */
+  private remade<T>(name: string, value: T, spell: (value: T) => string | undefined): boolean {
+    if (this.held.has(name) && this.held.get(name) === value) return false;
+    this.held.set(name, value);
+    return this.changed(name, spell(value));
+  }
+
   update(props: WorldProps, now: number) {
     if (props.dice?.id !== this.rolled.id) {
       // One already out when the board opened stays on the card.
@@ -250,13 +262,13 @@ export class World {
     const land = [
       this.changed('art', props.art?.map(({ x, y, w, h }) => [x, y, w, h].join()).join(' ')),
       this.changed('dungeon', props.dungeon),
-      this.changed('terrain', JSON.stringify(props.terrain)),
-      this.changed('elevation', JSON.stringify(props.elevation)),
-      this.changed('known', fog && [...fog.explored].join(' ')),
+      this.remade('terrain', props.terrain, JSON.stringify),
+      this.remade('elevation', props.elevation, JSON.stringify),
+      this.remade('known', fog?.explored, keysOf),
       this.changed('sprung', props.sprung?.join(' ')),
       this.changed('ways', props.ways?.map((way) => keyOf(way.at)).join(' ')),
-      this.changed('seen', fog && [...fog.visible].join(' ')),
-      this.changed('gloom', JSON.stringify(props.gloom)),
+      this.remade('seen', fog?.visible, keysOf),
+      this.remade('gloom', props.gloom, JSON.stringify),
     ].includes(true);
     if (land) this.buildLand(props);
     if (this.changed('theme', props.theme) || land) this.lightUp(props);
@@ -277,7 +289,7 @@ export class World {
         return this.ground?.has(keyOf(at)) ? this.ground.floorAt(at) : 0;
       },
     }));
-    this.renderer.shadowMap.needsUpdate = true;
+    if (land) this.renderer.shadowMap.needsUpdate = true;
   }
 
   // ------------------------------------------- things made once and kept
@@ -937,11 +949,16 @@ export class World {
     const perPixel = squaresPerPixel(this.orbit, this.high);
     let moving = false;
     let lit = false;
+    let stood = '';
     for (const mini of this.minis.values()) {
       moving = this.pose(mini, now, perPixel) || moving;
       lit ||= !!mini.token.active;
+      const { position: at } = mini.root;
+      const { geometry, rotation, scale } = mini.body;
+      stood += `${geometry.id},${at.x},${at.y},${at.z},${rotation.x},${rotation.y},${scale.y},${mini.radius};`;
     }
-    if (moving) this.renderer.shadowMap.needsUpdate = true;
+    // §225: the shadows are drawn again only when something casting one moved.
+    if (this.changed('stood', stood)) this.renderer.shadowMap.needsUpdate = true;
     this.lamp.visible = lit;
     for (const sprite of this.words) fitLabel(sprite, Math.min(24 * perPixel, 1.1));
     for (const { start, rings, name } of this.pings.values()) {

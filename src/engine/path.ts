@@ -1,11 +1,11 @@
 import type { Square } from '../encounter';
 import type { SightContext } from './sight';
-import { walkable } from './sight';
 import { openBetween, shutSides } from './edges';
+import { DIFFICULT, SHUT, STAIRS, SWIM, fieldOf, indexIn, openStep } from './field';
 import { stairsFrom } from './storeys';
-import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
-import { squareCost } from './movement';
-import type { MoveConditions, Mover } from './movement';
+import { keyOf, squareOf } from '../terrain';
+import { SQUARE_FEET, squareCost } from './movement';
+import type { Mover } from './movement';
 
 /**
  * Where you can actually get to, and what it costs to get there.
@@ -55,51 +55,8 @@ export interface Walker extends Mover {
   prone?: boolean;
 }
 
-/**
- * What it costs to *enter* a square, in feet, or null when nobody can.
- *
- * The three surcharges the SRD prices - difficult ground, climbing/swimming,
- * and crawling - are gathered into `MoveConditions` and priced by
- * `engine/movement.ts`, so the map and the character sheet agree on what a
- * cliff costs rather than each carrying its own arithmetic.
- */
-function entryCost(
-  ctx: SightContext,
-  from: Square | null,
-  at: Square,
-  overlays?: WalkOverlays,
-  walker?: Walker,
-): number | null {
-  if (!walkable(ctx, at)) return null;
-  const key = keyOf(at);
-  if (overlays?.blocked?.has(key)) return null;
-  if (overlays?.avoid?.has(key)) return null;
-
-  const conditions: MoveConditions = {};
-  const kind = ctx.terrain[key];
-  if (kind) {
-    const info = TERRAIN_BY_KIND[kind];
-    if (info.blocksMovement) return null;
-    if (info.difficult) conditions.difficult = true;
-    if (info.swim) conditions.swimming = true;
-  }
-  if (overlays?.difficult?.has(key)) conditions.difficult = true;
-  if (walker?.prone) conditions.crawling = true;
-
-  /*
-    Going up is climbing. Elevation has been on the map since §26.2 and cost
-    nothing to gain until now, so a ledge three steps up was as cheap to reach
-    as the floor beside it - the archers' high ground was free. Only *up*:
-    coming down a ledge is a drop, and the rules charge nothing for gravity.
-  */
-  // §175: unless there are stairs, at either end of the step.
-  const stairs = kind === 'stairs' || (from && ctx.terrain[keyOf(from)] === 'stairs');
-  if (from && !stairs && elevationAt(ctx.elevation, at) > elevationAt(ctx.elevation, from)) {
-    conditions.climbing = true;
-  }
-
-  return squareCost(conditions, walker ?? {}) * (overlays?.slowed?.has(key) ? 2 : 1);
-}
+/** One more fact about a square, beside the ones `field.ts` keeps: a zone slows this walker in it. */
+const SLOWED = 16;
 
 const STEPS = [
   { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 },
@@ -138,57 +95,122 @@ export function walkMap(
   walker?: Walker,
 ): Walk {
   const sources = Array.isArray(from) ? from : [from];
-  const best = new Map<string, number>();
-  const prev = new Map<string, string>();
-  for (const source of sources) best.set(keyOf(source), 0);
+  const { dungeon } = ctx;
+  const field = fieldOf(ctx);
+  const { width, height, ground, keys } = field;
+
+  // What is underfoot, with the zones laid over it.
+  let foot = field.foot;
+  const lay = (squares: Set<string> | undefined, bit: number) => {
+    if (!squares?.size) return;
+    if (foot === field.foot) foot = foot.slice();
+    for (const key of squares) {
+      const i = indexIn(dungeon, squareOf(key));
+      if (i >= 0) foot[i] |= bit;
+    }
+  };
+  lay(overlays?.blocked, SHUT);
+  lay(overlays?.avoid, SHUT);
+  lay(overlays?.difficult, DIFFICULT);
+  lay(overlays?.slowed, SLOWED);
+  const mayPass = (i: number) => !(foot[i] & SHUT);
 
   /*
-    A sorted-array frontier rather than a heap: a battle map caps at 128×96 and
-    a speed at a few dozen squares, so the frontier stays small and the
-    simplest correct structure wins.
+    What it costs to enter a square, by its bits and whether it is a climb.
+    The three surcharges the SRD prices - difficult ground, climbing or
+    swimming, and crawling - are priced by `engine/movement.ts`, so the map and
+    the character sheet agree on what a cliff costs. Asked once for each kind
+    of step there is.
   */
-  const shut = shutSides(ctx.dungeon);
-  const frontier: { at: Square; cost: number }[] = sources.map((at) => ({ at, cost: 0 }));
-  while (frontier.length) {
-    frontier.sort((a, b) => a.cost - b.cost);
-    const current = frontier.shift()!;
-    if (current.cost > (best.get(keyOf(current.at)) ?? Infinity)) continue;
-
-    const enter = (next: Square, cost: number) => {
-      const total = current.cost + cost;
-      if (total > feet) return;
-      const key = keyOf(next);
-      if (total >= (best.get(key) ?? Infinity)) return;
-      best.set(key, total);
-      prev.set(key, keyOf(current.at));
-      frontier.push({ at: next, cost: total });
+  const prices = Array.from({ length: 64 }, (_, n) => {
+    const conditions = {
+      difficult: !!(n & DIFFICULT),
+      swimming: !!(n & SWIM),
+      climbing: !!(n & 32),
+      crawling: !!walker?.prone,
     };
+    return squareCost(conditions, walker ?? {}) * (n & SLOWED ? 2 : 1);
+  });
+  /*
+    Going up is climbing. Elevation has been on the map since §26.2 and cost
+    nothing to gain until §65, so a ledge three steps up was as cheap to reach
+    as the floor beside it. Only *up*: coming down a ledge is a drop, and the
+    rules charge nothing for gravity.
+  */
+  // §175: unless there are stairs, at either end of the step.
+  const priceOf = (next: number, height: number, onStairs: number) =>
+    prices[foot[next] | (!onStairs && !(foot[next] & STAIRS) && ground[next] > height ? 32 : 0)];
 
-    // §178: up or down the stairs to the next storey is one step. Stairs are
-    // not a climb, so the landing is priced from nowhere in particular.
-    for (const next of stairsFrom(ctx.dungeon.flights, current.at)) {
-      const cost = entryCost(ctx, null, next, overlays, walker);
-      if (cost !== null) enter(next, cost);
-    }
+  const best = new Float64Array(keys.length).fill(Infinity);
+  // Where each was reached from: a square, or a source counted down from -1.
+  const back = new Int32Array(keys.length);
+  /** The squares reached, in the order they first were. Ties between them are settled by it. */
+  const reached: number[] = [];
 
-    for (const step of STEPS) {
-      const next = { x: current.at.x + step.x, y: current.at.y + step.y };
-      const cost = entryCost(ctx, current.at, next, overlays, walker);
-      if (cost === null) continue;
+  /*
+    §225: a queue for each cost rather than one list kept sorted. Every price
+    is a multiple of five feet, so there are only so many, and within one cost
+    squares still come out in the order they went in.
+  */
+  const queues: number[][] = [];
+  const enter = (next: number, total: number, from: number) => {
+    if (total > feet || total >= best[next]) return;
+    if (best[next] === Infinity) reached.push(next);
+    best[next] = total;
+    back[next] = from;
+    (queues[total / SQUARE_FEET] ??= []).push(next);
+  };
 
-      // No corner cutting: a diagonal needs a passable shoulder. Passability
-      // is all this asks, so the shoulders are priced from nowhere in
-      // particular - what matters is whether the answer is null.
-      // §219: and no wall between the squares, on the way past that shoulder.
-      const mayPass = (at: Square) => entryCost(ctx, null, at, overlays, walker) !== null;
-      if (!openBetween(shut, current.at, next, mayPass)) continue;
-
-      enter(next, cost);
-    }
+  const flights = new Map<number, number[]>();
+  for (const end of (dungeon.flights ?? []).flatMap((f) => [f, ...stairsFrom([f], f)])) {
+    const to = stairsFrom(dungeon.flights, end).map((at) => indexIn(dungeon, at));
+    flights.set(indexIn(dungeon, end), to.filter((i) => i >= 0));
   }
 
-  for (const source of sources) best.delete(keyOf(source));
-  return { cost: best, prev };
+  const starts = sources.map((at) => indexIn(dungeon, at));
+  for (const start of starts) if (start >= 0) best[start] = 0;
+  const leave = (i: number, cost: number) => {
+    // §178: up or down the stairs to the next storey is one step, and stairs
+    // are not a climb.
+    for (const next of flights.get(i) ?? []) if (mayPass(next)) enter(next, cost + prices[foot[next]], i);
+
+    const x = i % width;
+    const y = ((i - x) / width) % height;
+    for (const step of STEPS) {
+      if (x + step.x < 0 || x + step.x >= width || y + step.y < 0 || y + step.y >= height) continue;
+      const next = i + step.y * width + step.x;
+      if (!mayPass(next)) continue;
+      const total = cost + priceOf(next, ground[i], foot[i] & STAIRS);
+      if (total > feet || total >= best[next]) continue;
+      // No corner cutting: a diagonal needs a passable shoulder.
+      // §219: and no wall between the squares, on the way past that shoulder.
+      if (openStep(field, i, step.x, step.y, mayPass)) enter(next, total, i);
+    }
+  };
+
+  sources.forEach((at, n) => {
+    if (starts[n] >= 0) return leave(starts[n], 0);
+    // Somebody left standing past the edge when the map was cut down can step back on.
+    for (const step of STEPS) {
+      const to = { x: at.x + step.x, y: at.y + step.y };
+      const next = indexIn(dungeon, to);
+      const open = (by: Square) => indexIn(dungeon, by) >= 0 && mayPass(indexIn(dungeon, by));
+      if (next < 0 || !mayPass(next) || !openBetween(shutSides(dungeon), at, to, open)) continue;
+      enter(next, priceOf(next, 0, 0), -1 - n);
+    }
+  });
+  for (let n = 1; n < queues.length; n++) {
+    // The queue can grow while it is being read, never one before it.
+    for (const i of queues[n] ?? []) if (best[i] === n * SQUARE_FEET) leave(i, best[i]);
+  }
+
+  const cost = new Map<string, number>();
+  const prev = new Map<string, string>();
+  for (const i of reached) {
+    cost.set(keys[i], best[i]);
+    prev.set(keys[i], back[i] < 0 ? keyOf(sources[-1 - back[i]]) : keys[back[i]]);
+  }
+  return { cost, prev };
 }
 
 /** The old shape, kept for the callers that only want the where and the cost. */

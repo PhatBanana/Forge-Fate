@@ -663,5 +663,5 @@ export function readBoard(raw: unknown): PlayersBoard | null {
 }
 
 /** The place as a dungeon the renderers can draw. */
-export const boardDungeon = (board: PlayersBoard): Dungeon =>
+export const boardDungeon = (board: Pick<PlayersBoard, 'size' | 'layout'>): Dungeon =>
   dungeonFrom('the table', board.size, 0, board.layout);

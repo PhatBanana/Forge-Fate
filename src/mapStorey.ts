@@ -117,8 +117,10 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
       const pieces = props.art!.filter((p) => floorOf(p) === storey);
       return pieces.length ? pieces.map((p) => ({ ...p, x: p.x - storey * STOREY })) : undefined;
     }),
-    sprung: props.sprung?.map((key) => localKey(key, storey)).filter((key) => key !== null),
-    ways: props.ways?.filter((way) => is(way.at)).map((way) => ({ ...way, at: onto(way.at, 0) })),
+    sprung: props.sprung && kept(props.sprung, `${storey}`, () =>
+      props.sprung!.map((key) => localKey(key, storey)).filter((key) => key !== null)),
+    ways: props.ways && kept(props.ways, `${storey}`, () =>
+      props.ways!.filter((way) => is(way.at)).map((way) => ({ ...way, at: onto(way.at, 0) }))),
     tokens: props.tokens?.filter((t) => is(t.at)).map(token),
     sight: pairs(props.sight),
     intents: pairs(props.intents),
@@ -126,15 +128,16 @@ export function onStorey(props: MapCoreProps, storey: number): MapCoreProps {
       const squares = here(zone.squares);
       return squares.length ? [{ ...zone, squares, origin: one(zone.origin) ?? squares[0] }] : [];
     }),
-    reach: props.reach?.filter((r) => is(r.at)).map((r) => ({ ...r, at: onto(r.at, 0) })),
+    reach: props.reach && kept(props.reach, `${storey}`, () =>
+      props.reach!.filter((r) => is(r.at)).map((r) => ({ ...r, at: onto(r.at, 0) }))),
     cursor: one(props.cursor),
     noteAt: one(props.noteAt),
     ruler: props.ruler && { points: here(props.ruler.points) },
     arc: props.arc ? (pairs([props.arc])![0] ?? null) : props.arc,
-    fog: props.fog && {
-      visible: keysOn(props.fog.visible, storey),
-      explored: keysOn(props.fog.explored, storey),
-    },
+    fog: props.fog && kept(props.fog, `${storey}`, () => ({
+      visible: keysOn(props.fog!.visible, storey),
+      explored: keysOn(props.fog!.explored, storey),
+    })),
     pings: props.pings?.filter((p) => is(p.at)).map((p) => ({ ...p, at: onto(p.at, 0) })),
     focus: one(props.focus),
     onMove: props.onMove && ((id, to) => props.onMove!(id, out(to))),
