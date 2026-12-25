@@ -1,6 +1,7 @@
 import type { MonsterAbility } from '../data/monsters';
 import type { Ability } from '../types';
 import type { Rider, SpellHold } from './spellEffects';
+import { webOf, webStrikeOf } from './webs';
 
 /**
  * §200: the condition a monster's attack or save attack puts on somebody, read
@@ -67,6 +68,7 @@ const hang = (d: Draft, id: string): boolean => {
 const lasting = (d: Draft, said: string | undefined) => {
   if (!said) return;
   if (/out of line of sight/.test(said)) d.onDamage = 'ends';
+  if (/web is destroyed/.test(said)) d.web = webOf(said) ?? undefined;
   if (/for 1 minute/.test(said)) d.rounds = 10;
   else if (/for 10 minutes/.test(said)) d.rounds = 100;
   else if (/for 1 hour/.test(said)) d.rounds = 600;
@@ -187,6 +189,21 @@ const CLAUSES: Clause[] = [
       lasting(d, m[4]);
     },
   ),
+
+  // ---- §209: a web that is shot
+  clause('The (?:target|creature) is restrained by webbing\\.', (_, d) => add(d, 'restrained')),
+  clause(
+    'As an action, the restrained (?:target|creature) can make a DC (\\d+) Strength check, (?:bursting|escaping from) the webbing on a success\\.',
+    (m, d) => {
+      d.tear = 'str';
+      d.tearDc = Number(m[1]);
+    },
+  ),
+  skip('The effect ends if the webbing is destroyed\\.'),
+  clause('The webbing (?:has AC \\d+, \\d+ hit points, is vulnerable|can also be attacked and destroyed \\(AC \\d+; hp \\d+;)[^.]*\\.', (m, d) => {
+    d.web = webOf(m[0]) ?? undefined;
+    return !!d.web;
+  }),
 
   // ---- what hangs on a grapple
   clause(
@@ -315,10 +332,15 @@ const asRider = ({ save: ability, dc, ...rest }: Draft): Rider => ({
 
 /** What hitting with this also does, or null when it is nothing this can be sure of. */
 export function riderOf(ability: MonsterAbility): Rider | null {
-  if (ability.toHit === undefined || !ability.damage?.length) return null;
-  const after = new RegExp(`Hit: ${DAMAGE}(.*)$`, 'i').exec(tidy(ability.desc ?? ''))?.[1];
+  // §209: a web is the one attack that is all condition and no damage.
+  const web = !!webStrikeOf(ability);
+  if (!web && (ability.toHit === undefined || !ability.damage?.length)) return null;
+  const said = tidy(ability.desc ?? '');
+  const after = new RegExp(web ? 'Hit: (.*)$' : `Hit: ${DAMAGE}(.*)$`, 'i').exec(said)?.[1];
   if (after === undefined) return null;
   const draft: Draft = { conditions: [] };
+  const size = web && new RegExp(`one ${SIZE} or smaller creature\\. Hit:`).exec(said)?.[1];
+  if (size) draft.upTo = size;
   if (!consume(after.replace(/^[.,]? ?/, ''), draft)) return null;
   // Nobody repeats a save that was never given a number.
   if (draft.repeat && draft.dc === undefined) return null;

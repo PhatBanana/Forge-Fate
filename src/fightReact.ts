@@ -162,6 +162,8 @@ export interface Landed extends Blow {
   melee: boolean;
   /** Whether the target can see who swung. */
   seen: boolean;
+  /** §209: a web, with no damage in it to halve. */
+  harmless?: true;
 }
 
 export interface Answer {
@@ -200,7 +202,7 @@ export function answerTo(
     };
   }
   if (!react) return null;
-  const choices = costed(view, roster, target, { shield: turns(SHIELD_AC), dodge: blow.seen });
+  const choices = costed(view, roster, target, { shield: turns(SHIELD_AC), dodge: blow.seen && !blow.harmless });
   const took = choose(react, target, { by: blow.by, label: blow.label, total: blow.total }, choices);
   if (!took) return null;
   const shield = took.id === 'shield';

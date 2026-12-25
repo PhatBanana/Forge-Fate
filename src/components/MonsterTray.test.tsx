@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MonsterCommandMenu } from './MonsterTray';
 import { addMonster, emptyEncounter } from '../encounter';
 import type { MonsterCombatant } from '../encounter';
@@ -86,4 +86,18 @@ describe('a dragon with two breaths', () => {
     expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ label: 'Cold Breath', area: { shape: 'cone', feet: 60, self: true } }));
     expect(onUse).toHaveBeenCalledWith(expect.objectContaining({ name: 'Breath Weapons' }), expect.stringMatching(/Cold Breath — DC 20 CON, 13d8 cold/), 'actionSpent');
   });
+});
+
+/** §209: it hurts nobody, and it is still something to aim. */
+it('aims a 2014 web with its other attacks, and not once it is spent', () => {
+  const swings = (more: Partial<MonsterCombatant>) => {
+    menu([], more, 'giant-spider');
+    fireEvent.click(screen.getByRole('button', { name: /^Attack/ }));
+    const web = screen.getByRole('button', { name: /^Web \+5/ }) as HTMLButtonElement;
+    const { disabled } = web;
+    cleanup();
+    return disabled;
+  };
+  expect(swings({})).toBe(false);
+  expect(swings({ recharge: { Web: false } })).toBe(true);
 });

@@ -71,7 +71,7 @@ describe('every attack in the SRD parses', () => {
   );
 
   it('finds the attacks it expects to find', () => {
-    expect(attacks.length).toBe(514);
+    expect(attacks.length).toBe(527);
   });
 
   it('reads a reach or a range from every single one', () => {

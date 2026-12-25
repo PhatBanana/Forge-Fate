@@ -71,6 +71,7 @@ export function CommandMenu({
   onGrab,
   onEscapeGrapple,
   snare,
+  cuts,
   onStandUp,
   onReleaseGrapple,
   onHit,
@@ -120,6 +121,8 @@ export function CommandMenu({
   onEscapeGrapple?: () => void;
   /** §208: what holds them that an action could tear them out of. */
   snare?: { label: string; act: () => void };
+  /** §209: webs in reach that could be cut, each for one swing. */
+  cuts?: { label: string; act: () => void }[];
   /**
    * Getting up, when they are on the floor and can afford it. Absent means
    * either - which is why this is a prop rather than a `prone` flag: the
@@ -681,8 +684,17 @@ export function CommandMenu({
                   snare.act();
                   done();
                 },
-                'A check against the spell’s save DC. The action is spent either way',
+                'A check against the DC it gives. The action is spent either way',
               )}
+            {slot === 'action' && cuts?.map(({ label, act }) =>
+              item(
+                label,
+                () => {
+                  act();
+                  done();
+                },
+                'One swing at the web itself, with whatever in hand does most to it',
+              ))}
             {onReleaseGrapple &&
               item(
                 'Let go',

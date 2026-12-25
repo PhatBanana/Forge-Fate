@@ -152,6 +152,8 @@ export interface TurnInput {
   /** §206: the best spell it could cast from one of these squares. The caller's,
       because what a spell does and who is in it are the battle's to know. */
   castFrom?: (spots: Spot[]) => CastPlan | null;
+  /** §209: somebody it could web from one of these squares, for when there is nobody to hurt. */
+  webFrom?: (spots: Spot[]) => CastPlan | null;
   /** §208: the web or vines it could spend its action tearing out of. */
   snare?: string;
 }
@@ -206,10 +208,11 @@ const better = (a: Score, b: Score): boolean => {
  * 2. **Do not Dash into an attack.** Dashing *is* the action, so a square
  *    only reachable by Dashing is a square you arrive at with nothing left to
  *    do. Attack plans are priced against ordinary movement only.
- * 3. **Otherwise close.** Nothing in reach means walking at whatever the
+ * 3. §209: **Otherwise web somebody**, when it has one ready and nobody in reach.
+ * 4. **Otherwise close.** Nothing in reach means walking at whatever the
  *    nearest enemy is, as far as the budget allows, Dash included - because
  *    a monster that cannot reach anybody should be running, not standing.
- * 4. **Otherwise hold**, and say so.
+ * 5. **Otherwise hold**, and say so.
  */
 export function planTurn(input: TurnInput): TurnPlan {
   const { self, actors, options, budget, priceOf, candidates } = input;
@@ -250,7 +253,7 @@ export function planTurn(input: TurnInput): TurnPlan {
     §147: broken, and running. Answered before any routine is scored,
     because a creature that has broken is not choosing between attacks - it
     is choosing a direction. The Dash is always allowed: there is no attack
-    to protect, which is the same reason Rule 3 allows it.
+    to protect, which is the same reason Rule 4 allows it.
   */
   const tear: TurnPlan | null = input.snare
     ? { strikes: [], tear: true, reason: `${self.name} is held by ${input.snare} and tries to break free.` }
@@ -360,8 +363,21 @@ export function planTurn(input: TurnInput): TurnPlan {
   // Nobody to hit from here, and it is not going anywhere until it is out.
   if (tear) return tear;
 
+  // §209: hold somebody still for the next turn. It is no substitute for a
+  // bite, so it waits until there is nobody to bite.
+  const web = input.webFrom?.(spots.filter((s) => s.cost <= budget.base));
+  if (web) {
+    const on = actors.find((f) => f.id === web.targetIds[0])?.name ?? web.targetIds[0];
+    return {
+      ...(web.cost > 0 ? { move: { to: web.at, cost: web.cost, dash: false } } : {}),
+      strikes: [],
+      cast: web,
+      reason: `Nobody to hit from here. ${web.cost > 0 ? `Moves ${web.cost} ft and uses` : 'Uses'} ${web.label} on ${on}${web.recharge ? ` (${web.recharge.toLowerCase()})` : ''}.`,
+    };
+  }
+
   /*
-    Rule 3. Nothing can be attacked from anywhere it can afford to stand, so
+    Rule 4. Nothing can be attacked from anywhere it can afford to stand, so
     the turn is a walk: whichever reachable square leaves it closest to the
     nearest enemy. The Dash is allowed here precisely because there is no
     attack to protect.

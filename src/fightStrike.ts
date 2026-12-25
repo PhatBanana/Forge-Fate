@@ -376,6 +376,7 @@ export function strikesInto(
     const answer = !hit || down ? null : answerTo(view, updated, target, {
       ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit, seen,
       melee: isMelee(strike) || (!!strike.range?.reach && exchange.adjacent),
+      ...(strike.damage.length ? {} : { harmless: true as const }),
     }, ctx);
     if (answer) {
       updated = answer.roster;
@@ -468,11 +469,13 @@ export function strikesInto(
     if (hit && strike.inflicts) riders.push(strike);
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
+    // §209: a web that lands hurts nobody, and what it does is the next line.
+    const bare = hit && !parts.length;
     lines.push(
-      `${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}.`,
+      `${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: ${bare ? `hits ${targetName}` : `${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${parts.join(' + ')} to ${targetName}`}.`,
     );
     tell?.(
-      `${who.name} — ${strike.label} ${d20.total}: ${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${felt.join(' + ') || 'no damage'} to ${targetName}.`,
+      `${who.name} — ${strike.label} ${d20.total}: ${bare ? `hits ${targetName}` : `${!hit ? 'miss, but still ' : crit ? 'CRIT, ' : 'hit, '}${felt.join(' + ') || 'no damage'} to ${targetName}`}.`,
     );
   }
 

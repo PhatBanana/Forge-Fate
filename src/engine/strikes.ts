@@ -112,6 +112,15 @@ export const isMelee = (strike: Strike): boolean =>
   strike.range?.ranged === undefined;
 
 /**
+ * §209: the same thing kept in the hand, or null for what only flies.
+ *
+ * A guard's spear can be thrown and is still what it stabs with when somebody
+ * walks away from it, and `isMelee` alone would leave it no way to.
+ */
+export const asMelee = (strike: Strike): Strike | null =>
+  isMelee(strike) ? strike : strike.range?.reach ? { ...strike, range: { reach: strike.range.reach } } : null;
+
+/**
  * Read reach and range out of an attack's prose.
  *
  * Three patterns, because the SRD writes three sentences: "reach 5 ft." for

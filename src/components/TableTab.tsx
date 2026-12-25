@@ -198,7 +198,8 @@ import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
 import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
-import { bestCast, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
+import { cutsFor, cutWeb, webNote } from '../fightWebs';
+import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
@@ -2158,8 +2159,11 @@ export function TableTab({
     }));
 
   /** §206: with whoever is out of the reckoning left out of this as well. */
+  const knownFoes = (actors: Actor[]) => actors.filter((a) => a.side === 'party' && !a.out && a.hp > 0).map((a) => a.id);
   const castFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
-    bestCast(fight, sightContext, c, actors.filter((a) => a.side === 'party' && !a.out && a.hp > 0).map((a) => a.id), spots);
+    bestCast(fight, sightContext, c, knownFoes(actors), spots);
+  const webFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
+    bestWeb(fight, sightContext, c, knownFoes(actors), spots);
 
   const enemyPlan = useMemo(() => {
     /*
@@ -2205,6 +2209,7 @@ export function TableTab({
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
+      webFrom: (spots) => webFrom(active, actors, spots),
       // The try is the action, and a second one would be a free roll.
       ...(active.actionSpent ? {} : { snare: snareOn(fight, active)?.label }),
     });
@@ -2299,6 +2304,7 @@ export function TableTab({
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
+          webFrom: (spots) => webFrom(c, actors, spots),
           snare: snareOn(fight, c)?.label,
         });
 
@@ -2310,7 +2316,8 @@ export function TableTab({
             ? [placed.at]
             : targetIds.flatMap((id) => encounter.combatants.find((t) => t.id === id)?.at ?? []);
           for (const to of ends) segments.push({ from: standAt, to });
-          for (const id of targetIds) incoming.set(id, (incoming.get(id) ?? 0) + expected[id]);
+          // §209: a web promises them nothing.
+          for (const id of targetIds) if (expected[id]) incoming.set(id, (incoming.get(id) ?? 0) + expected[id]);
         }
         if (plan.targetId) {
           const target = encounter.combatants.find((t) => t.id === plan.targetId);
@@ -2897,6 +2904,15 @@ export function TableTab({
     const held = !isRunning(encounter) || c.id === active?.id ? snareOn(fight, c) : undefined;
     return held && { label: held.label, act: () => onChange(tearFree(fight, roster, c)) };
   };
+
+  /** §209: and the webs they could take a blade to, their own or a friend's. */
+  const cutsOf = (c: Combatant) =>
+    isRunning(encounter) && c.id !== active?.id
+      ? []
+      : cutsFor(fight, c, strikeContext).cuts.map((cut) => ({
+          label: cut.held.id === c.id ? `Cut the ${cut.web.label}` : `Cut ${nameOf(cut.held)} out of the ${cut.web.label}`,
+          act: () => onChange(cutWeb(fight, roster, c, cut, strikeContext)),
+        }));
 
   /**
    * Getting up off the floor, which costs feet rather than an action.
@@ -6970,6 +6986,7 @@ export function TableTab({
           : undefined
       }
       snare={snareFor(selected)}
+      cuts={cutsOf(selected)}
       /* Letting go is free, so it needs no turn - a DM should be able to
          release a hold whenever the fiction says the hand opened. */
       onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
@@ -7166,6 +7183,7 @@ export function TableTab({
               : undefined
           }
           snare={snareFor(selected)}
+          cuts={cutsOf(selected)}
           onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
           onStance={
             !isRunning(encounter) || selected.id === active?.id
@@ -7886,6 +7904,7 @@ export function TableTab({
                       }`}
                     {a.escape && `, escape DC ${a.escape}`}
                     {a.tear && `, an action and a DC ${a.save.dc} check to break free`}
+                    {a.web && `. It can be cut: ${webNote(a.web)}`}
                     {a.concentration && '. Ends with concentration'}
                     {a.clock && `. ${a.clock.left} round${a.clock.left === 1 ? '' : 's'} left`}
                   </p>

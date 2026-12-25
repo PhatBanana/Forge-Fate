@@ -11116,3 +11116,32 @@ exhaustion. A fight saved with somebody already in a web has no button until the
 
 Gates: `scratchpad/run208.mjs`, a player failing and then getting out from a phone and from a desktop,
 a fighter freed from the DM's menu, and a wolf by "Run it".
+
+## 209. A spider's web, and the way out of it
+
+A giant spider's or an ettercap's web is an attack that hurts nobody. The battle screen only aimed
+attacks with damage in them, so in 2014 the web was a line to read out.
+
+**It can be aimed now**, from the monster's Attack menu, and whoever it hits is restrained. The text gives
+its own DC to tear free, 11 or 12, and the button from §208 uses it. 2024's web is a save and could already
+be used, but nobody could get out of it: that edition has no check, and says only that the web has AC 10
+and 5 hit points.
+
+**So a web can be cut.** Whoever is in one, or a friend who can reach them, takes a swing at it from a
+player's phone or the DM's menus. It costs one attack out of the Attack action. The app picks the melee
+weapon that does most to it, counts what the web is immune to, and remembers what is left. Being held in
+it still means disadvantage. A player hears that they cut through it or into it and gets no numbers. One
+with only a staff, against a web that shrugs off bludgeoning, is told so.
+
+**"Run it" shoots it** when the spider can hit nobody this turn, at the likeliest of them to be caught
+who is not held already. It would sooner bite.
+
+**Thirteen monsters had a main weapon with no damage.** 5.1's guard, gnoll, hobgoblin, gladiator, veteran,
+tribal warrior, merfolk, sahuagin, wight, druid, drider, werewolf and half-dragon veteran carry a spear, a
+staff or a longsword that does more in two hands. The source writes that as a choice, and the import
+dropped it. They could not aim the weapon, "Run it" left it out, and the danger wash and the encounter
+forecast counted them as harmless or nearly. All have the one-handed number now, in the data and in the
+script that makes it. The veteran also had one shortsword too many in its Multiattack.
+
+**A monster that can throw its weapon had no opportunity attack with it.** A guard has a spear and nothing
+else, so walking away from one was free. A spear or a dagger is in the hand until it is thrown.

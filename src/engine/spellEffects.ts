@@ -3,6 +3,7 @@ import type { Spell, SpellDamage } from '../data/spells';
 import { averageDice, cantripMultiplier, parseDice } from './dpr';
 import type { Inflicts, OnHit } from '../data/spellConditions';
 import type { Strike, StrikeRange } from './strikes';
+import type { Web } from './webs';
 
 /**
  * What a spell's dice come to, for one particular casting. §165, §166.
@@ -111,6 +112,10 @@ export interface SpellHold extends Inflicts {
   holds?: number;
   /** The largest size it takes. */
   upTo?: string;
+  /** §209: what `tear` is rolled against, where nothing was saved against. */
+  tearDc?: number;
+  /** §209: what holds them can be destroyed, and this is what it takes. */
+  web?: Web;
   /** Once saved against, or once it is over, this one cannot do it to them again. */
   once?: 'saved' | 'over';
   /** What holds once it has worsened. */

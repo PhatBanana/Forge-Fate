@@ -1,5 +1,6 @@
 import { defaultRng, parseNotation, rollD20, rollNotation } from './engine/dice';
 import type { Tear } from './data/spellConditions';
+import type { Web } from './engine/webs';
 import type { Rng } from './engine/dice';
 import type { LightLevel, LightSource } from './engine/light';
 import type { Monster } from './data/monsters';
@@ -206,6 +207,8 @@ export interface Affliction {
   escape?: number;
   /** §208: an action and this check, against `save.dc`, gets them out. */
   tear?: Tear;
+  /** §209: or the web itself can be cut, and this is what is left of it. */
+  web?: Web;
   /** §200: what holds once it has worsened. */
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
   /** §200: over once, it cannot be done to them again. See `shaken`. */
@@ -407,6 +410,9 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       flag(a.repeatOutOfSight) &&
       oneOf(a.noAction, ['action', 'both']) &&
       oneOf(a.tear, ['str', 'athletics', 'either']) &&
+      (a.web === undefined ||
+        (Number.isFinite(a.web?.ac) && Number.isFinite(a.web.hp) && a.web.hp > 0 &&
+          [a.web.immune, a.web.vulnerable].every((x) => Array.isArray(x) && x.every((t) => typeof t === 'string')))) &&
       (a.zone === undefined || (typeof a.zone?.id === 'string' && flag(a.zone.whileInside))) &&
       oneOf(a.onDamage, ['ends', 'saves', 'saves with advantage']) &&
       [a.together, a.rooted, a.brittle, a.lasting, a.concentration].every(flag) &&

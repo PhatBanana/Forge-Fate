@@ -8641,7 +8641,13 @@
     {
      "name": "Longsword",
      "desc": "Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) slashing damage, or 8 (1d10 + 3) slashing damage if used with two hands.",
-     "toHit": 6
+     "toHit": 6,
+     "damage": [
+      {
+       "dice": "1d8+3",
+       "type": "slashing"
+      }
+     ]
     },
     {
      "name": "Longbow",
@@ -8792,7 +8798,13 @@
     {
      "name": "Quarterstaff",
      "desc": " Melee Weapon Attack: +2 to hit (+4 to hit with shillelagh), reach 5 ft., one target. Hit: 3 (1d6) bludgeoning damage, 4 (1d8) bludgeoning damage if wielded with two hands, or 6 (1d8 + 2) bludgeoning damage with shillelagh.",
-     "toHit": 2
+     "toHit": 2,
+     "damage": [
+      {
+       "dice": "1d6",
+       "type": "bludgeoning"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -12949,7 +12961,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +7 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 11 (2d6 + 4) piercing damage, or 13 (2d8 + 4) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 7
+     "toHit": 7,
+     "damage": [
+      {
+       "dice": "2d6+4",
+       "type": "piercing"
+      }
+     ]
     },
     {
      "name": "Shield Bash",
@@ -13029,7 +13047,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +4 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 5 (1d6 + 2) piercing damage, or 6 (1d8 + 2) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 4
+     "toHit": 4,
+     "damage": [
+      {
+       "dice": "1d6+2",
+       "type": "piercing"
+      }
+     ]
     },
     {
      "name": "Longbow",
@@ -13892,7 +13916,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +3 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 4 (1d6 + 1) piercing damage or 5 (1d8 + 1) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 3
+     "toHit": 3,
+     "damage": [
+      {
+       "dice": "1d6+1",
+       "type": "piercing"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -14139,7 +14169,13 @@
     {
      "name": "Longsword",
      "desc": "Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) slashing damage, or 8 (1d10 + 3) slashing damage if used with two hands.",
-     "toHit": 5
+     "toHit": 5,
+     "damage": [
+      {
+       "dice": "1d8+3",
+       "type": "slashing"
+      }
+     ]
     },
     {
      "name": "Shortsword",
@@ -14725,7 +14761,13 @@
     {
      "name": "Longsword",
      "desc": "Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 5 (1d8 + 1) slashing damage, or 6 (1d10 + 1) slashing damage if used with two hands.",
-     "toHit": 3
+     "toHit": 3,
+     "damage": [
+      {
+       "dice": "1d8+1",
+       "type": "slashing"
+      }
+     ]
     },
     {
      "name": "Longbow",
@@ -17332,7 +17374,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +2 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 3 (1d6) piercing damage, or 4 (1d8) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 2
+     "toHit": 2,
+     "damage": [
+      {
+       "dice": "1d6",
+       "type": "piercing"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -21156,7 +21204,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +3 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 4 (1d6 + 1) piercing damage, or 5 (1d8 + 1) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 3
+     "toHit": 3,
+     "damage": [
+      {
+       "dice": "1d6+1",
+       "type": "piercing"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -24391,7 +24445,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +3 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 4 (1d6 + 1) piercing damage, or 5 (1d8 + 1) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 3
+     "toHit": 3,
+     "damage": [
+      {
+       "dice": "1d6+1",
+       "type": "piercing"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -25262,14 +25322,20 @@
       },
       {
        "name": "Shortsword",
-       "count": 2
+       "count": 1
       }
      ]
     },
     {
      "name": "Longsword",
      "desc": "Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) slashing damage, or 8 (1d10 + 3) slashing damage if used with two hands.",
-     "toHit": 5
+     "toHit": 5,
+     "damage": [
+      {
+       "dice": "1d8+3",
+       "type": "slashing"
+      }
+     ]
     },
     {
      "name": "Shortsword",
@@ -26902,7 +26968,13 @@
     {
      "name": "Spear",
      "desc": "Melee or Ranged Weapon Attack: +4 to hit, reach 5 ft. or range 20/60 ft., one creature. Hit: 5 (1d6 + 2) piercing damage, or 6 (1d8 + 2) piercing damage if used with two hands to make a melee attack.",
-     "toHit": 4
+     "toHit": 4,
+     "damage": [
+      {
+       "dice": "1d6+2",
+       "type": "piercing"
+      }
+     ]
     }
    ],
    "legendary": [],
@@ -27224,7 +27296,13 @@
     {
      "name": "Longsword",
      "desc": "Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) slashing damage, or 7 (1d10 + 2) slashing damage if used with two hands.",
-     "toHit": 4
+     "toHit": 4,
+     "damage": [
+      {
+       "dice": "1d8+2",
+       "type": "slashing"
+      }
+     ]
     },
     {
      "name": "Longbow",

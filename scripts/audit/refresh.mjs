@@ -1010,7 +1010,14 @@ const XP_BY_CR = {
 const distilAbility = (entry) => {
   const out = { name: entry.name, desc: entry.desc };
   if (typeof entry.attack_bonus === 'number') out.toHit = entry.attack_bonus;
+  /*
+    §209: a weapon held in one hand or two is stated as a choice between two
+    damages, not as a damage. Dropping it left thirteen monsters, the guard and
+    the veteran among them, with a main weapon that dealt nothing. The first
+    option is the one-handed one, and the sentence still says both.
+  */
   const damage = (entry.damage ?? [])
+    .map((d) => (d.choose && d.from?.options?.length ? d.from.options[0] : d))
     .filter((d) => d.damage_dice)
     .map((d) => ({ dice: d.damage_dice, type: d.damage_type?.name?.toLowerCase() ?? 'damage' }));
   if (damage.length) out.damage = damage;
@@ -1157,7 +1164,12 @@ function distilMonsters(rows) {
       xp: m.challenge_rating > 0 ? XP_BY_CR[m.challenge_rating] ?? m.xp : m.xp,
       proficiencyBonus: m.proficiency_bonus ?? null,
       traits: list(m.special_abilities),
-      actions: list(m.actions),
+      // §209: "two longsword attacks. If it has a shortsword drawn, it can also
+      // make a shortsword attack." The record counts two of those as well.
+      actions: list(m.actions).map((a) =>
+        m.index === 'veteran' && a.multiattack
+          ? { ...a, multiattack: a.multiattack.map((p) => (p.name === 'Shortsword' ? { ...p, count: 1 } : p)) }
+          : a),
       legendary: list(m.legendary_actions),
       reactions: list(m.reactions),
     };

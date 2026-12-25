@@ -19,6 +19,7 @@ import { mayTarget } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
 import { escapeGrapple, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom, tearFree } from './fightGrapple';
+import { cutsFor, cutWeb } from './fightWebs';
 import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
@@ -59,6 +60,7 @@ const LABELS: Record<Deed, string> = {
   drain: 'Lifedrinker',
   'move-mark': 'Move the mark',
   tear: 'Break free',
+  cut: 'Cut a web',
 };
 
 /** §180: hands on somebody, and what the contest calls it. */
@@ -111,6 +113,9 @@ export function deedsFor(
   if (left.action && grapplerOf(view, me)) deeds.push({ id: 'escape', label: LABELS.escape });
   const snare = left.action && snareOn(view, me);
   if (snare) deeds.push({ id: 'tear', label: `${LABELS.tear} of ${snare.label}` });
+  const { cuts, useless } = cutsFor(view, me, field);
+  if (cuts.length) deeds.push({ id: 'cut', label: LABELS.cut, targets: cuts.map(({ held }) => held.id) });
+  else if (useless.length) blocked.push({ label: LABELS.cut, why: 'you have no weapon in hand that would hurt it' });
   const holds = heldBy(view, me);
   if (holds) deeds.push({ id: 'release', label: LABELS.release, free: true });
   if (swing) {
@@ -220,6 +225,16 @@ export function doDeed(
       const out = tearFree(view, view.roster, me, rng);
       const free = !activeEncounter(out).afflictions?.some((a) => a.id === snare.id);
       return { roster: out, lines: [`${name} ${free ? 'breaks free of' : 'cannot break free of'} ${snare.label}.`] };
+    }
+    case 'cut': {
+      const cut = cutsFor(view, me, field).cuts.find(({ held }) => held.id === target?.id);
+      if (!cut) return { why: 'You cannot reach them from here.' };
+      const out = cutWeb(view, view.roster, me, cut, field, rng);
+      const left = activeEncounter(out).afflictions?.find((a) => a.id === cut.web.id)?.web?.hp;
+      const whose = cut.held.id === me.id ? '' : ` holding ${combatantName(cut.held, view.roster)}`;
+      // Not the number it had to beat, nor how much of it there is.
+      const did = left === undefined ? 'cuts through' : left < cut.web.web.hp ? 'cuts into' : 'swings and does nothing to';
+      return { roster: out, lines: [`${name} ${did} the ${cut.web.label}${whose}.`] };
     }
     case 'hide':
       return said(change(rollHide(view, view.roster, me, false, rng), (play) => setTurnSlot(play, slot, true)));

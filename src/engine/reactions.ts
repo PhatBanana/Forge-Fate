@@ -1,5 +1,5 @@
 import { feetBetween } from './enemyTurn';
-import { isMelee, preferredReach, singleStrikes } from './strikes';
+import { asMelee, preferredReach, singleStrikes } from './strikes';
 import type { Strike } from './strikes';
 import type { Monster } from '../data/monsters';
 
@@ -172,7 +172,7 @@ export function readiedFor(
  * answer for a monster whose only action is a ranged one.
  */
 export function opportunityStrike(monster: Monster): Strike[] {
-  const melee = singleStrikes(monster).filter(isMelee);
+  const melee = singleStrikes(monster).flatMap((s) => asMelee(s) ?? []);
   if (!melee.length) return [];
   const average = (s: Strike) =>
     s.damage.reduce((sum, part) => {
@@ -186,6 +186,6 @@ export function opportunityStrike(monster: Monster): Strike[] {
 
 /** Melee reach in feet for a set of strikes, or 5 when it has none. */
 export function meleeReach(strikes: Strike[]): number {
-  const melee = strikes.filter(isMelee);
+  const melee = strikes.flatMap((s) => asMelee(s) ?? []);
   return melee.length ? Math.max(...melee.map(preferredReach)) : 5;
 }

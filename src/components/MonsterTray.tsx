@@ -5,6 +5,7 @@ import type { MonsterCombatant } from '../encounter';
 import { rechargeReady, usesLeft, type MonsterTurnSlot } from '../monsterInstance';
 import { defaultRng, rollDie } from '../engine/dice';
 import { routinesFor, strikeOf } from '../engine/strikes';
+import { webStrikeOf } from '../engine/webs';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
@@ -56,6 +57,7 @@ export function MonsterCommandMenu({
   onGrab,
   onEscapeGrapple,
   snare,
+  cuts,
   onReleaseGrapple,
   onStance,
   moveSpent = false,
@@ -93,6 +95,8 @@ export function MonsterCommandMenu({
   onEscapeGrapple?: () => void;
   /** §208: what holds it that an action could tear it out of. */
   snare?: { label: string; act: () => void };
+  /** §209: webs in reach that could be cut. */
+  cuts?: { label: string; act: () => void }[];
   /** Offered only while it is holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /**
@@ -110,8 +114,10 @@ export function MonsterCommandMenu({
   // The older blocks list their spells in traits. Casting from that list is a DM call.
   const spellcasting = monster.traits.filter((a) => /^(Innate )?Spellcasting$/.test(a.name));
   const abilities = [...monster.actions, ...spellcasting, ...bonus.filter((a) => a.name !== 'Nimble Escape')];
-  const strikes = abilities.filter((a) => strikeOf(a) !== null);
-  const announced = abilities.filter((a) => strikeOf(a) === null && !a.multiattack?.length);
+  // §209: a web is aimed like a swing, though it hurts nobody.
+  const swingOf = (a: MonsterAbility) => strikeOf(a) ?? webStrikeOf(a);
+  const strikes = abilities.filter((a) => swingOf(a) !== null);
+  const announced = abilities.filter((a) => swingOf(a) === null && !a.multiattack?.length);
   const slotFor = (ability: MonsterAbility): MonsterTurnSlot =>
     bonus.includes(ability) ? 'bonusActionSpent' : 'actionSpent';
   const attackSlots = strikes.map(slotFor);
@@ -282,7 +288,8 @@ export function MonsterCommandMenu({
               'Its Athletics or Acrobatics, whichever is better, against the grappler’s Athletics',
             )}
           {snare &&
-            item(`Break free of ${snare.label}`, snare.act, 'A check against the spell’s save DC. The action is spent either way')}
+            item(`Break free of ${snare.label}`, snare.act, 'A check against the DC it gives. The action is spent either way')}
+          {cuts?.map(({ label, act }) => item(label, act, 'An attack on the web itself, with whatever does most to it'))}
           {onReleaseGrapple &&
             item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
           {onStance &&
@@ -324,7 +331,7 @@ export function MonsterCommandMenu({
             </button>
           ))}
           {strikes.map((ability) => {
-            const strike = strikeOf(ability);
+            const strike = swingOf(ability);
             if (!strike) return null;
             const { ok, badge } = gate(ability);
             return (

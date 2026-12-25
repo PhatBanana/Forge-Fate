@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Monster } from '../data/monsters';
 import fixture from '../data/srd/srd-2014-monsters.json';
-import { isMelee, singleStrikes } from './strikes';
+import { asMelee, isMelee, singleStrikes } from './strikes';
 import {
   CANNOT_REACT,
   mayReact,
@@ -117,7 +117,7 @@ describe('the swing itself', () => {
   });
 
   it('is empty for a monster with no melee attack at all', () => {
-    const noMelee = MONSTERS.filter((m) => !singleStrikes(m).some(isMelee));
+    const noMelee = MONSTERS.filter((m) => !singleStrikes(m).some(asMelee));
     for (const monster of noMelee) expect(opportunityStrike(monster)).toEqual([]);
   });
 

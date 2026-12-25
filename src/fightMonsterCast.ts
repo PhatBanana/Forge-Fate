@@ -23,10 +23,13 @@ import { arrive, oddsAgainst } from './fightSpells';
 import type { Casting } from './fightSpells';
 import { failChanceOf, shareTaken } from './fightSaves';
 import { breathsOf, saveAttackOf } from './engine/saveAttack';
-import { acOf, heldBy, hpNowIn } from './fightFacts';
+import { hitChance } from './engine/dpr';
+import { webStrikeOf } from './engine/webs';
+import { withRider } from './fightHits';
+import { acOf, conditionsOf, heldBy, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
-import { dropConcentration, isShaken, now } from './fightAfflictions';
+import { dropConcentration, isShaken, now, sparedBy } from './fightAfflictions';
 import { isShielded } from './fightReact';
 import { counters } from './fightCounter';
 import { strikesInto } from './fightStrike';
@@ -161,6 +164,55 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean)
       }];
     });
   });
+}
+
+/** §209: a web it has ready. Both editions', an attack roll in one and a save in the other. */
+function webOptions(view: FightView, caster: MonsterCombatant): Option[] {
+  return (view.monsterById(caster.monsterId)?.actions ?? []).flatMap((ability): Option[] => {
+    const usage = parseUsage(ability.usage);
+    if (usage?.kind === 'recharge' && !rechargeReady(caster, ability.name)) return [];
+    const strike = webStrikeOf(ability);
+    const save = strike ? null : saveAttackOf(ability);
+    const effect = strike ? { kind: 'strikes' as const, strikes: [strike] } : save?.effect;
+    if (!effect || (effect.kind === 'save' && (!effect.inflicts?.web || save?.area))) return [];
+    return [{
+      ability: ability.name, level: 0, spoken: false,
+      casting: { label: ability.name, spell: false, effect },
+      range: strike?.range?.ranged?.normal ?? Number(/within (\d+) feet/i.exec(ability.desc)?.[1] ?? 0),
+      ...(usage?.kind === 'recharge' ? { recharge: ability.usage } : {}),
+    }];
+  });
+}
+
+/** The likeliest of them to be caught, from the nearest square that will do.
+    Never somebody who is held already, or whom it cannot hold. */
+export function bestWeb(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], squares: readonly Spot[]): CastPlan | null {
+  const block = view.monsterById(caster.monsterId);
+  let best: { chance: number; plan: CastPlan } | undefined;
+  for (const { ability, casting, range, recharge } of block ? webOptions(view, caster) : []) {
+    const { effect, label } = casting;
+    const strike = effect.kind === 'strikes' ? withRider(block!, effect.strikes[0]) : undefined;
+    const hold = strike ? strike.inflicts?.hold : effect.kind === 'save' ? effect.inflicts : undefined;
+    if (!hold) continue;
+    for (const c of view.encounter.combatants) {
+      if (!foes.includes(c.id) || !c.at || conditionsOf(view, c).includes('restrained') || sparedBy(view, c, hold)) continue;
+      let chance = strike ? hitChance(strike.toHit, acOf(view, c) ?? 10) : 0;
+      if (effect.kind === 'save') {
+        const odds = oddsAgainst(view, view.roster, c, { effect, spell: false, foe: true });
+        if (!odds || typeof odds === 'string') continue;
+        chance = failChanceOf(odds, effect.dc);
+      }
+      for (const { at, cost } of squares) {
+        if (best && (chance < best.chance || (chance === best.chance && cost >= best.plan.cost))) continue;
+        if (chance <= 0 || distanceBetween(at, c.at) > range || !lineOfSight(sight, at, c.at).visible) continue;
+        best = {
+          chance,
+          plan: { ability, label, at, cost, ...(recharge ? { recharge } : {}), targetIds: [c.id], expected: {}, kills: 0, dealt: 0 },
+        };
+      }
+    }
+  }
+  return best?.plan ?? null;
 }
 
 const optionsFor = (view: FightView, caster: MonsterCombatant, spent = false): Option[] =>
@@ -364,7 +416,7 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
 function payBurst(view: FightView, roster: Roster, id: string, { ability, label }: CastPlan): { roster: Roster; casting: Casting; spares?: boolean } | null {
   const enc = activeEncounter(roster);
   const c = enc.combatants.find((one) => one.id === id);
-  const found = c?.kind === 'monster' && burstOptions(view, c, false).find((o) => o.ability === ability && o.casting.label === label);
+  const found = c?.kind === 'monster' && [...burstOptions(view, c, false), ...webOptions(view, c)].find((o) => o.ability === ability && o.casting.label === label);
   const own = c?.kind === 'monster' && view.monsterById(c.monsterId)?.actions.find((a) => a.name === ability);
   if (!c || !found || !own) return null;
   const spent = spendMonsterAbilityUse(setMonsterTurnSlot(enc, id, 'actionSpent'), id, own);
@@ -401,7 +453,7 @@ export function castPlanned(view: FightView, roster: Roster, casterId: string, p
   const inIt = area && placed ? caughtIn(field.sight, area, placed, casterId, standing(out)) : wanted(out);
   const hit = 'spares' in paid && paid.spares ? inIt.filter((c) => c.kind === 'character') : inIt;
   if (!hit.length) return out;
-  if (effect.kind === 'strikes') return strikesInto(now(view, out), field, out, by, effect.strikes, hit[0]);
+  if (effect.kind === 'strikes') return strikesInto(now(view, out), field, out, by, effect.strikes, hit[0], undefined, rng);
   if (effect.kind !== 'save' && effect.kind !== 'sure') return out;
   const from = placed?.at ?? caster.at;
   const land = (what: typeof effect, asks: boolean) => {

@@ -415,6 +415,43 @@ describe('§208: held in a web', () => {
   });
 });
 
+describe('§209: a spider’s web, cut', () => {
+  const web = { ac: 10, hp: 5, immune: ['bludgeoning'], vulnerable: ['fire'] };
+  const stuck = (who: 'c0' | 'c1', up: 'c0' | 'c1' = 'c0') => {
+    const start = fight(up);
+    const on = activeEncounter(start).combatants.find((c) => c.kind === 'character' && c.rosterId === who)!.id;
+    const { play } = start.entries.find((e) => e.id === who)!;
+    return updateEncounter(updatePlay(start, who, { ...play, conditions: ['restrained'] }), {
+      ...activeEncounter(start), afflictions: [{
+        id: 'a1', on, by: 'gone', label: 'Web', conditions: ['restrained'],
+        save: { ability: 'dex', dc: 13, spell: false }, passes: 0, fails: 0, web,
+      }],
+    });
+  };
+  const cut = (t: ReturnType<typeof table>, target: string, rng: () => number) =>
+    t.act('c0', { type: 'deed', deed: 'cut', target }, rng);
+
+  it('offers their own and a friend’s, says how it went with no number in it, and takes a swing', () => {
+    for (const who of ['c0', 'c1'] as const) {
+      const t = table(stuck(who));
+      expect(t.turn!.deeds).toContainEqual({ id: 'cut', label: 'Cut a web', targets: [t.id(who)] });
+      const whose = who === 'c0' ? '' : ' holding Ünwyn';
+      const out = done(cut(t, t.id(who), () => 0.9));
+      expect(out.lines).toEqual([`Basher cuts through the Web${whose}.`]);
+      expect(out.roster.entries.find((e) => e.id === who)!.play.conditions).toEqual([]);
+      expect(out.roster.entries[0].play.turn).toMatchObject({ action: true, swings: 1 });
+      expect(done(cut(t, t.id(who), () => 0)).lines).toEqual([`Basher swings and does nothing to the Web${whose}.`]);
+      expect(cut(t, t.id('Goblin'), () => 0.9)).toEqual({ why: 'You cannot reach them from here.' });
+    }
+  });
+
+  it('says why somebody with nothing sharp is not offered it', () => {
+    const { turn } = table(stuck('c1', 'c1'));
+    expect(turn!.deeds.some((d) => d.id === 'cut')).toBe(false);
+    expect(turn!.blocked).toContainEqual({ label: 'Cut a web', why: 'you have no weapon in hand that would hurt it' });
+  });
+});
+
 describe('grappling and shoving', () => {
   const wins = (): (() => number) => { let n = 0; return () => (n++ % 2 ? 0.05 : 0.95); };
   const deed = (t: ReturnType<typeof table>, what: Extract<Act, { type: 'deed' }>['deed'], target?: string, rng = wins()) =>
