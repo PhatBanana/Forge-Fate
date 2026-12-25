@@ -11251,4 +11251,35 @@ the rail and on the player's turn list, and nobody enforces them. Slow's 40-foot
 does not know what slowing is worth. A Dexterity save rolled from the player's own sheet leaves out the −2. A
 balor's Lightning Blade and the 2014 dretch's cloud are still read out.
 
-Gates: `src/fightHampers.test.ts`.
+Gates: `src/fightHampers.test.ts` and `scratchpad/run214.mjs`, which covers this section and the next.
+
+## 214. Answering with fire
+
+**A warlock who is hurt is asked whether to answer with Hellish Rebuke.** The question comes on their phone or
+on the DM's screen, the way Shield's does, once the damage is in. It names who hurt them and offers each slot
+that could pay. It is not asked of somebody who has used their reaction, has been slowed, cannot act, cannot see
+the attacker, or is more than 60 feet away.
+
+**A Counterspell can be countered.** When a player tries to stop a mage's spell, a mage with a Counterspell of
+its own may stop theirs, and the first spell lands. It goes one deep: nobody is asked about the third. In 2024
+the caster whose spell was stopped keeps the slot, and that includes a stopped Counterspell.
+
+An opportunity attack or a readied one now spends its reaction before the dice, so being hurt back partway
+through does not find the reaction still there.
+
+**A monster's spell on a recharge is cast from its menu.** The browser run found this one. The 2024 stone golem
+casts Slow as a bonus action on a recharge of 5 or 6, and the menu only wrote a line in the log, though §213 said
+both golems were covered. It now casts, spends the charge, and offers the recharge roll after. The 2024 drider,
+ice devil and vampire gain the same. A pit fiend casts Fireball twice in one go, so its ability stays a log line.
+"Run it" does not pick any of them.
+
+The licensed data does not print the trigger of Hellish Rebuke, or of 2014's Counterspell. Those two are from
+memory and not checked against a source.
+
+Not done. Damage from ground, guardians, a poison that comes round, or a pact smite does not raise the question.
+A volley raises it once, at the end. A monster with Hellish Rebuke in its stat block is not asked, a rebuke
+cannot itself be rebuked, and a tiefling's free casting is not counted. The 2024 limit of one slot a turn and the
+2014 limit on bonus action spells are not enforced anywhere. Riposte and throwing back a deflected missile still
+wait.
+
+Gates: `scratchpad/run214.mjs`, a 2014 table with the warlock on a phone and a 2024 one on a desktop.

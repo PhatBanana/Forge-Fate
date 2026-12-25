@@ -198,7 +198,8 @@ Reactions stop the game for as long as they need to. When a hit lands on
 somebody with a Shield they could cast, or an Uncanny Dodge, the damage waits
 while they are asked, on their phone or on the DM's screen. So does a spell with
 a Counterspell in the room, whichever side is casting: a monster casts what its
-stat block lists, out of its own slots. **Run it**, which plays a monster's turn
+stat block lists, out of its own slots. A warlock who is hurt is asked whether to
+answer with Hellish Rebuke. **Run it**, which plays a monster's turn
 in one press, picks a damaging spell or a breath weapon when that does more than its
 weapons, and says which and on whom before you press it. A breath that has been
 used is rolled for as its owner's turn starts.
