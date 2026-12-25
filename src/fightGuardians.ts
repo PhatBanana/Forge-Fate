@@ -3,6 +3,7 @@ import type { Combatant, Square } from './encounter';
 import { addZone, inZone } from './zones';
 import type { Zone } from './zones';
 import { guardsAgainst } from './guardianGround';
+import { bitByAnother, strongestFirst } from './spellStack';
 import { keyOf } from './terrain';
 import { activeEncounter, updateEncounter } from './storage';
 import type { Roster } from './storage';
@@ -79,13 +80,14 @@ function guardiansBite(
   const turn = turnKeyOf(encounter);
   if (!live || !guardians || !caster || !keepsSpell(roster, caster, live.label) || lostGrip(view, roster, caster) ||
       !guardsAgainst(live, target.id) || guardians.hit?.[target.id] === turn ||
+      bitByAnother(encounter.zones, live, target.id, turn) ||
       (target.kind === 'monster' && hpNowIn(view, roster, target) <= 0)) return roster;
   if (field && targetAt && !lineOfSight(field.sight, origin, targetAt).visible) return roster;
   if (live.label === 'Conjure Woodland Beings' && (caster.kind === target.kind || target.hidden ||
       (field && targetAt && !lightSees(view, { ...caster, at: origin }, targetAt, field.litAt)))) return roster;
   const hit = counts ? { ...guardians.hit, [target.id]: turn } : guardians.hit;
   const next = { ...encounter, zones: encounter.zones?.map((z) =>
-    z === live ? { ...z, guardians: { ...guardians, hit } } : z) };
+    z === live ? { ...z, bit: { ...z.bit, [target.id]: turn }, guardians: { ...guardians, hit } } : z) };
   return biteZone({ ...view, encounter: next, roster }, updateEncounter(roster, next), target.id, live, how, rng);
 }
 
@@ -95,7 +97,13 @@ export function guardiansOnWalk(
   const encounter = activeEncounter(roster);
   const mover = encounter.combatants.find((c) => c.id === id);
   if (!mover || route.length < 2) return roster;
-  for (const zone of encounter.zones ?? []) {
+  /* §212: whichever casting the route reaches first gets them; two reached on
+     the same step go strongest first. */
+  const reached = (zone: Zone) => {
+    const step = route.findIndex((at, i) => i > 0 && !inZone(zone, route[i - 1]) && inZone(zone, at));
+    return step < 0 ? route.length : step;
+  };
+  for (const zone of strongestFirst(encounter.zones ?? []).sort((a, b) => reached(a) - reached(b))) {
     if (!zone.guardians) continue;
     // Whoever the caster is dragging travels with the area, so never enters it.
     const owner = encounter.combatants.find((c) => c.id === zone.guardians!.by);
@@ -146,7 +154,7 @@ export function guardiansAtEdge(
   const encounter = activeEncounter(roster);
   const target = encounter.combatants.find((c) => c.id === id);
   if (!target?.at) return roster;
-  for (const zone of encounter.zones ?? []) {
+  for (const zone of strongestFirst(encounter.zones ?? [])) {
     if (zone.guardians?.edition === (edge === 'start' ? '2014' : '2024') && inZone(zone, target.at)) {
       roster = guardiansBite(view, roster, zone, target, edge === 'start' ? 'starts their turn in' : 'ends their turn in', rng, field,
         zone.at, target.at, edge === 'end');

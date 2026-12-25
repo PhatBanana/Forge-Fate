@@ -177,6 +177,9 @@ export interface Zone {
   tint: number;
   effect?: ZoneEffect;
   guardians?: { by: string; edition: '2014' | '2024'; spared: string[]; hit?: Record<string, string> };
+  /** §212: the turn a spell's ground last got each creature, by any trigger,
+      which is what holds off a second casting of the same spell. */
+  bit?: Record<string, string>;
 }
 
 /**

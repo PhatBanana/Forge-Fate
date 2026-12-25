@@ -9,6 +9,7 @@ import { zoneConditionOf } from './data/zoneConditions';
 import type { ZoneTrigger } from './data/zoneConditions';
 import { combatantsIn, inZone } from './zones';
 import type { Zone } from './zones';
+import { bitByAnother, sameSpell, strongestFirst } from './spellStack';
 import type { Placed } from './castGround';
 import type { ZoneCasting } from './fightSpells';
 import { dropZone } from './fightZones';
@@ -51,10 +52,17 @@ function conditionBite(
   const seen = source.seen?.turn === turn ? source.seen?.targets ?? [] : [];
   const limited = rule.once === 'turn' || (rule.once === 'entry' && when === 'enter');
   if (limited && turn && seen.includes(id)) return roster;
-  if (rule.id === 'web' && enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id)) return roster;
-  let out = limited && turn ? updateEncounter(roster, {
+  if (turn && bitByAnother(enc.zones, zone, id, turn)) return roster;
+  // §212: held by another casting they still stand in is held by this spell.
+  const mine = enc.zones?.filter((z) => z.id === zone.id || (sameSpell(z, zone) && !!c.at && inZone(z, c.at)));
+  const held = enc.afflictions?.some((a) => a.on === id && mine?.some((z) => z.id === a.zone?.id));
+  if (rule.id === 'web' && held) return roster;
+  let out = turn ? updateEncounter(roster, {
     ...enc,
-    zones: enc.zones?.map((z) => z.id === zone.id ? { ...z, condition: { ...source, seen: { turn, targets: [...seen, id] } } } : z),
+    zones: enc.zones?.map((z) => z.id === zone.id ? {
+      ...z, bit: { ...z.bit, [id]: turn },
+      ...(limited ? { condition: { ...source, seen: { turn, targets: [...seen, id] } } } : {}),
+    } : z),
   }) : roster;
   const live = now(view, out);
   const hold = { save: rule.ability, conditions: rule.conditions, concentration: false, ...(rule.tear ? { tear: rule.tear } : {}) };
@@ -67,8 +75,7 @@ function conditionBite(
     : !tentacles && !sleet ? sparedBy(live, c, hold) : null;
   if (spared) return say(out, `${text} — ${spared}.`);
 
-  const alreadyCaught = tentacles && old && when === 'start' &&
-    enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id);
+  const alreadyCaught = tentacles && old && when === 'start' && held;
   const against = cloud ? ['poisoned'] : rule.conditions;
   const odds = saveOddsFor(live, out, c, rule.ability, { spell: true, against });
   const save = !alreadyCaught && odds ? rollSave(odds, rule.ability, source.dc, rng) : undefined;
@@ -83,7 +90,6 @@ function conditionBite(
   }
   const survivor = activeEncounter(out).combatants.find((x) => x.id === id)!;
   // A second failure hurts again; the one hold is enough.
-  const held = enc.afflictions?.some((a) => a.on === id && a.zone?.id === zone.id);
   if (failed && !held && hpNowIn(now(view, out), out, survivor) > 0) {
     const held = afflict(now(view, out), out, survivor, {
       by: source.by, label: zone.label, dc: source.dc, spell: true, hold,
@@ -141,7 +147,7 @@ export function spellZoneEdge(
   view: FightView, roster: Roster, id: string, when: 'start' | 'end', rng = defaultRng,
 ): Roster {
   let out = roster;
-  for (const { id: zoneId } of activeEncounter(roster).zones ?? []) {
+  for (const { id: zoneId } of strongestFirst(activeEncounter(roster).zones ?? [])) {
     const enc = activeEncounter(out);
     const zone = enc.zones?.find((z) => z.id === zoneId);
     if (!zone?.condition || !combatantsIn(zone, enc.combatants).some((c) => c.id === id)) continue;
@@ -156,9 +162,9 @@ export function crossSpellZones(
   view: FightView, roster: Roster, id: string, route: Square[], rng = defaultRng,
 ): { roster: Roster; route: Square[] } {
   let out = roster;
-  const zones = activeEncounter(roster).zones?.filter((z) => z.condition &&
+  const zones = strongestFirst(activeEncounter(roster).zones ?? []).filter((z) => z.condition &&
     zoneConditionOf(z.condition.id, z.condition.ruleset)?.triggers.includes('enter'));
-  if (!zones?.length) return { roster, route };
+  if (!zones.length) return { roster, route };
   for (let i = 1; i < route.length; i++) {
     const step = route[i];
     for (const { id: zoneId } of zones) {
