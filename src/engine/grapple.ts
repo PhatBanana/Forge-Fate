@@ -3,7 +3,7 @@ import type { Square } from '../encounter';
 import { rollD20 } from './dice';
 import type { Rng } from './dice';
 import { canShove, modeOf, picksDex, sizeRank } from './shove';
-import type { Up } from './shove';
+import type { Lean, Up } from './shove';
 
 /**
  * Grappling: the hold, the escape, and what it costs to drag somebody.
@@ -99,7 +99,7 @@ export function escapeContest(
   escapeeAcrobatics: number,
   grapplerAthletics: number,
   rng: Rng,
-  up: { grappler?: boolean } & Up = {},
+  up: { grappler?: Lean } & Up = {},
 ): Escape {
   const useAcrobatics = picksDex(escapeeAthletics, escapeeAcrobatics, up);
   const escapeeRoll = rollD20(

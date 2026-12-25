@@ -1,14 +1,20 @@
 import { appendLog } from './encounter';
 import type { Monster } from './data/monsters';
 import { riderOf } from './engine/monsterHolds';
-import { activeEncounter, updateEncounter } from './storage';
+import type { Combatant } from './encounter';
+import { applyDefences } from './engine/defences';
+import type { Rider, SpellHold } from './engine/spellEffects';
+import { landDamage } from './fightDamage';
+import { noteDice } from './fightDice';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
+import { parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import type { Strike } from './engine/strikes';
 import { combatantName } from './hitPoints';
-import { hpNowIn } from './fightFacts';
+import { defencesOf, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { afflict, heldBack, landedAs, now, shakeOff, sparedBy } from './fightAfflictions';
+import { afflict, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
 
 /**
@@ -21,7 +27,29 @@ export function withRider(monster: Monster, strike: Strike): Strike {
   if (strike.inflicts) return strike;
   const ability = monster.actions.find((a) => a.name === strike.label);
   const inflicts = ability && riderOf(ability);
-  return inflicts ? { ...strike, inflicts } : strike;
+  if (!inflicts) return strike;
+  // §230: a few blocks list the poison their save is for among the blow's own dice.
+  const { bites } = inflicts;
+  const own = bites
+    ? strike.damage.filter((p) => p.dice.replace(/ /g, '') !== bites.dice || p.type.toLowerCase() !== bites.type)
+    : strike.damage;
+  return { ...strike, inflicts, ...(own.length ? { damage: own } : {}) };
+}
+
+/** §230: what the poison did, on top of the blow. */
+function bitten(
+  view: FightView, roster: Roster, target: Combatant, by: string, strike: Strike,
+  bites: NonNullable<Rider['bites']>, share: number, rng: Rng,
+): { dealt: number; type: string; notes: string[] } {
+  const parsed = parseNotation(bites.dice);
+  const rolled = parsed && rollNotation(parsed, rng);
+  if (rolled) noteDice(by, `${strike.label} damage`, rolled);
+  const { dealt, notes } = applyDefences(
+    Math.floor(Math.max(0, rolled?.total ?? 0) * share),
+    { type: bites.type, magical: strike.magical, spell: strike.spell },
+    defencesOf(now(view, roster), target),
+  );
+  return { dealt, type: bites.type, notes };
 }
 
 /**
@@ -46,33 +74,70 @@ export function landRider(
   const rider = strike.inflicts;
   // A corpse is not paralyzed.
   if (!rider || !target || (target.kind === 'monster' && hpNowIn(seen, roster, target) <= 0)) return roster;
-  const { hold, dc } = rider;
+  const { hold, dc, bites } = rider;
   const { label } = strike;
   const spell = !!strike.spell;
   const name = combatantName(target, roster);
   const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), line));
 
+  const empty = !hold.conditions.length && !Object.keys(hold).some((k) => !['conditions', 'save', 'concentration'].includes(k));
   const no = sparedBy(seen, target, hold) ?? (spell ? null : heldBack(seen, target, { by, label, hold }));
-  if (no) {
+  // §230: what cannot be poisoned can still be hurt by the poison, so it still saves.
+  if (no && !bites) {
     tell?.(`${name} is unaffected.`);
     return say(roster, `${name} — ${no}.`);
   }
+  let out = roster;
   let verdict = '';
   if (dc !== undefined) {
-    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against: hold.conditions });
+    const against = bites?.type === 'poison' && !hold.conditions.includes('poisoned') ? [...hold.conditions, 'poisoned'] : hold.conditions;
+    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against });
     if (!odds) return roster;
     const save = rollSave(odds, hold.save, dc, rng);
-    if (save.pass) {
-      tell?.(`${name} saves against ${label}.`);
-      const out = hold.once ? shakeOff(roster, targetId, by, label) : roster;
-      return say(out, `${name} — ${save.text} against ${label}.`);
+    const share = bites ? (save.pass ? (bites.half ? 0.5 : 0) : 1) : 0;
+    if (bites && share) {
+      const { dealt, type, notes } = bitten(seen, out, target, by, strike, bites, share, rng);
+      const aside = notes.length ? ` (${notes.join('; ')})` : '';
+      out = say(out, `${name} — ${save.text} against ${label}, ${dealt} ${type}${aside}.`);
+      tell?.(`${name} ${save.pass ? 'saves' : 'fails the save'} against ${label}: ${dealt || 'no'} ${type} damage.`);
+      const up = hpNowIn(seen, out, target) > 0;
+      out = landDamage(now(view, out), out, target, dealt, by, rng);
+      const fell = up && hpNowIn(now(view, out), out, target) <= 0;
+      if (fell && bites.drops) out = dropped(view, out, target, by, label, dc, say);
+      if (fell && target.kind === 'monster') return out;
     }
-    verdict = ` ${save.text},`;
+    if (save.pass) {
+      if (!share) tell?.(`${name} saves against ${label}.`);
+      if (hold.once) out = shakeOff(out, targetId, by, label);
+      return share ? out : say(out, `${name} — ${save.text} against ${label}.`);
+    }
+    if (empty) return out;
+    if (no) return say(out, `${name} — ${no}.`);
+    if (!share) verdict = ` ${save.text},`;
   }
-  const held = afflict(seen, roster, target, { by, label, dc: dc ?? 0, spell, hold });
+  const held = afflict(now(view, out), out, target, { by, label, dc: dc ?? 0, spell, hold });
   // §210: a fire or a curse is no condition, and has landed all the same.
-  if (!held.landed.length && held.roster === roster) return roster;
+  if (!held.landed.length && held.roster === out) return out;
   const does = landedAs(hold, held.landed);
   tell?.(`${name} — ${verdict ? 'fails the save, ' : ''}${does}.`);
   return say(held.roster, `${name} —${verdict} ${does}.`);
+}
+
+/**
+ * §230: a spider's poison does not kill. Whoever it takes to 0 is stable, and
+ * poisoned and paralyzed for an hour, on their feet or not. A monster at 0 is
+ * dead here, so this is only ever a character.
+ */
+function dropped(
+  view: FightView, roster: Roster, target: Combatant, by: string, label: string, dc: number,
+  say: (out: Roster, line: string) => Roster,
+): Roster {
+  const entry = target.kind === 'character' ? roster.entries.find((e) => e.id === target.rosterId) : undefined;
+  // Killed outright by it: there is nothing to steady.
+  if (!entry || entry.play.deathSaves.failures >= 3) return roster;
+  const out = updatePlay(roster, entry.id, { ...entry.play, deathSaves: { successes: 3, failures: 0 } });
+  const hold: SpellHold = { conditions: ['poisoned', 'paralyzed'], together: true, rounds: 600, save: 'con', concentration: false };
+  const held = afflict(now(view, out), out, target, { by, label, dc, spell: false, hold });
+  const also = held.landed.length ? `, and ${listed(held.landed)} for an hour` : '';
+  return say(held.roster, `${combatantName(target, roster)} is down but stable${also}.`);
 }

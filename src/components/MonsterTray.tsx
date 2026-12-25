@@ -5,7 +5,7 @@ import type { MonsterCombatant } from '../encounter';
 import { rechargeReady, usesLeft, type MonsterTurnSlot } from '../monsterInstance';
 import { defaultRng, rollDie } from '../engine/dice';
 import { routinesFor, strikeOf } from '../engine/strikes';
-import { webStrikeOf } from '../engine/webs';
+import { bareStrikeOf } from '../engine/monsterHolds';
 import type { Strike } from '../engine/strikes';
 import type { GrabMode } from '../engine/grapple';
 import { cannotAct, speedUnderConditions } from '../engine/advantage';
@@ -114,8 +114,8 @@ export function MonsterCommandMenu({
   // The older blocks list their spells in traits. Casting from that list is a DM call.
   const spellcasting = monster.traits.filter((a) => /^(Innate )?Spellcasting$/.test(a.name));
   const abilities = [...monster.actions, ...spellcasting, ...bonus.filter((a) => a.name !== 'Nimble Escape')];
-  // §209: a web is aimed like a swing, though it hurts nobody.
-  const swingOf = (a: MonsterAbility) => strikeOf(a) ?? webStrikeOf(a);
+  // §209, §230: a web or a tendril is aimed like a swing, though it hurts nobody.
+  const swingOf = (a: MonsterAbility) => strikeOf(a) ?? bareStrikeOf(a);
   const strikes = abilities.filter((a) => swingOf(a) !== null);
   const announced = abilities.filter((a) => swingOf(a) === null && !a.multiattack?.length);
   const slotFor = (ability: MonsterAbility): MonsterTurnSlot =>

@@ -14,11 +14,13 @@ import {
   fallDamage,
   fallFeet,
   grabDc,
+  modeOf,
   picksDex,
   pushedTo,
   saveAgainstGrab,
   shoveContest,
 } from './engine/shove';
+import type { Lean } from './engine/shove';
 import { openBetween, shutSides } from './engine/edges';
 import { walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
@@ -31,6 +33,7 @@ import { attacksPerAction } from './engine/features';
 import { halfProficiencyFor } from './engine/proficiency';
 import { monsterMod } from './data/monsters';
 import type { FightView } from './fightFacts';
+import { badSaveOn } from './fightSaves';
 import { movementLeftFor, speedOf, standUpCostFor } from './fightMovement';
 import { crossSpellZones } from './fightSpellZones';
 import { biteZone } from './fightZones';
@@ -115,9 +118,22 @@ function grabDcFor(view: FightView, c: Combatant): number {
   return ctx ? grabDc(ctx.mods.str, ctx.proficiency) : grabDc(0, 2);
 }
 
+/** §230: what is against them on a check: poison, a curse, and in 2014 tiredness. */
+const badCheckOn = (view: FightView, c: Combatant, ability: 'str' | 'dex'): boolean =>
+  conditionsOf(view, c).includes('poisoned') ||
+  (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0) ||
+  !!view.encounter.afflictions?.some((a) => a.on === c.id && (a.badChecks === 'all' || a.badChecks?.includes(ability)));
+
+const leaning = (up: boolean, down: boolean): Lean => (up && down ? false : down ? 'down' : up);
+
+const skillRoll = (view: FightView, c: Combatant, skill: 'athletics' | 'acrobatics', ability: 'str' | 'dex') => {
+  const { bonus, up } = skillFor(view, c, skill, ability);
+  return { bonus, up: leaning(!!up, badCheckOn(view, c, ability)) };
+};
+
 /** The two skills a hold is resisted with. */
 const eitherOf = (view: FightView, c: Combatant) =>
-  [skillFor(view, c, 'athletics', 'str'), skillFor(view, c, 'acrobatics', 'dex')] as const;
+  [skillRoll(view, c, 'athletics', 'str'), skillRoll(view, c, 'acrobatics', 'dex')] as const;
 
 /** Let go: the condition off and the source cleared, so nothing is left
     pointing at a grappler who is no longer holding anybody. */
@@ -213,12 +229,15 @@ export function resolveGrab(
       saveBonusFor(view, target, 'str') ?? 0,
       saveBonusFor(view, target, 'dex') ?? 0,
       rng,
-      { str: !!ragingAs(view, target) },
+      {
+        str: leaning(!!ragingAs(view, target), !!badSaveOn(roster, target, 'str')),
+        dex: leaning(false, conditionsOf(view, target).includes('restrained') || !!badSaveOn(roster, target, 'dex')),
+      },
     );
     success = !save.success;
     roll = `${save.used} ${save.roll} vs DC ${dc}`;
   } else {
-    const mine = skillFor(view, shover, 'athletics', 'str');
+    const mine = skillRoll(view, shover, 'athletics', 'str');
     const [str, dex] = eitherOf(view, target);
     const contest = shoveContest(mine.bonus, str.bonus, dex.bonus, rng, { shover: mine.up, str: str.up, dex: dex.up });
     success = contest.success;
@@ -352,7 +371,7 @@ export function escapeGrapple(
     success = out.success;
     roll = `${out.escapeeUsed} ${out.roll} vs DC ${dc}`;
   } else {
-    const grip = skillFor(view, grappler, 'athletics', 'str');
+    const grip = skillRoll(view, grappler, 'athletics', 'str');
     const out = escapeContest(str.bonus, dex.bonus, grip.bonus, rng, { grappler: grip.up, str: str.up, dex: dex.up });
     success = out.success;
     roll = `${out.escapeeUsed} ${out.escapeeRoll} vs Athletics ${out.grapplerRoll}`;
@@ -407,11 +426,12 @@ export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng
   const athletics = snare.tear === 'athletics';
   const str = athletics ? skillFor(view, c, 'athletics', 'str') : bareCheck(view, c, 'str');
   const dex = snare.tear === 'either' ? bareCheck(view, c, 'dex') : null;
-  const nimble = !!dex && picksDex(str.bonus, dex.bonus, { str: str.up });
+  const nimble = !!dex && picksDex(str.bonus, dex.bonus, {
+    str: leaning(!!str.up, badCheckOn(view, c, 'str')), dex: leaning(!!dex.up, badCheckOn(view, c, 'dex')),
+  });
   const { bonus, up } = nimble ? dex : str;
   const tired = exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c));
-  const down = conditionsOf(view, c).includes('poisoned') || (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0);
-  const mode: D20Mode = up === down ? 'normal' : up ? 'advantage' : 'disadvantage';
+  const mode: D20Mode = modeOf(leaning(!!up, badCheckOn(view, c, nimble ? 'dex' : 'str')));
   const d20 = rollD20(bonus - tired.d20Penalty, mode, rng);
   noteDice(c.id, `${athletics ? 'Athletics' : nimble ? 'Dexterity' : 'Strength'} check`, d20);
   const { total } = d20;
@@ -539,7 +559,7 @@ export function rollHide(
         monsterMod(view.monsterById(c.monsterId)?.scores.dex ?? 10))
       : (view.buildOf(c.rosterId)?.proficiencies.skills.find((s) => s.skill === 'stealth')
           ?.modifier ?? 0);
-  const d20 = rollD20(bonus, raging?.up ? 'advantage' : 'normal', rng);
+  const d20 = rollD20(bonus, modeOf(leaning(!!raging?.up, badCheckOn(view, c, 'dex'))), rng);
   noteDice(c.id, 'Stealth', d20);
   const roll = d20.total;
   // §176: 2024 asks for a 15 before anybody's Perception comes into it.

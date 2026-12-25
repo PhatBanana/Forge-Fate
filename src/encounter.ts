@@ -416,9 +416,11 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       typeof a.on === 'string' &&
       typeof a.by === 'string' &&
       present.has(a.on) &&
-      ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions) &&
+      ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       [a.acPenalty, a.dexPenalty].every((x) => x === undefined || Number.isFinite(x)) &&
+      (a.badSaves === undefined || Array.isArray(a.badSaves)) &&
+      (a.badChecks === undefined || a.badChecks === 'all' || Array.isArray(a.badChecks)) &&
       (a.also === undefined || typeof a.also === 'string') &&
       (a.worsens === undefined || conditions(a.worsens)) &&
       (a.needs === undefined || conditions(a.needs)) &&

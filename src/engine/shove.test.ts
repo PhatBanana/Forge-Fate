@@ -35,6 +35,12 @@ describe('who can be shoved', () => {
 });
 
 describe('the contest', () => {
+  it('§230: rolls two and keeps the lower for whoever is poisoned', () => {
+    expect(shoveContest(0, 0, 0, rolls(18, 3, 10), { shover: 'down' }).shoverRoll).toBe(3);
+    // A poor answer with the better bonus loses to a clean one within three.
+    expect(shoveContest(0, 2, 0, rolls(10, 10), { str: 'down' }).targetUsed).toBe('Acrobatics');
+  });
+
   it('succeeds when the shover rolls higher', () => {
     const result = shoveContest(5, 0, 0, rolls(15, 4));
     expect(result.shoverRoll).toBe(20);

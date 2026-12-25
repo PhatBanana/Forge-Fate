@@ -21,6 +21,7 @@ import { rollSave, saveOddsFor } from './fightSaves';
 import { canSeeFrom } from './fightSight';
 import type { SightContext } from './engine/sight';
 import { inZone } from './zones';
+import { ABILITY_NAMES } from './types';
 import { zoneConditionOf } from './data/zoneConditions';
 
 /**
@@ -51,11 +52,13 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.acPenalty ? [`−${a.acPenalty} AC`] : []),
   ...(a.dexPenalty ? [`−${a.dexPenalty} to Dexterity saves`] : []),
   ...(a.noReactions ? ['no reactions'] : []),
+  ...(a.badSaves ? [`disadvantage on ${a.badSaves.map((x) => ABILITY_NAMES[x]).join(' and ')} saves`] : []),
+  ...(a.badChecks ? [`disadvantage on ${a.badChecks === 'all' ? 'ability' : a.badChecks.map((x) => ABILITY_NAMES[x]).join(' and ')} checks`] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
-  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal ? 'cursed'
+  a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
     : a.halfSpeed ? 'slowed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
 
 const say = (roster: Roster, line: string): Roster =>
@@ -239,7 +242,8 @@ export function afflict(
   },
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
-  const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions;
+  const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
+    hold.badSaves || hold.badChecks;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -293,6 +297,8 @@ export function afflict(
     ...(hold.acPenalty ? { acPenalty: hold.acPenalty } : {}),
     ...(hold.dexPenalty ? { dexPenalty: hold.dexPenalty } : {}),
     ...(hold.noReactions ? { noReactions: true as const } : {}),
+    ...(hold.badSaves ? { badSaves: hold.badSaves } : {}),
+    ...(hold.badChecks ? { badChecks: hold.badChecks } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),

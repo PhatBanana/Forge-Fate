@@ -66,18 +66,23 @@ export const sizeRank = (size: string): number => {
 export const canShove = (shover: string, target: string): boolean =>
   sizeRank(target) - sizeRank(shover) <= 1;
 
-/** §183: which of the two they could answer with is rolled with advantage. */
+/** §230: how a roll leans: advantage, disadvantage, or neither. */
+export type Lean = boolean | 'down';
+
+/** §183: how each of the two they could answer with is rolled. */
 export interface Up {
-  str?: boolean;
-  dex?: boolean;
+  str?: Lean;
+  dex?: Lean;
 }
 
-export const modeOf = (up?: boolean): D20Mode => (up ? 'advantage' : 'normal');
+export const modeOf = (up?: Lean): D20Mode => (up === 'down' ? 'disadvantage' : up ? 'advantage' : 'normal');
+
+const leanWorth = (up?: Lean): number => (up === 'down' ? -3 : up ? 3 : 0);
 
 /** Advantage is worth about three, so a raging Barbarian answers with Strength
     until Dexterity is better by more than that. */
 export const picksDex = (str: number, dex: number, up: Up): boolean =>
-  dex + (up.dex ? 3 : 0) > str + (up.str ? 3 : 0);
+  dex + leanWorth(up.dex) > str + leanWorth(up.str);
 
 export interface Contest {
   shoverRoll: number;
@@ -100,7 +105,7 @@ export function shoveContest(
   targetAthletics: number,
   targetAcrobatics: number,
   rng: Rng,
-  up: { shover?: boolean } & Up = {},
+  up: { shover?: Lean } & Up = {},
 ): Contest {
   const useAcrobatics = picksDex(targetAthletics, targetAcrobatics, up);
   const shoverRoll = rollD20(shoverAthletics, modeOf(up.shover), rng).total;

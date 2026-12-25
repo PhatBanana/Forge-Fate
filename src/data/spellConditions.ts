@@ -38,6 +38,9 @@ export interface Hampers {
   acPenalty?: number;
   dexPenalty?: number;
   noReactions?: true;
+  /** §230: disadvantage on these saves, and on checks made with these. */
+  badSaves?: Ability[];
+  badChecks?: Ability[] | 'all';
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }

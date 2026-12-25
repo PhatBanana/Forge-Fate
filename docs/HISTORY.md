@@ -12291,3 +12291,33 @@ has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,278 tests, build inside its limit with 0.3 kB of first paint to spare, and `scratchpad/run229.mjs`
 on a phone and a desktop with no console errors.
+
+## 230. Bites that poison, and touches that only curse
+
+A giant spider's bite does 1d8+3 piercing, and then the target saves or takes 2d8 poison. The app rolled the first half and left the
+second to the DM. It now rolls both. So do the bites and stings of the wyvern, the assassin, the centipede, the scorpions, the snakes,
+the wasp, the purple worm, the nagas, the imp, the quasit and the phase spider.
+
+**The save is rolled after the hit.** A failure takes all of the poison, and a pass takes half or none, whichever the stat block says.
+Resistance and immunity to poison count. The assassin's block lists its 7d6 beside the blow's own dice, which the app was adding
+without a save. It is now counted once, with the save.
+
+**A spider does not kill.** A character its poison takes to 0 is stable, and poisoned and paralyzed for an hour. A monster at 0
+is dead here, as always.
+
+**Attacks that deal no damage have a button.** A lamia's touch, a roper's tendrils, a guardian naga's spittle and a rug's
+Smother were missing from the monster's Attack menu, because the app only knew an attack by its damage. The touch gives
+disadvantage on Wisdom saves and on every ability check. The tendrils give it on Strength saves and checks. The rug hurts whoever
+it holds at the start of each of their turns.
+
+**Poisoned creatures now struggle.** Being poisoned gives disadvantage on ability checks, and so does being tired in 2014. The app
+applied that to tearing out of a web and nowhere else. It now counts for grappling, shoving, breaking a grapple and hiding, for whoever is rolling.
+In 2024 a grab is met with a save, so there it is restraint or a curse that counts.
+
+Not done. "Run it" uses these bites, but its forecast and the danger wash on the map leave the poison out. It does not use the
+roper's tendrils or the lamia's touch by itself. Burning a web with a fire spell is still the DM's. 130 stat block abilities that name a condition are
+still read out by the DM. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,287 tests, build inside its limit with nothing of first paint to spare, and
+`scratchpad/run230.mjs` on a phone and a desktop with no console errors. Its pictures showed that a stable character still rolls death
+saves. That is older than this section, and §231 fixes it.

@@ -40,7 +40,8 @@ const named = (name: string) => {
 
 /** One read on one line, so that a change to any of them shows in a diff. */
 const line = ({ name, read }: { name: string; read: Rider | null }) => {
-  const { conditions, concentration: _, save, ...rest } = read!.hold;
+  const { conditions, concentration: _, save, ...held } = read!.hold;
+  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}) };
   const said = read!.dc === undefined ? 'no save' : `DC ${read!.dc} ${save}`;
   const more = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
   return `${name}: ${conditions.join('+')}, ${said}${more}`;
@@ -60,9 +61,9 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 49, left: 26 },
+      '2014 attacks': { read: 56, left: 19 },
       '2014 save attacks': { read: 57, left: 41 },
-      '2024 attacks': { read: 65, left: 31 },
+      '2024 attacks': { read: 66, left: 30 },
       '2024 save attacks': { read: 60, left: 40 },
     });
   });
@@ -117,7 +118,6 @@ describe('the conditions read off monster stat blocks', () => {
   it('leaves to the DM what it cannot be sure of', () => {
     for (const name of [
       '2014 Drow | Hand Crossbow', // worse if the save fails by five
-      '2014 Giant Spider | Bite', // only at 0 hit points
       '2014 Death Dog | Bite', // a disease
       '2014 Mummy | Dreadful Glare', // worse if the save fails by five
       '2014 Harpy | Luring Song',

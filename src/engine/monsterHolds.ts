@@ -1,7 +1,9 @@
 import type { MonsterAbility } from '../data/monsters';
 import type { Ability } from '../types';
 import type { Rider, SpellHold } from './spellEffects';
-import { webOf, webStrikeOf } from './webs';
+import { rangeOf } from './strikes';
+import type { Strike } from './strikes';
+import { webOf } from './webs';
 
 /**
  * §200: the condition a monster's attack or save attack puts on somebody, read
@@ -17,7 +19,7 @@ import { webOf, webStrikeOf } from './webs';
  * them, and the stat block still says them.
  */
 
-type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number };
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites'] };
 /** Returning false refuses the whole ability. */
 type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
 
@@ -93,6 +95,11 @@ const save = (d: Draft, dc: string, ability: string) => {
   d.save = SHORT[ability.toLowerCase()];
 };
 
+/** §230: the damage a save is for: "12 (5d4) poison damage". */
+const bite = (d: Draft, dice: string, type: string, half: boolean) => {
+  d.bites = { dice: dice.replace(/ /g, ''), type: type.toLowerCase(), half };
+};
+
 const clause = (source: string, run: Clause[1]): Clause => [new RegExp(`^${source}`, 'i'), run];
 const skip = (source: string): Clause => clause(source, () => {});
 
@@ -164,7 +171,7 @@ const CLAUSES: Clause[] = [
     `(?:and )?(?:the target|it) has the ${LIST} conditions?(?: \\(escape DC (\\d+)\\))?` +
       "( from (?:one of (two|four|six|ten) (?:claws|chains|pincers|tentacles|hands)|both (?:claws|talons|of the [a-z]+'s front claws)|all (?:four|eight) tentacles))?" +
       UNTIL +
-      '(?:, and it has the (restrained) condition until the grapple ends)?' +
+      '(?:, and (?:it|the target) has the (restrained|poisoned) condition until the grapple ends)?' +
       `(?:,? and (?:it )?repeats the save ${TURNS}, ending the effect on itself on a success)?` +
       '(?:, at which point the chain disappears)?\\.',
     (m, d) => {
@@ -182,7 +189,7 @@ const CLAUSES: Clause[] = [
     (m, d) => add(d, m[1]),
   ),
   clause(
-    '(?:and )?(?:the target|it) is grappled \\(escape DC (\\d+)\\)' +
+    '(?:and )?(?:the target|the creature|it) is grappled \\(escape DC (\\d+)\\)' +
       `(?: if (?:it is a ${SIZE} or smaller creature and )?the [a-z]+ (isn't already (?:constricting|grappling) a creature|doesn't have two other creatures grappled))?` +
       '(?:(?:, and the target is| and) restrained until (?:this|the) grapple ends)?\\.',
     (m, d) => {
@@ -201,8 +208,65 @@ const CLAUSES: Clause[] = [
       save(d, m[1], m[2]);
       add(d, m[3] ?? m[5] ?? m[6]);
       lasting(d, m[4]);
+      const [, dice, type] = /or take \d+ \(([^)]*)\) ([a-z]+) damage and/i.exec(m[0]) ?? [];
+      if (dice) bite(d, dice, type, false);
     },
   ),
+
+  // ---- §230: a save for damage of its own
+  clause(
+    `(?:and )?the target must (?:succeed on|make)(?: on)? a DC (\\d+) ${ABILITY} saving throw, taking \\d+ \\(([^)]*)\\) ([a-z]+) damage on a failed save, or half as much damage on a successful one\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      bite(d, m[3], m[4], true);
+    },
+  ),
+  clause(
+    `(?:and )?(?:the target|it) must succeed on a DC (\\d+) ${ABILITY} saving throw or take \\d+ \\(([^)]*)\\) ([a-z]+) damage\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      bite(d, m[3], m[4], false);
+    },
+  ),
+  clause(
+    'If the poison damage reduces the target to 0 hit points, the target is stable but poisoned for 1 hour, even after regaining hit points, and is paralyzed while poisoned in this way\\.',
+    (_, d) => {
+      if (!d.bites) return false;
+      d.bites.drops = true;
+    },
+  ),
+  skip('or \\d+ \\([^)]*\\) [a-z]+ damage if the swarm has half of its hit points or fewer\\.'),
+
+  // ---- §230: a touch, a tendril, a rug
+  clause('The target is magically cursed for 1 hour\\.', (_, d) => void (d.rounds = 600)),
+  clause('Until the curse ends, the target has disadvantage on Wisdom saving throws and all ability checks\\.', (_, d) => {
+    d.badSaves = ['wis'];
+    d.badChecks = 'all';
+  }),
+  clause(
+    "Until the grapple ends, the target is restrained and has disadvantage on Strength checks and Strength saving throws, and the roper can't use the same tendril on another target\\.",
+    (_, d) => {
+      d.badSaves = ['str'];
+      d.badChecks = ['str'];
+      return d.conditions.includes('grappled') && hang(d, 'restrained');
+    },
+  ),
+  clause(
+    "Until this grapple ends, the target is restrained, blinded, and at risk of suffocating, and the rug can't smother another target\\.",
+    (_, d) => {
+      d.holds = 1;
+      alsoSays(d, 'cannot breathe');
+      return d.conditions.includes('grappled') && hang(d, 'restrained') && hang(d, 'blinded');
+    },
+  ),
+  clause("In addition, at the start of each of the target's turns, the target takes \\d+ \\(([^)]*)\\) ([a-z]+) damage\\.", (m, d) => {
+    d.harms = { dice: m[1].replace(/ /g, ''), type: m[2].toLowerCase(), at: 'start' };
+  }),
+  clause('The tentacle can be damaged, freeing a creature it has Grappled when destroyed \\([^)]*\\)\\.', (m, d) => {
+    d.web = webOf(m[0]) ?? undefined;
+    return !!d.web;
+  }),
+  skip("Damaging the tentacle deals no damage to the roper, and a destroyed tentacle regrows at the start of the roper's next turn\\."),
 
   // ---- §209: a web that is shot
   clause('The (?:target|creature) is restrained by webbing\\.', (_, d) => add(d, 'restrained')),
@@ -393,6 +457,10 @@ const CLAUSES: Clause[] = [
   skip('The target dies if it is reduced to 0 Hit Points by this attack\\. Its body is then absorbed into the mouther, leaving only equipment behind\\.'),
 ];
 
+/** Whether it does anything besides damage. */
+const brings = (d: Draft): boolean =>
+  d.conditions.length > 0 || !!d.harms || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks;
+
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {
   let rest = text;
@@ -402,7 +470,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return d.conditions.length > 0 || !!d.harms || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions;
+  return !!d.bites || brings(d);
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
@@ -411,27 +479,41 @@ const tidy = (desc: string) => {
   return text.endsWith('.') ? text : `${text}.`;
 };
 
-const asRider = ({ save: ability, dc, ...rest }: Draft): Rider => ({
+const asRider = ({ save: ability, dc, bites, ...rest }: Draft): Rider => ({
   // Where nothing is rolled the ability is never asked for.
   hold: { ...rest, save: ability ?? 'con', concentration: false },
   ...(dc === undefined ? {} : { dc }),
+  ...(bites ? { bites } : {}),
 });
 
 /** What hitting with this also does, or null when it is nothing this can be sure of. */
 export function riderOf(ability: MonsterAbility): Rider | null {
-  // §209: a web is the one attack that is all condition and no damage.
-  const web = !!webStrikeOf(ability);
-  if (!web && (ability.toHit === undefined || !ability.damage?.length)) return null;
+  // §209, §230: a web, a tendril or a touch is all condition and no damage. A
+  // bonus of nothing is a row that rolls no attack.
+  if (ability.toHit === undefined) return null;
+  const bare = !ability.damage?.length;
+  if (bare && ability.toHit <= 0) return null;
   const said = tidy(ability.desc ?? '');
-  const after = new RegExp(web ? 'Hit: (.*)$' : `Hit: ${DAMAGE}(.*)$`, 'i').exec(said)?.[1];
+  const after = new RegExp(bare ? 'Hit: (.*)$' : `Hit: ${DAMAGE}(.*)$`, 'i').exec(said)?.[1];
   if (after === undefined) return null;
   const draft: Draft = { conditions: [] };
-  const size = web && new RegExp(`one ${SIZE} or smaller creature\\. Hit:`).exec(said)?.[1];
+  const size = bare && new RegExp(`one ${SIZE} or smaller creature\\. Hit:`).exec(said)?.[1];
   if (size) draft.upTo = size;
   if (!consume(after.replace(/^[.,]? ?/, ''), draft)) return null;
   // Nobody repeats a save that was never given a number.
   if (draft.repeat && draft.dc === undefined) return null;
   return asRider(draft);
+}
+
+/**
+ * §230: an attack roll that hurts nobody by itself, as a swing the DM can aim.
+ * Only one whose words are read: a hit that did nothing would look like a miss.
+ */
+export function bareStrikeOf(ability: MonsterAbility): Strike | null {
+  const { name, desc = '', toHit, damage } = ability;
+  if (toHit === undefined || damage?.length || !riderOf(ability)) return null;
+  const range = rangeOf(desc);
+  return { label: name, toHit, damage: [], ...(range ? { range } : {}) };
 }
 
 /** Who a save attack's own target line leaves out. False when it says something unread. */
@@ -491,6 +573,9 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   }
 
   if (!consume(rest, draft)) return null;
+  // §230: a breath's damage is on the ability already, and is rolled from there.
+  delete draft.bites;
+  if (!brings(draft)) return null;
   if (draft.dc !== ability.save.dc || draft.save !== ability.save.ability) return null;
   return asRider(draft) as Required<Rider>;
 }

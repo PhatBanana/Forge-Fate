@@ -133,6 +133,9 @@ export interface SpellHold extends Inflicts {
 export interface Rider {
   hold: SpellHold;
   dc?: number;
+  /** §230: damage the save is for as well. `drops`: whoever it takes to 0 is
+      stable, and poisoned and paralyzed for an hour. */
+  bites?: { dice: string; type: string; half: boolean; drops?: true };
 }
 
 /**

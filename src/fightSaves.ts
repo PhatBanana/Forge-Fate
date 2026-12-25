@@ -87,6 +87,10 @@ function hasEvasion(view: FightView, c: Combatant): boolean {
   return (view.buildOf(c.rosterId)?.features ?? []).some((f) => f.name === 'Evasion');
 }
 
+/** §230: whatever has cursed or gripped them out of this kind of save, by name. */
+export const badSaveOn = (roster: Roster, c: Combatant, ability: Ability): string | undefined =>
+  activeEncounter(roster).afflictions?.find((a) => a.on === c.id && a.badSaves?.includes(ability))?.label;
+
 /** Null when there is no record to roll from, as `saveBonusFor` has it. */
 export function saveOddsFor(
   view: FightView,
@@ -120,6 +124,8 @@ export function saveOddsFor(
   if (ability === 'str' && ragingAs(view, c)) up.push('Rage');
   if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
   if (ability === 'dex' && conditions.includes('restrained')) down.push('restrained');
+  const cursed = badSaveOn(roster, c, ability);
+  if (cursed) down.push(cursed);
   if (tired.disadvantage) down.push('exhausted');
 
   const mode: D20Mode =

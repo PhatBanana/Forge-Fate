@@ -43,18 +43,16 @@ playing. The section named in each says why it was left.
   balor's Lightning Blade. **M**. §202, §213.
 - `[ ]` **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
   ground, a save against one creature, a burst for a bonus action, and a breath or a
-  spell in place of one attack of a Multiattack. **M**. §206, §207.
+  spell in place of one attack of a Multiattack. The same goes for a roper's tendrils. Its
+  forecast and the danger wash count a bite without its poison. **M**. §206, §207, §230.
 - `[ ]` **The rest of the reactions**: Riposte, throwing back what a monk deflects, and
   Hellish Rebuke for a monster, for a tiefling's free casting, and against harm that is
   not a strike or a spell. **M**. §204, §211, §214.
-- `[ ]` **The 141 stat block abilities** that name a condition and are not read. Mostly
+- `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-- `[ ]` **Burning a web** with a fire spell, and the attacks that deal no damage and are not
-  webs: a guardian naga's spittle, a lamia's touch, a roper's tendrils and a rug of
-  smothering. **S**. §209.
+- `[ ]` **Burning a web** with a fire spell, which is still the DM's to say. **S**. §209.
 - `[ ]` **Harm that comes round and is still read out**: a 2014 mound's Engulf, a kraken's
-  Swallow, a djinni's whirlwind, a rug of smothering, and hit point maximums that fall
-  by the day. **S**. §210.
+  Swallow, a djinni's whirlwind, and hit point maximums that fall by the day. **S**. §210.
 - `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a
   spell with a use and not a slot, and Nature's Sanctuary. **M**. §199, §212.
 - `[ ]` **Limits on casting.** 2024 allows one spell slot a turn, and 2014 limits what

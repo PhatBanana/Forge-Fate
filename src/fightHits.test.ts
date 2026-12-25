@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addCharacter, addMonster, emptyEncounter, placeCombatant, startEncounter } from './encounter';
 import type { Affliction } from './encounter';
-import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import { activeEncounter, hydrateRoster, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { generateDungeon } from './engine/dungeon';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
@@ -9,12 +9,14 @@ import { strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { arrive } from './fightSpells';
 import { settleAfflictions, turnEdge } from './fightAfflictions';
-import { escapeGrapple, letGo } from './fightGrapple';
-import { conditionsOf } from './fightFacts';
+import { escapeGrapple, letGo, rollHide } from './fightGrapple';
+import { conditionsOf, hpNowIn } from './fightFacts';
+import { saveOddsFor } from './fightSaves';
 import { strikeOf } from './engine/strikes';
 import type { Strike } from './engine/strikes';
 import { saveAttackOf } from './engine/saveAttack';
-import { riderOf } from './engine/monsterHolds';
+import { bareStrikeOf, riderOf } from './engine/monsterHolds';
+import { withRider } from './fightHits';
 import { castingOf } from './casting';
 import { deriveBuild } from './engine/character';
 import { emptyPlay } from './play';
@@ -215,5 +217,90 @@ describe('a monster’s own save attack', () => {
     r = { ...r, entries: r.entries.map((e) => (e.id === 'c0' ? { ...e, build: rager } : e)) };
     r = updatePlay(r, 'c0', { ...entry.play, rage: { rounds: 10 } });
     expect(on(breathe(r, presence))).toEqual([]);
+  });
+});
+
+describe('a bite that brings poison (§230)', () => {
+  const lost = (before: Roster, after: Roster, id = 'c0') =>
+    hpNowIn(viewOf(before), before, pc(before, id)) - hpNowIn(viewOf(after), after, pc(after, id));
+  /** Sturdy enough to tell the damage by. */
+  const hale = (monster: string) => {
+    const r = table(monster);
+    return updatePlay(r, 'c0', { ...r.entries[0].play, tempHp: 200 });
+  };
+  const temp = (r: Roster) => r.entries[0].play.tempHp;
+
+  it('adds the poison on a failed save and half of it on a pass', () => {
+    const bite = attack('wyvern', 'Stinger');
+    // A 19, two piercing dice of 1, a 1 to save, then sixes.
+    const fail = swing(hale('wyvern'), [bite], faces(0.9, 0, 0, 0, 0.99));
+    expect(log(fail)).toMatch(/CON save -?\d+ vs DC 15: FAIL against Stinger, 42 poison/);
+    const pass = swing(hale('wyvern'), [bite], faces(0.9, 0, 0, 0.99));
+    expect(log(pass)).toMatch(/CON save \d+ vs DC 15: pass against Stinger, 21 poison/);
+    expect(temp(pass) - temp(fail)).toBe(21);
+  });
+
+  it('counts the assassin’s poison once', () => {
+    const plain = attack('assassin', 'Shortsword');
+    const strike = withRider(fixtureMonster('assassin'), plain);
+    expect(strike.damage).toHaveLength(1);
+    expect(strike.inflicts!.bites).toMatchObject({ dice: '7d6', type: 'poison', half: true });
+  });
+
+  it('hurts nobody who is immune to poison, or already dead', () => {
+    const start = table('iron-golem');
+    const bite = withRider(fixtureMonster('wyvern'), attack('wyvern', 'Stinger'));
+    const golem = strikesInto(viewOf(start), ctx, start, { name: 'It', id: 'x' }, [bite], foe(start), undefined, faces(0.95, 0));
+    expect(log(golem)).toMatch(/0 poison/);
+    const rat = table('rat');
+    const dead = strikesInto(viewOf(rat), ctx, rat, { name: 'It', id: 'x' }, [bite], foe(rat), undefined, hitThenFail());
+    expect(log(dead)).not.toMatch(/poison/);
+  });
+
+  it('leaves whoever a giant spider drops stable, poisoned and paralyzed', () => {
+    const start = table('giant-spider');
+    const frail = updatePlay(start, 'c0', { ...start.entries[0].play, currentHp: 6 });
+    // One piercing die of 1 and 3 more leaves 2; the poison takes the rest.
+    const down = swing(frail, [attack('giant-spider', 'Bite')], hitThenFail());
+    expect(lost(frail, down)).toBe(6);
+    expect(down.entries[0].play.deathSaves).toEqual({ successes: 3, failures: 0 });
+    expect(on(down)).toEqual(expect.arrayContaining(['poisoned', 'paralyzed']));
+    expect(log(down)).toMatch(/down but stable, and poisoned and paralyzed for an hour/);
+  });
+});
+
+describe('a touch that does no damage (§230)', () => {
+  const touch = (monster: string, name: string) =>
+    bareStrikeOf(fixtureMonster(monster).actions.find((a) => a.name === name)!)!;
+
+  it('is still a swing, when it is an attack at all', () => {
+    expect(touch('lamia', 'Intoxicating Touch').toHit).toBe(5);
+    expect(touch('roper', 'Tendril').toHit).toBe(7);
+    expect(bareStrikeOf({ name: 'Shove', desc: 'It shoves.' } as MonsterAbility)).toBeNull();
+  });
+
+  it('curses with disadvantage on Wisdom saves and every check, and survives a reload', () => {
+    const cursed = swing(table('lamia'), [touch('lamia', 'Intoxicating Touch')], HIGH);
+    const mode = (ability: 'wis' | 'con') =>
+      saveOddsFor(viewOf(cursed), cursed, pc(cursed), ability, { spell: false, against: [] })!.mode;
+    expect(mode('wis')).toBe('disadvantage');
+    expect(mode('con')).toBe('normal');
+    expect(held(cursed)).toMatchObject([{ badSaves: ['wis'], badChecks: 'all' }]);
+    expect(activeEncounter(hydrateRoster(cursed)!).afflictions).toEqual(held(cursed));
+    // The second die is the lower, so a hider under the curse takes it.
+    const hide = (r: Roster) => log(rollHide(viewOf(r), r, pc(r), false, faces(0.9, 0)));
+    expect(hide(cursed)).not.toBe(hide(table('lamia')));
+  });
+
+  it('holds a roper’s catch, who strains at disadvantage', () => {
+    const caught = swing(table('roper'), [touch('roper', 'Tendril')], HIGH);
+    expect(on(caught)).toEqual(expect.arrayContaining(['grappled', 'restrained']));
+    expect(saveOddsFor(viewOf(caught), caught, pc(caught), 'str', { spell: false, against: [] })!.mode).toBe('disadvantage');
+  });
+
+  it('smothers at the start of each of the target’s turns', () => {
+    const caught = swing(table('rug-of-smothering'), [touch('rug-of-smothering', 'Smother')], HIGH);
+    expect(on(caught)).toEqual(expect.arrayContaining(['grappled', 'restrained', 'blinded']));
+    expect(log(edge(caught, pc(caught).id, 'start'))).toMatch(/5 bludgeoning/);
   });
 });
