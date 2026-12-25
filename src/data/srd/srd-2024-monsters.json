@@ -9405,7 +9405,7 @@
        "count": 3
       },
       {
-       "name": "Entangling Rope",
+       "name": "Entangling Rope (Requires Magic Rope)",
        "count": 1
       }
      ]
@@ -15386,7 +15386,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The hydra makes as many Bite attacks as it has heads."
+     "desc": "The hydra makes as many Bite attacks as it has heads.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 5
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -27342,6 +27348,18 @@
        "name": "Rend",
        "count": 2
       }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Rend",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
+      ]
      ]
     },
     {
@@ -27513,6 +27531,16 @@
         "name": "Rend",
         "count": 2
        }
+      ],
+      [
+       {
+        "name": "Rend",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
       ]
      ]
     },
@@ -27613,6 +27641,18 @@
        "name": "Tusk",
        "count": 2
       }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Tusk",
+        "count": 1
+       },
+       {
+        "name": "Gore",
+        "count": 1
+       }
+      ]
      ]
     },
     {
@@ -27779,6 +27819,16 @@
        {
         "name": "Tusk",
         "count": 2
+       }
+      ],
+      [
+       {
+        "name": "Tusk",
+        "count": 1
+       },
+       {
+        "name": "Gore",
+        "count": 1
        }
       ]
      ]
@@ -27985,6 +28035,16 @@
         "name": "Hand Crossbow",
         "count": 2
        }
+      ],
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
       ]
      ]
     },
@@ -28088,6 +28148,18 @@
        "name": "Scratch",
        "count": 2
       }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
+      ]
      ]
     },
     {
@@ -28278,6 +28350,16 @@
         "name": "Longbow",
         "count": 2
        }
+      ],
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
       ]
      ]
     },
@@ -28384,6 +28466,18 @@
        "name": "Scratch",
        "count": 2
       }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
+      ]
      ]
     },
     {
@@ -28589,6 +28683,16 @@
         "name": "Longbow",
         "count": 2
        }
+      ],
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
       ]
      ]
     },
@@ -28697,6 +28801,18 @@
        "name": "Scratch",
        "count": 2
       }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Scratch",
+        "count": 1
+       },
+       {
+        "name": "Bite",
+        "count": 1
+       }
+      ]
      ]
     },
     {

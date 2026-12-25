@@ -48,10 +48,11 @@ export interface MonsterAbility {
   /**
    * What a Multiattack is made of, on the Multiattack action itself.
    *
-   * Present on 113 of the 148 monsters that have one; the rest state it only
-   * in prose, which is not something to parse. Each `name` resolves to another
-   * entry in the same `actions` list, so the damage model can read a round
-   * rather than a swing.
+   * Every block that has one, but for the violet fungus and its 1d4 attacks.
+   * §246: the source states 35 of the 2014 ones only in a sentence, and those
+   * are written out by hand in `scripts/audit/rounds2014.mjs`. Each `name`
+   * resolves to another entry in the same `actions` list, so the damage model
+   * can read a round rather than a swing.
    */
   multiattack?: { name: string; count: number }[];
   /**

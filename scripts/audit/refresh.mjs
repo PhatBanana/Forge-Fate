@@ -32,6 +32,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withRounds2014 } from './rounds2014.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', '..', 'src', 'data', 'srd');
@@ -1057,9 +1058,8 @@ const distilAbility = (entry) => {
     is usable, so the second is what is kept.
 
     `count` arrives as a string, and a few are not numbers at all - "one of
-    the following" and the like. Those are dropped rather than guessed, and
-    the model falls back to the monster's single best attack, which is the
-    conservative direction to be wrong in.
+    the following" and the like. Those are dropped rather than guessed. §246:
+    `rounds2014.mjs` has them written out by hand, from the sentence.
   */
   if (entry.multiattack_type === 'actions' && Array.isArray(entry.actions)) {
     const parts = entry.actions
@@ -1169,7 +1169,7 @@ function distilMonsters(rows) {
       actions: list(m.actions).map((a) =>
         m.index === 'veteran' && a.multiattack
           ? { ...a, multiattack: a.multiattack.map((p) => (p.name === 'Shortsword' ? { ...p, count: 1 } : p)) }
-          : a),
+          : withRounds2014(m.index, a)),
       legendary: list(m.legendary_actions),
       reactions: list(m.reactions),
     };
@@ -1240,7 +1240,7 @@ function spellList(spellcasting) {
  * An option that is not an attack roll - a breath, a spell - is left to the
  * prose: it is a different kind of action, and the DM presses it separately.
  */
-function rounds2024(entry, isAttack) {
+function rounds2024(entry, isAttack, isMelee = () => false) {
   const part = (a) => ({ name: a.action_name, count: Number(a.count) });
   const merge = (parts) => {
     const by = new Map();
@@ -1264,6 +1264,13 @@ function rounds2024(entry, isAttack) {
   const rounds = options
     .filter((parts, i) => options.findIndex((o) => names(o) === names(parts)) === i)
     .map((parts) => merge([...fixed, ...parts]));
+  // §246: and a were-creature's bite, in place of one of either.
+  const [, swap] = /in any combination\. It can replace one attack with an? ([\w ]+) attack\./.exec(entry.desc) ?? [];
+  if (swap && isAttack(swap)) {
+    for (const [one, ...more] of [...rounds]) {
+      if (!more.length && isMelee(one.name)) rounds.push([{ ...one, count: one.count - 1 }, { name: swap, count: 1 }]);
+    }
+  }
   return rounds.length ? rounds : fixed.length ? [merge(fixed)] : [];
 }
 
@@ -1311,9 +1318,19 @@ async function monsters2024() {
       if (out.save && typeof out.save.dc !== 'number') delete out.save;
       delete out.multiattack;
       if (from.multiattack_type) {
-        const [first, ...alternatives] = rounds2024(from, (name) => attacks.has(name));
+        const [first, ...alternatives] = rounds2024(
+          from,
+          (name) => attacks.has(name),
+          (name) => row.actions.some((a) => a.name === name && /^Melee Attack/.test(a.desc)),
+        );
         if (first) out.multiattack = first;
         if (alternatives.length) out.multiattackOr = alternatives;
+        // §246: "as many Bite attacks as it has heads", and it starts with five.
+        if (row.index === 'hydra') out.multiattack = [{ name: 'Bite', count: 5 }];
+        // The list says "Entangling Rope" and the action "Entangling Rope (Requires Magic Rope)".
+        for (const part of out.multiattack ?? []) {
+          part.name = row.actions.find((a) => a.name === part.name || a.name.startsWith(`${part.name} (`))?.name ?? part.name;
+        }
       }
       return out;
     });

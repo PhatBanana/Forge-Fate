@@ -244,18 +244,18 @@ export function strikeOf(ability: MonsterAbility): Strike | null {
  * A monster's whole round: the Multiattack expanded into the swings it is
  * made of, or empty when it has none.
  *
- * Only 113 of the 148 monsters with a Multiattack state its parts as data;
- * the rest describe it in prose, which is not something to parse. Those come
- * back empty here and the caller falls back to `singleStrikes`, which is the
- * same thing the command menu already did by listing each attack separately.
+ * One that states it only in a sentence comes back empty, and the caller falls
+ * back to `singleStrikes`, which is the same thing the command menu already did
+ * by listing each attack separately. Since §246 that is the violet fungus, and
+ * whatever somebody writes for themselves.
  */
 export const routineFor = (monster: Monster): Strike[] => routinesFor(monster)[0] ?? [];
 
 /**
  * Every round its Multiattack allows, the usual one first.
  *
- * One for a 2014 monster. A 2024 block often offers a choice - two scimitars
- * or two shortbows - and each choice is a round of its own.
+ * A block often offers a choice - two scimitars or two shortbows - and each
+ * choice is a round of its own.
  */
 export function routinesFor(monster: Monster): Strike[][] {
   const byName = new Map(monster.actions.map((a) => [a.name, a]));

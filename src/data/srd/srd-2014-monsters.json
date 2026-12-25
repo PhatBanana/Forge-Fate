@@ -4699,7 +4699,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The captain makes three melee attacks: two with its scimitar and one with its dagger. Or the captain makes two ranged attacks with its daggers."
+     "desc": "The captain makes three melee attacks: two with its scimitar and one with its dagger. Or the captain makes two ranged attacks with its daggers.",
+     "multiattack": [
+      {
+       "name": "Scimitar",
+       "count": 2
+      },
+      {
+       "name": "Dagger",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Dagger",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Scimitar",
@@ -4809,7 +4827,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The devil makes three melee attacks: one with its tail and two with its claws. Alternatively, it can use Hurl Flame twice."
+     "desc": "The devil makes three melee attacks: one with its tail and two with its claws. Alternatively, it can use Hurl Flame twice.",
+     "multiattack": [
+      {
+       "name": "Tail",
+       "count": 1
+      },
+      {
+       "name": "Claw",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Hurl Flame",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Claw",
@@ -6462,7 +6498,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The centaur makes two attacks: one with its pike and one with its hooves or two with its longbow."
+     "desc": "The centaur makes two attacks: one with its pike and one with its hooves or two with its longbow.",
+     "multiattack": [
+      {
+       "name": "Pike",
+       "count": 1
+      },
+      {
+       "name": "Hooves",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Pike",
@@ -6645,7 +6699,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The chimera makes three attacks: one with its bite, one with its horns, and one with its claws. When its fire breath is available, it can use the breath in place of its bite or horns."
+     "desc": "The chimera makes three attacks: one with its bite, one with its horns, and one with its claws. When its fire breath is available, it can use the breath in place of its bite or horns.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Horns",
+       "count": 1
+      },
+      {
+       "name": "Claws",
+       "count": 1
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -6757,7 +6825,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The chuul makes two pincer attacks. If the chuul is grappling a creature, the chuul can also use its tentacles once."
+     "desc": "The chuul makes two pincer attacks. If the chuul is grappling a creature, the chuul can also use its tentacles once.",
+     "multiattack": [
+      {
+       "name": "Pincer",
+       "count": 2
+      }
+     ]
     },
     {
      "name": "Pincer",
@@ -8403,7 +8477,29 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The dragon turtle makes three attacks: one with its bite and two with its claws. It can make one tail attack in place of its two claw attacks."
+     "desc": "The dragon turtle makes three attacks: one with its bite and two with its claws. It can make one tail attack in place of its two claw attacks.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Claw",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Tail",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -8621,7 +8717,41 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The drider makes three attacks, either with its longsword or its longbow. It can replace one of those attacks with a bite attack."
+     "desc": "The drider makes three attacks, either with its longsword or its longbow. It can replace one of those attacks with a bite attack.",
+     "multiattack": [
+      {
+       "name": "Longsword",
+       "count": 3
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 3
+       }
+      ],
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Longsword",
+        "count": 2
+       }
+      ],
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -9271,7 +9401,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The efreeti makes two scimitar attacks or uses its Hurl Flame twice."
+     "desc": "The efreeti makes two scimitar attacks or uses its Hurl Flame twice.",
+     "multiattack": [
+      {
+       "name": "Scimitar",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Hurl Flame",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Scimitar",
@@ -9503,7 +9647,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The erinyes makes three attacks"
+     "desc": "The erinyes makes three attacks",
+     "multiattack": [
+      {
+       "name": "Longsword",
+       "count": 3
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 3
+       }
+      ]
+     ]
     },
     {
      "name": "Longsword",
@@ -12877,7 +13035,17 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The glabrezu makes four attacks: two with its pincers and two with its fists. Alternatively, it makes two attacks with its pincers and casts one spell."
+     "desc": "The glabrezu makes four attacks: two with its pincers and two with its fists. Alternatively, it makes two attacks with its pincers and casts one spell.",
+     "multiattack": [
+      {
+       "name": "Pincer",
+       "count": 2
+      },
+      {
+       "name": "Fist",
+       "count": 2
+      }
+     ]
     },
     {
      "name": "Pincer",
@@ -12960,7 +13128,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The gladiator makes three melee attacks or two ranged attacks."
+     "desc": "The gladiator makes three melee attacks or two ranged attacks.",
+     "multiattack": [
+      {
+       "name": "Spear",
+       "count": 3
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Spear",
+        "count": 2
+       },
+       {
+        "name": "Shield Bash",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Spear",
@@ -14917,7 +15103,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The devil makes three melee attacks: two with its fork and one with its tail. It can use Hurl Flame in place of any melee attack."
+     "desc": "The devil makes three melee attacks: two with its fork and one with its tail. It can use Hurl Flame in place of any melee attack.",
+     "multiattack": [
+      {
+       "name": "Fork",
+       "count": 2
+      },
+      {
+       "name": "Tail",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Hurl Flame",
+        "count": 3
+       }
+      ]
+     ]
     },
     {
      "name": "Fork",
@@ -15082,7 +15286,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The hydra makes as many bite attacks as it has heads."
+     "desc": "The hydra makes as many bite attacks as it has heads.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 5
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -15645,7 +15855,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The golem makes two melee attacks."
+     "desc": "The golem makes two melee attacks.",
+     "multiattack": [
+      {
+       "name": "Sword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Slam",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Slam",
@@ -16053,7 +16277,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The kraken makes three tentacle attacks, each of which it can replace with one use of Fling."
+     "desc": "The kraken makes three tentacle attacks, each of which it can replace with one use of Fling.",
+     "multiattack": [
+      {
+       "name": "Tentacle",
+       "count": 3
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -16176,7 +16406,17 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The lamia makes two attacks: one with its claws and one with its dagger or Intoxicating Touch."
+     "desc": "The lamia makes two attacks: one with its claws and one with its dagger or Intoxicating Touch.",
+     "multiattack": [
+      {
+       "name": "Claws",
+       "count": 1
+      },
+      {
+       "name": "Dagger",
+       "count": 1
+      }
+     ]
     },
     {
      "name": "Claws",
@@ -16600,7 +16840,29 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The lizardfolk makes two melee attacks, each one with a different weapon."
+     "desc": "The lizardfolk makes two melee attacks, each one with a different weapon.",
+     "multiattack": [
+      {
+       "name": "Heavy Club",
+       "count": 1
+      },
+      {
+       "name": "Bite",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Heavy Club",
+        "count": 1
+       },
+       {
+        "name": "Spiked Shield",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -17014,7 +17276,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The manticore makes three attacks: one with its bite and two with its claws or three with its tail spikes."
+     "desc": "The manticore makes three attacks: one with its bite and two with its claws or three with its tail spikes.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Claw",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Tail Spike",
+        "count": 3
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -17283,7 +17563,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The medusa makes either three melee attacks--one with its snake hair and two with its shortsword--or two ranged attacks with its longbow."
+     "desc": "The medusa makes either three melee attacks--one with its snake hair and two with its shortsword--or two ranged attacks with its longbow.",
+     "multiattack": [
+      {
+       "name": "Snake Hair",
+       "count": 1
+      },
+      {
+       "name": "Shortsword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Snake Hair",
@@ -17437,7 +17735,29 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The merrow makes two attacks: one with its bite and one with its claws or harpoon."
+     "desc": "The merrow makes two attacks: one with its bite and one with its claws or harpoon.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Claws",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Harpoon",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -18724,7 +19044,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The oni makes two attacks, either with its claws or its glaive."
+     "desc": "The oni makes two attacks, either with its claws or its glaive.",
+     "multiattack": [
+      {
+       "name": "Glaive",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Claw (Oni Form Only)",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Claw (Oni Form Only)",
@@ -21181,7 +21515,29 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The sahuagin makes two melee attacks: one with its bite and one with its claws or spear."
+     "desc": "The sahuagin makes two melee attacks: one with its bite and one with its claws or spear.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Claws",
+       "count": 1
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Spear",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -21514,7 +21870,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The scout makes two melee attacks or two ranged attacks."
+     "desc": "The scout makes two melee attacks or two ranged attacks.",
+     "multiattack": [
+      {
+       "name": "Shortsword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Shortsword",
@@ -24078,7 +24448,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The tarrasque can use its Frightful Presence. It then makes five attacks: one with its bite, two with its claws, one with its horns, and one with its tail. It can use its Swallow instead of its bite."
+     "desc": "The tarrasque can use its Frightful Presence. It then makes five attacks: one with its bite, two with its claws, one with its horns, and one with its tail. It can use its Swallow instead of its bite.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Claw",
+       "count": 2
+      },
+      {
+       "name": "Horns",
+       "count": 1
+      },
+      {
+       "name": "Tail",
+       "count": 1
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -25109,7 +25497,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The vampire makes two attacks, only one of which can be a bite attack."
+     "desc": "The vampire makes two attacks, only one of which can be a bite attack.",
+     "multiattack": [
+      {
+       "name": "Claws",
+       "count": 2
+      }
+     ]
     },
     {
      "name": "Bite",
@@ -25218,7 +25612,13 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The vampire makes two attacks, only one of which can be a bite attack."
+     "desc": "The vampire makes two attacks, only one of which can be a bite attack.",
+     "multiattack": [
+      {
+       "name": "Unarmed Strike",
+       "count": 2
+      }
+     ]
     },
     {
      "name": "Unarmed Strike",
@@ -26117,7 +26517,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "In bear form, the werebear makes two claw attacks. In humanoid form, it makes two greataxe attacks. In hybrid form, it can attack like a bear or a humanoid."
+     "desc": "In bear form, the werebear makes two claw attacks. In humanoid form, it makes two greataxe attacks. In hybrid form, it can attack like a bear or a humanoid.",
+     "multiattack": [
+      {
+       "name": "Claw",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Greataxe",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -26359,7 +26773,25 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The wereboar makes two attacks, only one of which can be with its tusks."
+     "desc": "The wereboar makes two attacks, only one of which can be with its tusks.",
+     "multiattack": [
+      {
+       "name": "Maul",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Maul",
+        "count": 1
+       },
+       {
+        "name": "Tusks",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Maul",
@@ -26440,7 +26872,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The wererat makes two attacks, only one of which can be a bite."
+     "desc": "The wererat makes two attacks, only one of which can be a bite.",
+     "multiattack": [
+      {
+       "name": "Shortsword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Hand Crossbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Shortsword",
@@ -26521,7 +26967,31 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The wererat makes two attacks, only one of which can be a bite."
+     "desc": "The wererat makes two attacks, only one of which can be a bite.",
+     "multiattack": [
+      {
+       "name": "Shortsword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Hand Crossbow",
+        "count": 2
+       }
+      ],
+      [
+       {
+        "name": "Bite",
+        "count": 1
+       },
+       {
+        "name": "Shortsword",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -26683,7 +27153,21 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "In humanoid form, the weretiger makes two scimitar attacks or two longbow attacks. In hybrid form, it can attack like a humanoid or make two claw attacks."
+     "desc": "In humanoid form, the weretiger makes two scimitar attacks or two longbow attacks. In hybrid form, it can attack like a humanoid or make two claw attacks.",
+     "multiattack": [
+      {
+       "name": "Scimitar",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Scimitar",
@@ -26775,7 +27259,27 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "In humanoid form, the weretiger makes two scimitar attacks or two longbow attacks. In hybrid form, it can attack like a humanoid or make two claw attacks."
+     "desc": "In humanoid form, the weretiger makes two scimitar attacks or two longbow attacks. In hybrid form, it can attack like a humanoid or make two claw attacks.",
+     "multiattack": [
+      {
+       "name": "Scimitar",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ],
+      [
+       {
+        "name": "Claw",
+        "count": 2
+       }
+      ]
+     ]
     },
     {
      "name": "Bite",
@@ -27288,7 +27792,31 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The wight makes two longsword attacks or two longbow attacks. It can use its Life Drain in place of one longsword attack."
+     "desc": "The wight makes two longsword attacks or two longbow attacks. It can use its Life Drain in place of one longsword attack.",
+     "multiattack": [
+      {
+       "name": "Longsword",
+       "count": 2
+      }
+     ],
+     "multiattackOr": [
+      [
+       {
+        "name": "Longbow",
+        "count": 2
+       }
+      ],
+      [
+       {
+        "name": "Life Drain",
+        "count": 1
+       },
+       {
+        "name": "Longsword",
+        "count": 1
+       }
+      ]
+     ]
     },
     {
      "name": "Life Drain",
@@ -27768,7 +28296,17 @@
    "actions": [
     {
      "name": "Multiattack",
-     "desc": "The wyvern makes two attacks: one with its bite and one with its stinger. While flying, it can use its claws in place of one other attack."
+     "desc": "The wyvern makes two attacks: one with its bite and one with its stinger. While flying, it can use its claws in place of one other attack.",
+     "multiattack": [
+      {
+       "name": "Bite",
+       "count": 1
+      },
+      {
+       "name": "Stinger",
+       "count": 1
+      }
+     ]
     },
     {
      "name": "Bite",

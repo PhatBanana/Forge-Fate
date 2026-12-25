@@ -7,11 +7,13 @@ import {
   routineFor,
   routineOptions,
   routineReach,
+  routinesFor,
   singleStrikes,
   strikeOf,
 } from './strikes';
 import type { Monster, MonsterAbility } from '../data/monsters';
 import fixture from '../data/srd/srd-2014-monsters.json';
+import fixture2024 from '../data/srd/srd-2024-monsters.json';
 
 const ability = (partial: Partial<MonsterAbility> & { name: string }): MonsterAbility => ({
   desc: '',
@@ -191,7 +193,6 @@ describe('the round a monster throws', () => {
   });
 
   it('comes back empty when the Multiattack is prose only', () => {
-    // 35 of the 148 describe it in a sentence, which is not something to parse.
     const m = monster([ability({ name: 'Multiattack', desc: 'It makes two attacks.' }), bite]);
     expect(routineFor(m)).toEqual([]);
   });
@@ -234,5 +235,32 @@ describe('the round a monster throws', () => {
     expect(routineReach([strikeOf(bite)!, strikeOf(claw)!])).toBe(5);
     expect(routineReach([strikeOf(bite)!])).toBe(10);
     expect(routineReach([])).toBe(0);
+  });
+});
+
+describe('§246: the rounds the books print', () => {
+  const books = [fixture, fixture2024].map((f) => (f as unknown as { records: Monster[] }).records);
+  const rounds = (id: string) =>
+    routinesFor(books.flat().find((m) => m.id === id)!).map((r) => r.map((s) => s.label).join(', '));
+
+  it('are read off every 2014 block but the violet fungus', () => {
+    const silent = books[0].filter((m) => m.actions.some((a) => a.name.startsWith('Multiattack')) && !routineFor(m).length);
+    expect(silent.map((m) => m.id)).toEqual(['violet-fungus']);
+  });
+
+  it('name nothing the block does not have', () => {
+    const wrong = books.flat().flatMap((m) =>
+      m.actions.flatMap((a) => [a.multiattack ?? [], ...(a.multiattackOr ?? [])].flat())
+        .filter((part) => !m.actions.some((a) => a.name === part.name))
+        .map((part) => `${m.id}: ${part.name}`));
+    expect(wrong).toEqual([]);
+  });
+
+  it('are whole, and offer the choice where there is one', () => {
+    expect(rounds('tarrasque')[0].split(', ')).toHaveLength(5);
+    expect(rounds('hydra')[0]).toBe('Bite, Bite, Bite, Bite, Bite');
+    expect(rounds('2024:hydra')[0]).toBe('Bite, Bite, Bite, Bite, Bite');
+    expect(rounds('manticore')).toContain('Tail Spike, Tail Spike, Tail Spike');
+    expect(rounds('2024:werewolf-hybrid')).toContain('Scratch, Bite');
   });
 });

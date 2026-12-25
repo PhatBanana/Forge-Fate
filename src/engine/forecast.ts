@@ -91,7 +91,7 @@ function attackDamage(ability: MonsterAbility, targetAc: number): number {
  * One monster's damage in a round.
  *
  * A Multiattack is the round, when the stat block states one in a form that
- * can be read - 113 of the 148 that have one. Otherwise the single best attack,
+ * can be read. Otherwise the single best attack,
  * which is deliberately conservative: a monster with a bite *or* a tail slap
  * does not do both, and guessing that it does would overstate every fight.
  */

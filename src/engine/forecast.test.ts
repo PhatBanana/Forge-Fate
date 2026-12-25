@@ -164,8 +164,8 @@ describe('the fight as a whole', () => {
   });
 
   it('warns where a Multiattack could only be read as prose', () => {
-    // 35 of the 148 state it in prose alone, so those monsters are counted at
-    // one attack - understated, and said so rather than quietly wrong.
+    // The violet fungus makes 1d4 attacks, so it is counted at one -
+    // understated, and said so rather than quietly wrong.
     const proseOnly = monsters.find(
       (m) =>
         m.actions.some((a) => a.name.startsWith('Multiattack')) &&
