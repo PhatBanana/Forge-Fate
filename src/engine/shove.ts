@@ -178,8 +178,10 @@ export function saveAgainstGrab(
  * caller still has to check the square is somewhere a body can be.
  */
 export function pushedTo(shover: Square, target: Square): Square {
-  const dx = Math.sign(target.x - shover.x);
-  const dy = Math.sign(target.y - shover.y);
+  // §236: from further off than arm's length, the nearest of the eight ways.
+  const far = Math.max(Math.abs(target.x - shover.x), Math.abs(target.y - shover.y), 1);
+  const dx = Math.round((target.x - shover.x) / far);
+  const dy = Math.round((target.y - shover.y) / far);
   // Shover and target on the same square should not happen, and if it does,
   // there is no direction to push in.
   if (dx === 0 && dy === 0) return target;

@@ -26,6 +26,7 @@ import { cannotAct, speedUnderConditions } from '../engine/advantage';
 import type { GrabMode } from '../engine/grapple';
 import { canDeclareReckless, canStartFrenzy, damageOf, declareReckless, frenzyAttack, frenzyStrike, isRaging, keepRage, rageOf, startRage, strikeFor } from '../rage';
 import { attacksPerAction } from '../engine/features';
+import { offHandCost, swingOffHand } from '../nick';
 import type { Strike } from '../engine/strikes';
 import type { Casting } from '../fightSpells';
 import { blocksOn, castingOf, payForCast, spellsFor, waysToPay } from '../casting';
@@ -199,19 +200,28 @@ export function CommandMenu({
 
   // The Action menu attacks with the main hand; the Bonus menu is where the
   // off-hand swing lives, exactly as the two-weapon rule splits them.
+  // §236: or the Action menu, where Nick makes it part of the Attack action.
+  const nick = offHandCost(ctx, play) === 'nick';
+  const isNick = (line: { hand?: string }) => slot === 'action' && nick && line.hand === 'off';
   const attackLines = ctx.attacks
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => (slot === 'bonus'
       ? line.hand === 'off' || (ownTurn && !play.turn.bonusAction && frenzyAttack(ctx, play, line))
-      : line.hand !== 'off'));
+      : line.hand !== 'off' || isNick(line)));
 
-  const swung = () => slot === 'bonus'
-    ? pressOn(setTurnSlot(play, 'bonusAction', true))
-    : takeSwing(play, attacksPerAction(ctx.features));
+  const swung = (line: (typeof ctx.attacks)[number]) => {
+    if (isNick(line)) return swingOffHand(ctx, play);
+    if (slot === 'action') return takeSwing(play, attacksPerAction(ctx.features));
+    // A swing off the bonus menu costs the bonus action, Nick or no Nick.
+    const spent = pressOn(setTurnSlot(play, 'bonusAction', true));
+    return line.hand === 'off' && ctx.build.ruleset === '2024' && !ctx.featIds.has('dual-wielder')
+      ? { ...spent, turn: { ...spent.turn, nicked: true as const } }
+      : spent;
+  };
 
   const attack = (i: number) => {
     const line = ctx.attacks[i];
-    const next = swung();
+    const next = swung(line);
     const reckless = ownTurn && !!play.turn.reckless;
     const turn = reckless || (ownTurn && canDeclareReckless(ctx, play))
       ? { ...next.turn, attacked: true as const, ...(reckless ? { reckless: 'active' as const } : {}) }
@@ -468,6 +478,7 @@ export function CommandMenu({
     if (label === 'Reckless Attack') return null;
     if (label === 'Move') return movementLeft(play, speed) <= 0 ? 'No movement left' : null;
     if (FREE.has(label) || !play.turn[slotKey] || (SWINGS.has(label) && swingsLeft > 0)) return null;
+    if (label === 'Attack' && ctx.attacks.some(isNick)) return null;
     return `${slotName} spent`;
   };
   const item = (label: string, onPick: () => void, hint?: string, count?: number) => {
@@ -751,10 +762,10 @@ export function CommandMenu({
               <button
                 type="button"
                 className="hud-act"
-                title={`Roll to hit with the ${line.weapon.name}${line.hand === 'off' ? ' (off hand — bonus action)' : ''}`}
+                title={`Roll to hit with the ${line.weapon.name}${line.hand === 'off' ? isNick(line) ? ' (off hand, part of the Attack action)' : ' (off hand — bonus action)' : ''}`}
                 onClick={() => attack(index)}
               >
-                {line.weapon.name}{slot === 'bonus' && frenzyAttack(ctx, play, line) ? ' (Frenzy)' : ''} {signed(line.toHit)}
+                {line.weapon.name}{slot === 'bonus' && frenzyAttack(ctx, play, line) ? ' (Frenzy)' : isNick(line) ? ' (Nick)' : ''} {signed(line.toHit)}
               </button>
               <button
                 type="button"
@@ -782,7 +793,7 @@ export function CommandMenu({
                     onAim([frenzy ? frenzyStrike(ctx, play, line) : strikeFor(ctx, play, line)]);
                     // Aiming is taking the Attack action, same as rolling.
                     onAct({
-                      play: swung(),
+                      play: swung(line),
                     });
                     done();
                   }}

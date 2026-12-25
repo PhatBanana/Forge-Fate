@@ -503,4 +503,20 @@ describe('§186: what is left of a turn', () => {
     await user.click(within(hit).getByRole('button', { name: 'Eldritch Smite 6d8' }));
     expect(act).toHaveBeenCalledOnce();
   });
+
+  it('§236: a Nick weapon in the off hand comes with the Attack action, once', async () => {
+    const user = userEvent.setup();
+    const pair: Build = {
+      ...fighter(5), ruleset: '2024', masteryIds: ['scimitar'],
+      weapons: { mainHandId: 'shortsword', offHandId: 'scimitar', magicBonus: {} },
+    };
+    const spent = { ...emptyPlay(), turn: { ...emptyPlay().turn, action: true, swings: 0 } };
+    const t = setup(pair, spent, 'action');
+    expect(dimmed(/^Attack/)).toBe(false);
+    await user.click(screen.getByRole('button', { name: /^Attack/ }));
+    await user.click(screen.getByRole('button', { name: /^Scimitar \(Nick\)/ }));
+    expect(t.play.turn.nicked).toBe(true);
+    expect(t.play.turn.bonusAction).toBeFalsy();
+    expect(screen.queryByRole('button', { name: /^Scimitar/ })).toBeNull();
+  });
 });

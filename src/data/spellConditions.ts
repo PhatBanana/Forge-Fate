@@ -41,6 +41,12 @@ export interface Hampers {
   /** §230: disadvantage on these saves, and on checks made with these. */
   badSaves?: Ability[];
   badChecks?: Ability[] | 'all';
+  /** §236: feet off their speed. Two of these do not add up. */
+  slower?: number;
+  /** §236: disadvantage on the next attack roll they make, which uses it up. */
+  sapped?: true;
+  /** §236: advantage on the next one made at them by whoever did this. */
+  exposed?: true;
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }

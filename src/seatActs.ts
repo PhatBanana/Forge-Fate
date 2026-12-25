@@ -27,6 +27,7 @@ import { placeSpellZone } from './fightSpellZones';
 import { rebukes } from './fightRebuke';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
+import { offHandCost, swingOffHand } from './nick';
 import { frenzyAttack, frenzyStrike, strikeFor } from './rage';
 import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -253,8 +254,10 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
         };
       };
       const attacks: AttackOption[] = [];
-      if ((off ? left.bonus : maySwing(play.turn)) && (left.action || !play.turn.shot || !loads(ctx, line))) {
-        attacks.push(offer(String(i), line.weapon.name, strikeFor(ctx, play, line), off));
+      // §236: with Nick the off hand comes with the Attack action.
+      const cost = off ? offHandCost(ctx, play) : null;
+      if ((off ? cost : maySwing(play.turn)) && (left.action || !play.turn.shot || !loads(ctx, line))) {
+        attacks.push(offer(String(i), `${line.weapon.name}${cost === 'nick' ? ' (Nick)' : ''}`, strikeFor(ctx, play, line), cost === 'bonus'));
       }
       if (left.bonus && frenzyAttack(ctx, play, line)) {
         attacks.push(offer(`frenzy-${i}`, `${line.weapon.name} (Frenzy)`, frenzyStrike(ctx, play, line), true));
@@ -362,7 +365,7 @@ export function takeAct(
     const strike = frenzy ? frenzyStrike(ctx, entry.play, line) : strikeFor(ctx, entry.play, line);
     let roster = strikesInto(view, field, view.roster, who, [strike], targets[0], { spendAction: !off, tell }, rng);
     const after = roster.entries.find((e) => e.id === entry.id)!.play;
-    if (off) roster = updatePlay(roster, entry.id, setTurnSlot(after, 'bonusAction', true));
+    if (off) roster = updatePlay(roster, entry.id, frenzy ? setTurnSlot(after, 'bonusAction', true) : swingOffHand(ctx, after));
     else if (loads(ctx, line)) roster = updatePlay(roster, entry.id, { ...after, turn: { ...after.turn, shot: true } });
     return { roster, lines, toward };
   }

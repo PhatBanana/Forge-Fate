@@ -1,4 +1,5 @@
 import type { BuildContext } from './character';
+import { masterySlots } from './attacks';
 import type { Attack } from './attacks';
 import { sneakAttackDice } from './dpr';
 import type { OnceATurn, Strike } from './strikes';
@@ -14,7 +15,7 @@ import type { OnceATurn, Strike } from './strikes';
 const feats = (ctx: BuildContext) => (id: string) => ctx.featIds.has(id);
 const has = (ctx: BuildContext, name: string) => ctx.features.some((f) => f.name === name);
 
-type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites'>;
+type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery'>;
 
 const ENERGIES = /\b(acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/g;
 
@@ -51,7 +52,12 @@ export function weaponAim(ctx: BuildContext, line: Attack): Aim {
   const critOn = has(ctx, 'Superior Critical') ? 18 : has(ctx, 'Improved Critical') ? 19 : undefined;
   const once = onceATurn(ctx, line);
   const smites = line.weapon.melee && (has(ctx, 'Divine Smite') || has(ctx, "Paladin's Smite"));
+  // §236: known to the class, picked for the weapon, and the weapon in hand.
+  const kind = is2024 && masterySlots(ctx.slices, '2024') > 0 && ctx.build.masteryIds.includes(line.weapon.id)
+    ? line.weapon.mastery : undefined;
+  const mod = ctx.mods[line.ability];
   return {
+    ...(kind ? { mastery: { kind, mod, dc: 8 + mod + ctx.proficiency, weapon: line.weapon.id } } : {}),
     ...(once.length ? { onceATurn: once } : {}),
     ...(smites ? { smites: true as const } : {}),
     ...(critOn ? { critOn } : {}),

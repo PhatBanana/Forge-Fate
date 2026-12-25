@@ -108,6 +108,9 @@ export interface Exchange {
   /** §233: a shot past its normal range, and one with somebody hostile beside the shooter. */
   far?: boolean;
   crowded?: boolean;
+  /** §236: a Vex from this attacker is on the target, and a Sap is on the attacker. */
+  vexed?: boolean;
+  sapped?: boolean;
   /** §182: something about the attack itself, by name. */
   favoured?: string;
   reckless?: boolean;
@@ -148,6 +151,7 @@ export function circumstances(exchange: Exchange): Circumstance[] {
   */
   if (exchange.flanking) out.push({ label: 'flanking', gives: 'advantage' });
   if (exchange.helped) out.push({ label: 'an ally is helping', gives: 'advantage' });
+  if (exchange.vexed) out.push({ label: 'Vex', gives: 'advantage' });
   if (exchange.reckless) out.push({ label: 'Reckless Attack', gives: 'advantage' });
   if (exchange.targetReckless) out.push({ label: 'reckless target', gives: 'advantage' });
   if (exchange.favoured) out.push({ label: exchange.favoured, gives: 'advantage' });
@@ -161,6 +165,7 @@ export function circumstances(exchange: Exchange): Circumstance[] {
     out.push({ label: 'target is prone and beyond reach', gives: 'disadvantage' });
   }
   if (has(target, 'invisible')) out.push({ label: 'target is unseen', gives: 'disadvantage' });
+  if (exchange.sapped) out.push({ label: 'Sap', gives: 'disadvantage' });
   /*
     The dark, both ways round. Explicitly `=== false` rather than falsy,
     because undefined means "no light model here" and must change nothing -

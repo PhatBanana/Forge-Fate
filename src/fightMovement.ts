@@ -90,7 +90,10 @@ export function speedOf(view: FightView, c: Combatant): number {
   // Hauling somebody costs half your pace, unless they are two or more
   // sizes smaller, in which case they weigh nothing worth counting.
   const dragging = heldBy(view, c);
-  return dragging ? dragSpeed(walking, sizeOf(view, c), sizeOf(view, dragging)) : walking;
+  const pace = dragging ? dragSpeed(walking, sizeOf(view, c), sizeOf(view, dragging)) : walking;
+  // §236: Slow's ten feet, once however many weapons say it.
+  const slower = Math.max(0, ...(view.encounter.afflictions ?? []).map((a) => (a.on === c.id ? a.slower ?? 0 : 0)));
+  return Math.max(0, pace - slower);
 }
 
 /** What is left of somebody's movement this turn, from whichever side

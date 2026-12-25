@@ -54,12 +54,15 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.noReactions ? ['no reactions'] : []),
   ...(a.badSaves ? [`disadvantage on ${a.badSaves.map((x) => ABILITY_NAMES[x]).join(' and ')} saves`] : []),
   ...(a.badChecks ? [`disadvantage on ${a.badChecks === 'all' ? 'ability' : a.badChecks.map((x) => ABILITY_NAMES[x]).join(' and ')} checks`] : []),
+  ...(a.slower ? [`speed −${a.slower} ft`] : []),
+  ...(a.sapped ? ['disadvantage on the next attack roll'] : []),
+  ...(a.exposed ? ['the next attack roll at them by the same attacker has advantage'] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal'>): string =>
   a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
-    : a.halfSpeed ? 'slowed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
+    : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -243,7 +246,7 @@ export function afflict(
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
-    hold.badSaves || hold.badChecks;
+    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -299,6 +302,9 @@ export function afflict(
     ...(hold.noReactions ? { noReactions: true as const } : {}),
     ...(hold.badSaves ? { badSaves: hold.badSaves } : {}),
     ...(hold.badChecks ? { badChecks: hold.badChecks } : {}),
+    ...(hold.slower ? { slower: hold.slower } : {}),
+    ...(hold.sapped ? { sapped: true as const } : {}),
+    ...(hold.exposed ? { exposed: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),

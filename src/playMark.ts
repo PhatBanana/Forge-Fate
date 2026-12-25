@@ -91,12 +91,13 @@ export interface TurnChange {
   spellCast?: true;
   bonusSpellCast?: true;
   slotCast?: true;
+  nicked?: true;
   reckless?: true;
 }
 
 const SLOTS: TurnSlot[] = ['action', 'bonusAction', 'reaction'];
 const STANCES = ['disengage', 'dodge', 'ready'];
-const FLAGS = ['disengaged', 'pressed', 'spellCast', 'bonusSpellCast', 'slotCast'] as const;
+const FLAGS = ['disengaged', 'pressed', 'spellCast', 'bonusSpellCast', 'slotCast', 'nicked'] as const;
 const SLOT_NAMES = { action: 'action', bonusAction: 'bonus action', reaction: 'reaction' };
 
 /** An object with nothing in it says nothing. */

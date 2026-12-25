@@ -53,8 +53,7 @@ playing. The section named in each says why it was left.
 - `[ ]` **The rest of the dice that come with a hit**: Cunning Strike, a 2024 Hunter's and
   Cleric's choice of option, and what this app's own classes spend or mark to get theirs.
   **M**. §235.
-- `[ ]` **2024 weapon masteries on the board**, which the sheet's simulator already counts,
-  and **thrown weapons** for characters. **M**. §233.
+- `[ ]` **Thrown weapons** for characters. **S**. §233.
 - `[ ]` **Harm that comes round and is still read out**: a 2014 mound's Engulf, a kraken's
   Swallow, a djinni's whirlwind, and hit point maximums that fall by the day. **S**. §210.
 - `[ ]` **Natural Recovery's free Circle spell** (2024), which needs a way to pay for a

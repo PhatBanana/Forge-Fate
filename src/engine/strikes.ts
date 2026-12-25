@@ -1,4 +1,5 @@
 import type { Monster, MonsterAbility } from '../data/monsters';
+import type { MasteryProperty } from '../data/weapons';
 import { signed } from '../format';
 import type { Attack } from './attacks';
 import type { Rider } from './spellEffects';
@@ -45,6 +46,14 @@ export interface OnceATurn {
   own?: true;
 }
 
+export interface Mastery {
+  kind: MasteryProperty;
+  mod: number;
+  dc: number;
+  /** The weapon's id, for the second swing Cleave buys. */
+  weapon: string;
+}
+
 export interface Strike {
   label: string;
   toHit: number;
@@ -72,6 +81,9 @@ export interface Strike {
   onceATurn?: OnceATurn[];
   /** §235: a Paladin may smite with it once it has landed. */
   smites?: true;
+  /** §236: the 2024 mastery property this character brings to it, with the
+      modifier and the save DC it goes by. */
+  mastery?: Mastery;
   /** §185: made with a Warlock's pact weapon. */
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */

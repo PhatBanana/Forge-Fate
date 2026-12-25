@@ -74,7 +74,7 @@ const dieLeft = (ctx: BuildContext, play: PlayState) =>
     .hitDice.filter((pool) => pool.left > 0)
     .sort((a, b) => b.die - a.die)[0];
 
-const canFall = (view: FightView, target: Combatant): boolean =>
+export const canFall = (view: FightView, target: Combatant): boolean =>
   sizeRank(sizeOf(view, target)) <= sizeRank('Huge') &&
   !(target.kind === 'monster' && view.monsterById(target.monsterId)?.conditionImmunities.includes('prone'));
 

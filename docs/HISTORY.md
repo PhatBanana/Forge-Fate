@@ -12440,3 +12440,34 @@ or at 234.
 Gates: `tsc -b` and `oxlint` clean, 4,342 tests, build inside its limit with 23.9 kB of
 first paint to spare, and `scratchpad/run235.mjs` on a phone in 2024 and a desktop in 2014
 with no console errors.
+
+## 236. The 2024 weapon masteries
+
+The sheet has offered these ranked since the 2024 rules went in, and the simulator counts
+them. The board rolled the weapon and forgot them.
+
+**Four happen by themselves.** Graze takes the modifier off somebody a heavy blade misses.
+Sap, Slow and Vex go on as effects with a clock, the way a spell's do, so the DM sees them
+in the list and can end them. The next roll that uses a Sap or a Vex uses it up. Landing the
+same one twice starts it again and does not double it.
+
+**Three are offered after the hit.** Push, Topple and Cleave show under "You hit", on the
+DM's screen and the player's, and cost nothing. Push goes up to ten feet and stops at a wall
+or somebody in the way. Off a ledge, they fall. Topple rolls the save, and the players hear
+whether it worked and not the number. Cleave asks who, lists only those beside the first
+target and in reach, and comes once a turn. It still works when the first target drops.
+
+**Nick saves the bonus action.** With a mastered Nick weapon in either hand, the off-hand
+swing is part of the Attack action once that has been taken. The button says "(Nick)".
+
+**A push from range goes the right way.** The shove code looked only at which side the
+target was on, so somebody nearly straight ahead was sent off diagonally. It now picks the
+nearest of the eight directions.
+
+Not done. The extra swing from Nick is offered only after the first one. A monster run by the app does not weigh a
+Sap or a Slow before it moves. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,363 tests, build inside its limit with 23.3 kB of
+first paint to spare, and `scratchpad/run236.mjs` on a phone and a desktop with no console
+errors. The battle screen's own file is 0.7 kB under its limit, so the next thing added to
+it has to move something out.

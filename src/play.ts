@@ -110,6 +110,12 @@ export interface TurnState {
   smiteHit?: { on: string; id: string; crit?: true };
   /** §235: Sneak Attack and Divine Strike, by name, and the turn each was used on. */
   onceUsed?: Record<string, string>;
+  /** §236: the last hit with a weapon whose mastery asks for a choice, gone once
+      it has been made, and the turn Cleave's and Nick's one swing was used on. */
+  masteryHit?: { on: string; id: string; how: 'push' | 'topple' | 'cleave'; dc: number; weapon: string };
+  cleft?: string;
+  /** §236: the extra swing two light weapons give has been made this turn. */
+  nicked?: true;
   drained?: string;
   fed?: string;
 }

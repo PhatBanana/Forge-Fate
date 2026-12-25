@@ -307,6 +307,10 @@ rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
 the first hit that earns them each turn. After a Paladin hits, "You hit" offers Divine
 Smite from each slot that could pay for it.
 
+**Weapon masteries.** A 2024 character's mastered weapons do what they say. Graze, Sap,
+Slow and Vex happen with the swing. Push, Topple and Cleave are offered under "You hit",
+and Nick lets the off-hand swing come with the Attack action.
+
 **Areas of effect.** Place a sphere, cube, cone or line on the map — a wall of
 fire, a cloudkill — with a label and a duration in rounds. It stays where it
 was cast while everyone moves, burns a round down each time the top of the

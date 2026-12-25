@@ -248,6 +248,7 @@ import { routineOptions, routineReach } from '../engine/strikes';
 import { strikeFor } from '../rage';
 import { doPact, pactOffers } from '../pactHit';
 import { divineSmite, smiteOffers } from '../divineSmite';
+import { doMastery, masteryOffers } from '../mastery';
 import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
@@ -7284,6 +7285,17 @@ export function TableTab({
             if (out) onChange(out.roster);
           },
         })),
+        ...masteryOffers(fight, { ...strikeContext, visible: null }, selected).flatMap(({ id, label, targets }) =>
+          (targets ?? [undefined]).map((onto) => ({
+            label: onto ? `${label} into ${nameOf(encounter.combatants.find((c) => c.id === onto)!)}` : label,
+            act: () => {
+              const out = selected.kind === 'character' &&
+                doMastery(fight, { ...strikeContext, visible: null }, selected, id, onto, defaultRng);
+              if (!out) return;
+              playFightEvents(out.events ?? []);
+              onChange(out.roster);
+            },
+          }))),
       ]}
       /* §65. Only when they are down, only when the feet are there, and only
          on their own turn - the budget it spends belongs to that turn. */

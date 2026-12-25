@@ -1,7 +1,7 @@
 import { noteDice } from './fightDice';
 import { appendLog, distanceBetween, placeCombatant } from './encounter';
 import { setHidden, toggleMonsterCondition, setConditionSource, setMonsterTurnSlot } from './monsterInstance';
-import type { Affliction, Combatant, EncounterState } from './encounter';
+import type { Affliction, Combatant, EncounterState, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { moveBy, setPlayConditionSource, setTurnSlot, takeSwing, toggleCondition } from './play';
@@ -272,45 +272,72 @@ export function resolveGrab(
 
   // Pushed five feet directly away. Somewhere solid to land, or they simply
   // stay where they are - a shove into a wall is a shove that went nowhere.
-  const to = pushedTo(shover.at, target.at);
-  const blocked =
-    !walkable(sight, to) ||
-    (!!target.at && !openBetween(shutSides(sight.dungeon), target.at, to)) ||
-    encounter.combatants.some(
-      (c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y,
-    );
-  if (blocked) {
+  const pushed = pushAway(view, updateEncounter(roster, encounter), shover.at, target, 1, sight, rng);
+  if (!pushed) {
     return finish(
       `shoves ${them}, who has nowhere to go.`,
       appendLog(encounter, `${name} shoves ${them} — ${roll}: nowhere to go, they stay put.`),
     );
   }
-
-  const drop = fallFeet(
-    elevationAt(encounter.elevation ?? {}, target.at),
-    elevationAt(encounter.elevation ?? {}, to),
+  return finish(
+    `shoves ${them} back five feet${pushed.drop > 0 ? `, off a ${pushed.drop} ft drop` : ''}.`,
+    appendLog(encounter, `${name} shoves ${them} five feet back — ${roll}.`),
+    pushed.then,
+    pushed.events,
   );
-  let enc = placeCombatant(encounter, target.id, to);
-  enc = appendLog(enc, `${name} shoves ${them} five feet back — ${roll}.`);
-  // §69: shoved bodies slide - forced movement glides flat, no walking hop.
-  const events: Resolution['events'] = target.at
-    ? [{ kind: 'walk', id: target.id, route: [target.at, to], slide: true }]
-    : [];
+}
 
+/**
+ * Shoved or knocked back this many squares, straight away from `from`, as far
+ * as there is room. Null when there is none at all.
+ *
+ * `then` does it, so that whoever asked can put their own line in the log
+ * first: the ground they cross and the drop at the end have lines of their own.
+ */
+export function pushAway(
+  view: FightView,
+  roster: Roster,
+  from: Square,
+  target: Combatant,
+  squares: number,
+  sight: SightContext,
+  rng: Rng,
+): { feet: number; drop: number; then: (r: Roster) => Roster; events: Resolution['events'] } | null {
+  const encounter = activeEncounter(roster);
+  if (!target.at) return null;
+  const shut = shutSides(sight.dungeon);
+  const height = (at: Square) => elevationAt(encounter.elevation ?? {}, at);
+  const route = [target.at];
   /*
     The drop, if there was one. The feet are said out loud because
     `terrain.ts` keeps height in abstract steps on purpose - a table that
     calls a step five feet rather than ten can halve this, and can only do
     that if it can see the number.
   */
+  let drop = 0;
+  for (let i = 0; i < squares; i += 1) {
+    const last = route[route.length - 1];
+    const to = pushedTo(from, last);
+    if (
+      !walkable(sight, to) || !openBetween(shut, last, to) ||
+      encounter.combatants.some((c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y)
+    ) break;
+    drop = Math.max(drop, fallFeet(height(last), height(to)));
+    route.push(to);
+  }
+  if (route.length < 2) return null;
+  const to = route[route.length - 1];
   const dice = fallDamage(drop);
-  return finish(
-    `shoves ${them} back five feet${drop > 0 ? `, off a ${drop} ft drop` : ''}.`,
-    enc,
-    (r) => {
-      const crossed = crossSpellZones(view, r, target.id, [target.at!, to], rng).roster;
+  return {
+    feet: (route.length - 1) * 5,
+    drop,
+    // §69: shoved bodies slide - forced movement glides flat, no walking hop.
+    events: [{ kind: 'walk', id: target.id, route, slide: true }],
+    then: (r) => {
+      const moved = updateEncounter(r, placeCombatant(activeEncounter(r), target.id, to));
+      const crossed = crossSpellZones(view, moved, target.id, route, rng).roster;
       if (!dice) return crossed;
-      let out = biteZone(
+      const out = biteZone(
         view,
         crossed,
         target.id,
@@ -329,11 +356,9 @@ export function resolveGrab(
       );
       // The SRD lands a falling creature prone, and it is the part everyone
       // forgets - which is exactly the kind of thing a tool should remember.
-      out = knockProne(out, target.id);
-      return out;
+      return knockProne(out, target.id);
     },
-    events,
-  );
+  };
 }
 
 /**

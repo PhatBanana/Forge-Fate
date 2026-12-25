@@ -81,6 +81,8 @@ export const DEEDS = [
   // §235: a Paladin's, by the slot that pays for it. A turn asked for by id has no room for a level.
   'divine-free', 'divine-pact',
   'divine-1', 'divine-2', 'divine-3', 'divine-4', 'divine-5', 'divine-6', 'divine-7', 'divine-8', 'divine-9',
+  // §236: a mastered weapon's, on a hit already made.
+  'push-hit', 'topple', 'cleave',
   'move-mark',
   // §208: out of a web, vines or tentacles.
   'tear',

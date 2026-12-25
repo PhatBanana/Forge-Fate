@@ -11,6 +11,7 @@ import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { landRider, withRider } from './fightHits';
 import { now } from './fightAfflictions';
+import { landMastery, openingsFor, without } from './masteryHits';
 import { attacksPerAction } from './engine/features';
 import { defaultRng, parseNotation, rollD20, rollDamage } from './engine/dice';
 import type { Rng } from './engine/dice';
@@ -152,7 +153,8 @@ function blowsInto(
   const block = up?.kind === 'monster' ? view.monsterById(up.monsterId) : undefined;
   if (block) strikes = strikes.map((s) => withRider(block, s));
   // §200: one blow at a time where one can put a condition on, so the next meets it.
-  if (strikes.length > 1 && strikes.some((s) => s.inflicts)) {
+  // §236: the same for a mastery, as Vex helps the very next roll.
+  if (strikes.length > 1 && strikes.some((s) => s.inflicts || s.mastery)) {
     // The one Attack action is paid for once, however many blows it has.
     const after = opts && { ...opts, spendAction: false };
     return strikes.reduce(
@@ -326,6 +328,9 @@ function blowsInto(
         enc.combatants.some((c) => c.kind === 'character' && c.rosterId === e.id),
     );
 
+  // §236: a Sap on the attacker and a Vex on the target, for the next roll only.
+  const openings = openingsFor(updated, attacker?.id, target.id);
+
   const rulings = [
     isFlanking ? 'flanked' : '',
     uphill > 0 ? (highGround ? `high ground +${highGround}` : 'high ground') : '',
@@ -348,6 +353,8 @@ function blowsInto(
   let hits = 0;
   // §200: the blows that landed and bring something with them.
   const riders: Strike[] = [];
+  // §236: and a mastered weapon's hit, with what it dealt. Never two in a volley.
+  let mastered: { strike: Strike; dealt: number } | undefined;
   // §185: a hit with the pact weapon, for Lifedrinker now and a smite after.
   const nowUp = turnKeyOf(enc);
   const blade = attacker?.kind === 'character' ? view.buildOf(attacker.rosterId)?.pactBlade : undefined;
@@ -387,6 +394,8 @@ function blowsInto(
     const odds = oddsFor({
       ...exchange,
       helped: !!helper && i === 0,
+      vexed: openings.vexed && i === 0,
+      sapped: openings.sapped && i === 0,
       favoured: strike.favoured,
       reckless: reckless && strike.strength,
       far: feet !== undefined && isFar(strike, feet),
@@ -445,6 +454,20 @@ function blowsInto(
 
     // Acid Arrow splashes on a miss, for half and never doubled.
     if (!hit && !strike.halfOnMiss) {
+      // §236: Graze is the bare modifier, which nothing else adds to.
+      const { mastery } = strike;
+      const grazed = mastery?.kind === 'graze' && mastery.mod > 0 && !down && strike.damage[0];
+      if (grazed) {
+        const { type } = grazed;
+        const { dealt, notes } = applyDefences(mastery.mod, { type: type.toLowerCase(), magical: strike.magical }, defencesOf(view, target));
+        totalDamage += dealt;
+        if (dealt > 0) hits += 1;
+        for (const note of notes) rulingNotes.add(note);
+        const worth = dealt === mastery.mod ? `${dealt}` : `${mastery.mod} → ${dealt}`;
+        lines.push(`${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: miss, but still ${worth} ${type} to ${targetName} (Graze).`);
+        tell?.(`${who.name} — ${strike.label} ${d20.total}: miss, but still ${dealt > 0 ? `${dealt} ${type}` : 'no damage'} to ${targetName} (Graze).`);
+        continue;
+      }
       lines.push(
         `${who.name} — ${strike.label} ${d20.total} vs AC ${ac}${ruling}: miss.`,
       );
@@ -541,6 +564,7 @@ function blowsInto(
     }
     totalDamage += dealt;
     if (hit && strike.inflicts) riders.push(strike);
+    if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
     // §209: a web that lands hurts nobody, and what it does is the next line.
@@ -683,6 +707,8 @@ function blowsInto(
   if (who.id) {
     for (const strike of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell);
   }
+  if (strikes.length) next = without(next, openings.ids);
+  if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   // Last: a rider can cost somebody the concentration that held a mark.
