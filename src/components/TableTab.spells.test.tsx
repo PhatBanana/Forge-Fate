@@ -100,3 +100,24 @@ describe('§202 on the DM’s screen', () => {
       .toMatchObject({ legendarySpent: 2 });
   });
 });
+
+it('§241: picks what Hex is on from the bar, and the rail says so', async () => {
+  const user = userEvent.setup();
+  const { roster, monster } = fight('goblin', false);
+  roster.entries[0].build = {
+    ...roster.entries[0].build, classes: [{ classId: 'warlock', level: 3 }], spellIds: ['hex'], preparedIds: ['hex'], weapons: { magicBonus: {} },
+  };
+  const view = setup(roster);
+
+  await user.click((await screen.findAllByRole('button', { name: /^Bonus/ }))[0]);
+  await user.click(await screen.findByRole('button', { name: /cast a spell/i }));
+  await user.click((await screen.findAllByRole('button', { name: /Hex/ }))[0]);
+  await user.click(await screen.findByRole('button', { name: 'Wisdom' }));
+  expect(screen.getByRole('button', { name: 'Wisdom' }).getAttribute('aria-pressed')).toBe('true');
+  await user.click(screen.getAllByRole('button', { name: /^Goblin/ }).find((b) => b.classList.contains('hud-target'))!);
+
+  expect(activeEncounter(view.roster).marks).toMatchObject([{ on: monster.id, spell: 'Hex', ability: 'wis' }]);
+  await user.click(screen.getByRole('button', { name: /^Show Goblin/ }));
+  await waitFor(() => expect(document.querySelector('.rail-held')?.textContent)
+    .toMatch(/Hex from Brother Cade: disadvantage on Wisdom checks/));
+});

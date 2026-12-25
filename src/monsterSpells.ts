@@ -2,7 +2,7 @@ import type { Monster, MonsterAbility } from './data/monsters';
 import { parseUsage } from './data/monsters';
 import { spellsIn } from './data/spells2024';
 import type { Spell } from './data/spells';
-import type { Ruleset } from './types';
+import type { Ability, Ruleset } from './types';
 
 /**
  * §204: the spells a stat block says it has, out of the sentence that says it.
@@ -26,6 +26,8 @@ export interface MonsterCaster {
   dc: number | null;
   toHit: number | null;
   mod: number;
+  /** §241: whose modifier that is, where the block says. */
+  casting?: Ability;
   casterLevel: number;
   spells: MonsterSpell[];
 }
@@ -94,6 +96,7 @@ export function casterOf(monster: Monster, ability: MonsterAbility, ruleset: Rul
     dc,
     toHit: number(/\+(\d+) to hit/i) ?? (named && monster.proficiencyBonus !== null ? mod + monster.proficiencyBonus : null),
     mod,
+    ...(named ? { casting: ABILITIES[named] } : {}),
     casterLevel: number(/(\d+)(?:st|nd|rd|th)-level spellcaster/i) ?? Math.max(1, Math.floor(monster.cr)),
     spells,
   };

@@ -150,7 +150,7 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
   const { source } = sourceForSpell(spell, ctx.spellcasting.sources, ctx.build.spellSources?.[spell.id]);
   const innate = isInnate(play, spell, source);
   if (spell.id === 'hex' || spell.id === 'hunters-mark') {
-    return { label: spell.name, spell: true, effect: { kind: 'mark', mark: spell.id === 'hex' ? 'Hex' : "Hunter's Mark" } };
+    return { label: spell.name, spell: true, effect: spell.id === 'hex' ? { kind: 'mark', mark: 'Hex', ability: 'str' } : { kind: 'mark', mark: "Hunter's Mark" } };
   }
   const base = castingFrom(spell, ctx.build.ruleset, {
     slotLevel,

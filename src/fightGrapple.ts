@@ -28,6 +28,8 @@ import { elevationAt } from './terrain';
 import { combatantName } from './hitPoints';
 import { conditionsOf, exhaustionOf, grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor } from './fightFacts';
 import { end, listed } from './fightAfflictions';
+import { marksOn } from './fightMarks';
+import type { Ability } from './types';
 import { exhaustionEffect } from './engine/exhaustion';
 import { attacksPerAction } from './engine/features';
 import { halfProficiencyFor } from './engine/proficiency';
@@ -118,11 +120,12 @@ function grabDcFor(view: FightView, c: Combatant): number {
   return ctx ? grabDc(ctx.mods.str, ctx.proficiency) : grabDc(0, 2);
 }
 
-/** §230: what is against them on a check: poison, a curse, and in 2014 tiredness. */
-export const badCheckOn = (view: FightView, c: Combatant, ability: 'str' | 'dex' | 'wis'): boolean =>
+/** §230: what is against them on a check: poison, a curse, and in 2014 tiredness. §241: and Hex. */
+export const badCheckOn = (view: FightView, c: Combatant, ability: Ability): boolean =>
   conditionsOf(view, c).includes('poisoned') ||
   (rulesetOf(view, c) === '2014' && exhaustionOf(view, c) > 0) ||
-  !!view.encounter.afflictions?.some((a) => a.on === c.id && (a.badChecks === 'all' || a.badChecks?.includes(ability)));
+  !!view.encounter.afflictions?.some((a) => a.on === c.id && (a.badChecks === 'all' || a.badChecks?.includes(ability))) ||
+  marksOn(view.roster, c.id).some((mark) => mark.ability === ability);
 
 export const leaning = (up: boolean, down: boolean): Lean => (up && down ? false : down ? 'down' : up);
 

@@ -152,6 +152,23 @@ export function SeatTurn({
             ))}
           </select>
         )}
+        {/* The row scrolls on a phone, so what it is about sits above it. */}
+        {spell?.choices && <p className="seat-turn-ask">{spell.id === 'hex' ? 'Disadvantage on checks of' : 'It leaves them'}</p>}
+        {spell?.choices && (
+          <div className="seat-turn-list" role="group" aria-label="What it does">
+            {spell.choices.map(({ id, label }) => (
+              <button
+                key={id}
+                className={`btn${hand.choice === id ? ' is-on' : ''}`}
+                aria-pressed={hand.choice === id}
+                disabled={busy}
+                onClick={() => hand.choose(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {area && wants && onAimAt && (
           <div className="seat-turn-list" role="group" aria-label={wants === 'way' ? 'Point it at' : 'Put it on'}>
             {Object.keys(names).filter((id) => wants === 'spot' || id !== turn.combatantId).map((id) => (

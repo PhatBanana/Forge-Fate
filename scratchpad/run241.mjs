@@ -1,0 +1,125 @@
+import { chromium } from 'playwright-core';
+
+/*
+  §241. On a phone, Vex puts Hex on an orc and picks Wisdom. On a desktop, Vex casts
+  Blindness/Deafness and picks Deafened. In the third fight Vex aims Eyebite at an orc 40 feet
+  off, which a seat used to be refused. The DM's rail names the mark.
+
+  Serve the build and a relay first:
+    npx vite preview --port 4180
+    node relay/server.mjs --port 4390
+*/
+const EXE = process.env.CHROME ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const BASE = `http://localhost:${process.env.BASE_PORT ?? 4180}`;
+const RELAY = `ws://localhost:${process.env.RELAY_PORT ?? 4390}`;
+const problems = [];
+const say = (ok, what) => { console.log(`${ok ? '  ok ' : ' FAIL'}  ${what}`); if (!ok) problems.push(what); };
+const browser = await chromium.launch({ executablePath: EXE });
+
+const defenses = { armorId: 'none', shield: false, armorMagicBonus: 0, shieldMagicBonus: 0, miscAcBonus: 0, hpMode: 'average', miscHpBonus: 0 };
+const vexOf = (classId, level, spell) => ({
+  id: 'a', updatedAt: 1,
+  build: { name: 'Vex', ruleset: '2024', raceId: 'human', baseScores: { str: 8, dex: 12, con: 14, int: 18, wis: 12, cha: 18 }, weapons: { magicBonus: {} }, masteryIds: [], defenses, classes: [{ classId, level }], spellIds: [spell], preparedIds: [spell] },
+});
+const encounterOf = () => ({
+  mapSize: 'medium', mapSeed: 'SECRETSEED', fog: false,
+  mapLayout: { rooms: [{ id: 1, x: 1, y: 1, w: 40, h: 10 }], corridors: [], doors: [], traps: [] },
+  combatants: [
+    { kind: 'character', id: 'k1', rosterId: 'a', initiative: 20, tieBreak: 0, at: { x: 4, y: 3 } },
+    { kind: 'monster', id: 'k4', monsterId: 'orc', label: 'Orc', hp: 26, maxHp: 59, initiative: 0, tieBreak: 0, conditions: [], at: { x: 12, y: 4 } },
+  ],
+  turnIndex: -1, round: 0, nextSeq: 9,
+});
+
+const open = async (options, store) => {
+  const page = await (await browser.newContext({ viewport: options.viewport, ...(options.isMobile ? { hasTouch: true, isMobile: true } : {}) })).newPage();
+  page.setDefaultTimeout(8000);
+  page.errors = [];
+  page.frames_ = [];
+  page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
+  page.on('pageerror', (e) => page.errors.push(String(e)));
+  page.on('websocket', (ws) => ws.on('framereceived', (f) => page.frames_.push(String(f.payload).replace(/^[^{]*/, ''))));
+  await page.addInitScript(([entries, ruleset]) => {
+    navigator.vibrate = (pattern) => { window.buzzed = (window.buzzed ?? 0) + 1; return !!pattern; };
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('dnd-forge:ruleset-chosen', ruleset);
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, [store, options.ruleset ?? '2014']);
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  return page;
+};
+
+for (const [device, options, theme, classId, level, spell, name, pick] of [
+  ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, 'dark', 'warlock', 5, 'hex', 'Hex', 'Wisdom'],
+  ['desktop', { viewport: { width: 1440, height: 900 } }, 'light', 'wizard', 5, 'blindness-deafness', 'Blindness/Deafness', 'Deafened'],
+  ['eyebite', { viewport: { width: 1440, height: 900 } }, 'light', 'wizard', 11, 'eyebite', 'Eyebite', null],
+]) {
+  const room = { phone: 'AXPYAA', desktop: 'AXPYBB', eyebite: 'AXPYCC' }[device];
+  const ruleset = '2024';
+  const relay = JSON.stringify({ url: RELAY, room });
+  const dm = await open({ viewport: { width: 1440, height: 900 }, ruleset }, {
+    'dnd-forge:theme:v1': 'dark',
+    'dnd-forge:relay:v1': relay,
+    'dnd-forge:roster:v1': JSON.stringify({ activeId: 'a', entries: [{ ...vexOf(classId, level, spell), play: { currentHp: 30 } }], encounter: encounterOf() }),
+  });
+  await dm.getByRole('button', { name: /run a battle|resume the fight/i }).first().click();
+  await dm.waitForTimeout(1500);
+  const player = await open({ ...options, ruleset }, { 'dnd-forge:theme:v1': theme, 'dnd-forge:relay:v1': relay });
+  const start = player.getByRole('button', { name: /take a seat/i }).first();
+  if (await start.count()) await start.click();
+  await player.getByRole('button', { name: 'Sit as Vex' }).click();
+  await player.waitForTimeout(800);
+
+  const shot = (p, what) => p.screenshot({ path: `scratchpad/run241-${device}-${what}.png` });
+  const bar = player.getByRole('region', { name: 'Your turn' });
+  const disk = async () => {
+    await dm.waitForTimeout(1200);
+    return dm.evaluate(async () => {
+      const done = (request) => new Promise((yes, no) => { request.onsuccess = () => yes(request.result); request.onerror = no; });
+      const db = await done(indexedDB.open('dnd-forge'));
+      const kept = JSON.parse(await done(db.transaction('kv').objectStore('kv').get('dnd-forge:roster:v1')));
+      db.close();
+      return { play: kept.entries[0].play, marks: kept.encounter.marks, held: kept.encounter.afflictions, log: (kept.encounter.log ?? []).map((l) => l.text).join(' / ') };
+    });
+  };
+  await dm.getByRole('button', { name: /start the fight/i }).first().click();
+  await dm.waitForTimeout(900);
+  await dm.evaluate(() => { Math.random = () => 0.02; });
+
+  const text = async (one) => (await one.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  await player.waitForTimeout(1200);
+  await bar.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+  await player.waitForTimeout(300);
+  const choice = bar.getByRole('group', { name: 'What it does' });
+  say(true, `${device}: asked: ${(await text(bar)).slice(0, 260)}`);
+  if (pick) {
+    await choice.getByRole('button', { name: pick }).click();
+    say(await choice.getByRole('button', { name: pick }).getAttribute('aria-pressed') === 'true', `${device}: ${pick} is picked`);
+  }
+  await bar.getByRole('group', { name: 'Targets' }).getByRole('button', { name: /Orc/ }).first().click();
+  await shot(player, 'choice');
+  await bar.getByRole('button', { name: new RegExp(`^Cast ${name}`) }).first().click();
+  await player.waitForTimeout(2500);
+  const now = await disk();
+  say(device === 'phone' ? now.marks?.[0]?.ability === 'wis'
+    : device === 'desktop' ? now.held?.[0]?.conditions?.join() === 'deafened'
+      : now.held?.length === 1,
+  `${device}: marks ${JSON.stringify(now.marks)} held ${JSON.stringify(now.held)?.slice(0, 200)} log ${now.log.slice(0, 240)}`);
+  await shot(player, 'seat');
+  await dm.getByRole('button', { name: /^Show Orc/ }).first().click();
+  await dm.waitForTimeout(600);
+  const rail = await Promise.all((await dm.locator('.rail-held').all()).map(text));
+  say(rail.some((line) => (device === 'phone' ? /Hex from Vex: disadvantage on Wisdom checks/.test(line) : line.includes(name))), `${device}: the rail says: ${rail.join(' / ')}`);
+  await shot(dm, 'dm');
+
+  const heard = player.frames_.join('\n');
+  const leaked = ['SECRETSEED', '"maxHp":59', 'vs AC', 'vs DC', '"ac"'].filter((s) => heard.includes(s));
+  say(heard.length > 1000 && !leaked.length, `${device}: nothing secret in ${Math.round(heard.length / 1024)} kB received ${leaked}`);
+  const errors = [...dm.errors, ...player.errors];
+  say(!errors.length, `${device}: no console errors ${errors.slice(0, 2).join(' | ')}`);
+  await dm.context().close();
+}
+await browser.close();
+console.log(problems.length ? `\n${problems.length} problem(s)` : '\nAll good.');
+process.exit(problems.length ? 1 : 0);

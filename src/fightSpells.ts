@@ -31,7 +31,7 @@ import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
 import { landHitPointSpell } from './fightHitPointSpells';
-import { setMark } from './fightMarks';
+import { hexes, setMark } from './fightMarks';
 import { isShielded, shieldFrom } from './fightReact';
 import type { ReactContext } from './fightReact';
 import type { StrikeContext } from './fightStrike';
@@ -169,8 +169,8 @@ export function arrive(
   rng: Rng = defaultRng,
 ): Roster {
   if (effect.kind === 'mark') {
-    const next = setMark(view, roster, by.id, targetIds[0], effect.mark, !!effect.move);
-    if (next !== roster) tell?.(`${by.name} ${effect.move ? 'moves' : 'places'} ${effect.mark}.`);
+    const next = setMark(view, roster, by.id, targetIds[0], effect.mark, !!effect.move, effect.ability);
+    if (next !== roster) tell?.(`${by.name} ${effect.move ? 'moves' : 'places'} ${effect.mark}${effect.ability ? `: ${hexes(effect.ability)}` : ''}.`);
     return next;
   }
   const standing = (r: Roster, id: string) => activeEncounter(r).combatants.find((c) => c.id === id);

@@ -58,6 +58,9 @@ export interface SpellOption {
   /** §180: how close, in feet, the others have to be to the first one picked. */
   near?: number;
   guardians?: true;
+  /** §241: what it does, where that is the caster's to say. The first is what
+      it does when nobody says. */
+  choices?: { id: string; label: string }[];
   /** §233: as for an attack. */
   crowded?: true;
 }
@@ -139,7 +142,7 @@ export interface SeatTurn {
 
 export type Act =
   | { type: 'attack'; attackId: string; target: string }
-  | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[] }
+  | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[]; choice?: string }
   /** §176: `at` is where it goes and `toward` which way it points, each left
       out where the shape has no such choice. */
   | { type: 'place'; spellId: string; slot: number | 'pact'; at?: Square; toward?: Square; spared?: string[] }
@@ -187,7 +190,7 @@ function isAct(v: unknown): v is Act {
     case 'attack':
       return isId(v.attackId) && isId(v.target);
     case 'cast':
-      return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0;
+      return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0 && orNone(v.choice, isId);
     case 'place':
       return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare) && orNone(v.spared, isIds);
     case 'deed':
@@ -226,6 +229,8 @@ const isGround = (v: unknown): v is GroundOption =>
 const isDeedOption = (v: unknown): v is DeedOption =>
   isObject(v) && isDeed(v.id) && isText(v.label) && orNone(v.targets, isIds);
 
+const isChoice = (v: unknown): v is { id: string; label: string } => isObject(v) && isId(v.id) && isText(v.label);
+
 const isSpell = (v: unknown): v is SpellOption =>
   isObject(v) &&
   isId(v.id) &&
@@ -238,6 +243,7 @@ const isSpell = (v: unknown): v is SpellOption =>
   orNone(v.area, isGround) &&
   orNone(v.near, Number.isFinite) &&
   orNone(v.guardians, (g) => g === true) &&
+  orNone(v.choices, (c) => Array.isArray(c) && c.length > 0 && c.length <= 20 && c.every(isChoice)) &&
   orNone(v.crowded, (c) => c === true);
 
 const isItem = (v: unknown): v is ItemOption =>

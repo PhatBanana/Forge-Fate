@@ -163,7 +163,9 @@ export interface Drain {
  */
 export type SpellEffect =
   | { kind: 'strikes'; strikes: Strike[] }
-  | { kind: 'mark'; mark: import('../fightMarks').MarkSpell; move?: true }
+  | { kind: 'mark'; mark: import('../fightMarks').MarkSpell; move?: true;
+      /** §241: Hex's, whose checks the target makes at disadvantage. */
+      ability?: Ability }
   | { kind: 'save'; ability: Ability; dc: number; half: boolean; rolls: SpellRoll[]; many: boolean; ignoresCover?: boolean;
       rollOnly?: true;
       /** §239: nothing is saved against. It is done to whoever it is pointed at. */
@@ -184,6 +186,10 @@ export function reachOf(range: string): StrikeRange | undefined {
   if (feet) return { ranged: { normal: feet, long: feet } };
   return /^(Touch|Self)/.test(range) ? { reach: 5 } : undefined;
 }
+
+/** §241: Eyebite's range is "Self", for the eyes, and its text says how far they see. */
+const SAID_IN_TEXT: Record<string, string> = { eyebite: '60 feet' };
+export const spellReach = ({ id, range }: Pick<Spell, 'id' | 'range'>) => reachOf(SAID_IN_TEXT[id] ?? range);
 
 const LASTS = { '1 minute': 10, '5 minutes': 50 } as const;
 
@@ -261,7 +267,7 @@ export function effectOf(spell: Spell, cast: Cast): Exclude<SpellEffect, { kind:
   if (lands === 'auto') return { kind: 'sure', rolls: each, times };
 
   if (cast.toHit === null) return null;
-  const range = reachOf(spell.range);
+  const range = spellReach(spell);
   const { onHit } = cast;
   const rider: Rider | undefined =
     onHit && (!onHit.save || cast.saveDc !== null)

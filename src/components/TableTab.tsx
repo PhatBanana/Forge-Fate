@@ -213,6 +213,7 @@ import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
+import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
 import type { ReactContext } from '../fightReact';
@@ -259,7 +260,7 @@ import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
-import { inMarkRange, movingMark, settleMarks } from '../fightMarks';
+import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
 import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
@@ -5621,33 +5622,22 @@ export function TableTab({
               </b>{' '}
               · {castLine} — Esc cancels
             </button>
-            {/* Blinded or deafened: the caster's choice, made before the save. */}
-            {tool.casting.effect.kind === 'save' &&
-              tool.casting.effect.inflicts?.either?.map((choice) => {
-                const { effect } = tool.casting;
-                if (effect.kind !== 'save' || !effect.inflicts) return null;
-                const hold = effect.inflicts;
-                return (
-                  <button
-                    key={choice.conditions.join()}
-                    type="button"
-                    className="hud-target"
-                    aria-pressed={hold.conditions.join() === choice.conditions.join()}
-                    onClick={() =>
-                      setTool({
-                        ...tool,
-                        casting: {
-                          ...tool.casting,
-                          // One choice's rider must not ride along with another.
-                          effect: { ...effect, inflicts: { ...hold, onDamage: undefined, ...choice } },
-                        },
-                      })
-                    }
-                  >
-                    {listed(choice.conditions)}
-                  </button>
-                );
-              })}
+            {/* Blinded or deafened, or §241 which ability Hex is on: the caster's
+                choice, made before the cast lands. */}
+            {choicesOf(tool.casting.effect).map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                className="hud-target"
+                aria-pressed={chosenOf(tool.casting.effect) === id}
+                onClick={() => {
+                  const effect = withChoice(tool.casting.effect, id);
+                  if (effect) setTool({ ...tool, casting: { ...tool.casting, effect } });
+                }}
+              >
+                {label}
+              </button>
+            ))}
             {castTargets.map((t) => (
               <button
                 key={t.id}
@@ -8220,6 +8210,17 @@ export function TableTab({
             onDockChange={setCockpitDocked}
           >
             {planPanel}
+            {selected &&
+              marksOn(roster, selected.id).map((mark) => {
+                const by = encounter.combatants.find((c) => c.id === mark.by);
+                return (
+                  <p key={mark.by} className="rail-held">
+                    <b>{mark.spell}</b>
+                    {by && ` from ${nameOf(by)}`}
+                    {mark.ability && `: ${hexes(mark.ability)}`}
+                  </p>
+                );
+              })}
             {selected &&
               (encounter.afflictions ?? [])
                 .filter((a) => a.on === selected.id)

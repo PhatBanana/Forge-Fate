@@ -415,6 +415,25 @@ describe('acting from the seat', () => {
     expect(said()).toMatch(/asking/i);
   });
 
+  it('§241: says which of its effects a spell is cast for', () => {
+    const hex = { id: 'hex', label: 'Hex', level: 1, targets: ['orc', 'elf'], ways: [{ slot: 1, level: 1, picks: 1 }, { slot: 2, level: 2, picks: 1 }], choices: [{ id: 'str', label: 'Strength' }, { id: 'wis', label: 'Wisdom' }] };
+    const { onAct } = mount({ board: acting({ turn: turn({ spells: [hex] }) }) });
+    const pressed = () => within(screen.getByRole('group', { name: 'What it does' })).getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+    press(/^Hex/);
+    expect(pressed()).toEqual(['Strength']);
+    press('Wisdom');
+    // Another slot is still the same casting. Putting it down is not.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Which slot' }), { target: { value: '2' } });
+    expect(pressed()).toEqual(['Wisdom']);
+    press('Never mind');
+    press(/^Hex/);
+    expect(pressed()).toEqual(['Strength']);
+    press('Wisdom');
+    press('Orc');
+    press(/^Cast Hex: Orc/);
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'cast', spellId: 'hex', slot: 1, targets: ['orc'], choice: 'wis' });
+  });
+
   it('will not aim where it cannot reach', () => {
     const { onAct, tap } = mount({ board: acting() });
     press(/Longsword/);

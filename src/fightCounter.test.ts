@@ -34,7 +34,7 @@ const table = (build = caster(), monster = 'mage', gap = 4): Roster => {
   enc = placeCombatant(placeCombatant(enc, c.id, { x: 2, y: 3 }), m.id, { x: 2 + gap, y: 3 });
   return updateEncounter(rosterOf(build), enc);
 };
-const cast = (roster: Roster, by: 'mage' | 'Vex', level: number, answer: (choices: Choice[]) => string | null, d20 = 0.5, over: Partial<Parameters<typeof counters>[2]> = {}, ruleset: Ruleset = '2014') => {
+const cast = (roster: Roster, by: 'mage' | 'Vex', level: number, answer: (choices: Choice[]) => string | null, d20: number | (() => number) = 0.5, over: Partial<Parameters<typeof counters>[2]> = {}, ruleset: Ruleset = '2014') => {
   const v = viewOf(roster, ruleset);
   const asked: { blow: Blow; choices: Choice[] }[] = [];
   const told: string[] = [];
@@ -50,7 +50,7 @@ const cast = (roster: Roster, by: 'mage' | 'Vex', level: number, answer: (choice
       },
       reacted: (line) => void told.push(line),
     },
-    () => d20,
+    typeof d20 === 'number' ? () => d20 : d20,
   );
   return { ...done, asked, told, play: done.roster.entries[0].play, log: (activeEncounter(done.roster).log ?? []).map((l) => l.text).join('\n') };
 };
@@ -81,6 +81,22 @@ describe('Counterspell, 5.1', () => {
     const sure = cast(table(), 'mage', 5, last, 0);
     expect(sure.stopped).toBe('2014');
     expect(sure.play.slotsSpent[4]).toBe(1);
+  });
+
+  it('§241: rolls worse with Hex on the ability it is cast with', () => {
+    const hexed = (ability: 'cha' | 'wis') => {
+      const r = table();
+      const [vex, mage] = activeEncounter(r).combatants;
+      const enc = {
+        ...activeEncounter(r),
+        combatants: [vex, { ...mage, concentratingOn: 'Hex' }],
+        marks: [{ by: mage.id, on: vex.id, spell: 'Hex' as const, ability }],
+      };
+      const faces = [0.95, 0];
+      return cast(updateEncounter(r, enc), 'mage', 5, first, () => faces.shift() ?? 0.5);
+    };
+    expect(hexed('wis').stopped).toBe('2014');
+    expect(hexed('cha').stopped).toBeUndefined();
   });
 
   it('is a monster’s as well, out of the slots on its block', () => {

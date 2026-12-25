@@ -12600,3 +12600,33 @@ still not read. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,411 tests, build inside its limits with 20.9 kB of
 first paint to spare, and `scratchpad/run240.mjs` on a phone and a desktop, against a fight
 with nobody slowed, with no console errors.
+
+## 241. Which one the spell does
+
+Some spells make their caster choose. Hex names an ability, Blindness/Deafness leaves
+somebody blind or deaf, and 2024's Eyebite has three effects. The DM could pick for the last
+two. A player could pick for none of them, and Hex's ability was not kept at all.
+
+**The player is asked.** A row of buttons sits under the spell, on a phone and on the DM's
+cast bar. The first choice is already lit, so nobody has to press one. The choice stays when the
+slot changes. The DM's device checks it against the spell before it does anything.
+
+**Hex costs its target something.** The mark remembers the ability and takes it along when it moves
+to somebody new. The checks the app rolls have disadvantage: the one to break a grapple or get out
+of a web, and the one a 2014 Counterspell asks for. Counterspell's check now also minds poison
+and tiredness, which it had ignored. Selecting a creature shows which marks are on it and
+who put them there.
+
+**Eyebite reaches.** Its range is printed as "Self" and its 60 feet are in the text. The
+app read the print, so a player could only aim it at somebody next to them. Monsters had the
+same trouble.
+
+Not done. Hex does not change passive Perception, initiative, or a check rolled from a
+character's own sheet. A monster that knows Hex still has it read out. 2014's Eyebite can sicken,
+which is disadvantage on attacks and checks, and that is not offered. Players are not shown
+the marks on the board. The 2014 wording of Hex is from memory. No second reviewer has looked
+at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,427 tests, build inside its limits with 20.5 kB of
+first paint to spare, and `scratchpad/run241.mjs` on a phone and a desktop with no console
+errors.

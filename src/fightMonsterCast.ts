@@ -17,7 +17,7 @@ import { rollDie } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { clearLine, lineOfSight, walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
-import { reachOf } from './engine/spellEffects';
+import { spellReach } from './engine/spellEffects';
 import type { SpellRoll } from './engine/spellEffects';
 import { arrive, oddsAgainst } from './fightSpells';
 import type { Casting } from './fightSpells';
@@ -105,7 +105,7 @@ interface Option {
 }
 
 const rangeOf = (spell: Spell): number => {
-  const reach = reachOf(spell.range);
+  const reach = spellReach(spell);
   // "1 mile" and "Sight" are further than any map here.
   return reach ? reach.ranged?.normal ?? reach.reach ?? 5 : Infinity;
 };

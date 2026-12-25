@@ -17,11 +17,13 @@ import { cannotAct } from './engine/advantage';
 import { defaultRng } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { clearLine, lineOfSight } from './engine/sight';
-import { reachOf } from './engine/spellEffects';
+import { spellReach } from './engine/spellEffects';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { maxReach } from './engine/strikes';
 import type { Strike } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
+import { choicesOf, withChoice } from './spellChoice';
+import type { SpellChoice } from './spellChoice';
 import { counters } from './fightCounter';
 import { placeSpellZone } from './fightSpellZones';
 import { rebukes } from './fightRebuke';
@@ -87,7 +89,7 @@ const mendable = (view: FightView, c: Combatant): boolean =>
   (view.roster.entries.find((e) => e.id === c.rosterId)?.play.deathSaves.failures ?? 3) < 3;
 
 const feetOf = (spell: Spell): number => {
-  const range = reachOf(spell.range);
+  const range = spellReach(spell);
   return range?.ranged?.normal ?? range?.reach ?? Infinity;
 };
 
@@ -141,6 +143,7 @@ function spellOption(
   let unaimed = false;
   let guardians: true | undefined;
   let hard = false;
+  let choices: SpellChoice[] = [];
   const ways = pays.flatMap((pay): CastWay[] => {
     const level = pay?.level ?? 0;
     const casting = castingOf(ctx, play, spell, level);
@@ -149,6 +152,7 @@ function spellOption(
     if (!casting || !picks) return [];
     near = casting.near;
     kind = casting.effect.kind;
+    choices = choicesOf(casting.effect);
     hard = crowded && casting.effect.kind === 'strikes' && casting.effect.strikes.some((s) => isShot(s) && !s.closeOk);
     area = groundFor(casting, spell);
     if (casting.guardians) guardians = true;
@@ -172,6 +176,7 @@ function spellOption(
     ...(guardians ? { guardians } : {}),
     ...(hard ? { crowded: true } : {}),
     ...(near ? { near } : {}),
+    ...(choices.length ? { choices } : {}),
     targets,
   };
 }
@@ -384,7 +389,10 @@ export function takeAct(
   if (near && first && targets.some((c) => c.at && distanceBetween(first, c.at) > near)) {
     return { why: `The others have to be within ${near} feet of the first.` };
   }
-  const { effect } = castingOf(ctx, entry.play, spell, way.level)!;
+  const plain = castingOf(ctx, entry.play, spell, way.level)!.effect;
+  // §241: a phone from before this says nothing, and gets the first of them.
+  const effect = act.choice === undefined ? plain : withChoice(plain, act.choice);
+  if (!effect) return { why: `${spell.name} cannot do that.` };
   const cast = castInto(view, field, { ctx, entry, me }, spell, way, rng, tell);
   if (cast.stopped) return { roster: cast.roster, lines };
   let { roster } = cast;

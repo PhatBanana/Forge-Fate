@@ -10,13 +10,14 @@ import { rollD20 } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { CANNOT_REACT } from './engine/reactions';
 import type { Spell } from './data/spells';
-import type { Ruleset } from './types';
+import type { Ability, Ruleset } from './types';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { combatantName } from './hitPoints';
 import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
+import { badCheckOn } from './fightGrapple';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { castersOf } from './monsterSpells';
 import type { StrikeContext } from './fightStrike';
@@ -40,6 +41,8 @@ interface Counter {
   slotLevel: number;
   /** For 5.1's check, and 5.2's save. */
   mod: number;
+  /** What the check is made with. */
+  ability?: Ability;
   dc: number;
   spell: Spell;
   pay: (roster: Roster) => Roster;
@@ -80,6 +83,7 @@ function countersOf(view: FightView, roster: Roster, c: Combatant, level: number
       label: `Counterspell${uses ? `, ${uses.key.endsWith('slots') ? `level ${slot}, ` : ''}${usesLeft(c, uses.key, uses.times)} left` : ''}${chance(slot)}`,
       slotLevel: slot,
       mod: caster.mod,
+      ability: caster.casting,
       dc: caster.dc ?? 10,
       spell: own.spell,
       pay: (r) => {
@@ -100,6 +104,7 @@ function countersOf(view: FightView, roster: Roster, c: Combatant, level: number
     id: `counterspell-${pay.kind}-${pay.level}`,
     label: `Counterspell, ${calledSlot(pay)}${chance(pay.level)}`,
     slotLevel: pay.level,
+    ability: source.ability,
     mod: source.mod + (abjurer ? ctx.proficiency : 0),
     dc: source.saveDc,
     spell,
@@ -203,7 +208,8 @@ export function counters(
     }
     let stopped = true;
     if (edition === '2014' && level > way.slotLevel) {
-      const d20 = rollD20(way.mod, 'normal', rng);
+      const live = { ...view, roster: out, encounter: activeEncounter(out) };
+      const d20 = rollD20(way.mod, way.ability && badCheckOn(live, c, way.ability) ? 'disadvantage' : 'normal', rng);
       noteDice(c.id, `${way.spell.name} check`, d20);
       const check = d20.total;
       stopped = check >= 10 + level;

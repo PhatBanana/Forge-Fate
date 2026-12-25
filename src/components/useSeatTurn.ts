@@ -32,12 +32,15 @@ export function useSeatTurn(
   const [armed, setArmed] = useState<Armed | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [spared, setSpared] = useState<string[]>([]);
+  /** §241: what the spell is to do, where they were given a choice. */
+  const [said, setSaid] = useState<string>();
   /** §176: where a spell's ground was put, and which way it points. */
   const [spot, setSpot] = useState<{ at?: Square; toward?: Square }>({});
 
   const attack = armed?.kind === 'attack' ? turn?.attacks.find((a) => a.id === armed.id) : undefined;
   const spell = armed?.kind === 'cast' ? turn?.spells.find((s) => s.id === armed.id) : undefined;
   const way = armed?.kind === 'cast' ? spell?.ways.find((w) => w.slot === armed.slot) : undefined;
+  const choice = (spell?.choices?.find((c) => c.id === said) ?? spell?.choices?.[0])?.id;
   const ending = armed?.kind === 'end' && !!turn;
   const deed =
     armed?.kind === 'deed'
@@ -71,6 +74,7 @@ export function useSeatTurn(
       setChosen([]);
       setSpot({});
       setSpared([]);
+      setSaid(undefined);
     }
   };
   const act = (at = picks) => {
@@ -96,7 +100,7 @@ export function useSeatTurn(
         ...(spared.length ? { spared: spell.guardians ? spared : spared.slice(0, way.sculpt ?? 0) } : {}),
       });
     } else if (spell && way && at.length) {
-      onAct({ type: 'cast', spellId: spell.id, slot: way.slot, targets: at });
+      onAct({ type: 'cast', spellId: spell.id, slot: way.slot, targets: at, ...(choice ? { choice } : {}) });
     }
   };
   /** One tap on somebody. False when they are not a target of this. */
@@ -140,6 +144,8 @@ export function useSeatTurn(
     spell,
     way,
     option,
+    choice,
+    choose: setSaid,
     limit,
     each,
     picks,
