@@ -11229,3 +11229,26 @@ does not check the total or the 5th level limit. The free Circle spell 2024 adds
 here can pay for a spell with a use in place of a slot.
 
 Gates: `src/spellStack.test.ts` and `src/engine/resources.test.ts`. Neither was tried in a browser.
+
+## 213. Slowed
+
+Slow was cast, the save was rolled, and then the table had to remember four separate things about whoever
+failed it. None of them is a condition, and a condition was all the app could put on anybody.
+
+**A failed save can now take things away without one.** Half their speed, points off their AC, points off
+their Dexterity saves, and their reactions. The app holds to all four: the move they are offered is shorter,
+a strike's log line says "−2 AC", and nobody slowed gets an opportunity attack or a Shield.
+
+It reads Slow in both editions, a stone golem's Slow, a copper dragon's Slowing Breath, a green dragon's Noxious
+Miasma, and the same words where a 2014 aboleth, a 2024 dretch and a 2024 brass dragon use them. A golem picks
+who it slows, so its own side is no longer caught in it.
+
+Two rules here are not in either feed. One effect's AC penalty counts once however many put it there,
+and different effects add up. Two halvings of speed do not stack.
+
+Not done. "An action or a bonus action, not both", one attack a turn, and what Slow does to spells are said in
+the rail and on the player's turn list, and nobody enforces them. Slow's 40-foot cube is not checked. "Run it"
+does not know what slowing is worth. A Dexterity save rolled from the player's own sheet leaves out the −2. A
+balor's Lightning Blade and the 2014 dretch's cloud are still read out.
+
+Gates: `src/fightHampers.test.ts`.
