@@ -1,3 +1,4 @@
+import { arrearsOn } from './fightCalls';
 import { noteDice } from './fightDice';
 import { appendLog } from './encounter';
 import { damageMonster } from './monsterInstance';
@@ -102,12 +103,15 @@ export const oddsAgainst = (
   view: FightView,
   roster: Roster,
   target: Combatant,
-  { effect, spell, coverAt, foe }: Pick<Arrival, 'spell' | 'coverAt'> & {
+  { effect, spell, coverAt, foe, by }: Pick<Arrival, 'spell' | 'coverAt'> & {
+    /** Whose it is, for what they have on the target. */
+    by?: string;
     /** Whether they are on the other side from whoever cast it. */
     foe?: boolean;
     effect: Extract<ArrivingEffect, { kind: 'save' }>;
   },
 ): SaveOdds | string | null => {
+  const arrears = spell ? arrearsOn(view, by, target) : undefined;
   const hold = effect.inflicts;
   const spared = hold && !effect.rolls.length ? sparedBy(view, target, hold) : null;
   if (spared) return spared;
@@ -115,7 +119,7 @@ export const oddsAgainst = (
     spell,
     ...(hold ? { against: hold.conditions } : {}),
     ...(hold?.wary && foe ? { up: 'fighting you' } : {}),
-    ...(weakTo(view, target, hold) ? { down: 'its nature' } : {}),
+    ...(weakTo(view, target, hold) ? { down: 'its nature' } : arrears ? { down: arrears } : {}),
     cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
   });
 };
@@ -244,7 +248,7 @@ export function arrive(
         tell?.(`${name} automatically saves and takes no damage (Sculpt Spells).`, id);
         continue;
       }
-      const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, foe: side !== undefined && side !== target.kind });
+      const odds = oddsAgainst(seen, out, target, { effect, spell, coverAt, by: by.id, foe: side !== undefined && side !== target.kind });
       if (typeof odds === 'string') out = say(out, `${name} — ${odds}.`);
       if (!odds || typeof odds === 'string') {
         tell?.(`${name} is unaffected.`, id);

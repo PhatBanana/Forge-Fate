@@ -3,6 +3,7 @@ import type { MasteryProperty } from '../data/weapons';
 import { signed } from '../format';
 import type { Attack } from './attacks';
 import type { Trade } from './cunning';
+import type { CallKind, Grow } from './forgeDice';
 import type { Rider } from './spellEffects';
 
 /**
@@ -51,6 +52,9 @@ export interface OnceATurn {
   trades?: Trade[];
   most?: number;
   picked?: string[];
+  /** §244: only on somebody they have named, and once a turn on each of them. */
+  call?: CallKind;
+  grows?: Grow[];
 }
 
 export interface Mastery {
@@ -88,6 +92,8 @@ export interface Strike {
   onceATurn?: OnceATurn[];
   /** §235: a Paladin may smite with it once it has landed. */
   smites?: true;
+  /** §244: an Adept may spend psi dice on it once it has landed. */
+  psionic?: true;
   /** §236: the 2024 mastery property this character brings to it, with the
       modifier and the save DC it goes by. */
   mastery?: Mastery;

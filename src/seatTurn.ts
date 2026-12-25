@@ -92,6 +92,8 @@ export const DEEDS = [
   'push-hit', 'topple', 'cleave',
   // §243: a Hunter's second swing.
   'horde',
+  // §244: this app's own classes. Two that name somebody, and two on a hit already made.
+  'reckoning', 'quarry', 'psi', 'psi-crit',
   'move-mark',
   // §208: out of a web, vines or tentacles.
   'tear',

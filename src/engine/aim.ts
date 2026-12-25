@@ -4,6 +4,7 @@ import type { Attack } from './attacks';
 import { cunningFor } from './cunning';
 import { sneakAttackDice } from './dpr';
 import { breaksHordes, chosenDice } from './blessedStrikes';
+import { calledDice, psionicDice } from './forgeDice';
 import type { OnceATurn, Strike } from './strikes';
 
 /**
@@ -17,7 +18,7 @@ import type { OnceATurn, Strike } from './strikes';
 const feats = (ctx: BuildContext) => (id: string) => ctx.featIds.has(id);
 const has = (ctx: BuildContext, name: string) => ctx.features.some((f) => f.name === name);
 
-type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery' | 'horde'>;
+type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery' | 'horde' | 'psionic'>;
 
 /** §235: the extra dice one hit a turn has, with this weapon. */
 function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
@@ -26,7 +27,7 @@ function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
   if (sneak && (!weapon.melee || weapon.properties.includes('finesse'))) {
     out.push({ name: 'Sneak Attack', dice: `${sneak}d6`, sneak: has(ctx, 'Rakish Audacity') ? 'duel' : 'ally', ...cunningFor(ctx) });
   }
-  return [...out, ...chosenDice(ctx).map(({ dice, ...one }) => ({ ...one, dice: `${dice}d8` }))];
+  return [...out, ...chosenDice(ctx).map(({ dice, ...one }) => ({ ...one, dice: `${dice}d8` })), ...calledDice(ctx)];
 }
 
 /** §235: a Paladin of 11th's d8 on every melee hit. */
@@ -67,6 +68,7 @@ export function weaponAim(ctx: BuildContext, line: Attack): Aim {
     ...(once.length ? { onceATurn: once } : {}),
     ...(breaksHordes(ctx) ? { horde: line.weapon.id } : {}),
     ...(smites ? { smites: true as const } : {}),
+    ...(psionicDice(ctx) ? { psionic: true as const } : {}),
     ...(critOn ? { critOn } : {}),
     ...(sharp ? { farOk: true as const, pastCover: true as const } : {}),
     ...(close ? { closeOk: true as const } : {}),
@@ -79,7 +81,10 @@ export function spellAim(ctx: BuildContext): Aim {
   const is2024 = ctx.build.ruleset === '2024';
   const sniper = feat('spell-sniper');
   const close = is2024 ? sniper : feat('crossbow-expert') || feat('gunner');
+  // §244: "the first time you hit it" does not say with what.
+  const once = calledDice(ctx);
   return {
+    ...(once.length ? { onceATurn: once } : {}),
     ...(sniper ? { pastCover: true as const } : {}),
     ...(close ? { closeOk: true as const } : {}),
   };

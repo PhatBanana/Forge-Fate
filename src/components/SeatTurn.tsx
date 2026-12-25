@@ -8,7 +8,7 @@ import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told }
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
 /** §186: added to a hit already made, so offered ahead of the next thing. */
-const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
+const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', 'psi', 'psi-crit', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
 
 /** What the free ones cost, when it is not feet. */
 const costs: Partial<Record<DeedOption['id'], string>> = {
@@ -17,11 +17,16 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   topple: 'costs nothing',
   cleave: 'costs nothing',
   horde: 'costs nothing',
+  reckoning: 'takes a Reckoning',
+  psi: 'takes a psi die',
+  'psi-crit': 'takes three psi dice',
   smite: 'takes a pact slot',
   'smite-prone': 'takes a pact slot',
   drain: 'takes a Hit Die',
   ...SMITE_COST,
 };
+/** §244: a quarry is free once the last one is dead, and the bonus action until then. */
+const costOf = ({ id, bonus }: DeedOption) => (id === 'quarry' && !bonus ? 'costs nothing' : costs[id]);
 
 /**
  * §173: what a player can do with their turn besides walk.
@@ -126,7 +131,7 @@ export function SeatTurn({
                   ? `on ${called(inside)}.`
                   : 'on nobody you can see.'
             : deed && !deed.targets
-            ? costs[deed.id] ? `${costs[deed.id]}${deed.bonus ? ' and your bonus action' : ''}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
+            ? costOf(deed) ? `${costOf(deed)}${deed.bonus ? ' and your bonus action' : ''}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
             : each
             ? `aim all ${limit}. ${picks.length} aimed.`
             : limit > 1
@@ -248,7 +253,7 @@ export function SeatTurn({
     );
   };
   const offer = (one: DeedOption) =>
-    choice(one, costs[one.id] ?? (one.free ? 'movement' : ''), () =>
+    choice(one, costOf(one) ?? (one.free ? 'movement' : ''), () =>
       hand.arm({ kind: 'deed', id: one.id, ...(one.bonus ? { bonus: true } : {}) }),
     );
   const added = turn.deeds.filter((one) => ADDED.has(one.id));

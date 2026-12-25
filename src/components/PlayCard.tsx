@@ -1,3 +1,4 @@
+import type { CallCommand } from '../fightCalls';
 import { noteDice } from '../fightDice';
 import { ABILITIES, ABILITY_NAMES } from '../types';
 import { signed } from '../format';
@@ -72,6 +73,7 @@ export function PlayCard({
   onReleaseGrapple,
   onHit,
   onMoveMark,
+  calls,
   onHide,
   foesBeside,
   silenced,
@@ -119,6 +121,7 @@ export function PlayCard({
   /** §185: what may be added to a hit just made. */
   onHit?: { label: string; act: () => void }[];
   onMoveMark?: { label: string; act: () => void };
+  calls?: CallCommand[];
   onHide?: () => void;
   foesBeside?: { id: string; name: string }[];
   /**
@@ -307,6 +310,7 @@ export function PlayCard({
           onReleaseGrapple={onReleaseGrapple}
           onHit={onHit}
           onMoveMark={onMoveMark}
+          calls={calls}
           onHide={onHide}
           foesBeside={foesBeside}
           silenced={silenced}

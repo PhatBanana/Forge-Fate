@@ -28,6 +28,8 @@ import { isKnownTo } from './playersView';
 import { doPact, pactOffers } from './pactHit';
 import { divineSmite, smiteOffers } from './divineSmite';
 import { doMastery, masteryOffers } from './mastery';
+import { callable, callOffers, callOn } from './fightCalls';
+import { doPsi, psiOffers } from './psionicHit';
 import { isSmite, SMITE_COST } from './smiteCost';
 import type { SmiteDeed } from './smiteCost';
 import { canDeclareReckless, canStartFrenzy, declareReckless, keepRage, rageOf, startRage } from './rage';
@@ -69,6 +71,10 @@ const LABELS: Record<Deed, string> = {
   topple: 'Topple',
   cleave: 'Cleave',
   horde: 'Horde Breaker',
+  reckoning: 'Call a reckoning',
+  quarry: 'Name a quarry',
+  psi: 'Psionic Strike',
+  'psi-crit': 'Make it a critical',
   'move-mark': 'Move the mark',
   tear: 'Break free',
   cut: 'Cut a web',
@@ -122,6 +128,7 @@ export function deedsFor(
 
   for (const offer of pactOffers(view, me)) deeds.push({ ...offer, free: true });
   for (const { id, label, bonus } of smiteOffers(view, me)) deeds.push({ id, label, ...(bonus ? { bonus } : { free: true }) });
+  for (const { id, label } of psiOffers(view, me)) deeds.push({ id, label, free: true });
   for (const offer of masteryOffers(view, field, me)) deeds.push({ ...offer, free: true });
   if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
@@ -190,6 +197,11 @@ export function deedsFor(
       .map((c) => c.id),
   });
   offer('ready');
+  // §244: naming nobody is not a thing to offer.
+  for (const { kind, label, bonus, held } of callOffers(view, me)) {
+    const targets = callable(view, field, me, held).filter((c) => isKnownTo(c, field.visible)).map((c) => c.id);
+    if (targets.length) deeds.push({ id: kind, label, targets, ...(bonus ? { bonus } : { free: true }) });
+  }
   return { deeds, blocked };
 }
 
@@ -224,6 +236,16 @@ export function doDeed(
       const mark = movingMark(view, view.roster, me);
       if (!mark || !target) return { why: 'You cannot do that now.' };
       return said(setMark(view, view.roster, me.id, target.id, mark.spell, true));
+    }
+    case 'reckoning':
+    case 'quarry': {
+      const out = target && callOn(view, me, id, target.id);
+      return out ? said(out) : { why: 'You cannot do that now.' };
+    }
+    case 'psi':
+    case 'psi-crit': {
+      const out = doPsi(view, me, id, rng);
+      return out ? { roster: out.roster, lines: [out.line] } : { why: 'You cannot do that now.' };
     }
     case 'grapple':
     case 'shove':

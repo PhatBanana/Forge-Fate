@@ -262,6 +262,8 @@ import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
+import { callable, callOffers, callOn } from '../fightCalls';
+import { doPsi, psiOffers } from '../psionicHit';
 import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
 import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
@@ -3364,7 +3366,7 @@ export function TableTab({
         }
         const odds =
           effect.kind === 'save'
-            ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: (at) => castCover(at), foe: caster ? c.kind !== caster.kind : false })
+            ? oddsAgainst(fight, roster, c, { effect, spell, coverAt: (at) => castCover(at), by: caster?.id, foe: caster ? c.kind !== caster.kind : false })
             : null;
         return [
           {
@@ -7273,6 +7275,17 @@ export function TableTab({
         const { id } = selected;
         attempt((now) => now.casts(id, spell, pay));
       }}
+      calls={callOffers(fight, selected).flatMap(({ held, ...offer }) => {
+        const targets = callable(fight, strikeContext, selected, held).map((c) => ({ id: c.id, name: nameOf(c) }));
+        return targets.length ? [{
+          ...offer,
+          targets,
+          act: (id: string) => {
+            const out = callOn(fight, selected, offer.kind, id);
+            if (out) onChange(out);
+          },
+        }] : [];
+      })}
       onMoveMark={moveMark ? {
         label: `Move ${moveMark.spell}`,
         act: () => armCast(selected, {
@@ -7320,6 +7333,14 @@ export function TableTab({
           cost,
           act: () => {
             const out = selected.kind === 'character' && divineSmite(fight, selected, id, defaultRng);
+            if (out) onChange(out.roster);
+          },
+        })),
+        ...psiOffers(fight, selected).map(({ id, label, cost }) => ({
+          label,
+          cost,
+          act: () => {
+            const out = selected.kind === 'character' && doPsi(fight, selected, id, defaultRng);
             if (out) onChange(out.roster);
           },
         })),
@@ -8238,6 +8259,16 @@ export function TableTab({
             onDockChange={setCockpitDocked}
           >
             {planPanel}
+            {selected &&
+              (encounter.called ?? []).filter((call) => call.on === selected.id && !call.dropped).map((call) => {
+                const by = encounter.combatants.find((c) => c.id === call.by);
+                return (
+                  <p key={call.kind + call.by} className="rail-held">
+                    <b>{call.kind === 'quarry' ? 'Quarry' : 'Reckoning'}</b>
+                    {by && ` from ${nameOf(by)}`}
+                  </p>
+                );
+              })}
             {selected &&
               marksOn(roster, selected.id).map((mark) => {
                 const by = encounter.combatants.find((c) => c.id === mark.by);

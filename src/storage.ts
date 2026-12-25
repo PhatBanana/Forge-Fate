@@ -17,6 +17,7 @@ import { readInk } from './ink';
 import { hydrateLayout } from './engine/dungeon';
 import { hydrateZones } from './zones';
 import { hydrateMarks } from './fightMarks';
+import { hydrateCalled } from './called';
 import { hydrateFurniture } from './engine/furniture';
 import { emptyBuild, weaponsForProfile } from './engine/character';
 import { defaultDefenses } from './engine/defense';
@@ -237,6 +238,7 @@ function hydrateEncounter(
     elevation,
     zones: hydrateZones(parsed.zones),
     marks: hydrateMarks(parsed.marks),
+    ...(parsed.called && { called: hydrateCalled(parsed.called) }),
     afflictions: hydrateAfflictions(parsed.afflictions, present),
     shaken: Array.isArray(parsed.shaken) ? parsed.shaken.filter((x) => typeof x === 'string') : undefined,
     delayed: Array.isArray(parsed.delayed) ? parsed.delayed.filter((id) => present.has(id)) : undefined,

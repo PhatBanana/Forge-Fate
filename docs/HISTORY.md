@@ -12699,3 +12699,41 @@ looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,463 tests, build inside its limits with 14.7 kB of
 first paint to spare, and `scratchpad/run243.mjs` on a phone and a desktop with no console
 errors.
+
+## 244. The dice this app's own classes carry
+
+The Reckoner, the Harrier and the Adept are this app's own classes. Each has a die that comes
+with a hit, and the sheet printed it, but the fight never rolled it.
+
+**Naming somebody.** A Reckoner calls a reckoning on a monster they can see. It takes a
+Reckoning and no action. A Harrier names a quarry with a bonus action. The first hit on that
+monster each turn then carries the Reckoning or Quarry die, with whatever the subclass adds to
+it. At higher levels they hold two or three at once, and one too many lets the oldest go. Each
+has its own first hit. The player does this from the turn bar, and the DM from the
+character's menu. The DM's rail says who has named the monster it is showing.
+
+**When the monster drops.** A Reckoner with Collect gets the Reckoning back, and a Harrier names
+the next quarry for nothing. A monster taken off the board gives nothing back. From 7th level a
+Reckoner's spells are harder to save against for anybody they have called.
+
+**Psionic Strike comes after the hit.** An Adept who hits is offered it once a turn, for a psi
+die. Where the subclass allows it, they can pay to make the hit a critical. Dropping somebody
+gives psi dice back at the levels that say so.
+
+**What loads first.** The part that notices somebody has dropped is in a file of its own.
+Beside the rest it pulled the sight rules into the first load, which cost 11 kB.
+
+Not done. Most of what these classes do besides their dice is still read out. For the Reckoner
+that is Passing Strike, Red Ink stopping healing, Kindling's burn, Coat the Blade, Same Target,
+Held Word, Called In, Nothing Is Free, The Long Account, Written Off, and Debt Collector's
+first save and extra Reckoning. For the Harrier it is Snare Shot, Hamstring, Bottomless, No
+Cover, Run Them Down, Cornered, Exhaust the Prey and Sworn Hunter's fright. For the Adept it is
+the disciplines a psi die pays for, such as Telekinetic Hand. Ascendant leaves Psionic Strike
+at a d6, to match the damage estimate. Only monsters can be named. Psi dice come back only when
+a weapon hit or a Psionic Strike does the dropping. Players are not shown the marks on the
+board. A reaction that halves a hit does not halve dice added after it. No second reviewer has
+looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,480 tests, build inside its limits with 12.7 kB of
+first paint to spare, and `scratchpad/run244.mjs` on a phone and a desktop with no console
+errors.

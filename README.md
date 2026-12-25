@@ -307,7 +307,9 @@ rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
 Hunter's Colossus Slayer are rolled with the first hit that earns them each turn. Horde
 Breaker is offered after a swing with somebody else beside its target. After a Paladin hits, "You hit" offers Divine
 Smite from each slot that could pay for it. A 2024 Rogue can give up Sneak Attack dice
-before the swing to trip, poison, daze, blind or knock out, or to slip away.
+before the swing to trip, poison, daze, blind or knock out, or to slip away. A Reckoner calls
+a reckoning and a Harrier names a quarry from the turn bar, and the first hit on that creature
+each turn carries the die. An Adept is offered Psionic Strike after a hit.
 
 **Weapon masteries.** A 2024 character's mastered weapons do what they say. Graze, Sap,
 Slow and Vex happen with the swing. Push, Topple and Cleave are offered under "You hit",

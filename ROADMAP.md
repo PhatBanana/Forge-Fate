@@ -48,8 +48,8 @@ playing. The section named in each says why it was left.
   not a strike or a spell. A Hunter's Giant Killer too. **M**. §204, §211, §214, §243.
 - `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-- `[ ]` **The rest of the dice that come with a hit**: what this app's own classes spend or
-  mark to get theirs. **M**. §235.
+- `[ ]` **What else this app's own classes do**: the Reckoner's, Harrier's and Adept's
+  features beyond their dice are still read out. §244 lists them. **M**. §244.
 - `[ ]` **Harm that comes round and is still read out**: a gelatinous cube's Engulf, which
   happens as it moves, a djinni's whirlwind, and hit point maximums that fall by the day.
   **S**. §210, §239.

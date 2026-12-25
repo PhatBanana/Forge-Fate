@@ -5,6 +5,9 @@ import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { speedOf } from './fightMovement';
+import { callDice, hasCalled } from './fightCalls';
+import { sustained } from './psionicHit';
+import type { TurnState } from './play';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { rollConcentration } from './fightSaves';
 import { relentless, shakeMonster } from './fightDamage';
@@ -379,6 +382,7 @@ function blowsInto(
   const wholeBefore = !standing || standing.now >= standing.max;
   let slips = false;
   let smiteHit: { on: string; id: string; crit?: true } | undefined;
+  let psiHit: TurnState['psiHit'];
   let pactHit = false;
   let pactCrit = false;
   const mark = attacker && markOf(updated, attacker);
@@ -508,14 +512,18 @@ function blowsInto(
     */
     const added = new Map<number, string[]>();
     for (const once of hit ? strike.onceATurn ?? [] : []) {
-      if (isRunning(enc) && (onceUsed[once.name] === nowUp || (once.own && !ownTurn))) continue;
+      // §244: "the first time you hit it", so each one they have named has its own.
+      const key = once.call ? `${once.name}:${target.id}` : once.name;
+      if (once.call && !(attacker && hasCalled(enc, attacker.id, target.id, once.call))) continue;
+      if (isRunning(enc) && (onceUsed[key] === nowUp || (once.own && !ownTurn))) continue;
       // §243: an earlier hit in the same volley counts.
       if (once.hurt && !totalDamage && wholeBefore) continue;
       if (once.sneak && !sneaks(view, updated, attacker, target, odds.mode, once.sneak)) continue;
-      onceUsed[once.name] = nowUp;
+      onceUsed[key] = nowUp;
       // §242: given up before they are rolled, and what for lands with the other riders.
       const traded = (once.trades ?? []).filter((t) => once.picked?.includes(t.id));
-      const dice = traded.length ? `${parseInt(once.dice, 10) - traded.reduce((n, t) => n + t.cost, 0)}d6` : once.dice;
+      const dice = traded.length ? `${parseInt(once.dice, 10) - traded.reduce((n, t) => n + t.cost, 0)}d6`
+        : attacker ? callDice(view, updated, attacker, target, once, totalDamage) : once.dice;
       for (const { name, inflicts, withdraw } of traded) {
         if (withdraw) slips = true;
         else riders.push({ strike: { label: name, toHit: strike.toHit, damage: [], inflicts }, took: {} });
@@ -571,6 +579,12 @@ function blowsInto(
       if (extras.length) parts[parts.length - 1] += ` (${extras.join(', ')})`;
       if (added.has(index) && through.dealt > 0) felt[felt.length - 1] += ` (${added.get(index)!.join(', ')})`;
       for (const note of through.notes) rulingNotes.add(note);
+    }
+    if (hit && strike.psionic) {
+      psiHit = {
+        on: nowUp, id: target.id, damage,
+        ...(crit ? { crit: true as const } : {}), ...(strike.magical ? { magical: true as const } : {}),
+      };
     }
     if (hit && strike.smites) smiteHit = { on: nowUp, id: target.id, ...(crit ? { crit: true as const } : {}) };
     if (hit && strike.pact) {
@@ -708,10 +722,10 @@ function blowsInto(
     if (entry) next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, ...turn } });
   }
 
-  if (attacker?.kind === 'character' && (smiteHit || Object.keys(onceUsed).length)) {
+  if (attacker?.kind === 'character' && (smiteHit || psiHit || Object.keys(onceUsed).length)) {
     const entry = next.entries.find((e) => e.id === attacker.rosterId);
     if (entry) {
-      const turn = { ...entry.play.turn, onceUsed, ...(smiteHit ? { smiteHit } : {}) };
+      const turn = { ...entry.play.turn, onceUsed, ...(smiteHit ? { smiteHit } : {}), ...(psiHit ? { psiHit } : {}) };
       next = updatePlay(next, entry.id, { ...entry.play, turn });
     }
   }
@@ -754,6 +768,7 @@ function blowsInto(
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
+  if (attacker && hpBefore > 0 && totalDamage > 0) next = sustained(view, next, attacker, target.id);
   // Last: a rider can cost somebody the concentration that held a mark.
   return settleMarks(view, next);
 }

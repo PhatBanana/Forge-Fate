@@ -1,3 +1,5 @@
+import type { CallCommand } from '../fightCalls';
+import type { CallKind } from '../engine/forgeDice';
 import { noteDice } from '../fightDice';
 import { useState } from 'react';
 import { signed } from '../format';
@@ -78,6 +80,7 @@ export function CommandMenu({
   onReleaseGrapple,
   onHit,
   onMoveMark,
+  calls = [],
   onHide,
   foesBeside = [],
   silenced,
@@ -135,6 +138,8 @@ export function CommandMenu({
   /** §185: what a hit just made lets them add, which takes no action. */
   onHit?: { label: string; cost?: string; act: () => void }[];
   onMoveMark?: { label: string; act: () => void };
+  /** §244: a reckoning or a quarry to name, and who there is. */
+  calls?: CallCommand[];
   /** Offered only while they are holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /** Roll Stealth and hide, through the battlefield's own machinery. The
@@ -157,7 +162,7 @@ export function CommandMenu({
   ownTurn?: boolean;
   onClose: () => void;
 }) {
-  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help'>(null);
+  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help' | CallKind>(null);
   /** The last thing rolled, shown in the submenu beside the buttons. */
   const [lastRoll, setLastRoll] = useState<string | null>(null);
   /**
@@ -547,6 +552,11 @@ export function CommandMenu({
           {onMoveMark.label}
         </button>
       )}
+      {sub === null && calls.filter((call) => slot === 'bonus' || !call.bonus).map((call) => (
+        <button key={call.kind} className="hud-act" type="button" onClick={() => setSub(call.kind)}>
+          {call.label} <small>{call.cost}</small>
+        </button>
+      ))}
       {sub === null && (
         <>
           {play.turn[slotKey] && (
@@ -943,6 +953,20 @@ export function CommandMenu({
           </button>
         </div>
       )}
+
+      {calls.filter((call) => call.kind === sub).map((call) => (
+        <div key={call.kind} className="cmd-sub">
+          <p className="cmd-note">{call.label}: who?</p>
+          {call.targets.map((foe) => (
+            <button key={foe.id} type="button" className="hud-act" onClick={() => { call.act(foe.id); done(); }}>
+              {foe.name}
+            </button>
+          ))}
+          <button type="button" className="cmd-back" onClick={() => setSub(null)}>
+            ‹ Back
+          </button>
+        </div>
+      ))}
 
       {sub === 'item' && (
         <div className="cmd-sub">

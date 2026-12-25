@@ -2,6 +2,7 @@ import { appendLog, currentCombatant, distanceBetween, isRunning, turnKeyOf } fr
 import type { Combatant } from './encounter';
 import { conditionsOf, hpNowIn, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
+import { settleCalls } from './settleCalls';
 import { cannotAct } from './engine/advantage';
 import { setTurnSlot } from './play';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -78,7 +79,8 @@ export function setMark(
   }, `${combatantName(caster, roster)} ${move ? 'moves' : 'places'} ${spell} on ${combatantName(target, roster)}${ability ? `: ${hexes(ability)}` : ''}.`));
 }
 
-export function settleMarks(view: FightView, roster: Roster): Roster {
+export function settleMarks(view: FightView, before: Roster): Roster {
+  const roster = settleCalls(view, before);
   const encounter = activeEncounter(roster);
   const marks = encounter.marks;
   if (!marks?.length) return roster;

@@ -108,6 +108,8 @@ export interface TurnState {
   smote?: string;
   /** §235: the last hit a Paladin may smite on, gone once it has been used. */
   smiteHit?: { on: string; id: string; crit?: true };
+  /** §244: an Adept's last weapon hit this turn, with the dice it has had so far. */
+  psiHit?: { on: string; id: string; crit?: true; magical?: true; damage: { dice: string; type: string; psi?: true }[] };
   /** §235: Sneak Attack and Divine Strike, by name, and the turn each was used on. */
   onceUsed?: Record<string, string>;
   /** §242: feet a Withdraw has given them that nobody may swing at. Theirs until the next swing. */

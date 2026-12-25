@@ -302,6 +302,8 @@ export interface EncounterState {
   /** §167: the conditions spells are holding on people, and what ends them. */
   afflictions?: Affliction[];
   marks?: import('./fightMarks').Mark[];
+  /** §244: a Reckoner's reckonings and a Harrier's quarries. */
+  called?: import('./called').Called[];
   /** §200: who has shaken off whose gaze or wail, as `on:by:label`. */
   shaken?: string[];
   /**
@@ -824,6 +826,7 @@ export function startEncounter(encounter: EncounterState): EncounterState {
     endedAfter: undefined,
     // A new fight has not paid out yet, whatever the last one did.
     paidOut: undefined,
+    ...(encounter.called ? { called: undefined } : {}),
     combatants: encounter.combatants.map((c) =>
       c.kind === 'monster' && (c.moved || c.actionSpent || c.bonusActionSpent || c.reactionSpent || c.stance)
         ? {
@@ -939,6 +942,7 @@ export function endEncounter(encounter: EncounterState): EncounterState {
     ...encounter,
     round: 0,
     turnIndex: -1,
+    ...(encounter.called ? { called: undefined } : {}),
     combatants: encounter.combatants.map((c) =>
       c.surprised ? { ...c, surprised: undefined } : c,
     ),
