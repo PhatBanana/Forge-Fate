@@ -15,7 +15,7 @@ import { acOf } from './fightFacts';
 import type { Strike } from './engine/strikes';
 import type { Monster } from './data/monsters';
 import type { Build, Ruleset } from './types';
-import { newTurn, setTurnSlot } from './play';
+import { newTurn, setTurnSlot, startOfEncounter } from './play';
 import fixture2024 from './data/srd/srd-2024-monsters.json';
 import { charOf, fixtureMonster, monsterOf, viewOf } from './test/fight';
 import { buildOf, rosterOf, wizard as bookish } from './test/factories';
@@ -246,5 +246,214 @@ describe('a stat block’s spells', () => {
       ['counterspell', { key: 'Protective Magic', times: 3 }],
       ['shield', { key: 'Protective Magic', times: 3 }],
     ]);
+  });
+});
+
+/** §211. A monk, and a dexterous fighter with the feat and a rapier. */
+const monk = (level = 5, ruleset: Ruleset = '2014', raceId = 'human') =>
+  buildOf({ name: 'Kai', ruleset, raceId, classes: [{ classId: 'monk', level }], baseScores: { str: 10, dex: 15, con: 14, int: 10, wis: 14, cha: 8 } });
+const duelist = (ruleset: Ruleset = '2014', weapon = 'rapier', feats = ['defensive-duelist']): Build => {
+  const build = buildOf({ name: 'Ines', ruleset, classes: [{ classId: 'fighter', level: 5 }], featIds: feats, baseScores: { str: 10, dex: 15, con: 14, int: 10, wis: 10, cha: 8 } });
+  return { ...build, weapons: { ...build.weapons, mainHandId: weapon, offHandId: undefined }, defenses: { ...build.defenses, shield: false } };
+};
+const sheetOf = (build: Build) => viewOf(table(build)).buildOf('c0')!;
+/** Out of arm's reach, where an arrow is an arrow. */
+const apart = (roster: Roster) => {
+  const enc = activeEncounter(roster);
+  return updateEncounter(roster, placeCombatant(enc, monsterOf(viewOf(roster)).id, { x: 7, y: 3 }));
+};
+const arrow = (over: Partial<Strike> = {}) =>
+  claw({ label: 'Arrow', damage: [{ dice: '1d8+1', type: 'piercing' }], range: { ranged: { normal: 80, long: 320 } }, ...over });
+const offered = (result: ReturnType<typeof swing>) => result.asked.flatMap((one) => one.choices.map((c) => c.id));
+
+describe('Deflect Missiles', () => {
+  const dex = sheetOf(monk()).mods.dex;
+
+  it('takes a d10, Dexterity and the monk level off an arrow that hit', () => {
+    const { asked, play, log, told } = swing(apart(table(monk(3))), 'deflect-missiles', dice([19, 20], [1, 10], [8, 8]), [arrow()]);
+    expect(asked[0].choices).toEqual([{ id: 'deflect-missiles', label: 'Deflect Missiles' }]);
+    expect(log).toContain(`uses Deflect Missiles: ${1 + dex + 3} less damage (d10 1, Dex +${dex}, monk 3).`);
+    expect(log).toContain(`${9 - (1 + dex + 3)} piercing to`);
+    expect(play.currentHp).not.toBeNull();
+    expect(play.turn.reaction).toBe(true);
+    expect(told).toEqual(['Kai uses Deflect Missiles.', expect.stringMatching(/hit, \d+ piercing to Kai/)]);
+    expect(told.join(' ')).not.toMatch(/AC|less damage|d10/);
+  });
+
+  it('never goes below nothing, and works on a critical hit', () => {
+    const { play, log, told } = swing(apart(table(monk())), 'deflect-missiles', dice([20, 20], [10, 10], [1, 8], [1, 8]), [arrow()]);
+    expect(log).toMatch(/CRIT, 0 piercing/);
+    expect(told.join(' ')).toMatch(/CRIT, no damage/);
+    expect(play.currentHp).toBeNull();
+    expect(play.turn.reaction).toBe(true);
+  });
+
+  it('is for a ranged weapon attack, by a 5.1 monk of third level', () => {
+    const ask = (build: Build, strikes: Strike[], roster = apart(table(build))) =>
+      offered(swing(roster, null, dice([19, 20], [5, 8]), strikes, 'c0', {}, build.ruleset));
+    expect(ask(monk(), [arrow()])).toEqual(['deflect-missiles']);
+    expect(ask(monk(), [claw()], table(monk()))).toEqual([]);
+    expect(ask(monk(), [arrow({ spell: true })])).toEqual([]);
+    expect(ask(monk(2), [arrow()])).toEqual([]);
+    expect(ask(monk(5, '2024'), [arrow()])).toEqual(['deflect-attacks']);
+    // A stat block says it is a spell attack only in its words.
+    const devil = apart(table(monk(), 'barbed-devil'));
+    expect(ask(monk(), [arrow({ label: 'Hurl Flame' })], devil)).toEqual([]);
+  });
+
+  it.each([
+    ['a spent reaction', (r: Roster) => updatePlay(r, 'c0', setTurnSlot(r.entries[0].play, 'reaction', true))],
+    ['being stunned', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, conditions: ['stunned'] })],
+    ['being down', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, currentHp: 0 })],
+  ])('is not offered with %s', (_why, change) => {
+    for (const ruleset of ['2014', '2024'] as const) {
+      expect(swing(change(apart(table(monk(5, ruleset)))), null, dice([19, 20], [19, 20], [5, 8]), [arrow()], 'c0', {}, ruleset).asked).toEqual([]);
+    }
+  });
+});
+
+describe('Deflect Attacks', () => {
+  const fire = () => claw({ damage: [{ dice: '1d8', type: 'fire' }] });
+  const both = () => claw({ damage: [{ dice: '1d8', type: 'slashing' }, { dice: '1d8', type: 'fire' }] });
+  const at = (build: Build, strikes: Strike[], rolls: [number, number][], answer: string | null = 'deflect-attacks') =>
+    swing(table(build), answer, dice(...rolls), strikes, 'c0', {}, '2024');
+
+  it('answers a melee blow or a spell attack with a weapon’s kind of damage in it', () => {
+    expect(offered(at(monk(3, '2024'), [claw()], [[19, 20]], null))).toEqual(['deflect-attacks']);
+    expect(offered(at(monk(3, '2024'), [claw({ spell: true })], [[19, 20]], null))).toEqual(['deflect-attacks']);
+    expect(offered(at(monk(2, '2024'), [claw()], [[19, 20]], null))).toEqual([]);
+  });
+
+  it('takes any kind of damage from thirteenth level', () => {
+    expect(offered(at(monk(12, '2024'), [fire()], [[19, 20]], null))).toEqual([]);
+    expect(offered(at(monk(13, '2024'), [fire()], [[19, 20]], null))).toEqual(['deflect-attacks']);
+  });
+
+  it('takes one sum off the whole blow, part by part', () => {
+    // 3 + Dex + 3 off 5 slashing and 7 fire: what the slashing cannot soak comes off the fire.
+    const { log } = at(monk(3, '2024'), [both()], [[19, 20], [3, 10], [5, 8], [7, 8]]);
+    expect(log).toContain(`hit, 0 slashing + ${12 - (6 + sheetOf(monk(3, '2024')).mods.dex)} fire`);
+  });
+
+  it('comes off before a resistance halves what is left', () => {
+    const plain = monk(3, '2024');
+    const rager = { ...plain, classes: [{ classId: 'monk' as const, level: 3 }, { classId: 'barbarian' as const, level: 1 }], defenses: { ...plain.defenses, armorId: 'none' } };
+    const roster = table(rager);
+    const raging = updatePlay(roster, 'c0', { ...roster.entries[0].play, rage: { rounds: 10 } });
+    // 16 slashing less 8 is 8, halved to 4. Halved first it would be nothing.
+    const dex = sheetOf(rager).mods.dex;
+    const claws = claw({ damage: [{ dice: '2d8', type: 'slashing' }] });
+    const { log } = swing(raging, 'deflect-attacks', dice([19, 20], [3, 10], [8, 8], [8, 8]), [claws], 'c0', {}, '2024');
+    const left = 16 - (6 + dex);
+    expect(log).toContain(`hit, ${left} → ${Math.floor(left / 2)} slashing`);
+  });
+
+  it('can leave nothing at all', () => {
+    const { play, log } = at(monk(20, '2024'), [both()], [[19, 20], [1, 10], [8, 8], [8, 8]]);
+    expect(log).toMatch(/hit, 0 slashing \+ 0 fire/);
+    expect(log).toContain(`uses Deflect Attacks: ${1 + sheetOf(monk(20, '2024')).mods.dex + 20} less damage`);
+    expect(play.currentHp).toBeNull();
+  });
+
+  it('stands beside Uncanny Dodge, and only one of them is taken', () => {
+    const build = { ...monk(5, '2024'), classes: [{ classId: 'monk' as const, level: 3 }, { classId: 'rogue' as const, level: 5 }] };
+    const { asked, log } = at(build, [claw()], [[19, 20], [8, 8]], 'uncanny-dodge');
+    expect(asked[0].choices.map((c) => c.id)).toEqual(['uncanny-dodge', 'deflect-attacks']);
+    expect(log).toMatch(/hit, 4 slashing/);
+    expect(log).not.toMatch(/Deflect/);
+  });
+
+  it('does not say who swung when they could not see them', () => {
+    const roster = table(monk(5, '2024'));
+    const enc = activeEncounter(roster);
+    const hidden = updateEncounter(roster, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hidden: 18 } : c)) });
+    const { asked, told } = swing(hidden, 'deflect-attacks', dice([19, 20], [19, 20], [2, 10], [8, 8]), [claw()], 'c0', {}, '2024');
+    expect(asked[0].blow.by).toBeUndefined();
+    expect(told.join(' ')).not.toMatch(/Goblin|AC/);
+  });
+
+  it('rolls the same d20 again once answered, and keeps its own d10', () => {
+    const rolls: number[] = [];
+    let answer: string | null | undefined;
+    const go = () => taped(rolls, () => swing(table(monk(20, '2024')), null, defaultRng, [claw({ toHit: 40 })], 'c0', {
+      react: (who, blow, choices) => {
+        if (answer === undefined) throw new Unanswered(who, blow, choices);
+        return answer;
+      },
+    }, '2024'));
+    // A d20 high enough to hit, since a natural 1 would miss and ask nothing.
+    rolls.push(0.9);
+    expect(go).toThrow(Unanswered);
+    expect(rolls).toHaveLength(1);
+    answer = 'deflect-attacks';
+    const first = go();
+    const length = rolls.length;
+    expect(length).toBeGreaterThan(1);
+    expect(go().log).toBe(first.log);
+    expect(rolls).toHaveLength(length);
+    expect(first.log).toContain(`d10 ${Math.floor(rolls[1] * 10) + 1},`);
+  });
+});
+
+describe('Defensive Duelist', () => {
+  const sheet = sheetOf(duelist());
+  const ac = sheet.ac.total;
+  const prof = sheet.proficiency;
+  /** A d20 that meets the armour class and no more, at claw's +5. */
+  const just = [ac - 5, 20] as [number, number];
+
+  it.each(['2014', '2024'] as const)('is offered in %s for a melee hit it would turn, and turns it', (ruleset) => {
+    const { asked, play, log, told } = swing(table(duelist(ruleset)), 'defensive-duelist', dice(just), [claw()], 'c0', {}, ruleset);
+    expect(asked[0].choices).toEqual([{ id: 'defensive-duelist', label: 'Defensive Duelist' }]);
+    expect(log).toContain(`+${prof} AC against ${ruleset === '2014' ? 'this one' : 'melee attacks until their next turn'}.`);
+    expect(log).toContain(`vs AC ${ac + prof}`);
+    expect(log).toMatch(/: miss/);
+    expect(play.currentHp).toBeNull();
+    expect(play.turn.reaction).toBe(true);
+    expect(told.join(' ')).toMatch(/uses Defensive Duelist\..*misses/);
+    expect(told.join(' ')).not.toMatch(/AC/);
+  });
+
+  it('holds for one attack in 2014', () => {
+    const { log, play } = swing(table(duelist()), 'defensive-duelist', dice(just, just, [8, 8]), [claw(), claw()]);
+    expect(log.match(/: miss/g)).toHaveLength(1);
+    expect(play.turn.duelist).toBeUndefined();
+  });
+
+  it('stays up in 2024 against melee attacks, not arrows, until their next turn', () => {
+    const { next, asked, log, play } = swing(table(duelist('2024')), 'defensive-duelist', dice(just, just), [claw(), claw()], 'c0', {}, '2024');
+    expect(asked).toHaveLength(1);
+    expect(log.match(/: miss/g)).toHaveLength(2);
+    expect(log).toContain(`(Defensive Duelist +${prof})`);
+    expect(play.turn.duelist).toBe(true);
+    const shot = swing(apart(next), null, dice(just, [8, 8]), [arrow()], 'c0', {}, '2024');
+    expect(shot.log).toContain(`vs AC ${ac}: hit`);
+    const later = updatePlay(next, 'c0', newTurn(play));
+    expect(swing(later, null, dice(just, [8, 8]), [claw()], 'c0', {}, '2024').play.currentHp).not.toBeNull();
+    expect(startOfEncounter(play, []).turn.duelist).toBeUndefined();
+  });
+
+  it('is not offered for a crit, a blow it would not turn, or an arrow', () => {
+    const ask = (roll: [number, number], strikes: Strike[], roster = table(duelist())) => offered(swing(roster, null, dice(roll, [5, 8]), strikes));
+    expect(ask([20, 20], [claw({ toHit: ac - 19 })])).toEqual([]);
+    expect(ask([ac - 5 + prof, 20], [claw()])).toEqual([]);
+    expect(ask([ac - 5 + prof - 1, 20], [claw()])).toEqual(['defensive-duelist']);
+    expect(ask(just, [arrow()], apart(table(duelist())))).toEqual([]);
+  });
+
+  it.each([
+    ['without the feat', duelist('2014', 'rapier', [])],
+    ['with no finesse weapon in hand', duelist('2014', 'longsword')],
+    ['with a finesse weapon they are not proficient with', { ...wizard(), featIds: ['defensive-duelist'], preparedIds: [], weapons: { ...wizard().weapons, mainHandId: 'rapier', offHandId: undefined } }],
+  ])('is not offered %s', (_why, build) => {
+    const total = sheetOf(build).ac.total;
+    expect(swing(table(build), null, dice([total - 5, 20], [5, 8])).asked).toEqual([]);
+  });
+
+  it('is not offered once the reaction is spent, nor to somebody down', () => {
+    for (const play of [{ turn: { ...newTurn(table(duelist()).entries[0].play).turn, reaction: true } }, { currentHp: 0 }, { conditions: ['stunned'] }]) {
+      const roster = table(duelist());
+      expect(swing(updatePlay(roster, 'c0', { ...roster.entries[0].play, ...play }), null, dice(just, just, [5, 8])).asked).toEqual([]);
+    }
   });
 });

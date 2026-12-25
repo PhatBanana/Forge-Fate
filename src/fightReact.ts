@@ -2,6 +2,8 @@ import { CANNOT_REACT } from './engine/reactions';
 import { castersOf } from './monsterSpells';
 import { usesLeft, spendMonsterReaction, spendMonsterUse } from './monsterInstance';
 import { blocksOn, payForCast, spellsFor, waysToPay } from './casting';
+import { rollDie } from './engine/dice';
+import type { Rng } from './engine/dice';
 import type { Payment } from './casting';
 import { setTurnSlot } from './play';
 import type { PlayState } from './play';
@@ -9,7 +11,8 @@ import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { Combatant } from './encounter';
 import { combatantName } from './hitPoints';
-import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf } from './fightFacts';
+import { signed } from './format';
+import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
 
@@ -19,6 +22,9 @@ import { silencedAt } from './fightSight';
  * Shield and Uncanny Dodge are asked about, because each costs something its
  * owner may be saving. Parry costs a monster the reaction and nothing else, so
  * it takes itself, as a monster's opportunity attack does.
+ *
+ * §211: a monk's deflecting and Defensive Duelist are asked about too, since a
+ * character has one reaction and may want it for something else.
  *
  * Who is asked, and how the answer comes, is the caller's: see `React`.
  */
@@ -77,7 +83,29 @@ export const isShielded = (roster: Roster, c: Combatant): boolean => {
 type Pay = (roster: Roster) => Roster;
 interface Costed extends Choice {
   pay: Pay;
+  /** §211: what it does to the blow. Worked out once chosen, as it may roll. */
+  does: (rng: Rng) => Omit<Answer, 'roster'>;
 }
+
+/** What this blow is open to, going by the blow alone. */
+interface Open {
+  shield: boolean;
+  dodge: boolean;
+  /** §211: whether that much more armour class would stop this melee attack. */
+  parried?: (bonus: number) => boolean;
+  /** §211: a ranged weapon attack. */
+  missile?: boolean;
+  /** §211: an attack roll's kinds of damage. */
+  types?: string[];
+}
+
+const SOLID = ['bludgeoning', 'piercing', 'slashing'];
+
+/** §211: 2024's Defensive Duelist, still up against melee attacks. */
+export const duellingAc = (view: FightView, roster: Roster, c: Combatant): number =>
+  c.kind === 'character' && roster.entries.find((e) => e.id === c.rosterId)?.play.turn.duelist
+    ? view.buildOf(c.rosterId)?.proficiency ?? 0
+    : 0;
 
 const shieldUses = (view: FightView, c: Extract<Combatant, { kind: 'monster' }>) => {
   const monster = view.monsterById(c.monsterId);
@@ -91,7 +119,7 @@ const paidWith = (pay: Payment) => (pay.kind === 'pact' ? 'a pact slot' : `level
 
 /** What they could do, with what each costs. Read off `roster`, which an
     earlier blow in the same volley may already have changed. */
-function costed(view: FightView, roster: Roster, target: Combatant, want: { shield: boolean; dodge: boolean }): Costed[] {
+function costed(view: FightView, roster: Roster, target: Combatant, want: Open): Costed[] {
   const seen = { ...view, roster, encounter: activeEncounter(roster) };
   const c = seen.encounter.combatants.find((one) => one.id === target.id);
   if (!c || noReactionYet(seen, c) || reactionSpentOf(seen, c) || hpNowIn(view, roster, c) <= 0) return [];
@@ -100,12 +128,20 @@ function costed(view: FightView, roster: Roster, target: Combatant, want: { shie
   // Shield has a word in it, on either side of the table.
   const silenced = !!c.at && silencedAt(seen.encounter, c.at);
   const out: Costed[] = [];
+  const name = combatantName(c, roster);
+  const shielded = (how: string) => () => ({
+    ac: SHIELD_AC,
+    lasts: true,
+    line: `${name} casts Shield (${how}): +${SHIELD_AC} AC until their next turn.`,
+    plain: `${name} casts Shield.`,
+  });
   if (c.kind === 'monster') {
     const uses = want.shield && !silenced && shieldUses(view, c);
     if (uses) {
       out.push({
         id: 'shield',
         label: uses.left === Infinity ? 'Shield' : `Shield, ${uses.left} left`,
+        does: shielded(uses.left === Infinity ? 'at will' : `${uses.left} left`),
         pay: (r) => {
           let enc = spendMonsterReaction(activeEncounter(r), c.id);
           if (uses.key) enc = spendMonsterUse(enc, c.id, uses.key);
@@ -129,18 +165,58 @@ function costed(view: FightView, roster: Roster, target: Combatant, want: { shie
     out.push({
       id: 'shield',
       label: `Shield, ${paidWith(pay)}`,
+      does: shielded(paidWith(pay)),
       pay: (r) => change(r, (play) => {
         const paid = payForCast(ctx, play, shield, pay).play;
         return { ...paid, turn: { ...paid.turn, shield: true } };
       }),
     });
   }
-  const rogue = ctx.slices.find(({ klass }) => klass.id === 'rogue')?.entry.level ?? 0;
-  if (want.dodge && rogue >= 5) {
+  const react = (r: Roster) => change(r, (play) => setTurnSlot(play, 'reaction', true));
+  const levelOf = (id: string) => ctx.slices.find(({ klass }) => klass.id === id)?.entry.level ?? 0;
+  if (want.dodge && levelOf('rogue') >= 5) {
     out.push({
       id: 'uncanny-dodge',
       label: 'Uncanny Dodge',
-      pay: (r) => change(r, (play) => setTurnSlot(play, 'reaction', true)),
+      pay: react,
+      does: () => ({ less: 'half', line: `${name} uses Uncanny Dodge: half damage from this one.`, plain: `${name} uses Uncanny Dodge.` }),
+    });
+  }
+  const old = rulesetOf(seen, c) === '2014';
+  // §211: 5.2's Deflect Energy takes any kind of damage from 13th level.
+  const monk = levelOf('monk');
+  const deflects = old ? want.missile : want.types && (monk >= 13 || want.types.some((type) => SOLID.includes(type)));
+  if (monk >= 3 && deflects) {
+    const id = old ? 'deflect-missiles' : 'deflect-attacks';
+    const label = old ? 'Deflect Missiles' : 'Deflect Attacks';
+    out.push({
+      id,
+      label,
+      pay: react,
+      does: (rng) => {
+        const die = rollDie(10, rng);
+        const less = Math.max(0, die + ctx.mods.dex + monk);
+        return {
+          less,
+          line: `${name} uses ${label}: ${less} less damage (d10 ${die}, Dex ${signed(ctx.mods.dex)}, monk ${monk}).`,
+          plain: `${name} uses ${label}.`,
+        };
+      },
+    });
+  }
+  const bonus = ctx.proficiency;
+  if (ctx.featIds.has('defensive-duelist') && want.parried?.(bonus) &&
+      ctx.attacks.some((a) => (a.proficient || !old) && a.weapon.properties.includes('finesse'))) {
+    out.push({
+      id: 'defensive-duelist',
+      label: 'Defensive Duelist',
+      // §211: 5.2 keeps the bonus up, so it is written down as a Shield is.
+      pay: (r) => (old ? react(r) : change(react(r), (play) => ({ ...play, turn: { ...play.turn, duelist: true } }))),
+      does: () => ({
+        ac: bonus,
+        line: `${name} uses Defensive Duelist: +${bonus} AC against ${old ? 'this one' : 'melee attacks until their next turn'}.`,
+        plain: `${name} uses Defensive Duelist.`,
+      }),
     });
   }
   return out;
@@ -162,16 +238,18 @@ export interface Landed extends Blow {
   melee: boolean;
   /** Whether the target can see who swung. */
   seen: boolean;
-  /** §209: a web, with no damage in it to halve. */
-  harmless?: true;
+  /** §211: a spell attack, and the kinds of damage it would do. None, for a web (§209). */
+  spell: boolean;
+  types: string[];
 }
 
 export interface Answer {
   roster: Roster;
   /** On top of the armour class: for this blow, or for all of them till their turn. */
-  ac: number;
-  lasts: boolean;
-  halves: boolean;
+  ac?: number;
+  lasts?: boolean;
+  /** §211: what comes off the whole blow's damage, before resistances. */
+  less?: number | 'half';
   /** For the log, which the DM reads. */
   line: string;
   /** For the phones, which are not told what a monster has left. */
@@ -189,6 +267,7 @@ export function answerTo(
   target: Combatant,
   blow: Landed,
   { react }: ReactContext,
+  rng: Rng,
 ): Answer | null {
   const name = combatantName(target, roster);
   const turns = (bonus: number) => !blow.crit && blow.total! < blow.ac + bonus;
@@ -196,26 +275,21 @@ export function answerTo(
   if (parry && turns(parry)) {
     return {
       roster: updateEncounter(roster, spendMonsterReaction(activeEncounter(roster), target.id)),
-      ac: parry, lasts: false, halves: false,
+      ac: parry,
       line: `${name} parries: +${parry} AC against this one.`,
       plain: `${name} parries.`,
     };
   }
   if (!react) return null;
-  const choices = costed(view, roster, target, { shield: turns(SHIELD_AC), dodge: blow.seen && !blow.harmless });
+  const choices = costed(view, roster, target, {
+    shield: turns(SHIELD_AC),
+    dodge: blow.seen && !!blow.types.length,
+    parried: blow.melee ? turns : undefined,
+    missile: !blow.melee && !blow.spell && !!blow.types.length,
+    types: blow.types,
+  });
   const took = choose(react, target, { by: blow.by, label: blow.label, total: blow.total }, choices);
-  if (!took) return null;
-  const shield = took.id === 'shield';
-  return {
-    roster: took.pay(roster),
-    ac: shield ? SHIELD_AC : 0,
-    lasts: shield,
-    halves: !shield,
-    line: shield
-      ? `${name} casts Shield (${took.label.replace(/^Shield(, )?/, '') || 'at will'}): +${SHIELD_AC} AC until their next turn.`
-      : `${name} uses Uncanny Dodge: half damage from this one.`,
-    plain: shield ? `${name} casts Shield.` : `${name} uses Uncanny Dodge.`,
-  };
+  return took ? { roster: took.pay(roster), ...took.does(rng) } : null;
 }
 
 /** Shield against Magic Missile, which hits without a roll. */

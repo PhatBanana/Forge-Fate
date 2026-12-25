@@ -43,7 +43,7 @@ import {
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
 import { markOf, settleMarks } from './fightMarks';
-import { answerTo, isShielded, SHIELD_AC } from './fightReact';
+import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
 import type { ReactContext } from './fightReact';
 import { halfOf } from './fightSpells';
 
@@ -350,9 +350,12 @@ export function strikesInto(
 
   for (const [i, strike] of strikes.entries()) {
     const odds = oddsFor({ ...exchange, helped: !!helper && i === 0, favoured: strike.favoured, reckless: reckless && strike.strength });
+    const melee = isMelee(strike) || (!!strike.range?.reach && exchange.adjacent);
+    // §211: a Defensive Duelist's bonus stands against melee attacks only.
+    const duel = melee ? duellingAc(view, updated, target) : 0;
     // Names every circumstance, including the ones that cancelled, and the die
     // that follows is the die it describes.
-    const said = [...rulings, describeOdds(odds)].filter(Boolean);
+    const said = [...rulings, duel ? `Defensive Duelist +${duel}` : '', describeOdds(odds)].filter(Boolean);
     const ruling = said.length ? ` (${said.join(', ')})` : '';
     const d20 = rollD20(
       strike.toHit + highGround + attackerGround.toHit - wornDown,
@@ -363,8 +366,8 @@ export function strikesInto(
     // §165, but `kept` is a face and not a position: under advantage a dropped 1
     // made a miss of a kept 20, and under disadvantage a dropped 20 was a crit.
     const crit = d20.natural === 20;
-    let hit = d20.natural !== 1 && (crit || d20.total >= effectiveAc);
-    let ac = effectiveAc;
+    let ac = effectiveAc + duel;
+    let hit = d20.natural !== 1 && (crit || d20.total >= ac);
     let tell = opts?.tell;
 
     // §204: before the damage is rolled, which is when the rule asks.
@@ -374,15 +377,16 @@ export function strikesInto(
     const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
       (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
     const answer = !hit || down ? null : answerTo(view, updated, target, {
-      ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit, seen,
-      melee: isMelee(strike) || (!!strike.range?.reach && exchange.adjacent),
-      ...(strike.damage.length ? {} : { harmless: true as const }),
-    }, ctx);
+      ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit, seen, melee,
+      // §211: a stat block's own spell attacks say so only in their words.
+      spell: !!strike.spell || /Spell Attack/.test(block?.actions.find((a) => a.name === strike.label)?.desc ?? ''),
+      types: strike.damage.map((part) => part.type.toLowerCase()),
+    }, ctx, rng);
     if (answer) {
       updated = answer.roster;
       enc = activeEncounter(updated);
-      ac += answer.ac;
-      if (answer.lasts) effectiveAc = ac;
+      ac += answer.ac ?? 0;
+      if (answer.lasts) effectiveAc += answer.ac ?? 0;
       hit = crit || d20.total >= ac;
       lines.push(answer.line);
       tell = (line) => {
@@ -426,9 +430,11 @@ export function strikesInto(
       const full = rollDamage({ ...parsed, modifier: parsed.modifier + add }, crit, rng);
       full.total = Math.max(0, full.total);
       let rolled = hit ? full : { ...full, total: Math.floor(full.total / 2) };
-      if (answer?.halves) {
+      if (answer?.less) {
         const whole = rolled.total;
-        rolled = { ...rolled, total: halfOf(before, whole) };
+        // §211: half of the whole blow, or a flat sum off its parts in turn.
+        const total = answer.less === 'half' ? halfOf(before, whole) : Math.max(0, whole - Math.max(0, answer.less - before));
+        rolled = { ...rolled, total };
         before += whole;
       }
       /*
