@@ -777,6 +777,23 @@ describe('Rage', () => {
   });
 });
 
+/** §235: and a Paladin in it. */
+describe('Divine Smite from a seat', () => {
+  it.each(['2014', '2024'] as const)('is offered by slot on a hit in %s, and the ask does it', (ruleset) => {
+    const roster = fight('c1', change('Goblin', { hp: 90, maxHp: 90, at: { x: 5, y: 3 } }));
+    const build: Build = { ...mage(), ruleset, classes: [{ classId: 'paladin', level: 5 }], weapons: { mainHandId: 'longsword', magicBonus: {} } };
+    const armed = { ...roster, entries: roster.entries.map((e) => (e.id === 'c1' ? { ...e, build } : e)) };
+    const t = table(armed);
+    const hit = table(done(t.act('c1', { type: 'attack', attackId: '0', target: t.id('Goblin') })).roster);
+    const bonus = ruleset === '2024' ? { bonus: true as const } : {};
+    const offer = readTurn(JSON.parse(JSON.stringify(hit.turn)))!.deeds.find((d) => d.id === 'divine-2');
+    expect(offer).toMatchObject({ label: 'Divine Smite 3d8', ...bonus });
+    const after = done(hit.act('c1', { type: 'deed', deed: 'divine-2', ...bonus }));
+    expect(after.lines[0]).toMatch(/Divine Smite: \d+ radiant to Goblin/);
+    expect(table(after.roster).turn!.deeds.filter((d) => d.id.startsWith('divine'))).toEqual([]);
+  });
+});
+
 /** §185: a 2024 bladelock in the wizard's place. */
 describe('Eldritch Smite from a seat', () => {
   it('is a free deed once the blade has landed, and the ask does it', () => {

@@ -12406,3 +12406,37 @@ Not done. Reactions are left out of the 2024 limit, so a slot spent on a reactio
 during your own turn is not counted.
 
 Gates: covered with section 235.
+
+## 235. Sneak Attack, Divine Strike and Divine Smite
+
+The simulator on the sheet has counted these since it was written. The board rolled the
+weapon and stopped, so a Rogue's best number was left for the table to add by hand.
+
+**Dice that come once a turn are rolled with the hit.** Sneak Attack asks what the book
+asks: a finesse or ranged weapon, and either advantage or an ally of yours beside the
+target, and no disadvantage. A Swashbuckler can also duel for it. It works again on
+somebody else's turn, so an opportunity attack can carry it. A Cleric's Divine Strike goes
+on their own turn only. Both double on a critical hit, and the log says what they added:
+"17 piercing (Sneak Attack 2d6)".
+
+**A Paladin's later hits glow without being asked.** Improved Divine Smite and Radiant
+Strikes add 1d8 to each melee hit from 11th level.
+
+**Divine Smite is offered after the hit.** That is when the book lets you choose. "You hit"
+now shows a button for each slot that could pay, with the dice and the cost on it. The DM
+gets the same buttons. 2024 makes it a spell, so there it costs a bonus action, counts as
+the turn's one slot, cannot be cast while silenced, and has a free use each day.
+
+**A 2024 player's slot is now counted across the wire.** Section 234 kept the turn's one
+slot on the sheet, and a seat never sent it. The DM's copy would have let them cast twice.
+
+Not done. The app's own classes have dice that need a call, a mark or a psi die spent, and
+the board tracks none of those. 2024's Blessed Strikes and Colossus Slayer are options the
+app does not know the choice of. Cunning Strike is not offered. Players are not told
+beforehand which target gives Sneak Attack. A volley with several hits offers one smite.
+There are no unarmed strikes on the board. No second reviewer has looked at this section
+or at 234.
+
+Gates: `tsc -b` and `oxlint` clean, 4,342 tests, build inside its limit with 23.9 kB of
+first paint to spare, and `scratchpad/run235.mjs` on a phone in 2024 and a desktop in 2014
+with no console errors.

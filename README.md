@@ -303,6 +303,10 @@ the mid-field rock, and the same rock still hides whoever crouches behind it.
 with an enemy beside the shooter who can see them and act. The feats that lift those
 rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
 
+**Dice that come with a hit.** Sneak Attack and a Cleric's Divine Strike are rolled with
+the first hit that earns them each turn. After a Paladin hits, "You hit" offers Divine
+Smite from each slot that could pay for it.
+
 **Areas of effect.** Place a sphere, cube, cone or line on the map — a wall of
 fire, a cloudkill — with a label and a duration in rounds. It stays where it
 was cast while everyone moves, burns a round down each time the top of the

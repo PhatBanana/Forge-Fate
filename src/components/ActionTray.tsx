@@ -132,7 +132,7 @@ export function CommandMenu({
    */
   onStandUp?: { feet: number; act: () => void };
   /** §185: what a hit just made lets them add, which takes no action. */
-  onHit?: { label: string; act: () => void }[];
+  onHit?: { label: string; cost?: string; act: () => void }[];
   onMoveMark?: { label: string; act: () => void };
   /** Offered only while they are holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
@@ -518,15 +518,15 @@ export function CommandMenu({
       {!!onHit?.length && (
         <div className="cmd-hit" role="group" aria-label="You hit">
           <b>You hit. Add to it?</b>
-          {onHit.map(({ label, act }) => (
+          {onHit.map(({ label, cost, act }) => (
             <button
-              key={label}
+              key={`${label} ${cost ?? ''}`}
               type="button"
               className="hud-act"
-              title="Added to the hit just made. It takes no action."
+              title={`Added to the hit just made. It ${cost ?? 'takes no action'}.`}
               onClick={() => { act(); done(); }}
             >
-              {label}
+              {label}{cost && <small>{cost}</small>}
             </button>
           ))}
         </div>

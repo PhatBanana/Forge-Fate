@@ -106,6 +106,10 @@ export interface TurnState {
    */
   pactHit?: { on: string; id: string; crit?: true };
   smote?: string;
+  /** §235: the last hit a Paladin may smite on, gone once it has been used. */
+  smiteHit?: { on: string; id: string; crit?: true };
+  /** §235: Sneak Attack and Divine Strike, by name, and the turn each was used on. */
+  onceUsed?: Record<string, string>;
   drained?: string;
   fed?: string;
 }

@@ -11127,6 +11127,11 @@ body:has(.hud-aim-row) .btl-tail {
   font-size: 13px;
 }
 
+.cmd-hit small {
+  margin-left: 8px;
+  color: var(--text-dim);
+}
+
 .seat-turn-hit {
   align-items: center;
 }

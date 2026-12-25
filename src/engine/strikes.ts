@@ -33,6 +33,18 @@ export interface StrikeRange {
   ranged?: { normal: number; long: number };
 }
 
+/** §235: Sneak Attack and Divine Strike. */
+export interface OnceATurn {
+  name: string;
+  dice: string;
+  /** Best first against this target. None is the weapon's own. */
+  types?: string[];
+  /** Wants advantage, or a friend beside them. `duel` also takes being alone with them. */
+  sneak?: 'ally' | 'duel';
+  /** On their own turns only. */
+  own?: true;
+}
+
 export interface Strike {
   label: string;
   toHit: number;
@@ -56,6 +68,10 @@ export interface Strike {
   farOk?: true;
   closeOk?: true;
   pastCover?: true;
+  /** §235: what one hit a turn with this adds, where the hit allows it. */
+  onceATurn?: OnceATurn[];
+  /** §235: a Paladin may smite with it once it has landed. */
+  smites?: true;
   /** §185: made with a Warlock's pact weapon. */
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */

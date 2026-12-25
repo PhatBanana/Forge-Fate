@@ -312,7 +312,7 @@ function riderAverage(rider: { dice?: string; flat?: number }): number {
 }
 
 /** Sneak Attack is 1d6 per two Rogue levels, rounded up, once per turn. */
-function sneakAttackDice(slices: ClassSlice[]): number {
+export function sneakAttackDice(slices: ClassSlice[]): number {
   const rogue = slices.filter((s) => s.klass.id === 'rogue').reduce((n, s) => n + s.entry.level, 0);
   return rogue > 0 ? Math.ceil(rogue / 2) : 0;
 }

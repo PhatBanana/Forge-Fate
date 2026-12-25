@@ -1,3 +1,5 @@
+import { SMITE_COST } from '../smiteCost';
+import type { SmiteDeed } from '../smiteCost';
 import { useEffect, useRef } from 'react';
 import { SeatSpells } from './SeatSpells';
 import type { SeatTurnHand } from './useSeatTurn';
@@ -6,7 +8,7 @@ import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told }
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
 /** §186: added to a hit already made, so offered ahead of the next thing. */
-const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain']);
+const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
 
 /** What the free ones cost, when it is not feet. */
 const costs: Partial<Record<DeedOption['id'], string>> = {
@@ -14,6 +16,7 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   smite: 'takes a pact slot',
   'smite-prone': 'takes a pact slot',
   drain: 'takes a Hit Die',
+  ...SMITE_COST,
 };
 
 /**
@@ -111,7 +114,7 @@ export function SeatTurn({
                   ? `on ${called(inside)}.`
                   : 'on nobody you can see.'
             : deed && !deed.targets
-            ? costs[deed.id] ? `${costs[deed.id]}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
+            ? costs[deed.id] ? `${costs[deed.id]}${deed.bonus ? ' and your bonus action' : ''}.` : deed.free ? 'takes movement only.' : `takes your ${deed.bonus ? 'bonus action' : 'action'}.`
             : each
             ? `aim all ${limit}. ${picks.length} aimed.`
             : limit > 1

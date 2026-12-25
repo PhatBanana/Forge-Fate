@@ -26,6 +26,9 @@ import { combatantName } from './hitPoints';
 import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
 import { doPact, pactOffers } from './pactHit';
+import { divineSmite, smiteOffers } from './divineSmite';
+import { isSmite, SMITE_COST } from './smiteCost';
+import type { SmiteDeed } from './smiteCost';
 import { canDeclareReckless, canStartFrenzy, declareReckless, keepRage, rageOf, startRage } from './rage';
 
 /**
@@ -60,6 +63,7 @@ const LABELS: Record<Deed, string> = {
   smite: 'Eldritch Smite',
   'smite-prone': 'Eldritch Smite, knocked prone',
   drain: 'Lifedrinker',
+  ...(Object.fromEntries(Object.keys(SMITE_COST).map((id) => [id, 'Divine Smite'])) as Record<SmiteDeed, string>),
   'move-mark': 'Move the mark',
   tear: 'Break free',
   cut: 'Cut a web',
@@ -112,6 +116,7 @@ export function deedsFor(
   };
 
   for (const offer of pactOffers(view, me)) deeds.push({ ...offer, free: true });
+  for (const { id, label, bonus } of smiteOffers(view, me)) deeds.push({ id, label, ...(bonus ? { bonus } : { free: true }) });
   if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
   }
@@ -202,6 +207,11 @@ export function doDeed(
         by(setTurnSlot(play, slot, true)),
       ),
     );
+
+  if (isSmite(id)) {
+    const out = divineSmite(view, me, id, rng);
+    return out ? { roster: out.roster, lines: [out.line] } : { why: 'You cannot do that now.' };
+  }
 
   switch (id) {
     case 'move-mark': {

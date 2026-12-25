@@ -356,6 +356,9 @@ function blowsInto(
     attacker?.kind === 'character' &&
     updated.entries.find((e) => e.id === attacker.rosterId)?.play.turn.drained !== nowUp;
   let drained = false;
+  // §235: Sneak Attack and Divine Strike, by name, and a hit a Paladin may smite on.
+  const onceUsed = { ...attackerPlay?.turn.onceUsed };
+  let smiteHit: { on: string; id: string; crit?: true } | undefined;
   let pactHit = false;
   let pactCrit = false;
   const mark = attacker && markOf(updated, attacker);
@@ -462,6 +465,23 @@ function blowsInto(
       if (same) same.dice += '+1d6';
       else damage.push({ dice: '1d6', type: markedPart });
     }
+    /*
+      §235: before the dice, so that a crit doubles these and a resistance
+      halves them with the rest of their type.
+    */
+    const added = new Map<number, string[]>();
+    for (const once of hit ? strike.onceATurn ?? [] : []) {
+      if (isRunning(enc) && (onceUsed[once.name] === nowUp || (once.own && !ownTurn))) continue;
+      if (once.sneak && !sneaks(view, updated, attacker, target, odds.mode, once.sneak)) continue;
+      onceUsed[once.name] = nowUp;
+      const worth = (type: string) => applyDefences(100, { type, magical: true }, defencesOf(view, target)).dealt;
+      const type = once.types?.reduce((best, one) => (worth(one) > worth(best) ? one : best)) ?? strike.damage[0]?.type;
+      if (!type) continue;
+      let at = damage.findIndex((part) => part.type === type);
+      if (at < 0) at = damage.push({ dice: once.dice, type }) - 1;
+      else damage[at].dice += `+${once.dice}`;
+      added.set(at, [...(added.get(at) ?? []), `${once.name} ${once.dice}`]);
+    }
     for (const [index, part] of damage.entries()) {
       const rider = index === 0 && firstStrengthHit ? frenzy : 0;
       const parsed = parseNotation(rider ? `${part.dice}+${rider}d6` : part.dice);
@@ -500,9 +520,12 @@ function blowsInto(
           ? `${rolled.total} ${part.type}`
           : `${rolled.total} → ${through.dealt} ${part.type}`,
       );
-      if (rider) parts[parts.length - 1] += ` (Frenzy ${rider}d6)`;
+      const extras = [...(rider ? [`Frenzy ${rider}d6`] : []), ...(added.get(index) ?? [])];
+      if (extras.length) parts[parts.length - 1] += ` (${extras.join(', ')})`;
+      if (added.has(index) && through.dealt > 0) felt[felt.length - 1] += ` (${added.get(index)!.join(', ')})`;
       for (const note of through.notes) rulingNotes.add(note);
     }
+    if (hit && strike.smites && melee) smiteHit = { on: nowUp, id: target.id, ...(crit ? { crit: true as const } : {}) };
     if (hit && strike.pact) {
       pactHit = true;
       pactCrit ||= crit;
@@ -637,6 +660,14 @@ function blowsInto(
     if (entry) next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, ...turn } });
   }
 
+  if (attacker?.kind === 'character' && (smiteHit || Object.keys(onceUsed).length)) {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    if (entry) {
+      const turn = { ...entry.play.turn, onceUsed, ...(smiteHit ? { smiteHit } : {}) };
+      next = updatePlay(next, entry.id, { ...entry.play, turn });
+    }
+  }
+
   // A token-click attack is taking the Attack action: the pip rides the
   // same write as the dice - two onChange calls would erase each other.
   if (opts?.spendAction && attacker?.kind === 'character') {
@@ -656,6 +687,31 @@ function blowsInto(
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   // Last: a rider can cost somebody the concentration that held a mark.
   return settleMarks(view, next);
+}
+
+/**
+ * §235: whether this hit is a sneaky one. Advantage does it, and so does a
+ * friend of the attacker's within 5 feet of the target who could act, unless the
+ * roll was at disadvantage. A Swashbuckler may also be alone with them.
+ */
+function sneaks(
+  view: FightView,
+  roster: Roster,
+  attacker: Combatant | undefined,
+  target: Combatant,
+  mode: ReturnType<typeof oddsFor>['mode'],
+  how: 'ally' | 'duel',
+): boolean {
+  if (mode === 'advantage') return true;
+  if (mode === 'disadvantage' || !attacker) return false;
+  const { at } = target;
+  if (!at) return false;
+  const near = (from: Square) =>
+    activeEncounter(roster).combatants.filter(
+      (c) => c.id !== attacker.id && c.id !== target.id && c.at && distanceBetween(c.at, from) <= 5 && hpNowIn(view, roster, c) > 0,
+    );
+  if (near(at).some((c) => c.kind === attacker.kind && !cannotAct(conditionsOf(view, c)))) return true;
+  return how === 'duel' && !!attacker.at && distanceBetween(attacker.at, at) <= 5 && !near(attacker.at).length;
 }
 
 /** Everything they can swing, either side of the table, for the

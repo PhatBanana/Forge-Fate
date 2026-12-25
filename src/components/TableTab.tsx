@@ -247,6 +247,7 @@ import type { Strike } from './MonsterTray';
 import { routineOptions, routineReach } from '../engine/strikes';
 import { strikeFor } from '../rage';
 import { doPact, pactOffers } from '../pactHit';
+import { divineSmite, smiteOffers } from '../divineSmite';
 import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
@@ -7267,13 +7268,23 @@ export function TableTab({
       /* Letting go is free, so it needs no turn - a DM should be able to
          release a hold whenever the fiction says the hand opened. */
       onReleaseGrapple={heldBy(selected) ? () => releaseGrapple(selected) : undefined}
-      onHit={pactOffers(fight, selected).map(({ id, label }) => ({
-        label,
-        act: () => {
-          const out = selected.kind === 'character' && doPact(fight, selected, id, defaultRng);
-          if (out) onChange(out.roster);
-        },
-      }))}
+      onHit={[
+        ...pactOffers(fight, selected).map(({ id, label }) => ({
+          label,
+          act: () => {
+            const out = selected.kind === 'character' && doPact(fight, selected, id, defaultRng);
+            if (out) onChange(out.roster);
+          },
+        })),
+        ...smiteOffers(fight, selected).map(({ id, label, cost }) => ({
+          label,
+          cost,
+          act: () => {
+            const out = selected.kind === 'character' && divineSmite(fight, selected, id, defaultRng);
+            if (out) onChange(out.roster);
+          },
+        })),
+      ]}
       /* §65. Only when they are down, only when the feet are there, and only
          on their own turn - the budget it spends belongs to that turn. */
       onStandUp={

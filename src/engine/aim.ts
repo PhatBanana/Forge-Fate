@@ -1,6 +1,7 @@
 import type { BuildContext } from './character';
 import type { Attack } from './attacks';
-import type { Strike } from './strikes';
+import { sneakAttackDice } from './dpr';
+import type { OnceATurn, Strike } from './strikes';
 
 /**
  * §233: what shooting is like, and which of its troubles a build is spared.
@@ -13,7 +14,30 @@ import type { Strike } from './strikes';
 const feats = (ctx: BuildContext) => (id: string) => ctx.featIds.has(id);
 const has = (ctx: BuildContext, name: string) => ctx.features.some((f) => f.name === name);
 
-type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover'>;
+type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites'>;
+
+const ENERGIES = /\b(acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/g;
+
+/** §235: the extra dice one hit a turn has, with this weapon. */
+function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
+  const out: OnceATurn[] = [];
+  const sneak = sneakAttackDice(ctx.slices);
+  if (sneak && (!weapon.melee || weapon.properties.includes('finesse'))) {
+    out.push({ name: 'Sneak Attack', dice: `${sneak}d6`, sneak: has(ctx, 'Rakish Audacity') ? 'duel' : 'ally' });
+  }
+  const divine = ctx.features.find((f) => f.name === 'Divine Strike');
+  if (divine) {
+    const cleric = ctx.slices.find((s) => s.klass.id === 'cleric')?.entry.level ?? 0;
+    // War's is the weapon's own type, and its line names none.
+    const types = divine.summary.match(ENERGIES);
+    out.push({ name: 'Divine Strike', dice: cleric >= 14 ? '2d8' : '1d8', own: true, ...(types ? { types: [...types] } : {}) });
+  }
+  return out;
+}
+
+/** §235: a Paladin of 11th's d8 on every melee hit. */
+export const radiantHits = (ctx: BuildContext, line: Attack): boolean =>
+  line.weapon.melee && (has(ctx, 'Improved Divine Smite') || has(ctx, 'Radiant Strikes'));
 
 /** What this character does with this weapon that somebody else would not. */
 export function weaponAim(ctx: BuildContext, line: Attack): Aim {
@@ -25,7 +49,11 @@ export function weaponAim(ctx: BuildContext, line: Attack): Aim {
     feat('gunner') || (is2024 ? sharp : false) ||
     (feat('crossbow-expert') && (!is2024 || line.weapon.id.includes('crossbow')));
   const critOn = has(ctx, 'Superior Critical') ? 18 : has(ctx, 'Improved Critical') ? 19 : undefined;
+  const once = onceATurn(ctx, line);
+  const smites = line.weapon.melee && (has(ctx, 'Divine Smite') || has(ctx, "Paladin's Smite"));
   return {
+    ...(once.length ? { onceATurn: once } : {}),
+    ...(smites ? { smites: true as const } : {}),
     ...(critOn ? { critOn } : {}),
     ...(sharp ? { farOk: true as const, pastCover: true as const } : {}),
     ...(close ? { closeOk: true as const } : {}),
