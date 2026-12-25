@@ -1,7 +1,7 @@
 import { land2024Of, landDruidLevel } from '../data/landSpells';
 import type { Land2024 } from '../data/landSpells';
 import { RestLandSelect } from './RestLandSelect';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Monster, MonsterAbility } from '../data/monsters';
 import type { Ruleset } from '../types';
@@ -126,7 +126,6 @@ import type { TableTalkHandle } from './useTableTalk';
 import { ForecastPanel } from './ForecastPanel';
 import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
-import { TablePanel } from './TablePanel';
 import { isKnownTo, knownFor, playersView, seenFor, stepsFor, whoSteps } from '../playersView';
 import { mapsWith, packSquares } from '../squares';
 import { onStorey } from '../mapStorey';
@@ -306,6 +305,9 @@ import { canRedo, canUndo, emptyHistory, recordStep, redo, undo } from '../undo'
 import type { Say } from '../toast';
 import type { History } from '../undo';
 import { CharacterSheet } from './CharacterSheet';
+
+/** §238: fetched when its drawer opens. The code that draws a QR came with every fight. */
+const TablePanel = lazy(async () => ({ default: (await import('./TablePanel')).TablePanel }));
 
 /**
  * The DM's screen: who is in the fight, whose turn it is, and what is left of
@@ -7190,7 +7192,7 @@ export function TableTab({
   /* §108: the room, the chairs and the invitations live in TablePanel;
      it renders only where there is a hand to open or close a table. */
   const tablePanel = onRelayChange ? (
-    <TablePanel
+    <Suspense fallback={null}><TablePanel
       relay={relay ?? null}
       onRelayChange={onRelayChange}
       keep={keep}
@@ -7202,7 +7204,7 @@ export function TableTab({
         setPlayersMove(on);
         write(PLAYERS_MOVE_KEY, on ? '1' : '0');
       }}
-    />
+    /></Suspense>
   ) : null;
 
   const moveMark = selected && movingMark(fight, roster, selected);
