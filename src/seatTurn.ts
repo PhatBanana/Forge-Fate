@@ -24,6 +24,8 @@ export interface AttackOption {
   thrown?: string[];
   /** §233: a shot or a throw, with an enemy beside them. */
   crowded?: true;
+  /** §242: what Sneak Attack dice may be given up for, and how many at once. */
+  cunning?: { trades: { id: string; name: string; cost: number }[]; most: number; dice: number };
 }
 
 /** One slot a spell may be cast with. */
@@ -141,7 +143,7 @@ export interface SeatTurn {
 }
 
 export type Act =
-  | { type: 'attack'; attackId: string; target: string }
+  | { type: 'attack'; attackId: string; target: string; cunning?: string[] }
   | { type: 'cast'; spellId: string; slot: number | 'pact'; targets: string[]; choice?: string }
   /** §176: `at` is where it goes and `toward` which way it points, each left
       out where the shape has no such choice. */
@@ -188,7 +190,7 @@ function isAct(v: unknown): v is Act {
   if (!isObject(v)) return false;
   switch (v.type) {
     case 'attack':
-      return isId(v.attackId) && isId(v.target);
+      return isId(v.attackId) && isId(v.target) && orNone(v.cunning, isIds);
     case 'cast':
       return isId(v.spellId) && isSlot(v.slot) && isIds(v.targets) && v.targets.length > 0 && orNone(v.choice, isId);
     case 'place':
@@ -209,8 +211,13 @@ function isAct(v: unknown): v is Act {
 export const isActAsk = (v: unknown): v is ActAsk =>
   isObject(v) && isId(v.rosterId) && isId(v.id) && isId(v.turn) && isAct(v.act);
 
+const isCount = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
+const isCunning = (v: unknown) =>
+  isObject(v) && isCount(v.most) && isCount(v.dice) && Array.isArray(v.trades) && v.trades.length > 0 && v.trades.length <= 20 &&
+  v.trades.every((t) => isObject(t) && isId(t.id) && isText(t.name) && isCount(t.cost));
+
 const isAttack = (v: unknown): v is AttackOption =>
-  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets) && orNone(v.far, isIds) && orNone(v.thrown, isIds) && orNone(v.crowded, (c) => c === true);
+  isObject(v) && isId(v.id) && isText(v.label) && isIds(v.targets) && orNone(v.far, isIds) && orNone(v.thrown, isIds) && orNone(v.crowded, (c) => c === true) && orNone(v.cunning, isCunning);
 
 const isWay = (v: unknown): v is CastWay =>
   isObject(v) &&

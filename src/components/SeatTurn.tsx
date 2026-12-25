@@ -152,6 +152,27 @@ export function SeatTurn({
             ))}
           </select>
         )}
+        {attack?.cunning && (
+          <p className="seat-turn-ask">
+            Give up Sneak Attack dice, {attack.cunning.most > 1 ? `up to ${attack.cunning.most} of these` : 'one of these'}
+          </p>
+        )}
+        {attack?.cunning && (
+          <div className="seat-turn-list" role="group" aria-label="Cunning Strike">
+            {attack.cunning.trades.map(({ id, name, cost }) => (
+              <button
+                key={id}
+                className={`btn${hand.cunning.includes(id) ? ' is-on' : ''}`}
+                aria-pressed={hand.cunning.includes(id)}
+                disabled={busy}
+                onClick={() => hand.trade(id)}
+              >
+                {name}{' '}
+                <small>{cost}d6</small>
+              </button>
+            ))}
+          </div>
+        )}
         {/* The row scrolls on a phone, so what it is about sits above it. */}
         {spell?.choices && <p className="seat-turn-ask">{spell.id === 'hex' ? 'Disadvantage on checks of' : 'It leaves them'}</p>}
         {spell?.choices && (

@@ -110,6 +110,8 @@ export interface TurnState {
   smiteHit?: { on: string; id: string; crit?: true };
   /** §235: Sneak Attack and Divine Strike, by name, and the turn each was used on. */
   onceUsed?: Record<string, string>;
+  /** §242: feet a Withdraw has given them that nobody may swing at. Theirs until the next swing. */
+  withdraw?: number;
   /** §236: the last hit with a weapon whose mastery asks for a choice, gone once
       it has been made, and the turn Cleave's and Nick's one swing was used on. */
   masteryHit?: { on: string; id: string; how: 'push' | 'topple' | 'cleave'; dc: number; weapon: string };
@@ -335,14 +337,16 @@ export function movementBudget(play: PlayState, speed: number): number {
 }
 
 export function movementLeft(play: PlayState, speed: number): number {
-  return Math.max(0, movementBudget(play, speed) - play.turn.moved);
+  return Math.max(0, movementBudget(play, speed) - play.turn.moved) + (speed > 0 ? play.turn.withdraw ?? 0 : 0);
 }
 
 /** Move, clamped at nought and at what is left. Negative takes it back. */
 export function moveBy(play: PlayState, feet: number, speed: number): PlayState {
-  const moved = clamp(play.turn.moved + feet, 0, movementBudget(play, speed));
-  if (moved === play.turn.moved) return play;
-  return { ...play, turn: { ...play.turn, moved } };
+  // §242: a Withdraw's feet go first, being no part of their movement.
+  const slip = clamp(feet, 0, play.turn.withdraw ?? 0);
+  const moved = clamp(play.turn.moved + feet - slip, 0, movementBudget(play, speed));
+  if (moved === play.turn.moved && !slip) return play;
+  return { ...play, turn: { ...play.turn, moved, ...(slip ? { withdraw: play.turn.withdraw! - slip || undefined } : {}) } };
 }
 
 /**

@@ -460,6 +460,18 @@ describe('the ground the caller priced', () => {
   swings on the way past is not fleeing - and that being cornered turns it
   back, which is what stops morale from turning every fight into a chase.
 */
+describe('§242: a dazed one', () => {
+  it('walks up and does not swing, and swings where it stands', () => {
+    const me = goblin({ x: 5, y: 5 });
+    const near = planTurn({ ...setup(me, [hero('a', 'Thorin', { x: 8, y: 5 })], [[scimitar]], { base: 30, dash: 30 }), oneThing: true });
+    expect(near.move).toBeDefined();
+    expect(near.strikes).toEqual([]);
+    const beside = planTurn({ ...setup(me, [hero('a', 'Thorin', { x: 6, y: 5 })], [[scimitar]], { base: 30, dash: 30 }), oneThing: true });
+    expect(beside.move).toBeUndefined();
+    expect(beside.strikes).toEqual([scimitar]);
+  });
+});
+
 describe('a broken monster', () => {
   const cornered = { base: 30, dash: 60 };
 

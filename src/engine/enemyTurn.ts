@@ -162,6 +162,8 @@ export interface TurnInput {
   castFrom?: (spots: Spot[]) => CastPlan | null;
   /** §209: somebody it could web from one of these squares, for when there is nobody to hurt. */
   webFrom?: (spots: Spot[]) => CastPlan | null;
+  /** §242: dazed. It steps or it acts, so whatever it does it does from here. */
+  oneThing?: boolean;
   /** §208: the web or vines it could spend its action tearing out of. */
   snare?: string;
 }
@@ -314,6 +316,8 @@ export function planTurn(input: TurnInput): TurnPlan {
     return elbow.get(key)!;
   };
 
+  // §242: how far it can walk and still act.
+  const near = input.oneThing ? 0 : budget.base;
   let best: { score: Score; plan: TurnPlan } | null = null;
 
   for (const routine of options) {
@@ -324,7 +328,7 @@ export function planTurn(input: TurnInput): TurnPlan {
       const free = expectedDamage(routine, foe.ac);
       for (const spot of spots) {
         // Rule 2: an attack has to be affordable without the Dash.
-        if (spot.cost > budget.base) continue;
+        if (spot.cost > near) continue;
         const gap = feetBetween(spot.at, foe.at!);
         if (gap > reach) continue;
         const expected = shoots && atElbow(spot.at)
@@ -368,7 +372,7 @@ export function planTurn(input: TurnInput): TurnPlan {
     Neither is counted past what is left to take, so a goblin on its last hit
     point is not worth a Cone of Cold.
   */
-  const cast = input.castFrom?.(spots.filter((s) => s.cost <= budget.base));
+  const cast = input.castFrom?.(spots.filter((s) => s.cost <= near));
   if (cast) {
     const hp = foes.find((f) => f.id === best?.plan.targetId)?.hp ?? 0;
     const [lethal, expected] = best?.score ?? [0, 0];
@@ -396,7 +400,7 @@ export function planTurn(input: TurnInput): TurnPlan {
 
   // §209: hold somebody still for the next turn. It is no substitute for a
   // bite, so it waits until there is nobody to bite.
-  const web = input.webFrom?.(spots.filter((s) => s.cost <= budget.base));
+  const web = input.webFrom?.(spots.filter((s) => s.cost <= near));
   if (web) {
     const on = actors.find((f) => f.id === web.targetIds[0])?.name ?? web.targetIds[0];
     return {

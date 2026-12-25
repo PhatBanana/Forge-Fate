@@ -2,6 +2,7 @@ import type { Monster, MonsterAbility } from '../data/monsters';
 import type { MasteryProperty } from '../data/weapons';
 import { signed } from '../format';
 import type { Attack } from './attacks';
+import type { Trade } from './cunning';
 import type { Rider } from './spellEffects';
 
 /**
@@ -44,6 +45,10 @@ export interface OnceATurn {
   sneak?: 'ally' | 'duel';
   /** On their own turns only. */
   own?: true;
+  /** §242: what its dice may be given up for, how many at once, and what was picked. */
+  trades?: Trade[];
+  most?: number;
+  picked?: string[];
 }
 
 export interface Mastery {

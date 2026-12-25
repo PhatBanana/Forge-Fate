@@ -305,7 +305,8 @@ rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
 
 **Dice that come with a hit.** Sneak Attack and a Cleric's Divine Strike are rolled with
 the first hit that earns them each turn. After a Paladin hits, "You hit" offers Divine
-Smite from each slot that could pay for it.
+Smite from each slot that could pay for it. A 2024 Rogue can give up Sneak Attack dice
+before the swing to trip, poison, daze, blind or knock out, or to slip away.
 
 **Weapon masteries.** A 2024 character's mastered weapons do what they say. Graze, Sap,
 Slow and Vex happen with the swing. Push, Topple and Cleave are offered under "You hit",

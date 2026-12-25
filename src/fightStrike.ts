@@ -4,6 +4,7 @@ import { damageMonster, setDormant, setHidden, setMonsterStance, spendMonsterRea
 import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
+import { speedOf } from './fightMovement';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { rollConcentration } from './fightSaves';
 import { relentless, shakeMonster } from './fightDamage';
@@ -373,6 +374,7 @@ function blowsInto(
   let drained = false;
   // §235: Sneak Attack and Divine Strike, by name, and a hit a Paladin may smite on.
   const onceUsed = { ...attackerPlay?.turn.onceUsed };
+  let slips = false;
   let smiteHit: { on: string; id: string; crit?: true } | undefined;
   let pactHit = false;
   let pactCrit = false;
@@ -506,13 +508,20 @@ function blowsInto(
       if (isRunning(enc) && (onceUsed[once.name] === nowUp || (once.own && !ownTurn))) continue;
       if (once.sneak && !sneaks(view, updated, attacker, target, odds.mode, once.sneak)) continue;
       onceUsed[once.name] = nowUp;
+      // §242: given up before they are rolled, and what for lands with the other riders.
+      const traded = (once.trades ?? []).filter((t) => once.picked?.includes(t.id));
+      const dice = traded.length ? `${parseInt(once.dice, 10) - traded.reduce((n, t) => n + t.cost, 0)}d6` : once.dice;
+      for (const { name, inflicts, withdraw } of traded) {
+        if (withdraw) slips = true;
+        else riders.push({ strike: { label: name, toHit: strike.toHit, damage: [], inflicts }, took: {} });
+      }
       const worth = (type: string) => applyDefences(100, { type, magical: true }, defencesOf(view, target)).dealt;
       const type = once.types?.reduce((best, one) => (worth(one) > worth(best) ? one : best)) ?? strike.damage[0]?.type;
       if (!type) continue;
       let at = damage.findIndex((part) => part.type === type);
-      if (at < 0) at = damage.push({ dice: once.dice, type }) - 1;
-      else damage[at].dice += `+${once.dice}`;
-      added.set(at, [...(added.get(at) ?? []), `${once.name} ${once.dice}`]);
+      if (at < 0) at = damage.push({ dice, type }) - 1;
+      else if (!dice.startsWith('0')) damage[at].dice += `+${dice}`;
+      added.set(at, [...(added.get(at) ?? []), [`${once.name} ${dice}`, ...traded.map((t) => t.name)].join(' + ')]);
     }
     for (const [index, part] of damage.entries()) {
       const rider = index === 0 && firstStrengthHit ? frenzy : 0;
@@ -699,6 +708,17 @@ function blowsInto(
     if (entry) {
       const turn = { ...entry.play.turn, onceUsed, ...(smiteHit ? { smiteHit } : {}) };
       next = updatePlay(next, entry.id, { ...entry.play, turn });
+    }
+  }
+  // §242: at once, so the feet a Withdraw gave are gone by the next swing.
+  if (attacker?.kind === 'character' && strikes.length && (slips || attackerPlay?.turn.withdraw)) {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    const withdraw = slips && ownTurn ? Math.floor(speedOf(view, attacker) / 10) * 5 : 0;
+    if (entry) next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, withdraw: withdraw || undefined } });
+    if (withdraw) {
+      const line = `${who.name} may move ${withdraw} feet now, and nobody gets a swing at them for it.`;
+      opts?.tell?.(line);
+      next = updateEncounter(next, appendLog(activeEncounter(next), line));
     }
   }
 

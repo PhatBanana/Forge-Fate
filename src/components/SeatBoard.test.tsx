@@ -383,6 +383,25 @@ describe('acting from the seat', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
+  it('§242: asks what Sneak Attack dice are given up for, and forgets it at the next attack', () => {
+    const cunning = { trades: [{ id: 'trip', name: 'Trip', cost: 1 }, { id: 'withdraw', name: 'Withdraw', cost: 1 }], most: 1, dice: 3 };
+    const { onAct } = mount({ board: acting({ turn: turn({ attacks: [
+      { id: '0', label: 'Rapier', targets: ['orc'], cunning }, { id: '1', label: 'Dagger', targets: ['orc'], cunning },
+    ] }) }) });
+    const lit = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+    press(/Rapier/);
+    press(/^Trip/);
+    press(/^Withdraw/);
+    expect([lit(/^Trip/), lit(/^Withdraw/)]).toEqual(['false', 'true']);
+    press(/Never mind/);
+    press(/Dagger/);
+    expect(lit(/^Withdraw/)).toBe('false');
+    press(/^Trip/);
+    press(/^Orc/);
+    press(/^Attack with Dagger/);
+    expect(onAct.mock.calls[0][0].act).toEqual({ type: 'attack', attackId: '1', target: 'orc', cunning: ['trip'] });
+  });
+
   it('§233: says what makes a shot a bad one before it is taken', () => {
     mount({ board: acting({ turn: turn({ attacks: [{ id: '0', label: 'Shortbow', targets: ['orc', 'elf'], far: ['elf'], crowded: true }] }) }) });
     expect(screen.getByRole('button', { name: /Shortbow/ }).textContent).toContain('enemy beside you');

@@ -26,7 +26,7 @@ const start = (foes: { id: string; at: Square }[], first: 'us' | 'them', change:
   return change(updateEncounter(rosterOf(fighter(), wizard()), nextTurn(enc).encounter));
 };
 
-function table(initial: Roster) {
+function table(initial: Roster, ruleset: '2014' | '2024' = '2014') {
   let roster = initial;
   let steps: StepAsk[] = [];
   let redraw = () => {};
@@ -35,7 +35,7 @@ function table(initial: Roster) {
       roster={roster}
       onChange={(next) => { roster = next; redraw(); }}
       bestiary={[]}
-      ruleset="2014"
+      ruleset={ruleset}
       seats={claimSeat([], 'c0')}
       onPlayersView={() => {}}
       steps={steps}
@@ -131,6 +131,57 @@ describe('§202: a walk that is stopped', () => {
     expect(t.log()).toMatch(/Wolf[^\n]*Web[^\n]*restrained/);
     expect(t.log()).not.toMatch(/Bite/);
     expect(t.foe()).not.toHaveProperty('actionSpent', true);
+  });
+});
+
+describe('§242: Withdraw', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const slipping = (feet: number) => (r: Roster) =>
+    updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, withdraw: feet } });
+
+  it('is chosen on the DM\'s screen while aiming, and costs a die', async () => {
+    const t = table(start([{ id: 'ogre', at: { x: 3, y: 2 } }], 'us', (r) => {
+      const enc = activeEncounter(r);
+      const friend = enc.combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.id;
+      const [me, ...rest] = r.entries;
+      const build = { ...me.build, ruleset: '2024' as const, classes: [{ classId: 'rogue' as const, level: 5 }],
+        weapons: { mainHandId: 'rapier', magicBonus: {} }, defenses: { ...me.build.defenses, armorId: 'none', shield: false } };
+      return updateEncounter({ ...r, entries: [{ ...me, build }, ...rest] }, placeCombatant(enc, friend, { x: 4, y: 2 }));
+    }), '2024');
+    await ready();
+    const click = (name: RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
+    click(/^Attack/);
+    click(/^vs…/);
+    const trade = () => screen.getByRole('button', { name: /^Withdraw/ });
+    click(/^Trip −/);
+    fireEvent.click(trade());
+    expect(trade().getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Trip −/ }).getAttribute('aria-pressed')).toBe('false');
+    vi.spyOn(Math, 'random').mockReturnValue(0.75);
+    click(/^Ogre\s*\d+%/);
+    expect(t.log()).toMatch(/Sneak Attack 2d6 \+ Withdraw/);
+    expect(t.play().turn.withdraw).toBe(15);
+  });
+
+  it('gets them away from an enemy with nobody swinging', async () => {
+    const t = table(start([{ id: 'wolf', at: { x: 3, y: 2 } }], 'us', slipping(15)));
+    await ready();
+    await t.step({ x: 2, y: 5 });
+    expect(t.at(0)).toEqual({ x: 2, y: 5 });
+    expect(t.log()).not.toMatch(/opportunity attack/);
+    expect(t.play().turn.withdraw ?? 0).toBe(0);
+  });
+
+  it('does not cover an enemy still beside them where those feet end', async () => {
+    const t = table(start([{ id: 'wolf', at: { x: 3, y: 5 } }], 'us', slipping(15)));
+    await ready();
+    vi.spyOn(Math, 'random').mockReturnValue(0.02);
+    await t.step({ x: 2, y: 8 });
+    expect(t.log()).toMatch(/opportunity attack/);
   });
 });
 

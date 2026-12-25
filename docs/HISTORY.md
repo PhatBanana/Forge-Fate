@@ -12630,3 +12630,36 @@ at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,427 tests, build inside its limits with 20.5 kB of
 first paint to spare, and `scratchpad/run241.mjs` on a phone and a desktop with no console
 errors.
+
+## 242. Cunning Strike
+
+From level 5 a 2024 Rogue can give up some Sneak Attack dice for something else. The app
+rolled all the dice and never asked.
+
+**It is asked before the swing.** On a player's screen the choices are a row of buttons under
+the attack, with what each one costs. On the DM's screen they are on the aim bar. Trip and
+Withdraw cost a die. Poison does too, and needs a poisoner's kit in the pack. Level 14 adds
+Daze, Obscure and Knock Out. From level 11 two can go together. Tapping one too many drops the
+one picked first.
+
+**A miss costs nothing.** The dice only go when Sneak Attack lands. The log says what is left
+and what the rest went on, such as "Sneak Attack 2d6 + Trip". The save comes after the damage, so
+the blow that knocks somebody out does not wake them. The next one does.
+
+**Dazed is one thing a turn.** A dazed creature gets a move, an action or a bonus action.
+Moving spends the other two, and acting leaves it no speed. It cannot Dash. "Run it" knows this, so a dazed
+monster swings from where it stands or walks up and stops.
+
+**Withdraw is extra feet.** The Rogue gets half their speed at once, on top of the turn's own
+movement, and those feet go first. Enemies left behind on them do not swing. One who is still
+beside the Rogue when they run out does. The next swing takes away whatever is left.
+
+Not done. An opportunity attack has no choice to make, and neither does the DM's quick swing,
+a click on an enemy's token. For those the DM has to aim with "vs…" first. Trip on something
+bigger than Large still costs its die, and nothing warns about it. The Thief's Supreme Sneak,
+which is another choice at level 9, is left out. A 2024 Hunter's and Cleric's options are
+still not asked for. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,447 tests, build inside its limits with 18.9 kB of
+first paint to spare, and `scratchpad/run242.mjs` on a phone and a desktop with no console
+errors.

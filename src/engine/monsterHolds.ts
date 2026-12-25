@@ -578,7 +578,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneAttack;
+  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {

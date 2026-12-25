@@ -71,6 +71,8 @@ export interface Hampers {
   exposed?: true;
   /** §240: an action or a bonus action on their turn, and not both. */
   oneKind?: true;
+  /** §242: a move, an action or a bonus action, and only the one. */
+  oneThing?: true;
   /** §240: one attack a turn, whatever Extra Attack or Multiattack says. */
   oneAttack?: true;
   /** §240: a spell with a Somatic component fails a quarter of the time. */

@@ -91,9 +91,18 @@ export function speedOf(view: FightView, c: Combatant): number {
   // sizes smaller, in which case they weigh nothing worth counting.
   const dragging = heldBy(view, c);
   const pace = dragging ? dragSpeed(walking, sizeOf(view, c), sizeOf(view, dragging)) : walking;
+  // §242: dazed, and the one thing they get was not a step.
+  if (view.encounter.afflictions?.some((a) => a.on === c.id && a.oneThing) && usedIt(view, c)) return 0;
   // §236: Slow's ten feet, once however many weapons say it.
   const slower = Math.max(0, ...(view.encounter.afflictions ?? []).map((a) => (a.on === c.id ? a.slower ?? 0 : 0)));
   return Math.max(0, pace - slower);
+}
+
+/** An action or a bonus action gone, and not one foot walked. */
+function usedIt(view: FightView, c: Combatant): boolean {
+  if (c.kind === 'monster') return !c.moved && !!(c.actionSpent || c.bonusActionSpent);
+  const turn = view.roster.entries.find((e) => e.id === c.rosterId)?.play.turn;
+  return !!turn && !turn.moved && (turn.action || turn.bonusAction);
 }
 
 /** What is left of somebody's movement this turn, from whichever side
@@ -123,7 +132,8 @@ export function standUpCostFor(view: FightView, c: Combatant): number {
  */
 export function walkBudget(view: FightView, c: Combatant | null): { base: number; dash: number } {
   if (!c) return { base: 0, dash: 0 };
-  const canDash = !losesActionInZone(view, c.id);
+  // §242: a Dash is an action and a move, which is two things.
+  const canDash = !losesActionInZone(view, c.id) && !view.encounter.afflictions?.some((a) => a.on === c.id && a.oneThing);
   const speed = speedOf(view, c);
   if (c.kind === 'character') {
     const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play ?? emptyPlay();

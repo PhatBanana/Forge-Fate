@@ -58,6 +58,7 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.sapped ? ['disadvantage on the next attack roll'] : []),
   ...(a.exposed ? ['the next attack roll at them by the same attacker has advantage'] : []),
   ...(a.oneKind ? ['an action or a bonus action, not both'] : []),
+  ...(a.oneThing ? ['a move, an action or a bonus action, and only one of them'] : []),
   ...(a.oneAttack ? ['one attack a turn'] : []),
   ...(a.fumbles ? ['a spell with gestures fails 1 time in 4'] : []),
   ...(a.also ? [a.also] : []),
@@ -65,7 +66,7 @@ export const hampersOf = (a: Hampers): string[] => [
 /** §210: what to call it, when it is no condition anybody has a name for. */
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
   a.within ? `swallowed${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
-    : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
+    : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC` : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -258,7 +259,7 @@ export function afflict(
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
-    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneAttack || hold.fumbles;
+    hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -320,6 +321,7 @@ export function afflict(
     ...(hold.sapped ? { sapped: true as const } : {}),
     ...(hold.exposed ? { exposed: true as const } : {}),
     ...(hold.oneKind ? { oneKind: true as const } : {}),
+    ...(hold.oneThing ? { oneThing: true as const } : {}),
     ...(hold.oneAttack ? { oneAttack: true as const } : {}),
     ...(hold.fumbles ? { fumbles: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
@@ -647,18 +649,25 @@ function unmend(view: FightView, before: Roster, roster: Roster, a: Affliction, 
  * §240: slowed, they have just spent one of their two, so the other goes with
  * it. An Attack action owes them no second swing either, nor Nick's.
  *
+ * §242: dazed, a step is one of the things, and it takes both of the others.
+ *
  * Only as it is spent. "Give back" on either is the DM's word, and stands.
  */
 function slowTurn(before: Roster, after: Roster, old: Set<string>): Roster {
-  const slowed = afflictionsIn(after).filter((a) => old.has(a.id) && (a.oneKind || a.oneAttack));
+  const slowed = afflictionsIn(after).filter((a) => old.has(a.id) && (a.oneKind || a.oneThing || a.oneAttack));
   return [...new Set(slowed.map((a) => a.on))].reduce((out, on) => {
-    const oneKind = slowed.some((a) => a.on === on && a.oneKind);
+    const oneThing = slowed.some((a) => a.on === on && a.oneThing);
+    const oneKind = oneThing || slowed.some((a) => a.on === on && a.oneKind);
     const oneAttack = slowed.some((a) => a.on === on && a.oneAttack);
     const was = find(before, on);
     const is = find(out, on);
     if (was?.kind === 'monster' && is?.kind === 'monster') {
       const acted = is.actionSpent && !was.actionSpent;
       const bonus = is.bonusActionSpent && !was.bonusActionSpent;
+      if (oneThing && (is.moved ?? 0) > (was.moved ?? 0)) {
+        const enc = setMonsterTurnSlot(activeEncounter(out), on, 'actionSpent');
+        return updateEncounter(out, setMonsterTurnSlot(enc, on, 'bonusActionSpent'));
+      }
       if (!oneKind || !(acted || bonus) || (is.actionSpent && is.bonusActionSpent)) return out;
       return updateEncounter(out, setMonsterTurnSlot(activeEncounter(out), on, acted ? 'bonusActionSpent' : 'actionSpent'));
     }
@@ -669,6 +678,7 @@ function slowTurn(before: Roster, after: Roster, old: Set<string>): Roster {
     const acted = play.turn.action && !then.turn.action;
     const bonus = play.turn.bonusAction && !then.turn.bonusAction;
     let next = play;
+    if (oneThing && play.turn.moved > then.turn.moved) next = setTurnSlot(setTurnSlot(next, 'action', true), 'bonusAction', true);
     if (oneKind && acted) next = setTurnSlot(next, 'bonusAction', true);
     if (oneKind && bonus) next = setTurnSlot(next, 'action', true);
     if (oneAttack && acted && next.turn.swings !== undefined && (next.turn.swings || !next.turn.nicked)) {
@@ -677,6 +687,10 @@ function slowTurn(before: Roster, after: Roster, old: Set<string>): Roster {
     return next === play ? out : updatePlay(out, is.rosterId, next);
   }, after);
 }
+
+/** §242: whether they have only one thing to do with a turn. */
+export const dazed = (view: FightView, id: string): boolean =>
+  !!view.encounter.afflictions?.some((a) => a.on === id && a.oneThing);
 
 /** §240: whether they are down to one attack a turn. */
 export const oneAttackOn = (view: FightView, id: string): boolean =>

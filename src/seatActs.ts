@@ -35,6 +35,7 @@ import { conditionsOf, hpNowOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { hampersOf, now, settleAfflictions } from './fightAfflictions';
 import { movementLeftFor } from './fightMovement';
+import { sneakGone, tradesOf, withTrades } from './cunningPick';
 import { crowding, silencedAt } from './fightSight';
 import { arrive } from './fightSpells';
 import type { Casting } from './fightSpells';
@@ -252,8 +253,10 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
         const at = within(view, field, me, maxReach(strike)).filter((c) => mayTarget(view, field.visible, c));
         const far = at.filter((c) => isFar(fromHere(strike, distanceBetween(me.at!, c.at!)), distanceBetween(me.at!, c.at!))).map((c) => c.id);
         const thrown = strike.thrown ? at.filter((c) => isShot(strike, distanceBetween(me.at!, c.at!))).map((c) => c.id) : [];
+        const open = tradesOf(strike, sneakGone(play, view.encounter));
         return {
           id, label, ...(bonus ? { bonus: true } : {}),
+          ...(open ? { cunning: { ...open, trades: open.trades.map(({ id, name, cost }) => ({ id, name, cost })) } } : {}),
           targets: at.map((c) => c.id),
           ...(far.length ? { far } : {}),
           ...(thrown.length ? { thrown } : {}),
@@ -369,7 +372,9 @@ export function takeAct(
     const frenzy = act.attackId.startsWith('frenzy-');
     const line = ctx.attacks[Number(act.attackId.replace(/^frenzy-/, ''))];
     const off = frenzy || line.hand === 'off';
-    const strike = frenzy ? frenzyStrike(ctx, entry.play, line) : strikeFor(ctx, entry.play, line);
+    const plain = frenzy ? frenzyStrike(ctx, entry.play, line) : strikeFor(ctx, entry.play, line);
+    const strike = withTrades(plain, act.cunning ?? []);
+    if (!strike) return { why: 'You cannot do that with this attack.' };
     let roster = strikesInto(view, field, view.roster, who, [strike], targets[0], { spendAction: !off, tell }, rng);
     const after = roster.entries.find((e) => e.id === entry.id)!.play;
     if (off) roster = updatePlay(roster, entry.id, frenzy ? setTurnSlot(after, 'bonusAction', true) : swingOffHand(ctx, after));

@@ -219,6 +219,8 @@ import type { Spell } from '../data/spells';
 import type { ReactContext } from '../fightReact';
 import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
+import { picksOf, sneakGone, tradesOf, withTrades } from '../cunningPick';
+import { toggled } from '../cunningToggle';
 import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll, isStable } from '../play';
 import { noteDice, signDice, takeDice } from '../fightDice';
 import type { Noted } from '../fightDice';
@@ -255,7 +257,7 @@ import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, oddsAgainst } from '../fightSpells';
 import { landDamage } from '../fightDamage';
-import { dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
@@ -1324,12 +1326,12 @@ export function TableTab({
     whoever was holding an attack for it. Outside the walk since §196, so that
     the question a phone is asked and the swing that follows are one rule.
   */
-  const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square) =>
+  const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square, from = self.at!) =>
     provokedBy(
-      { id: self.id, at: self.at!, disengaged: isDisengaged(fight, self) },
+      { id: self.id, at: from, disengaged: isDisengaged(fight, self) },
       to,
       reactorsTo(enc, self),
-      seesComing(enc, self, self.at!),
+      seesComing(enc, self, from),
     );
   /** §214: as the write stands. A counter earlier in this same step takes the reaction too. */
   const mayStillReact = (written: Roster, c: Combatant) => {
@@ -1447,7 +1449,10 @@ export function TableTab({
       because `appendLog` puts the newest line on top.
     */
     let afterReactions = updated;
-    for (const taker of swingersLeft(encNow, self, to)) {
+    // §242: nobody swings at the feet a Withdraw gave, so it is asked from where they end.
+    const slip = self.kind === 'character' ? updated.entries.find((e) => e.id === self.rosterId)?.play.turn.withdraw ?? 0 : 0;
+    const from = (slip && route.filter((at) => (choice.via.cost.get(keyOf(at)) ?? Infinity) <= slip).at(-1)) || self.at;
+    for (const taker of swingersLeft(encNow, self, to, from)) {
       const swinger = activeEncounter(afterReactions).combatants.find((c) => c.id === taker.id);
       if (!swinger || !mayStillReact(afterReactions, swinger)) continue;
       const strikes = opportunitySwing(swinger);
@@ -2323,6 +2328,7 @@ export function TableTab({
       self: actors.find((a) => a.id === active.id)!,
       actors,
       options: routineOptions(monster, oneAttackOn(fight, active.id)),
+      oneThing: dazed(fight, active.id),
       budget: walkBudget,
       // The caller's own pricing, hazards and all: a plan can never route
       // through a wall of fire that the DM's own click would have gone round.
@@ -2396,7 +2402,7 @@ export function TableTab({
       if (!monster) continue;
 
       const speed = speedOf(c);
-      const budget = { base: speed, dash: speed * 2 };
+      const budget = { base: speed, dash: dazed(fight, c.id) ? speed : speed * 2 };
       const mWalk = walkMap(sightContext, c.at, budget.dash, { ...overlays, slowed: slowedBy(encounter.zones, c.id) }, walkerOf(c));
       const taken = new Set(
         encounter.combatants.filter((o) => o.id !== c.id && o.at).map((o) => keyOf(o.at!)),
@@ -2424,6 +2430,7 @@ export function TableTab({
           self: actors.find((a) => a.id === c.id)!,
           actors,
           options: routineOptions(monster, oneAttackOn(fight, c.id)),
+          oneThing: dazed(fight, c.id),
           budget,
           priceOf: (at) => mWalk.cost.get(keyOf(at)) ?? null,
           candidates,
@@ -5516,6 +5523,11 @@ export function TableTab({
     the current tool wants; the height readout answers "how high is that" at
     the cursor; the legend keeps the keyboard discoverable.
   */
+  const aimPlay = tool?.kind === 'aim' && tool.strikes.length === 1
+    ? roster.entries.find((e) => encounter.combatants.some((c) => c.id === tool.attackerId && c.kind === 'character' && c.rosterId === e.id))?.play
+    : undefined;
+  const aimTrades = aimPlay && tool?.kind === 'aim' ? tradesOf(tool.strikes[0], sneakGone(aimPlay, encounter)) : null;
+  const aimPicks = tool?.kind === 'aim' && aimTrades ? picksOf(tool.strikes[0]) : [];
   const mapStage = (
       <div className="map-stage">
         {hint && (
@@ -5557,6 +5569,22 @@ export function TableTab({
               </b>{' '}
               — Esc cancels
             </button>
+            {/* §242: what to give Sneak Attack dice up for, settled before the swing. */}
+            {aimTrades?.trades.map(({ id, name, cost }) => (
+              <button
+                key={id}
+                type="button"
+                className="hud-target"
+                aria-pressed={aimPicks.includes(id)}
+                title={`Cunning Strike: give up ${cost}d6 of Sneak Attack if it lands`}
+                onClick={() => {
+                  const strike = withTrades(tool.strikes[0], toggled(id, aimPicks, aimTrades));
+                  if (strike) setTool({ ...tool, strikes: [strike] });
+                }}
+              >
+                {name} −{cost}d6
+              </button>
+            ))}
             {!tool.oneByOne && tool.monsterCost && tool.strikes.length > 1 && (
               <button
                 type="button"

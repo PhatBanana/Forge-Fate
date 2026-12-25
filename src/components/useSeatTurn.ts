@@ -4,6 +4,7 @@ import { distanceBetween } from '../encounter';
 import type { Square } from '../encounter';
 import { isAimed, isRooted, placeOf } from '../castGround';
 import { keyOf } from '../terrain';
+import { toggled } from '../cunningToggle';
 
 /** What the player has in hand: an attack, a spell and its slot, another
     action, or the end. */
@@ -34,6 +35,8 @@ export function useSeatTurn(
   const [spared, setSpared] = useState<string[]>([]);
   /** §241: what the spell is to do, where they were given a choice. */
   const [said, setSaid] = useState<string>();
+  /** §242: what they would give Sneak Attack dice up for. */
+  const [traded, setTraded] = useState<string[]>([]);
   /** §176: where a spell's ground was put, and which way it points. */
   const [spot, setSpot] = useState<{ at?: Square; toward?: Square }>({});
 
@@ -41,6 +44,7 @@ export function useSeatTurn(
   const spell = armed?.kind === 'cast' ? turn?.spells.find((s) => s.id === armed.id) : undefined;
   const way = armed?.kind === 'cast' ? spell?.ways.find((w) => w.slot === armed.slot) : undefined;
   const choice = (spell?.choices?.find((c) => c.id === said) ?? spell?.choices?.[0])?.id;
+  const cunning = attack?.cunning ? traded.filter((id) => attack.cunning!.trades.some((t) => t.id === id)) : [];
   const ending = armed?.kind === 'end' && !!turn;
   const deed =
     armed?.kind === 'deed'
@@ -75,11 +79,12 @@ export function useSeatTurn(
       setSpot({});
       setSpared([]);
       setSaid(undefined);
+      setTraded([]);
     }
   };
   const act = (at = picks) => {
     if (ending) onAct({ type: 'end' });
-    else if (attack && at[0]) onAct({ type: 'attack', attackId: attack.id, target: at[0] });
+    else if (attack && at[0]) onAct({ type: 'attack', attackId: attack.id, target: at[0], ...(cunning.length ? { cunning } : {}) });
     else if (item && at[0]) onAct({ type: 'use', itemId: item.id, target: at[0] });
     else if (deed) {
       onAct({
@@ -146,6 +151,8 @@ export function useSeatTurn(
     option,
     choice,
     choose: setSaid,
+    cunning,
+    trade: (id: string) => attack?.cunning && setTraded(toggled(id, cunning, attack.cunning)),
     limit,
     each,
     picks,

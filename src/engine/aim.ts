@@ -1,6 +1,7 @@
 import type { BuildContext } from './character';
 import { masterySlots } from './attacks';
 import type { Attack } from './attacks';
+import { cunningFor } from './cunning';
 import { sneakAttackDice } from './dpr';
 import type { OnceATurn, Strike } from './strikes';
 
@@ -24,7 +25,7 @@ function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
   const out: OnceATurn[] = [];
   const sneak = sneakAttackDice(ctx.slices);
   if (sneak && (!weapon.melee || weapon.properties.includes('finesse'))) {
-    out.push({ name: 'Sneak Attack', dice: `${sneak}d6`, sneak: has(ctx, 'Rakish Audacity') ? 'duel' : 'ally' });
+    out.push({ name: 'Sneak Attack', dice: `${sneak}d6`, sneak: has(ctx, 'Rakish Audacity') ? 'duel' : 'ally', ...cunningFor(ctx) });
   }
   const divine = ctx.features.find((f) => f.name === 'Divine Strike');
   if (divine) {
