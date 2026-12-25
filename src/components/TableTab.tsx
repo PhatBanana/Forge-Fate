@@ -211,7 +211,7 @@ import { counters } from '../fightCounter';
 import { rebukes } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { steadiesFor, steady } from '../fightSteady';
-import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
+import { bestAlongside, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, rechargeAtStart, roundsOf } from '../fightMonsterCast';
 import { castingOf, isFinishing, payForCast, wastedCast } from '../casting';
 import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
@@ -2291,6 +2291,20 @@ export function TableTab({
   const knownFoes = (actors: Actor[]) => actors.filter((a) => a.side === 'party' && !a.out && a.hp > 0).map((a) => a.id);
   const castFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
     bestCast(fight, sightContext, c, knownFoes(actors), spots);
+  /** §246: with an attack given up for it, and what a hit's poison adds. */
+  const alongside = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spot: Spot) =>
+    bestAlongside(fight, sightContext, c, knownFoes(actors), spot);
+  const bites = () => {
+    const known = new Map<Strike, Map<string, number>>();
+    return (strike: Strike, id: string) => {
+      if (!strike.inflicts?.bites) return 0;
+      const on = known.get(strike) ?? new Map<string, number>();
+      known.set(strike, on);
+      const target = on.has(id) ? undefined : encounter.combatants.find((c) => c.id === id);
+      if (target) on.set(id, biteWorth(fight, target, strike));
+      return on.get(id) ?? 0;
+    };
+  };
   const webFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
     bestWeb(fight, sightContext, c, knownFoes(actors), spots);
 
@@ -2329,7 +2343,7 @@ export function TableTab({
     return planTurn({
       self: actors.find((a) => a.id === active.id)!,
       actors,
-      options: routineOptions(monster, oneAttackOn(fight, active.id)),
+      options: roundsOf(monster, oneAttackOn(fight, active.id)),
       oneThing: dazed(fight, active.id),
       budget: walkBudget,
       // The caller's own pricing, hazards and all: a plan can never route
@@ -2342,6 +2356,9 @@ export function TableTab({
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
+      // §240: slowed, it has the one attack and nothing to swap.
+      ...(oneAttackOn(fight, active.id) ? {} : { alongside: (spot: Spot) => alongside(active, actors, spot) }),
+      bites: bites(),
       // §209: as with the try below, a second one would be a free shot.
       ...(active.actionSpent ? {} : { webFrom: (spots: Spot[]) => webFrom(active, actors, spots) }),
       // The try is the action, and a second one would be a free roll.
@@ -2431,7 +2448,7 @@ export function TableTab({
         const plan = planTurn({
           self: actors.find((a) => a.id === c.id)!,
           actors,
-          options: routineOptions(monster, oneAttackOn(fight, c.id)),
+          options: roundsOf(monster, oneAttackOn(fight, c.id)),
           oneThing: dazed(fight, c.id),
           budget,
           priceOf: (at) => mWalk.cost.get(keyOf(at)) ?? null,
@@ -2441,6 +2458,8 @@ export function TableTab({
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
+          ...(oneAttackOn(fight, c.id) ? {} : { alongside: (spot: Spot) => alongside(c, actors, spot) }),
+          bites: bites(),
           webFrom: (spots) => webFrom(c, actors, spots),
           snare: snareOn(fight, c)?.label,
         });
@@ -2672,7 +2691,8 @@ export function TableTab({
         !cannotAct(factConditionsOf(now(fight, updated), mover)) &&
         !losesActionInZone(now(fight, updated), mover.id));
 
-    if (there && enemyPlan.targetId && enemyPlan.strikes.length) {
+    const swing = () => {
+      if (!enemyPlan.targetId || !enemyPlan.strikes.length) return;
       const target = activeEncounter(updated).combatants.find((c) => c.id === enemyPlan.targetId);
       // Dropped by the hazard it just walked through, or already gone: the
       // walk still stands, the swing does not.
@@ -2686,17 +2706,27 @@ export function TableTab({
         );
         updated = updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), active.id, 'actionSpent'));
       }
-    }
+    };
 
     // §206: the same, and it says and spends what the menu's own casting would.
-    if (there && enemyPlan.cast) {
+    const castIt = () => {
       const { cast } = enemyPlan;
+      if (!cast) return;
       const first = activeEncounter(updated).combatants.find((c) => c.id === cast.targetIds[0]);
       const done = castPlanned(fight, updated, active.id, cast, strikeContext, defaultRng);
       if (done) {
         noteLunge(active.id, cast.placed && keyOf(cast.placed.at) !== keyOf(cast.at) ? cast.placed.at : first?.at);
         updated = done;
       }
+    };
+
+    // §246: squeezed first and stabbed after, when it does both. Otherwise the
+    // swings come first, and a slot is kept if they were enough.
+    if (there && !enemyPlan.cast?.holds) swing();
+    if (there) castIt();
+    if (there && enemyPlan.cast?.holds) {
+      const still = activeEncounter(updated).combatants.find((c) => c.id === active.id);
+      if (still && (hitPointsOf(still, updated, maxHpOf)?.now ?? 0) > 0 && !cannotAct(factConditionsOf(now(fight, updated), still))) swing();
     }
 
     if (enemyPlan.tear) updated = tearFree(fight, updated, active);

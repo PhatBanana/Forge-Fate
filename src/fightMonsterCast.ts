@@ -5,13 +5,20 @@ import type { MonsterTurnSlot } from './monsterInstance';
 import { activeEncounter, updateEncounter } from './storage';
 import type { Roster } from './storage';
 import { parseUsage } from './data/monsters';
+import type { Monster } from './data/monsters';
 import type { Spell } from './data/spells';
 import { caughtIn, groundOf, isAimed, isRooted, mayPlace } from './castGround';
 import type { CastArea, Placed } from './castGround';
 import { monsterCastingOf } from './casting';
 import { castersOf } from './monsterSpells';
 import { expectedDamage } from './engine/enemyTurn';
-import type { CastPlan, Spot } from './engine/enemyTurn';
+import type { Alongside, CastPlan, Spot } from './engine/enemyTurn';
+import { cannotAct } from './engine/advantage';
+import { isShot } from './engine/aim';
+import { routineOptions } from './engine/strikes';
+import type { Strike } from './engine/strikes';
+import { swapsOf } from './engine/swaps';
+import { SIZES } from './engine/shove';
 import { expectedTotal, parseNotation } from './engine/dice';
 import { rollDie } from './engine/dice';
 import type { Rng } from './engine/dice';
@@ -21,12 +28,12 @@ import { spellReach } from './engine/spellEffects';
 import type { SpellRoll } from './engine/spellEffects';
 import { arrive, oddsAgainst } from './fightSpells';
 import type { Casting } from './fightSpells';
-import { failChanceOf, shareTaken } from './fightSaves';
+import { failChanceOf, saveOddsFor, shareTaken } from './fightSaves';
 import { breathsOf, saveAttackOf } from './engine/saveAttack';
 import { hitChance } from './engine/dpr';
 import { webStrikeOf } from './engine/webs';
 import { withRider } from './fightHits';
-import { acOf, conditionsOf, heldBy, hpNowIn } from './fightFacts';
+import { acOf, conditionsOf, heldBy, hpNowIn, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
 import { dropConcentration, isShaken, now, setHeld, sparedBy } from './fightAfflictions';
@@ -44,7 +51,8 @@ import { keyOf, TERRAIN_BY_KIND } from './terrain';
  * `bestCast` is what "Run it" would cast. It weighs damage and nothing else,
  * with the same plainness as `planTurn`: the average, by the chance of it. What
  * a Hold Person or a Fear is worth is a judgement about this table, so those
- * stay on the menu for the DM. Since §207 it weighs a breath or a burst too.
+ * stay on the menu for the DM. Since §207 it weighs a breath or a burst too, and
+ * since §246 a save against one creature, and any of them in place of an attack.
  */
 
 /** What is said, spent and let go of, and then whoever would stop it. */
@@ -105,6 +113,8 @@ interface Option {
   recharge?: string;
   /** "Each enemy": its own side may stand in it. */
   spares?: boolean;
+  /** §246: "one Large or smaller creature". */
+  upTo?: string;
 }
 
 const rangeOf = (spell: Spell): number => {
@@ -150,6 +160,10 @@ function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
     somebody it holds, pick three, or roar for the third time today. */
 const BY_HAND = /\bspaces?\b|three bolts/i;
 
+/** §246: a save against one creature it can point at. Not one it has to be
+    holding already, and not one it has to be standing on. */
+const ONE = /Saving Throw: DC \d+, one (?:(\w+) or smaller )?creature (?:the [\w -]+? can see )?within (\d+) feet(?: that the [\w -]+? can see)?\./;
+
 /**
  * §207: a breath, or a burst of its own, for its action. `spent` counts those
  * still to come back, for the danger wash: they may, before its next turn.
@@ -163,12 +177,14 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean)
     return breathsOf(ability).flatMap((one): Option[] => {
       const read = saveAttackOf(one);
       const { desc } = one;
-      if (!read?.area || !read.effect.rolls.length || BY_HAND.test(desc) || /^Third /.test(one.name)) return [];
+      const [, upTo, feet] = (!read?.area && ONE.exec(desc)) || [];
+      if (!read || !(read.area || feet) || !read.effect.rolls.length || BY_HAND.test(desc) || /^Third /.test(one.name)) return [];
       if (/no creature grappled/.test(desc) && heldBy(view, caster)) return [];
       return [{
         ability: ability.name, level: 0, spoken: false,
         casting: { label: one.name, spell: false, ...read },
-        range: Number(/\bpoint\b[^.]*?within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1] ?? 0),
+        range: Number(feet ?? /\bpoint\b[^.]*?within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1] ?? 0),
+        ...(upTo ? { upTo } : {}),
         ...(left === undefined ? {} : { left }),
         ...(usage?.kind === 'recharge' ? { recharge: ability.usage } : {}),
         ...(/\beach enemy\b/i.test(desc) ? { spares: true } : {}),
@@ -259,9 +275,9 @@ const average = (rolls: SpellRoll[]): number =>
   }, 0);
 
 /** What it can be expected to do to this one, before where it is cast from. */
-function worthOf(view: FightView, target: Combatant, casting: Casting, by: string): number {
+function worthOf(view: FightView, target: Combatant, casting: Casting, by: string, crowded = false): number {
   const { effect, spell } = casting;
-  if (effect.kind === 'strikes') return expectedDamage(effect.strikes, acOf(view, target) ?? 10);
+  if (effect.kind === 'strikes') return expectedDamage(effect.strikes, acOf(view, target) ?? 10, crowded ? (s) => !s.closeOk && isShot(s) : undefined);
   if (effect.kind === 'sure' && casting.label === 'Magic Missile' && isShielded(view.roster, target)) return 0;
   if (effect.kind === 'sure') return average(effect.rolls) * effect.times;
   if (effect.kind !== 'save' || (!spell && isShaken(view, target.id, by, casting.label, effect.inflicts))) return 0;
@@ -311,10 +327,14 @@ function centres(sight: SightContext, area: CastArea, foes: Combatant[]): Square
  * The best thing it could cast from any of these squares, or null.
  *
  * It never catches its own side, nor itself: whether a fireball is worth a
- * goblin is the DM's to say. `foes` are the ones it knows about.
+ * goblin is the DM's to say. `foes` are the ones it knows about. `only` is for
+ * a use that takes the place of an attack, when not everything may (§246).
  */
-export function bestCast(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], squares: readonly Spot[]): CastPlan | null {
-  const options = optionsFor(view, caster).sort((a, b) => b.level - a.level);
+export function bestCast(
+  view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], squares: readonly Spot[],
+  only?: (ability: string, label: string) => boolean,
+): CastPlan | null {
+  const options = optionsFor(view, caster).filter((o) => !only || only(o.ability, o.casting.label)).sort((a, b) => b.level - a.level);
   if (!options.length) return null;
   const { encounter, roster } = view;
   const enemies = encounter.combatants.filter((c) => c.at && foes.includes(c.id));
@@ -323,11 +343,19 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
   const friends = encounter.combatants.filter((c) => c.kind === 'monster' && c.id !== caster.id && c.at && c.hp > 0);
   const hps = new Map(enemies.map((c) => [c.id, hpNowIn(view, roster, c)]));
   const spots = [...squares].sort((a, b) => a.cost - b.cost);
+  // §246: as with an arrow (§233), and as `planTurn` counts it.
+  const awake = enemies.filter((c) => !cannotAct(conditionsOf(view, c)));
+  const pressed = (at: Square) => awake.some((c) => distanceBetween(at, c.at!) <= 5 && clearLine(sight, at, c.at!));
+  const pressedHere = !!caster.at && pressed(caster.at);
   let best: { rank: Rank; plan: CastPlan } | undefined;
 
-  for (const { ability, spellId, level, spoken, casting, range, left, recharge, spares } of options) {
+  for (const { ability, spellId, level, spoken, casting, range, left, recharge, spares, upTo } of options) {
     const { area, effect } = casting;
-    const worth = new Map(enemies.map((c) => [c.id, worthOf(view, c, casting, caster.id)]));
+    const fits = (c: Combatant) => !upTo || SIZES.indexOf(sizeOf(view, c)) <= SIZES.indexOf(upTo);
+    const worths = (crowded: boolean) => new Map(enemies.map((c) => [c.id, fits(c) ? worthOf(view, c, casting, caster.id, crowded) : 0]));
+    const free = worths(false);
+    const crowded = effect.kind === 'strikes' ? worths(true) : free;
+    let worth = free;
     const speaks = (at: Square) => !spoken || !silencedAt(encounter, at);
     const sees = (from: Square, to: Square) => distanceBetween(from, to) <= range && clearLine(sight, from, to);
 
@@ -358,6 +386,7 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
           ...(also.length ? { also } : {}),
           ...(level ? { level } : {}),
           ...(left === undefined ? {} : { left }),
+          ...(effect.kind === 'save' && effect.inflicts?.conditions.length ? { holds: true as const } : {}),
         },
       };
     };
@@ -365,6 +394,7 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
     if (!area) {
       const many = effect.kind === 'save' ? effect.limit ?? 1 : 1;
       for (const spot of spots) {
+        worth = crowded !== free && (pressedHere || pressed(spot.at)) ? crowded : free;
         const near = enemies
           .filter((c) => worth.get(c.id)! > 0 && distanceBetween(spot.at, c.at!) <= range)
           .sort((a, b) => rank([b], 0)[0] - rank([a], 0)[0] || rank([b], 0)[1] - rank([a], 0)[1]);
@@ -421,6 +451,31 @@ export function bestCast(view: FightView, sight: SightContext, caster: MonsterCo
     }
   }
   return best?.plan ?? null;
+}
+
+/** §246: what its Multiattack lets it use from here, each with the attacks it costs. */
+export function bestAlongside(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], spot: Spot): Alongside[] {
+  const block = view.monsterById(caster.monsterId);
+  return (block ? swapsOf(block) : []).flatMap(({ uses, drop, from }) => {
+    const cast = bestCast(view, sight, caster, foes, [spot], (ability, label) =>
+      uses.some((u) => u.ability === ability && (!u.spell || u.spell === label)));
+    return cast ? [{ cast, drop, ...(from ? { from } : {}) }] : [];
+  });
+}
+
+/** §246: the rounds it can throw, each swing with its poison on it. */
+export const roundsOf = (monster: Monster, oneAttack = false): Strike[][] =>
+  routineOptions(monster, oneAttack).map((round) => round.map((strike) => withRider(monster, strike)));
+
+/** §246: and what the poison of one is worth on somebody it hits. */
+export function biteWorth(view: FightView, target: Combatant, strike: Strike): number {
+  const { bites, dc, hold } = strike.inflicts ?? {};
+  if (!bites || dc === undefined || !hold) return 0;
+  const against = bites.type === 'poison' ? [...new Set([...hold.conditions, 'poisoned'])] : hold.conditions;
+  const odds = saveOddsFor(view, view.roster, target, hold.save, { spell: !!strike.spell, against });
+  if (!odds) return 0;
+  const fails = failChanceOf(odds, dc);
+  return average([bites]) * (fails + (bites.half ? (1 - fails) / 2 : 0));
 }
 
 /** A breath spent, and what it is. Nobody counters one. */

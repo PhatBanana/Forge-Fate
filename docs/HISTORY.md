@@ -12774,3 +12774,45 @@ this section.
 Gates: `tsc -b` and `oxlint` clean, 4,489 tests, build inside its limits with 12.6 kB of
 first paint to spare, and `scratchpad/run245.mjs` on a phone and a desktop with no console
 errors.
+
+## 246. "Run it" plays the whole Multiattack
+
+A stat block's round is often more than its attacks. A behir bites and squeezes. A chimera may
+breathe in place of one bite. "Run it" used to pick between swinging and casting, and never did
+both.
+
+**The 2014 rounds stated only in a sentence.** 34 blocks from 2014 had a Multiattack with no
+round recorded, so the app gave them one attack or a guess. They are written out by hand now in
+`scripts/audit/rounds2014.mjs`. The 2024 hydra bites five times, and the were-creatures have
+their bite rounds.
+
+**A use in place of an attack, or on top of them.** `src/engine/swaps.ts` reads the rest of the
+Multiattack sentence: how many attacks the use costs, which ones where the block says, and which
+spell. The plan gives up the attacks worth least and compares that round with the plain one and
+with the spell alone. More kills wins, then more damage. A creature held to one attack by Slow
+has nothing to swap.
+
+**A save against one creature.** Constrict, Shield Bash and the kraken's Lightning Strike are
+picked now, inside their reach and their size limit. A constrictor that bites from 10 feet and
+squeezes from 5 walks up if doing both is worth more.
+
+**Squeeze first.** When the use leaves its target held or prone, it comes before the attacks, so
+they get the advantage. Otherwise the attacks come first, and a spell slot is kept if they were
+enough. All of it is one step to undo.
+
+**Poison counts.** The plan and the danger wash add a bite's poison, by the chance of the save.
+Spell attacks count disadvantage when an enemy is next to the caster, as arrows have since §233.
+
+Not done. These stay with the DM: anything that holds without doing damage, such as Sleep Breath,
+Hold Person and Frightful Presence, heals, ground that stays, bursts for a bonus action, a roper's
+tendrils, a planetar's second Holy Burst, a guardian naga's two spittles, a solar's Slaying Bow,
+a kraken's Fling, swallowing, a vampire's bite, and rounds of "any combination". A hydra keeps
+five bites after losing heads. A manticore's tail spikes are not counted down. The plan does not
+count resistances. When a squeeze drops its target, the attacks left over are not turned on
+somebody else. The encounter forecast still leaves poison saves out. The refresh script has the
+new rounds but has not been run, because it needs the network. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,504 tests, build inside its limits with 12.6 kB of
+first paint to spare, and `scratchpad/run246.mjs` on a phone and a desktop with no console
+errors.

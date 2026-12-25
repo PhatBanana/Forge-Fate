@@ -85,6 +85,8 @@ export interface CastPlan extends Spot {
   also?: string[];
   /** Damage expected of it, by whom it is expected to hurt. */
   expected: Record<string, number>;
+  /** §246: it leaves them held, so it comes before the swings it goes with. */
+  holds?: true;
   /** How many of them that would drop, and all of it added up, none of it
       counted past the hit points there are to take. */
   kills: number;
@@ -100,13 +102,21 @@ export interface TurnPlan {
   strikes: Strike[];
   /** §233: the damage expected of that round, from where it means to stand. */
   expected?: number;
-  /** §206: or the spell it casts instead. */
+  /** §206: or the spell it casts instead. §246: or as well, where its
+      Multiattack allows one, and then `strikes` is what is left of the round. */
   cast?: CastPlan;
   /** §208: or it spends the action getting out of what holds it. */
   tear?: true;
   /** One sentence for the DM, saying why. This is what makes overriding it
       a judgement rather than a guess. */
   reason: string;
+}
+
+export interface Alongside {
+  cast: CastPlan;
+  drop: number;
+  /** Which attacks it may cost, where the block says. */
+  from?: string[];
 }
 
 export interface TurnInput {
@@ -160,6 +170,11 @@ export interface TurnInput {
   /** §206: the best spell it could cast from one of these squares. The caller's,
       because what a spell does and who is in it are the battle's to know. */
   castFrom?: (spots: Spot[]) => CastPlan | null;
+  /** §246: what its Multiattack would let it use from this square, and the
+      attacks each one costs. */
+  alongside?: (spot: Spot) => Alongside[];
+  /** §246: what a hit's poison is worth against one of them, saved against and all. */
+  bites?: (strike: Strike, foeId: string) => number;
   /** §209: somebody it could web from one of these squares, for when there is nobody to hurt. */
   webFrom?: (spots: Spot[]) => CastPlan | null;
   /** §242: dazed. It steps or it acts, so whatever it does it does from here. */
@@ -174,8 +189,11 @@ export const feetBetween = (a: Square, b: Square): number =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
 
 /** What a round is worth against a given AC, before any dice are rolled.
-    §233: `hindered` picks out the ones at disadvantage. */
-export function expectedDamage(strikes: Strike[], ac: number, hindered?: (strike: Strike) => boolean): number {
+    §233: `hindered` picks out the ones at disadvantage. §246: `more` is what a
+    hit brings besides its own dice. */
+export function expectedDamage(
+  strikes: Strike[], ac: number, hindered?: (strike: Strike) => boolean, more?: (strike: Strike) => number,
+): number {
   let total = 0;
   for (const strike of strikes) {
     const chance = hitChance(strike.toHit, ac) ** (hindered?.(strike) ? 2 : 1);
@@ -183,6 +201,7 @@ export function expectedDamage(strikes: Strike[], ac: number, hindered?: (strike
       const parsed = parseNotation(part.dice);
       if (parsed) total += chance * expectedTotal(parsed);
     }
+    if (more) total += chance * more(strike);
   }
   return total;
 }
@@ -216,6 +235,7 @@ const better = (a: Score, b: Score): boolean => {
  *    enemy, from every square it can afford to stand on - the best of those
  *    wins. A kill beats more damage, more damage beats a shorter walk.
  *    §206: a spell is weighed the same way, and wins when it does more.
+ *    §246: so is a spell in place of one of the attacks.
  * 2. **Do not Dash into an attack.** Dashing *is* the action, so a square
  *    only reachable by Dashing is a square you arrive at with nothing left to
  *    do. Attack plans are priced against ordinary movement only.
@@ -318,22 +338,31 @@ export function planTurn(input: TurnInput): TurnPlan {
 
   // §242: how far it can walk and still act.
   const near = input.oneThing ? 0 : budget.base;
-  let best: { score: Score; plan: TurnPlan } | null = null;
+  let best: { score: Score; plan: TurnPlan; foe: Actor; spot: Spot } | null = null;
+  const bites = (foe: Actor) => input.bites && ((s: Strike) => input.bites!(s, foe.id));
+  /** What a round is worth on this one from here. */
+  const worthAt = (routine: Strike[], foe: Actor, at: Square): number => {
+    const gap = feetBetween(at, foe.at!);
+    return expectedDamage(routine, foe.ac, atElbow(at) ? (s) => !s.closeOk && isShot(s, gap) : undefined, bites(foe));
+  };
+  const said = (routine: Strike[], foe: Actor, cost: number, drops: boolean) => {
+    const label = routine.length > 1 ? `${routine.length} attacks` : routine[0].label;
+    if (drops) return `${foe.name} is within one round of dropping — ${label}${cost > 0 ? `, after ${cost} ft` : ''}`;
+    return cost > 0 ? `Closes ${cost} ft on ${foe.name} and attacks — ${label}` : `${foe.name} is already in reach — ${label}`;
+  };
 
   for (const routine of options) {
     if (!routine.length) continue;
     const reach = routineReach(routine);
     const shoots = routine.some((s) => s.range?.ranged && !s.closeOk);
     for (const foe of foes) {
-      const free = expectedDamage(routine, foe.ac);
+      const free = expectedDamage(routine, foe.ac, undefined, bites(foe));
       for (const spot of spots) {
         // Rule 2: an attack has to be affordable without the Dash.
         if (spot.cost > near) continue;
         const gap = feetBetween(spot.at, foe.at!);
         if (gap > reach) continue;
-        const expected = shoots && atElbow(spot.at)
-          ? expectedDamage(routine, foe.ac, (s) => !s.closeOk && isShot(s, gap))
-          : free;
+        const expected = shoots && atElbow(spot.at) ? worthAt(routine, foe, spot.at) : free;
 
         const score: Score = [
           expected >= foe.hp ? 1 : 0,
@@ -346,21 +375,14 @@ export function planTurn(input: TurnInput): TurnPlan {
         // Asked last because a line of sight is the dearest question here.
         if (input.clear && !input.clear(spot.at, foe.at!)) continue;
 
-        const moved = spot.cost > 0;
-        const label = routine.length > 1 ? `${routine.length} attacks` : routine[0].label;
         best = {
-          score,
+          score, foe, spot,
           plan: {
-            ...(moved ? { move: { to: spot.at, cost: spot.cost, dash: false } } : {}),
+            ...(spot.cost > 0 ? { move: { to: spot.at, cost: spot.cost, dash: false } } : {}),
             targetId: foe.id,
             strikes: routine,
             expected,
-            reason:
-              expected >= foe.hp
-                ? `${foe.name} is within one round of dropping — ${label}${moved ? `, after ${spot.cost} ft` : ''}.`
-                : moved
-                  ? `Closes ${spot.cost} ft on ${foe.name} and attacks — ${label}.`
-                  : `${foe.name} is already in reach — ${label}.`,
+            reason: `${said(routine, foe, spot.cost, expected >= foe.hp)}.`,
           },
         };
       }
@@ -372,29 +394,73 @@ export function planTurn(input: TurnInput): TurnPlan {
     Neither is counted past what is left to take, so a goblin on its last hit
     point is not worth a Cone of Cold.
   */
-  const cast = input.castFrom?.(spots.filter((s) => s.cost <= near));
-  if (cast) {
-    const hp = foes.find((f) => f.id === best?.plan.targetId)?.hp ?? 0;
-    const [lethal, expected] = best?.score ?? [0, 0];
-    if (cast.kills > lethal || (cast.kills === lethal && cast.dealt > Math.min(expected, hp))) {
-      const named = (ids: string[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
-      const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
-      const verb = cast.spellId ? 'casts' : 'uses';
-      const names = named(cast.targetIds);
-      const on = listed(names);
-      const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`, cast.recharge?.toLowerCase() ?? ''].filter(Boolean).join(', ');
-      return {
-        ...(cast.cost > 0 ? { move: { to: cast.at, cost: cast.cost, dash: false } } : {}),
-        strikes: [],
-        cast,
-        reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and ${verb}` : `${verb[0].toUpperCase()}${verb.slice(1)}`} ${cast.label} on ${on}${cost ? ` (${cost})` : ''}${
-          cast.kills ? `, which should drop ${cast.kills === names.length ? (names.length > 1 ? 'them all' : 'them') : cast.kills === 1 ? 'one of them' : `${cast.kills} of them`}` : ''
-        }.${cast.also ? ` ${listed(named(cast.also))}, down or hidden, would be caught in it too.` : ''}`,
-      };
+  const named = (ids: string[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
+  const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
+  const using = (cast: CastPlan) => {
+    const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`, cast.recharge?.toLowerCase() ?? ''].filter(Boolean).join(', ');
+    return `${cast.spellId ? 'casts' : 'uses'} ${cast.label} on ${listed(named(cast.targetIds))}${cost ? ` (${cost})` : ''}`;
+  };
+  const caughtToo = (cast: CastPlan) => (cast.also ? ` ${listed(named(cast.also))}, down or hidden, would be caught in it too.` : '');
+
+  type Worth = [kills: number, dealt: number];
+  const more = (a: Worth, b: Worth) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1] + 1e-9);
+  let mostly: Worth = best ? [best.score[0], Math.min(best.score[1], best.foe.hp)] : [0, 0];
+  let chosen = best?.plan;
+
+  /*
+    §246: a round with something else in it. From where the round would be
+    thrown, and from right beside them, since a constrictor bites from further
+    off than it squeezes. The swings it gives up are the ones worth least.
+  */
+  if (best && input.alongside) {
+    const { foe, spot, plan: { strikes: whole } } = best;
+    const beside = spots
+      .filter((s) => s.cost <= near && feetBetween(s.at, foe.at!) <= 5 && (input.clear?.(s.at, foe.at!) ?? true))
+      .reduce<Spot | null>((a, s) => (a && a.cost <= s.cost ? a : s), null);
+    for (const at of beside && keyOf(beside.at) !== keyOf(spot.at) ? [spot, beside] : [spot]) {
+      const each = (s: Strike) => worthAt([s], foe, at.at);
+      for (const { cast, drop, from } of input.alongside(at)) {
+        const least = whole.map((s, i) => ({ s, i })).filter(({ s }) => !from || from.includes(s.label))
+          .sort((a, b) => each(a.s) - each(b.s)).slice(0, drop).map(({ i }) => i);
+        const strikes = whole.filter((_, i) => !least.includes(i));
+        if (least.length < drop || !strikes.length) continue;
+        const swung = worthAt(strikes, foe, at.at);
+        const worth: Worth = [0, 0];
+        for (const id of new Set([foe.id, ...cast.targetIds])) {
+          const hp = foes.find((f) => f.id === id)?.hp ?? 0;
+          const does = (cast.expected[id] ?? 0) + (id === foe.id ? swung : 0);
+          worth[0] += does >= hp ? 1 : 0;
+          worth[1] += Math.min(hp, does);
+        }
+        if (!more(worth, mostly)) continue;
+        mostly = worth;
+        chosen = {
+          ...(at.cost > 0 ? { move: { to: at.at, cost: at.cost, dash: false } } : {}),
+          targetId: foe.id,
+          strikes,
+          expected: swung,
+          cast,
+          reason: `${said(strikes, foe, at.cost, swung + (cast.expected[foe.id] ?? 0) >= foe.hp)}, and ${using(cast)}.${caughtToo(cast)}`,
+        };
+      }
     }
   }
 
-  if (best) return best.plan;
+  const cast = input.castFrom?.(spots.filter((s) => s.cost <= near));
+  if (cast && more([cast.kills, cast.dealt], mostly)) {
+    const does = using(cast);
+    const all = cast.targetIds.length;
+    return {
+      ...(cast.cost > 0 ? { move: { to: cast.at, cost: cast.cost, dash: false } } : {}),
+      strikes: [],
+      cast,
+      reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and ${does}` : `${does[0].toUpperCase()}${does.slice(1)}`}${
+        cast.kills ? `, which should drop ${cast.kills === all ? (all > 1 ? 'them all' : 'them') : cast.kills === 1 ? 'one of them' : `${cast.kills} of them`}` : ''
+      }.${caughtToo(cast)}`,
+    };
+  }
+
+  if (chosen) return chosen;
   // Nobody to hit from here, and it is not going anywhere until it is out.
   if (tear) return tear;
 

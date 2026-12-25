@@ -9,8 +9,9 @@ import type { Actor, Spot } from './engine/enemyTurn';
 import { feetBetween } from './engine/enemyTurn';
 import { routineOptions } from './engine/strikes';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { bestCast, castPlanned, castReach, payMonsterCast, rechargeAtStart } from './fightMonsterCast';
-import { acOf, hpNowOf } from './fightFacts';
+import { bestAlongside, bestCast, biteWorth, castPlanned, castReach, payMonsterCast, rechargeAtStart, roundsOf } from './fightMonsterCast';
+import { acOf, hpNowOf, sizeOf } from './fightFacts';
+import { now } from './fightAfflictions';
 import { Unanswered } from './fightReact';
 import { fixtureMonster, monsterFixture, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
@@ -255,7 +256,7 @@ describe('a breath', () => {
       const c = mage(r);
       return { r, v, cast: bestCast(v, sight, c, [v.encounter.combatants[1].id], [{ at: c.at!, cost: 0 }]) };
     };
-    for (const id of ['kraken', 'gelatinous-cube', 'sphinx-of-valor', 'water-elemental']) expect(picks(id).cast, id).toBeNull();
+    for (const id of ['gelatinous-cube', 'sphinx-of-valor', 'water-elemental']) expect(picks(id).cast, id).toBeNull();
     expect(picks('giant-ape').cast).toMatchObject({ label: 'Boulder Toss' });
     const { r, v, cast } = picks('rakshasa', [{ x: 4, y: 8 }]);
     expect(cast).toMatchObject({ label: 'Baleful Command' });
@@ -291,6 +292,101 @@ describe('a breath', () => {
         if (block.id !== '2024:half-dragon' && !/Weakening/.test(cast?.label ?? '')) expect(cast?.label, block.id).toMatch(/Breath/);
       }
     }
+  });
+});
+
+/** §246: a save against one creature, and what goes with an attack. */
+describe('a round with something else in it', () => {
+  const blocks = (fixture2024 as unknown as { records: Monster[] }).records;
+  /** A 5.2 block in the goblin's place, at (3, 8). */
+  const as = (id: string, at: Square[], change?: (e: EncounterState) => EncounterState, friends: Square[] = []) => {
+    const block = blocks.find((m) => m.id === `2024:${id}`)!;
+    const r = table('goblin', at, friends, (e) => {
+      const big = alter({ hp: 200, maxHp: 200 })(e);
+      return change ? change(big) : big;
+    });
+    const v = { ...viewOf(r, '2024'), monsterById: (which: string) => (which === mage(r).monsterId ? block : undefined) };
+    const party = v.encounter.combatants.filter((c) => c.kind === 'character').map((c) => c.id);
+    const actors: Actor[] = v.encounter.combatants.map((c) => ({
+      id: c.id, name: c.kind === 'monster' ? c.label : c.rosterId, side: c.kind === 'monster' ? 'foe' : 'party', at: c.at, hp: c.kind === 'monster' ? 200 : 150, ac: acOf(v, c) ?? 10,
+    }));
+    const run = (feet = 30, swaps = true) => planTurn({
+      self: actors[0], actors, options: roundsOf(block), budget: { base: feet, dash: feet * 2 },
+      candidates: around({ x: 3, y: 8 }, feet * 2).map((s) => s.at), priceOf: (to) => feetBetween({ x: 3, y: 8 }, to),
+      castFrom: (spots) => bestCast(v, sight, mage(r), party, spots),
+      ...(swaps ? { alongside: (spot: Spot) => bestAlongside(v, sight, mage(r), party, spot) } : {}),
+      bites: (strike, foe) => biteWorth(v, v.encounter.combatants.find((c) => c.id === foe)!, strike),
+    });
+    const cast = (feet = 0) => bestCast(v, sight, mage(r), party, around({ x: 3, y: 8 }, feet));
+    return { r, v, run, cast };
+  };
+
+  it('points a save at the one it is best on, within its reach', () => {
+    expect(as('kraken', [{ x: 20, y: 8 }]).cast()).toMatchObject({ label: 'Lightning Strike', targetIds: [expect.any(String)] });
+    expect(as('kraken', [{ x: 28, y: 8 }]).cast()).toBeNull();
+    expect(as('gladiator', [{ x: 5, y: 8 }]).cast()).toBeNull();
+    expect(as('gladiator', [{ x: 5, y: 8 }]).cast(30)).toMatchObject({ label: 'Shield Bash', cost: 5, holds: true });
+  });
+
+  it('squeezes nobody too big for it', () => {
+    // The other one in reach is a behir too, and Huge.
+    const { r, v } = as('behir', [{ x: 4, y: 8 }], alter({ recharge: { 'Lightning Breath': false } }), [{ x: 2, y: 8 }]);
+    const [, person, other] = v.encounter.combatants;
+    const on = (id: string) => bestCast(v, sight, mage(r), [id], [{ at: { x: 3, y: 8 }, cost: 0 }]);
+    expect(sizeOf(v, other)).toBe('Huge');
+    expect(on(person.id)).toMatchObject({ label: 'Constrict', holds: true });
+    expect(on(other.id)).toBeNull();
+  });
+
+  it('walks right up to somebody to bite and squeeze them, squeeze first', () => {
+    const { r, v, run } = as('behir', [{ x: 5, y: 8 }], alter({ recharge: { 'Lightning Breath': false } }));
+    const p = run();
+    expect(p.strikes.map((s) => s.label)).toEqual(['Bite']);
+    expect(p.cast).toMatchObject({ label: 'Constrict', holds: true });
+    expect(p.move).toMatchObject({ cost: 5 });
+    expect(p.reason).toMatch(/^Closes 5 ft on c0 and attacks — Bite, and uses Constrict on c0\.$/);
+    const near = updateEncounter(r, placeCombatant(activeEncounter(r), mage(r).id, p.move!.to));
+    const next = castPlanned(now(v, near), near, mage(r).id, p.cast!, field, () => 0.01)!;
+    expect(next.entries[0].play.currentHp).not.toBeNull();
+    expect(activeEncounter(next).log!.map((l) => l.text).join()).toMatch(/uses Constrict/);
+  });
+
+  it('gives up the claw for the breath, and no attack for less than it is worth', () => {
+    const p = as('chimera', [{ x: 4, y: 8 }]).run();
+    expect(p.strikes.map((s) => s.label).sort()).toEqual(['Bite', 'Ram']);
+    expect(p.cast).toMatchObject({ label: 'Fire Breath', cost: 0 });
+    expect(p.reason).toMatch(/2 attacks, and uses Fire Breath on c0/);
+    const spent = as('chimera', [{ x: 4, y: 8 }], alter({ recharge: { 'Fire Breath': false } })).run();
+    expect(spent.cast).toBeUndefined();
+    expect(spent.strikes).toHaveLength(3);
+    // 9 against 11: the spear is better than the shield.
+    const spears = as('gladiator', [{ x: 4, y: 8 }]).run();
+    expect(spears.cast).toBeUndefined();
+    expect(spears.strikes).toHaveLength(3);
+  });
+
+  it('has nothing to swap when it is held to one attack', () => {
+    expect(as('chimera', [{ x: 4, y: 8 }]).run(30, false)).not.toMatchObject({ strikes: [{}, {}], cast: {} });
+  });
+
+  it('fires rays worse with somebody at its elbow', () => {
+    const dealt = (at: Square) => {
+      const { r, v } = as('adult-red-dragon', [at]);
+      return bestCast(v, sight, mage(r), [v.encounter.combatants[1].id], [{ at: { x: 3, y: 8 }, cost: 0 }], (_, label) => label === 'Scorching Ray')!.dealt;
+    };
+    expect(dealt({ x: 4, y: 8 })).toBeLessThan(dealt({ x: 9, y: 8 }));
+  });
+
+  it('counts the poison of a bite, by the chance of the save', () => {
+    const r = table('giant-spider', [{ x: 4, y: 8 }]);
+    const v = viewOf(r);
+    const [bite] = roundsOf(fixtureMonster('giant-spider')).flat().filter((s) => s.label === 'Bite');
+    const worth = biteWorth(v, v.encounter.combatants[1], bite);
+    // 2d8, half on a save: somewhere between half of 9 and all of it.
+    expect(worth).toBeGreaterThan(4.5);
+    expect(worth).toBeLessThan(9);
+    const [plain] = roundsOf(fixtureMonster('goblin')).flat();
+    expect(biteWorth(v, v.encounter.combatants[1], plain)).toBe(0);
   });
 });
 

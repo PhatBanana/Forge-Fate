@@ -39,9 +39,8 @@ The fight runs the core rules. These are the ones it still leaves to the people
 playing. The section named in each says why it was left.
 
 - `[ ]` **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
-  ground, a save against one creature, a burst for a bonus action, and a breath or a
-  spell in place of one attack of a Multiattack. The same goes for a roper's tendrils. Its
-  forecast and the danger wash count a bite without its poison. **M**. §206, §207, §230.
+  ground without doing damage, a burst for a bonus action, and a roper's tendrils. The
+  encounter forecast still counts a bite without its poison. **M**. §206, §207, §246.
 - `[ ]` **The rest of the reactions**: Riposte, throwing back what a monk deflects, and
   Hellish Rebuke for a monster, for a tiefling's free casting, and against harm that is
   not a strike or a spell. A Hunter's Giant Killer too. **M**. §204, §211, §214, §243.

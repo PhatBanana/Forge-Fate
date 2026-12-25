@@ -341,6 +341,20 @@ describe('§204: a hit that waits for an answer', () => {
     expect(t.throwFight).toHaveBeenCalledTimes(1);
   });
 
+  it('§246: breathes and bites in one step', async () => {
+    const t = await table(start(undefined, FROM, 'chimera'));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const run = await screen.findByRole('button', { name: 'Run it' });
+    expect(document.querySelector('.rail-plan-why')!.textContent).toMatch(/2 attacks, and uses Fire Breath on /);
+    fireEvent.click(run);
+    await vi.waitFor(() => expect(t.log()).toMatch(/uses Fire Breath/));
+    expect(t.log()).toMatch(/Claws \d+ vs AC/);
+    expect(t.goblin()).toMatchObject({ actionSpent: true, recharge: { 'Fire Breath': false } });
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.log()).not.toMatch(/Fire Breath|Claws/);
+    expect(t.goblin().recharge?.['Fire Breath']).not.toBe(false);
+  });
+
   it('shows the phones no walk that has not been walked yet', async () => {
     const t = await table(bitten(undefined, { x: 6, y: 2 }));
     vi.spyOn(Math, 'random').mockReturnValue(0.5);

@@ -206,8 +206,9 @@ a Counterspell in the room, whichever side is casting: a monster casts what its
 stat block lists, out of its own slots. A warlock who is hurt is asked whether to
 answer with Hellish Rebuke. **Run it**, which plays a monster's turn
 in one press, picks a damaging spell or a breath weapon when that does more than its
-weapons, and says which and on whom before you press it. A breath that has been
-used is rolled for as its owner's turn starts.
+weapons, and says which and on whom before you press it. Where the stat block lets
+it do one in place of an attack, or as well as its attacks, it does both. A breath
+that has been used is rolled for as its owner's turn starts.
 
 Ending a turn is the other half. When the order comes round to a character, the
 app gives them back their action, bonus action, reaction and movement — the rule
