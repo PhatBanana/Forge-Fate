@@ -261,7 +261,8 @@ import { landDamage } from '../fightDamage';
 import { dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
-import { crossSpellZones, placeSpellZone, spellZoneEdge } from '../fightSpellZones';
+import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
+import { layCast, noStep } from '../fightLays';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
 import { callable, callOffers, callOn } from '../fightCalls';
 import { doPsi, psiOffers } from '../psionicHit';
@@ -2856,6 +2857,8 @@ export function TableTab({
       const from = encounter.combatants.find((c) => c.id === tool.casterId)?.at;
       if (from && (distanceBetween(from, at) > tool.casting.range || !clearLine(sightContext, from, at))) return;
     }
+    const caster = encounter.combatants.find((c) => c.id === tool.casterId);
+    if (area.empty && (!caster || noStep(fight, strikeContext, caster, at))) return;
     const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
     if (aimed && (!tool.from || (tool.placed && !area.self))) {
       setTool({ ...tool, from: at, placed: null, chosen: [] });
@@ -2897,7 +2900,7 @@ export function TableTab({
     const spared = tool.spared?.filter((id) => ids.includes(id));
     if (effect.kind === 'zone') {
       if (!tool.placed) return;
-      const placed = placeSpellZone(fight, roster, by.id, label, effect, tool.placed, ids);
+      const placed = layCast(fight, roster, by.id, label, effect, tool.placed, ids, defaultRng, undefined, strikeContext);
       onChange(rebukes(fight, roster, placed, by.id, strikeContext, defaultRng));
     } else {
       // §214: a later dart at the same one asks nothing again.
@@ -3423,7 +3426,7 @@ export function TableTab({
     if (tool?.kind !== 'cast') return '';
     const { effect } = tool.casting;
     if (effect.kind === 'heal') return `${effect.dice} back`;
-    if (effect.kind === 'zone') return `${effect.rule.ability.toUpperCase()} save DC ${effect.dc}`;
+    if (effect.kind === 'zone') return 'lays' in effect ? `${effect.feet} ft` : `${effect.rule.ability.toUpperCase()} save DC ${effect.dc}`;
     if (effect.kind === 'hp') return 'dice' in effect.rule ? `${effect.rule.dice} hit point pool`
       : effect.rule.word === 'divine' ? `CHA save DC ${effect.rule.dc}` : 'current hit points';
     if (effect.kind === 'mark') return effect.move ? 'Move the mark' : 'Mark a creature';

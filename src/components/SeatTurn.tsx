@@ -199,7 +199,7 @@ export function SeatTurn({
             ))}
           </div>
         )}
-        {area && wants && onAimAt && (
+        {area && wants && !area.empty && onAimAt && (
           <div className="seat-turn-list" role="group" aria-label={wants === 'way' ? 'Point it at' : 'Put it on'}>
             {Object.keys(names).filter((id) => wants === 'spot' || id !== turn.combatantId).map((id) => (
               <button key={id} className="btn" disabled={busy} onClick={() => onAimAt(id)}>

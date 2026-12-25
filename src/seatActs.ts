@@ -25,7 +25,7 @@ import { blocksOn, castingOf, isFinishing, mayCast, payForCast, spellsFor, waste
 import { choicesOf, withChoice } from './spellChoice';
 import type { SpellChoice } from './spellChoice';
 import { counters } from './fightCounter';
-import { placeSpellZone } from './fightSpellZones';
+import { layCast, noStep } from './fightLays';
 import { rebukes } from './fightRebuke';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
@@ -96,9 +96,9 @@ const feetOf = (spell: Spell): number => {
 
 /** §176: the ground this one is put on. What is thrown at somebody is still
     thrown at somebody, whatever it does where it lands. */
-const groundFor = ({ effect, area }: Casting, spell: Spell): GroundOption | null => {
+const groundFor = ({ effect, area, range: own }: Casting, spell: Spell): GroundOption | null => {
   if (!area || !['save', 'hp', 'zone'].includes(effect.kind)) return null;
-  const range = feetOf(spell);
+  const range = own ?? feetOf(spell);
   return { ...area, ...(Number.isFinite(range) ? { range } : {}) };
 };
 
@@ -527,6 +527,9 @@ function layGround(
   const spell = spellOf(ctx, option.id);
   const casting = castingOf(ctx, entry.play, spell, way.level)!;
   const { effect } = casting;
+  const lays = effect.kind === 'zone' && 'lays' in effect ? effect.lays : undefined;
+  const stuck = lays === 'step' ? noStep(view, field, me, placed.at) : null;
+  if (stuck) return { why: stuck };
   if (effect.kind !== 'save' && effect.kind !== 'hp' && effect.kind !== 'zone') return { why: 'You cannot do that now.' };
   const caught = caughtIn(field.sight, area, placed, me.id, view.encounter.combatants).filter((c) =>
     c.kind === 'monster' ? c.hp > 0 : mendable(view, c),
@@ -548,8 +551,8 @@ function layGround(
   };
   const ids = caught.map((c) => c.id);
   const roster = effect.kind === 'zone'
-    ? placeSpellZone(view, paid, who.id, spell.name, effect, placed, ids, rng,
-        (line, about) => void (about && seen.has(about) && lines.push(line)))
+    ? layCast(view, paid, who.id, spell.name, effect, placed, ids, rng,
+        (line, about) => void (about && seen.has(about) && lines.push(line)), field)
     : arrive(
     now(view, paid),
     paid,
@@ -569,7 +572,7 @@ function layGround(
   const answered = rebukes(view, paid, roster, who.id, field, rng, (line) => void lines.push(line));
   return {
     roster: answered,
-    lines: [`${who.name} casts ${spell.name}.`, ...(lines.length ? lines : ['It catches nobody you can see.'])],
+    lines: [`${who.name} casts ${spell.name}.`, ...(lines.length || lays ? lines : ['It catches nobody you can see.'])],
     toward: act.toward ?? (isRooted(area) ? undefined : placed.at),
   };
 }

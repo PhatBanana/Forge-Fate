@@ -243,6 +243,7 @@ const isGround = (v: unknown): v is GroundOption =>
   isObject(v) &&
   ZONE_SHAPES.some((s) => s.shape === v.shape) &&
   Number.isFinite(v.feet) &&
+  orNone(v.empty, (e) => e === true) &&
   orNone(v.range, Number.isFinite);
 
 const isDeedOption = (v: unknown): v is DeedOption =>

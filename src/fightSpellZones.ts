@@ -125,7 +125,7 @@ function conditionBite(
 }
 
 export function placeSpellZone(
-  view: FightView, roster: Roster, by: string, label: string, effect: ZoneCasting,
+  view: FightView, roster: Roster, by: string, label: string, effect: Exclude<ZoneCasting, { lays: string }>,
   placed: Placed, caught: string[], rng = defaultRng, tell?: Tell,
 ): Roster {
   const { rule, dc } = effect;

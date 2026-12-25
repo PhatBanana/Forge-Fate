@@ -354,8 +354,9 @@ export function afflict(
   return { roster: hold.within ? ungrip(view, out, target) : out, landed };
 }
 
-/** §239: swallowed, so nobody has hold of them any more. */
-function ungrip(view: FightView, roster: Roster, c: Combatant): Roster {
+/** §239: swallowed, so nobody has hold of them any more. §250: or gone from
+    between the hands. */
+export function ungrip(view: FightView, roster: Roster, c: Combatant): Roster {
   const grips = afflictionsIn(roster).filter((a) => a.on === c.id && a.conditions.includes('grappled'));
   const rest = afflictionsIn(roster).filter((a) => !grips.includes(a));
   const off = new Set(['grappled', ...grips.flatMap((a) => a.conditions)]);
@@ -661,12 +662,14 @@ function isHeld(view: FightView, roster: Roster, a: Pick<Affliction, 'by' | 'lab
 /** A concentration lost before another zone's bite cannot give it one last turn. */
 export function settleSpellZones(view: FightView, roster: Roster): Roster {
   const enc = activeEncounter(roster);
-  const zones = enc.zones?.filter((z) => !z.condition ||
+  const kept = ({ held, label }: { held?: string; label: string }) => !held || isHeld(view, roster, { by: held, label });
+  const zones = enc.zones?.filter((z) => kept(z) && (!z.condition ||
     !zoneConditionOf(z.condition.id, z.condition.ruleset)?.concentration ||
-    isHeld(view, roster, { by: z.condition.by, label: z.label }),
+    isHeld(view, roster, { by: z.condition.by, label: z.label })),
   );
-  return zones && zones.length !== enc.zones?.length
-    ? updateEncounter(roster, { ...enc, zones: zones.length ? zones : undefined }) : roster;
+  const lights = enc.lights?.filter(kept);
+  if (zones?.length === enc.zones?.length && lights?.length === enc.lights?.length) return roster;
+  return updateEncounter(roster, { ...enc, lights, zones: zones?.length ? zones : undefined });
 }
 
 /** §210: "can't regain hit points", so what they had is what they have. */

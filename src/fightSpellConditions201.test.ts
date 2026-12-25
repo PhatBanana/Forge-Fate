@@ -46,7 +46,7 @@ const cast = (r: Roster, id: string, ruleset: Ruleset, targets: string[], rng = 
 };
 const place = (r: Roster, id: string, ruleset: Ruleset, caught: string[] = [], rng = low) => {
   const { label, effect } = casting(r, id, ruleset);
-  if (effect.kind !== 'zone') throw new Error('expected a standing area');
+  if (effect.kind !== 'zone' || 'lays' in effect) throw new Error('expected a standing area');
   if (effect.rule.concentration) r = updatePlay(r, 'c0', { ...r.entries[0].play, concentratingOn: label });
   return placeSpellZone(viewOf(r), r, caster(r).id, label, effect, { at: { x: 3, y: 3 }, angle: 0 }, caught, rng);
 };

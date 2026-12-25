@@ -214,12 +214,14 @@ that has been used is rolled for as its owner's turn starts.
 
 A player can cast every spell they have ready from their own screen, as long as it takes an
 action or a bonus action. The app works out the ones it has rules for. For the rest, such as
-Haste or Misty Step, it takes the slot and the action, keeps the concentration, asks about a
+Haste, it takes the slot and the action, keeps the concentration, asks about a
 Counterspell, and tells the DM who it was for. Those say **DM settles it** on the button.
 
 Spells that help are worked out like the ones that harm. Bless and Bane roll their d4 into every
 attack and save and say so in the log. Shield of Faith and Mage Armor change the Armor Class.
 Faerie Fire shows up whoever was hiding by magic, and Invisibility ends when they attack or cast.
+Darkness and Silence go on the map where the caster points and leave when they stop concentrating.
+Misty Step moves the caster to an empty square they can see within 30 feet.
 
 Ending a turn is the other half. When the order comes round to a character, the
 app gives them back their action, bonus action, reaction and movement — the rule

@@ -192,7 +192,7 @@ describe('§212: two casters’ standing areas with a save', () => {
     if (casting.effect.kind !== 'zone') throw new Error('expected a standing area');
     let { roster } = t;
     [t.first, t.second].forEach((who, i) => {
-      const effect = { ...casting.effect, dc: 13 + i } as Extract<typeof casting.effect, { kind: 'zone' }>;
+      const effect = { ...casting.effect, dc: 13 + i } as Extract<typeof casting.effect, { kind: 'zone'; dc: number }>;
       roster = updatePlay(roster, `c${i}`, { ...roster.entries[i].play, concentratingOn: casting.label });
       roster = placeSpellZone(viewOf(roster, ruleset), roster, who.id, casting.label, effect,
         { at: { x: 12, y: 3 }, angle: 0 }, [], fails);

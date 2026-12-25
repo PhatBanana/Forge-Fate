@@ -96,6 +96,8 @@ export interface LightSource {
    * so nothing has to remember that twice.
    */
   darkness?: number;
+  /** §250: whoever is concentrating on it. It goes when they stop. */
+  held?: string;
   /** Snuffed without being deleted: the same lamp, currently out. */
   out?: boolean;
 }

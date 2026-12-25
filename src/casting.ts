@@ -141,9 +141,18 @@ interface CastFrom {
   evil: boolean;
 }
 
+/** §250: put on the map, with nobody to roll for it. */
+const LAID: Record<string, Pick<Casting, 'area' | 'effect' | 'range'>> = {
+  darkness: { area: { shape: 'sphere', feet: 15, self: false }, effect: { kind: 'zone', lays: 'darkness', feet: 15 } },
+  silence: { area: { shape: 'sphere', feet: 20, self: false }, effect: { kind: 'zone', lays: 'silence', feet: 20 } },
+  // "Self" is who goes. Where to is up to 30 feet off.
+  'misty-step': { area: { shape: 'sphere', feet: 0, self: false, empty: true }, range: 30, effect: { kind: 'zone', lays: 'step', feet: 30 } },
+};
+
 /** The part of it that is the spell's: dice, save, ground and conditions. */
 function castingFrom(spell: Spell, ruleset: Ruleset, { evil, ...from }: CastFrom): Casting | null {
   const { slotLevel, saveDc: dc } = from;
+  if (Object.hasOwn(LAID, spell.id)) return { label: spell.name, spell: true, ...LAID[spell.id] };
   const inflicts = inflictsOf(spell, ruleset);
   const onHit = onHitOf(spell, ruleset);
   const hp = hitPointSpellOf(spell.id, ruleset, slotLevel, dc);

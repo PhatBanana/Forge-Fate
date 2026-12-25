@@ -44,9 +44,8 @@ playing. The section named in each says why it was left.
 - `[ ]` **The last of the reactions**: asking between the blows of a volley instead of
   after it, Hellish Rebuke against an aura or a burn as a turn starts or ends, and the 2024
   stat block reactions §247 lists. **M**. §247.
-- `[ ]` **The commonest spells the DM still settles by hand**: Misty Step, Haste and
-  Darkness. A player can cast them and the app takes the slot. What they do is not worked
-  out. **M**. §248, §249.
+- `[ ]` **Haste**, the last of the commonest spells the DM still settles by hand. A player
+  can cast it and the app takes the slot. What it does is not worked out. **M**. §248 to §250.
 - `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
 - `[ ]` **What else this app's own classes do**: the Reckoner's, Harrier's and Adept's

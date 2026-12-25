@@ -176,6 +176,8 @@ export interface Zone {
   /** An index into the zone palette, so two spells read apart at a glance. */
   tint: number;
   effect?: ZoneEffect;
+  /** §250: whoever is concentrating on it, for one that asks no save. */
+  held?: string;
   guardians?: { by: string; edition: '2014' | '2024'; spared: string[]; hit?: Record<string, string> };
   /** §212: the turn a spell's ground last got each creature, by any trigger,
       which is what holds off a second casting of the same spell. */

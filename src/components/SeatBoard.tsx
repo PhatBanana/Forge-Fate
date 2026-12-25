@@ -163,10 +163,11 @@ export function SeatBoard({
     if (!area || isRooted(area) || !token) return [];
     const out: { at: Square }[] = [];
     for (const at of squaresOf(extent)) {
+      if (area.empty && board.tokens.some((t) => keyOf(t.at) === keyOf(at))) continue;
       if ((!party || party.explored.has(keyOf(at))) && mayPlace(sight, area, token.at, area.range ?? Infinity, at)) out.push({ at });
     }
     return out;
-  }, [area, sight, party, token, extent]);
+  }, [area, sight, party, token, extent, board.tokens]);
   const inside = area && placed ? caughtIn(sight, area, placed, combatantId!, board.tokens.filter((t) => t.kind === 'character' || !t.down)).map((t) => t.id) : [];
 
   /* §186: on a phone the turn is pinned to the bottom of the screen, so the

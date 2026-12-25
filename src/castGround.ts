@@ -1,7 +1,7 @@
 import type { SpellArea } from './data/spellAreas';
 import type { Square } from './encounter';
 import { distanceBetween } from './encounter';
-import { clearLine } from './engine/sight';
+import { clearLine, walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { keyOf } from './terrain';
 import { ZONE_SHAPES, zoneSquares } from './zones';
@@ -14,7 +14,11 @@ import { ZONE_SHAPES, zoneSquares } from './zones';
  */
 
 /** `self` when the ground starts at the caster, as a breath of fire does. */
-export type CastArea = SpellArea & { self?: boolean };
+export type CastArea = SpellArea & {
+  self?: boolean;
+  /** §250: one empty square to stand in, for a step through the mist. */
+  empty?: true;
+};
 
 export interface Placed {
   at: Square;
@@ -48,6 +52,7 @@ export const groundOf = ({ shape, feet }: CastArea, placed: Placed): Square[] =>
 export function mayPlace(sight: SightContext, area: CastArea, me: Square, range: number, at: Square): boolean {
   if (isRooted(area)) return true;
   if (area.self) return groundOf(area, { at, angle: 0 }).some((s) => distanceBetween(me, s) <= 5);
+  if (area.empty && !walkable(sight, at)) return false;
   return distanceBetween(me, at) <= range && clearLine(sight, me, at);
 }
 

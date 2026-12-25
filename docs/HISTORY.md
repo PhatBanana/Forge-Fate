@@ -12933,3 +12933,29 @@ section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,568 tests, build inside its limits with 9.5 kB of first
 paint to spare, and `scratchpad/run249.mjs` on a phone and a desktop with no console errors.
+
+## 250. Darkness, Silence and Misty Step
+
+Three more spells the DM settled by hand. All three are put on the map and ask nobody for a save,
+from a player's screen or the DM's.
+
+**Darkness** fills 15 feet around the point with magical darkness, the same kind the DM could
+already lay from Lights. **Silence** is a 20-foot area where nobody can cast a spell with a verbal
+part. Both leave the map when the caster stops concentrating, and casting either again moves it.
+
+**Misty Step** moves the caster up to 30 feet to a square they can see. A wall, a dark square, being
+blinded, being swallowed or somebody already standing there refuses it before the slot is spent.
+Nothing between the two squares happens to them, so no opportunity attacks. A grapple breaks if the
+step carries them out of reach, webs and similar areas let go, and stepping into a fire counts as
+entering it.
+
+Not done. No clock runs on Darkness. It lasts until the concentration ends or the DM takes it away.
+Darkness cast on something that is then carried is still laid by hand. It does not put out the light
+of weaker spells. Silence does not deafen anybody or protect them from thunder. An attack readied for
+somebody coming near does not go off when they step in. Effects that stop teleporting are not
+checked. A player who is refused a square learns that something is in it, though not what. On the
+DM's screen a refused square does nothing and does not say why. "Run it" never casts any of these.
+Haste is still the DM's. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,586 tests, build inside its limits with 9.4 kB of first
+paint to spare, and `scratchpad/run250.mjs` on a phone and a desktop with no console errors.

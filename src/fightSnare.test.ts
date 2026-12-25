@@ -38,6 +38,7 @@ const caught = (r: Roster, id: string, ruleset: Ruleset): Roster => {
   const [by, ...them] = activeEncounter(r).combatants.map((c) => c.id);
   if (effect.kind === 'strikes') throw new Error('expected a save');
   if (effect.kind !== 'zone') return arrive(viewOf(on), on, { by: { id: by, name: 'Wizard' }, label, effect, spell: true }, them, low);
+  if ('lays' in effect) throw new Error('expected a save');
   const laid = placeSpellZone(viewOf(on), on, by, label, effect, { at: { x: 1, y: 1 }, angle: 0 }, them, low);
   // A web and 2014's tentacles do not ask until somebody's turn starts in them.
   return them.reduce((out, one) => spellZoneEdge(viewOf(out), out, one, 'start', low), laid);

@@ -9,7 +9,6 @@ import { defaultRng, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
-import type { SpellArea } from './data/spellAreas';
 import { combatantName } from './hitPoints';
 import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -60,7 +59,9 @@ import { canSeeFrom, lightSees } from './fightSight';
 export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>
   | { kind: 'hp'; rule: import('./data/hitPointSpells').HitPointSpell };
 
-export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number };
+export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number }
+  /** §250: ones that ask for no save. `fightLays.ts` puts them down. */
+  | { kind: 'zone'; lays: 'darkness' | 'silence' | 'step'; feet: number };
 
 /** §249: whether it is for your own side: healing, or something good to have on you. */
 export const helps = (effect: Casting['effect']): boolean =>
@@ -74,7 +75,7 @@ export interface Casting {
   /** False for a breath weapon, which Magic Resistance does not answer. */
   spell: boolean;
   /** The ground it covers; `self` when that ground starts at the caster. */
-  area?: SpellArea & { self: boolean };
+  area?: import('./castGround').CastArea & { self: boolean };
   /** §180: feet the others have to be within of the first one chosen. */
   near?: number;
   sculpt?: number;
