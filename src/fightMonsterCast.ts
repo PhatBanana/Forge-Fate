@@ -32,6 +32,7 @@ import { silencedAt } from './fightSight';
 import { dropConcentration, isShaken, now, sparedBy } from './fightAfflictions';
 import { isShielded } from './fightReact';
 import { counters } from './fightCounter';
+import { rebukes } from './fightRebuke';
 import { strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { combatantName } from './hitPoints';
@@ -465,5 +466,6 @@ export function castPlanned(view: FightView, roster: Roster, casterId: string, p
     // Asked about once, however many darts, and none of them is for a body.
     for (let i = 0; i < effect.times && hpNowIn(now(view, out), out, hit[0]) > 0; i++) land({ ...effect, rolls: i ? effect.laterRolls ?? effect.rolls : effect.rolls, times: 1 }, i === 0);
   } else land(effect, true);
-  return out;
+  // §214: after the last dart, like any other volley.
+  return rebukes(now(view, out), paid.roster, out, casterId, field, rng);
 }

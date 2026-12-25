@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { addCharacter, addMonster, emptyEncounter, placeCombatant, refreshMonster } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
+import type { Combatant, MonsterCombatant } from './encounter';
 import { generateDungeon } from './engine/dungeon';
 import { defaultRng, taped } from './engine/dice';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { arrive } from './fightSpells';
+import { castPlanned } from './fightMonsterCast';
+import { rebukes } from './fightRebuke';
+import { readQuestions } from './seatReactions';
 import { Unanswered } from './fightReact';
 import type { Blow, Choice } from './fightReact';
 import { castersOf } from './monsterSpells';
@@ -455,5 +459,189 @@ describe('Defensive Duelist', () => {
       const roster = table(duelist());
       expect(swing(updatePlay(roster, 'c0', { ...roster.entries[0].play, ...play }), null, dice(just, just, [5, 8])).asked).toEqual([]);
     }
+  });
+});
+
+/** §214. A warlock, and whoever has just hurt them. */
+const warlock = (ruleset: Ruleset = '2014', level = 1): Build => {
+  const build = buildOf({
+    name: 'Vex', ruleset, classes: [{ classId: 'warlock', level, subclassId: 'fiend' }], spellIds: ['hellish-rebuke'], preparedIds: ['hellish-rebuke'],
+    baseScores: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 15 },
+  });
+  // A hand free, for the somatic component.
+  return { ...build, weapons: { ...build.weapons, mainHandId: 'dagger', offHandId: undefined }, defenses: { ...build.defenses, shield: false } };
+};
+
+describe.each(['2014', '2024'] as const)('Hellish Rebuke (%s)', (ruleset) => {
+  const ogre = fixtureMonster('ogre');
+  const lock = () => table(warlock(ruleset), 'ogre');
+  const id = 'hellish-rebuke-pact-1';
+  const bite = (roster: Roster, answer: string | null, rolls: [number, number][], strikes = [claw()], over: Partial<StrikeContext> = {}) =>
+    swing(roster, answer, dice(...rolls), strikes, 'c0', over, ruleset);
+  const hpOf = (roster: Roster) => (monsterOf(viewOf(roster)) as MonsterCombatant).hp;
+  /** Hit, 5 on the claw's d8, then the fire's two d10 and the ogre's save. */
+  const hit: [number, number][] = [[15, 20], [5, 8]];
+  const fire = (save: number): [number, number][] => [[7, 10], [8, 10], [save, 20]];
+
+  it('is asked once the damage has landed, and burns whoever did it', () => {
+    const { asked, play, next, log, told } = bite(lock(), id, [...hit, ...fire(2)]);
+    expect(asked).toEqual([{ blow: { by: 'Ogre', label: 'Hellish Rebuke', hurt: true }, choices: [{ id, label: 'Hellish Rebuke, pact slot, level 1' }] }]);
+    expect(play).toMatchObject({ pactSpent: 1, turn: { reaction: true } });
+    expect(play.currentHp).not.toBeNull();
+    expect(hpOf(next)).toBe(ogre.hp - 15);
+    // The log is newest first.
+    expect(log.indexOf('casts Hellish Rebuke')).toBeLessThan(log.indexOf(': hit'));
+    expect(told.join(' ')).toContain('Vex casts Hellish Rebuke at Ogre.');
+    expect(told.join(' ')).not.toMatch(/DC|AC|HP/);
+  });
+
+  it('does half on a save', () => {
+    expect(hpOf(bite(lock(), id, [...hit, ...fire(20)]).next)).toBe(ogre.hp - 7);
+  });
+
+  it('costs nothing when they let it go', () => {
+    const { asked, play, next, log } = bite(lock(), null, hit);
+    expect(asked).toHaveLength(1);
+    expect(play.pactSpent).toBe(0);
+    expect(play.turn.reaction).toBe(false);
+    expect(hpOf(next)).toBe(ogre.hp);
+    expect(log).not.toMatch(/Rebuke/);
+  });
+
+  it('waits for an answer, and the replay meets the same dice with nothing applied twice', () => {
+    const rolls: number[] = [];
+    const roster = lock();
+    let answer: string | undefined;
+    // High enough on the tape to hit: the dice after it may be anything.
+    rolls.push(0.7);
+    const go = () => taped(rolls, () => swing(roster, null, defaultRng, [claw({ toHit: 40 })], 'c0', {
+      react: (who, blow, choices) => {
+        if (answer === undefined) throw new Unanswered(who, blow, choices);
+        return answer;
+      },
+    }, ruleset));
+    expect(go).toThrow(Unanswered);
+    const before = rolls.length;
+    answer = id;
+    const first = go();
+    const length = rolls.length;
+    expect(length).toBeGreaterThan(before);
+    const again = go();
+    expect(rolls).toHaveLength(length);
+    expect(again.log).toBe(first.log);
+    expect(again.play).toMatchObject({ pactSpent: 1, currentHp: first.play.currentHp });
+    expect(hpOf(again.next)).toBe(hpOf(first.next));
+  });
+
+  it('is asked once for a whole volley, after the last of it', () => {
+    // Small ones: a level 1 warlock has ten hit points.
+    const small: [number, number][] = [[15, 20], [1, 8]];
+    const { asked, log, play } = bite(lock(), id, [...small, ...small, ...fire(2)], [claw(), claw()]);
+    expect(asked).toHaveLength(1);
+    expect(log.match(/: hit/g)).toHaveLength(2);
+    expect(log.indexOf('casts Hellish Rebuke')).toBeLessThan(log.indexOf(': hit'));
+    expect(play.pactSpent).toBe(1);
+  });
+
+  it('is not asked for a miss, but is for damage their temporary hit points took', () => {
+    expect(bite(lock(), id, [[2, 20]]).asked).toEqual([]);
+    const roster = lock();
+    const padded = updatePlay(roster, 'c0', { ...roster.entries[0].play, tempHp: 30 });
+    expect(bite(padded, null, hit).asked).toHaveLength(1);
+  });
+
+  it.each([
+    ['a spent reaction', (r: Roster) => updatePlay(r, 'c0', setTurnSlot(r.entries[0].play, 'reaction', true))],
+    ['no slot left', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, pactSpent: 1 })],
+    ['being stunned', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, conditions: ['stunned'] })],
+    ['being blinded', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, conditions: ['blinded'] })],
+    ['the blow dropping them', (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, currentHp: 1 })],
+    ['an invisible attacker', (r: Roster) => {
+      const enc = activeEncounter(r);
+      return updateEncounter(r, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, conditions: ['invisible'] } : c)) });
+    }],
+  ])('is not offered with %s', (_why, change) => {
+    expect(bite(change(lock()), id, [[15, 20], [15, 20], [5, 8]]).asked).toEqual([]);
+  });
+
+  it('answers somebody who struck from hiding, since the swing gave them away', () => {
+    const enc = activeEncounter(lock());
+    const hidden = updateEncounter(lock(), { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hidden: 18 } : c)) });
+    expect(bite(hidden, null, [[15, 20], [15, 20], [1, 8]]).asked).toHaveLength(1);
+  });
+
+  it('is not offered without the spell', () => {
+    const build = { ...warlock(ruleset), spellIds: [], preparedIds: [] };
+    expect(bite(table(build, 'ogre'), id, hit).asked).toEqual([]);
+  });
+
+  it('reaches sixty feet and no further', () => {
+    const wide = generateDungeon('x', { rooms: 0, width: 24, height: 8 });
+    const sight = { dungeon: wide, terrain: {}, elevation: {} };
+    const at = (x: number) => {
+      const enc = activeEncounter(lock());
+      const roster = updateEncounter(lock(), placeCombatant(enc, enc.combatants[1].id, { x, y: 3 }));
+      return bite(roster, null, hit, [arrow()], { sight }).asked.length;
+    };
+    expect(at(15)).toBe(1);
+    expect(at(16)).toBe(0);
+  });
+
+  it('takes a bigger slot for another d10 a level', () => {
+    const roster = table(warlock(ruleset, 3), 'ogre');
+    const { asked, log, next } = bite(roster, 'hellish-rebuke-pact-2', [...hit, [7, 10], [8, 10], [9, 10], [2, 20]]);
+    expect(asked[0].choices).toEqual([{ id: 'hellish-rebuke-pact-2', label: 'Hellish Rebuke, pact slot, level 2' }]);
+    expect(log).toContain('casts Hellish Rebuke');
+    expect(hpOf(next)).toBe(ogre.hp - 24);
+  });
+
+  it('answers a spell’s damage too, once for all the darts', () => {
+    const roster = table(warlock(ruleset, 5), 'mage');
+    const enc = activeEncounter(roster);
+    const [me, mage] = enc.combatants;
+    const [list] = castersOf(fixtureMonster('mage'), ruleset).filter((c) => c.spells.some((s) => s.spell.id === 'magic-missile'));
+    let asked = 0;
+    const next = castPlanned(viewOf(roster, ruleset), roster, mage.id, { ability: list.ability.name, spellId: 'magic-missile', targetIds: [me.id] } as Parameters<typeof castPlanned>[3], {
+      sight: { dungeon, terrain: {}, elevation: {} }, litAt: () => 'bright', houseRules: DEFAULT_HOUSE_RULES,
+      react: (_who, blow) => (blow.hurt ? (asked++, 'hellish-rebuke-pact-3') : null),
+    }, () => 0.5)!;
+    expect(asked).toBe(1);
+    expect(next.entries[0].play.pactSpent).toBe(1);
+    expect(hpOf(next)).toBeLessThan(fixtureMonster('mage').hp);
+  });
+
+  it('can be countered, and the slot comes back only in 5.2', () => {
+    const roster = table(warlock(ruleset), 'mage');
+    const asked: Combatant['kind'][] = [];
+    const { next, play, log } = bite(roster, null, [...hit, [2, 20]], [claw()], {
+      react: (who, blow, choices) => {
+        if (blow.hurt) return id;
+        if (blow.level === undefined) return null;
+        asked.push(who.kind);
+        return choices[0].id;
+      },
+    });
+    expect(asked).toEqual(['monster']);
+    expect(log).toContain('Hellish Rebuke fails.');
+    expect(play.turn.reaction).toBe(true);
+    expect(play.pactSpent).toBe(ruleset === '2024' ? 0 : 1);
+    expect(hpOf(next)).toBe(fixtureMonster('mage').hp);
+  });
+
+  it('is not asked of the one who did the damage, nor without anybody to ask', () => {
+    const roster = lock();
+    const { next } = bite(roster, null, hit);
+    const me = activeEncounter(roster).combatants[0];
+    let asked = 0;
+    const field: StrikeContext = { sight: { dungeon, terrain: {}, elevation: {} }, litAt: () => 'bright', houseRules: DEFAULT_HOUSE_RULES, react: () => (asked++, null) };
+    rebukes(viewOf(roster, ruleset), roster, next, me.id, field, () => 0.5);
+    rebukes(viewOf(roster, ruleset), roster, next, undefined, field, () => 0.5);
+    expect(asked).toBe(0);
+  });
+
+  it('sends the phone a question it can read', () => {
+    const question = { id: 'q', rosterId: 'c0', when: 'hurt', who: 'Ogre', with: 'Hellish Rebuke', choices: [{ id, label: 'Hellish Rebuke, pact slot, level 1' }] };
+    expect(readQuestions([question])).toEqual([question]);
+    expect(readQuestions([{ ...question, choices: undefined }])).toEqual([]);
   });
 });

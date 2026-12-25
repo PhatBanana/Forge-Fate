@@ -45,6 +45,8 @@ export interface Blow {
   total?: number;
   /** §205: it is a spell being cast, at this level, and has hit nobody yet. */
   level?: number;
+  /** §214: the damage is done, and this is about answering it. */
+  hurt?: boolean;
 }
 
 /**

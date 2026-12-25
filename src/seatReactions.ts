@@ -19,8 +19,8 @@ export interface SeatQuestion {
   id: string;
   /** Whose reaction it is. Every phone is sent it, and one shows it. */
   rosterId: string;
-  /** §204: a blow has landed or §205's spell is being cast, as well as the two that come of a walk. */
-  when: 'leaves' | 'arrives' | 'hit' | 'casts';
+  /** §204: a blow has landed, §205's spell is being cast or §214's damage is done, as well as the two that come of a walk. */
+  when: 'leaves' | 'arrives' | 'hit' | 'casts' | 'hurt';
   /** Absent when it is somebody the party cannot see as it is asked. */
   who?: string;
   /** What they would swing, or what has just hit them. */
@@ -109,7 +109,7 @@ export function readQuestions(v: unknown): SeatQuestion[] {
         q !== null &&
         isShort(q.id) &&
         isShort(q.rosterId) &&
-        (q.when === 'hit' || q.when === 'casts' ? areChoices(q.choices) : (q.when === 'leaves' || q.when === 'arrives') && q.choices === undefined) &&
+        (q.when === 'hit' || q.when === 'casts' || q.when === 'hurt' ? areChoices(q.choices) : (q.when === 'leaves' || q.when === 'arrives') && q.choices === undefined) &&
         (q.total === undefined || Number.isFinite(q.total)) &&
         (q.who === undefined || isShort(q.who)) &&
         isShort(q.with),

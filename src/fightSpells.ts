@@ -148,7 +148,7 @@ const concentrates = (roster: Roster, c: Combatant) =>
   c.kind === 'monster' ? !!c.concentratingOn : !!roster.entries.find((e) => e.id === c.rosterId)?.play.concentratingOn;
 
 /** Whether they can put a name to whoever cast it, as `strikeInto` asks of a blow. */
-function knows(view: FightView, roster: Roster, target: Combatant, casterId: string, { sight, litAt }: NonNullable<Arrival['asks']>): boolean {
+export function knows(view: FightView, roster: Roster, target: Combatant, casterId: string, { sight, litAt }: NonNullable<Arrival['asks']>): boolean {
   const live = { ...view, roster, encounter: activeEncounter(roster) };
   const caster = live.encounter.combatants.find((c) => c.id === casterId);
   if (!caster || caster.hidden !== undefined || conditionsOf(live, caster).includes('invisible')) return false;

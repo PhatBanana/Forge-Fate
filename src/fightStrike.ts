@@ -44,6 +44,7 @@ import {
 import type { FightView } from './fightFacts';
 import { canSeeFrom, lightSees } from './fightSight';
 import { markOf, settleMarks } from './fightMarks';
+import { rebukes } from './fightRebuke';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
 import type { ReactContext } from './fightReact';
 import { halfOf } from './fightSpells';
@@ -121,6 +122,21 @@ export function strikesInto(
   who: { name: string; id?: string },
   strikes: Strike[],
   targetRef: Combatant,
+  opts?: Parameters<typeof blowsInto>[6],
+  rng: Rng = defaultRng,
+): Roster {
+  const out = blowsInto(view, ctx, updated, who, strikes, targetRef, opts, rng);
+  // §214: once the whole volley is in, as its damage lands in one write.
+  return rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
+}
+
+function blowsInto(
+  view: FightView,
+  ctx: StrikeContext,
+  updated: Roster,
+  who: { name: string; id?: string },
+  strikes: Strike[],
+  targetRef: Combatant,
   opts?: {
     spendAction?: boolean;
     /** §173: each blow said for the players, who are not told what armour
@@ -138,7 +154,7 @@ export function strikesInto(
     // The one Attack action is paid for once, however many blows it has.
     const after = opts && { ...opts, spendAction: false };
     return strikes.reduce(
-      (out, strike, i) => strikesInto(now(view, out), ctx, out, who, [strike], targetRef, i ? after : opts, rng),
+      (out, strike, i) => blowsInto(now(view, out), ctx, out, who, [strike], targetRef, i ? after : opts, rng),
       updated,
     );
   }

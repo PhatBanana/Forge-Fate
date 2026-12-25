@@ -96,9 +96,11 @@ export function SeatReaction({
               ? `${who} is coming within your reach.`
               : ask.when === 'casts'
                 ? `${who} is casting ${ask.with}.`
-                : `${who} hits you with ${ask.with}${ask.total === undefined ? '' : `, rolling ${ask.total}`}.`}
+                : ask.when === 'hurt'
+                  ? `${who} has hurt you.`
+                  : `${who} hits you with ${ask.with}${ask.total === undefined ? '' : `, rolling ${ask.total}`}.`}
         </b>{' '}
-        {ask.when === 'leaves' ? 'Swing at it?' : ask.when === 'arrives' ? 'You were ready for this. Swing?' : ask.when === 'casts' ? 'Stop it?' : 'Do something about it?'} It
+        {ask.when === 'leaves' ? 'Swing at it?' : ask.when === 'arrives' ? 'You were ready for this. Swing?' : ask.when === 'casts' ? 'Stop it?' : ask.when === 'hurt' ? 'Answer with fire?' : 'Do something about it?'} It
         takes your reaction.
       </p>
       <div className="seat-react-go">

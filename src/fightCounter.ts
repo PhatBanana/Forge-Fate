@@ -48,6 +48,8 @@ export interface Cast {
   unseen?: boolean;
 }
 
+export const calledSlot = (pay: Payment) => (pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`);
+
 const say = (roster: Roster, line: string) => updateEncounter(roster, appendLog(activeEncounter(roster), line));
 
 function countersOf(view: FightView, roster: Roster, c: Combatant, level: number): Counter[] {
@@ -88,10 +90,9 @@ function countersOf(view: FightView, roster: Roster, c: Combatant, level: number
   if (!source) return [];
   // 5.1's Improved Abjuration names Counterspell's check.
   const abjurer = old && ctx.slices.some(({ entry: { level: at }, subclass }) => subclass?.id === 'abjuration' && at >= 10);
-  const called = (pay: Payment) => (pay.kind === 'pact' ? `pact slot, level ${pay.level}` : `level ${pay.level} slot`);
   return worth(waysToPay(ctx, entry.play, spell)).map((pay) => ({
     id: `counterspell-${pay.kind}-${pay.level}`,
-    label: `Counterspell, ${called(pay)}${chance(pay.level)}`,
+    label: `Counterspell, ${calledSlot(pay)}${chance(pay.level)}`,
     slotLevel: pay.level,
     mod: source.mod + (abjurer ? ctx.proficiency : 0),
     dc: source.saveDc,

@@ -200,6 +200,7 @@ import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
 import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
+import { rebukes } from '../fightRebuke';
 import { cutsFor, cutWeb, webNote } from '../fightWebs';
 import { bestCast, bestWeb, castPlanned, castReach, payMonsterCast, rechargeAtStart } from '../fightMonsterCast';
 import { castingOf, payForCast, wastedCast } from '../casting';
@@ -1385,14 +1386,14 @@ export function TableTab({
         ),
       );
       noteLunge(swinger.id, self.at);
+      // §214: spent before the dice, so a rebuke it draws finds it gone.
       afterReactions = strikesInto(
-        afterReactions,
+        spendReactionOf(afterReactions, swinger),
         { name: nameOf(swinger), id: swinger.id },
         strikes,
         self,
         said ? { tell: asked!.tell } : undefined,
       );
-      afterReactions = spendReactionOf(afterReactions, swinger);
     }
 
     /*
@@ -1536,8 +1537,7 @@ export function TableTab({
           ),
         );
         noteLunge(waiting.id, to);
-        next = strikesInto(next, { name: nameOf(waiting), id: waiting.id }, strikes, mover, said ? { tell: asked!.tell } : undefined);
-        next = spendReactionOf(next, waiting);
+        next = strikesInto(spendReactionOf(next, waiting), { name: nameOf(waiting), id: waiting.id }, strikes, mover, said ? { tell: asked!.tell } : undefined);
         next = clearReadyOf(next, waiting);
       }
     }
@@ -2734,14 +2734,18 @@ export function TableTab({
     const spared = tool.spared?.filter((id) => ids.includes(id));
     if (effect.kind === 'zone') {
       if (!tool.placed) return;
-      onChange(placeSpellZone(fight, roster, by.id, label, effect, tool.placed, ids));
+      const placed = placeSpellZone(fight, roster, by.id, label, effect, tool.placed, ids);
+      onChange(rebukes(fight, roster, placed, by.id, strikeContext, defaultRng));
     } else {
-      onChange(tool.casting.guardians
+      // §214: a later dart at the same one asks nothing again.
+      const again = ids.every((id) => tool.asked?.includes(id));
+      const landed = tool.casting.guardians
         ? placeGuardians(roster, by.id, tool.casting, ids)
         : arrive(fight, roster, {
           by, label, effect, spell, coverAt: (at) => castCover(at, tool), spared,
-          ...(ids.every((id) => tool.asked?.includes(id)) ? {} : { asks: strikeContext }),
-        }, ids));
+          ...(again ? {} : { asks: strikeContext }),
+        }, ids);
+      onChange(again ? landed : rebukes(fight, roster, landed, by.id, strikeContext, defaultRng));
     }
     setTool(
       effect.kind === 'sure' && effect.times > 1
@@ -3936,7 +3940,7 @@ export function TableTab({
       setPaused({
         run, rolls, answers, asked, turn: turnKey(fight), targetId: target.id,
         question: {
-          id: newId(), when: blow.level === undefined ? 'hit' : 'casts', with: blow.label, choices,
+          id: newId(), when: blow.hurt ? 'hurt' : blow.level === undefined ? 'hit' : 'casts', with: blow.label, choices,
           rosterId: target.kind === 'character' ? target.rosterId : '',
           ...(blow.by === undefined ? {} : { who: blow.by }),
           ...(blow.total === undefined ? {} : { total: blow.total }),
@@ -5589,7 +5593,7 @@ export function TableTab({
             </button>
           </div>
         )}
-        {/* §204: the same, for a blow that has landed and not yet hurt. */}
+        {/* §204: the same, for a blow that has landed and not yet hurt, and §214's for one that has. */}
         {waiting && (
           <div className="hud-ask-row" role="group" aria-label="Reactions">
             <div className="hud-ask">
@@ -5597,7 +5601,9 @@ export function TableTab({
                 <b>{nameOf(encounter.combatants.find((c) => c.id === waiting.targetId)!)}</b>{' '}
                 {waiting.question.when === 'casts'
                   ? `sees ${waiting.question.who} casting ${waiting.question.with}`
-                  : `is hit by ${waiting.question.with}${waiting.question.total === undefined ? '' : ` (${waiting.question.total})`}`}
+                  : waiting.question.when === 'hurt'
+                    ? `has been hurt by ${waiting.question.who}`
+                    : `is hit by ${waiting.question.with}${waiting.question.total === undefined ? '' : ` (${waiting.question.total})`}`}
                 .
                 {seatAsk && ' Asked on their phone too.'}
               </span>
@@ -5607,7 +5613,7 @@ export function TableTab({
                 </button>
               ))}
               <button type="button" className="btn btn-sm" onClick={() => answerPaused(null)}>
-                {waiting.question.when === 'casts' ? 'Let it go' : 'Take it'}
+                {waiting.question.when === 'hit' ? 'Take it' : 'Let it go'}
               </button>
             </div>
             <button type="button" className="btn btn-sm" onClick={() => setPaused(null)}>

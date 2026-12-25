@@ -22,6 +22,7 @@ import { preferredReach, strikeOfLine } from './engine/strikes';
 import { blocksOn, castingOf, payForCast, spellsFor, wastedCast, waysToPay } from './casting';
 import { counters } from './fightCounter';
 import { placeSpellZone } from './fightSpellZones';
+import { rebukes } from './fightRebuke';
 import type { Payment } from './casting';
 import { combatantName } from './hitPoints';
 import { frenzyAttack, frenzyStrike, strikeFor } from './rage';
@@ -377,6 +378,7 @@ export function takeAct(
     return { roster, lines, toward };
   }
   const coverAt = (at: Square) => (me.at ? lineOfSight(field.sight, me.at, at).cover : 'none');
+  const unhurt = roster;
   // §204: once a casting is enough to ask about a Shield, however many darts.
   const asked = new Set<string>();
   const land = (ids: string[], what: typeof effect) => {
@@ -387,7 +389,8 @@ export function takeAct(
     land([id], { ...effect, rolls: i ? effect.laterRolls ?? effect.rolls : effect.rolls, times: 1 }),
   );
   else land(targetIds, effect);
-  return { roster, lines, toward };
+  // §214: a friend caught in it may answer too.
+  return { roster: rebukes(view, unhurt, roster, me.id, field, rng, tell), lines, toward };
 }
 
 /** §205: paid for, and then whoever would stop it has had their say. */
@@ -493,8 +496,9 @@ function layGround(
     ids,
     rng,
   );
+  const answered = rebukes(view, paid, roster, who.id, field, rng, (line) => void lines.push(line));
   return {
-    roster,
+    roster: answered,
     lines: [`${who.name} casts ${spell.name}.`, ...(lines.length ? lines : ['It catches nobody you can see.'])],
     toward: act.toward ?? (isRooted(area) ? undefined : placed.at),
   };
