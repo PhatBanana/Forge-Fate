@@ -90,6 +90,8 @@ export const DEEDS = [
   'divine-1', 'divine-2', 'divine-3', 'divine-4', 'divine-5', 'divine-6', 'divine-7', 'divine-8', 'divine-9',
   // §236: a mastered weapon's, on a hit already made.
   'push-hit', 'topple', 'cleave',
+  // §243: a Hunter's second swing.
+  'horde',
   'move-mark',
   // §208: out of a web, vines or tentacles.
   'tear',

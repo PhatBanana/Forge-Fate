@@ -303,8 +303,9 @@ the mid-field rock, and the same rock still hides whoever crouches behind it.
 with an enemy beside the shooter who can see them and act. The feats that lift those
 rules do. A hit from beside somebody paralyzed or unconscious is a critical one.
 
-**Dice that come with a hit.** Sneak Attack and a Cleric's Divine Strike are rolled with
-the first hit that earns them each turn. After a Paladin hits, "You hit" offers Divine
+**Dice that come with a hit.** Sneak Attack, Divine Strike, a Druid's Primal Strike and a
+Hunter's Colossus Slayer are rolled with the first hit that earns them each turn. Horde
+Breaker is offered after a swing with somebody else beside its target. After a Paladin hits, "You hit" offers Divine
 Smite from each slot that could pay for it. A 2024 Rogue can give up Sneak Attack dice
 before the swing to trip, poison, daze, blind or knock out, or to slip away.
 

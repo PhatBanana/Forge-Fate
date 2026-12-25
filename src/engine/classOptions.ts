@@ -99,6 +99,9 @@ export const KIND_LABELS: Record<ClassOptionKind, { one: string; many: string }>
   maneuver: { one: 'maneuver', many: 'maneuvers' },
   'divine-order': { one: 'Divine Order', many: 'Divine Orders' },
   'primal-order': { one: 'Primal Order', many: 'Primal Orders' },
+  'blessed-strikes': { one: 'Blessed Strike', many: 'Blessed Strikes' },
+  'elemental-fury': { one: 'Elemental Fury', many: 'Elemental Furies' },
+  'hunters-prey': { one: "Hunter's Prey", many: "Hunter's Prey" },
 };
 
 /** "3 maneuvers", "1 Eldritch Invocation". */
@@ -109,9 +112,10 @@ export function describeSlots(kind: ClassOptionKind, count: number): string {
 
 /**
  * Maneuvers come from the Battle Master subclass rather than the Fighter class,
- * so their slots are counted here rather than declared on a class feature.
+ * and Hunter's Prey from the Hunter rather than the Ranger (§243), so their slots are counted here rather than declared on a class feature.
  */
 function extraSlots(kind: ClassOptionKind, ctx: BuildContext): number {
+  if (kind === 'hunters-prey') return ctx.slices.some((s) => s.subclass?.id === 'hunter' && s.entry.level >= 3) ? 1 : 0;
   if (kind !== 'maneuver') return 0;
   const battleMaster = ctx.slices.find((s) => s.subclass?.id === 'battle-master');
   if (!battleMaster) return 0;
@@ -181,6 +185,8 @@ export function optionGroups(ctx: BuildContext): OptionGroup[] {
   return groups;
 }
 
+const LATE_KINDS = new Set<ClassOptionKind>(['blessed-strikes', 'elemental-fury', 'hunters-prey']);
+
 /**
  * Options that are no longer legal - a Pact of the Blade invocation kept after
  * switching to Tome, or a choice from a class this character no longer has.
@@ -211,6 +217,11 @@ export function reconcileClassOptions(build: Build, ctx: BuildContext): {
       !ctx.slices.some((s) => s.klass.id === option.classId)
     ) {
       changes.push(`${option.name} was dropped, since this character is no longer a ${option.classId}.`);
+      return false;
+    }
+    // §243: these come at 3rd and 7th, so a level taken back takes them too.
+    if (LATE_KINDS.has(option.kind) && !slotsFor(option.kind, ctx)) {
+      changes.push(`${option.name} was dropped, since this character no longer has the feature it belongs to.`);
       return false;
     }
     const problems = checkOptionPrereq(option, ctx);

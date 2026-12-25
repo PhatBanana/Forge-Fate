@@ -18,6 +18,7 @@ import type { MasteryDeed } from './mastery';
 import { offHandCost, swingOffHand } from './nick';
 import { setTurnSlot, takeSwing } from './play';
 import { takeAct, turnFor } from './seatActs';
+import { deedsFor } from './seatDeeds';
 import type { Act } from './seatTurn';
 import { strikeFor } from './rage';
 import { rosterOf } from './test/factories';
@@ -212,6 +213,53 @@ describe('Cleave', () => {
     expect(foeOf(dead).hp).toBe(0);
     expect(offers(dead).map((o) => o.id)).toEqual(['cleave']);
     expect(offers(swing(duel(axe, { second: { x: 7, y: 5 } }), HIT))).toEqual([]);
+  });
+});
+
+describe('Horde Breaker', () => {
+  const hunter = (more: Partial<Build> = {}): Partial<Build> => ({
+    classes: [{ classId: 'ranger', level: 3, subclassId: 'hunter' }], classOptionIds: ['horde-breaker'], ...more,
+  });
+  const goblin = (r: Roster) => activeEncounter(r).combatants.find((c): c is MonsterCombatant => c.kind === 'monster' && c.maxHp !== 300)!;
+  const tough = (r: Roster) => edit(r, (e) => ({ ...e, combatants: e.combatants.map((c) => (c.id === goblin(r).id ? { ...c, hp: 100, maxHp: 100 } : c)) }));
+  const beside = { second: { x: 6, y: 6 } };
+
+  it.each(['2014', '2024'] as const)('swings again with the modifier, once a turn, in %s', (ruleset) => {
+    const r = tough(swing(duel(hunter({ ruleset }), beside), HIT));
+    const id = activeEncounter(r).combatants.find((c) => c.kind === 'monster' && c.maxHp === 100)!.id;
+    expect(offers(r)).toMatchObject([{ id: 'horde', targets: [id] }]);
+    const out = use(r, 'horde', HIT, id)!;
+    const hp = (activeEncounter(out.roster).combatants.find((c) => c.id === id) as MonsterCombatant).hp;
+    // The same blow the ogre took.
+    expect(100 - hp).toBe(lost(r));
+    expect(offers(swing(out.roster, HIT))).toEqual([]);
+    expect(use(r, 'horde', HIT, foeOf(r).id)).toBeNull();
+  });
+
+  it('comes after a miss too, and not on somebody else\'s turn', () => {
+    expect(offers(swing(duel(hunter(), beside), MISS)).map((o) => o.id)).toEqual(['horde']);
+    expect(offers(swing(next(duel(hunter(), beside)), HIT))).toEqual([]);
+  });
+
+  it('reaches as far as a bow does, and sits beside a Cleave', () => {
+    const bow = duel(hunter(with_('longbow', { masteryIds: [] })), { foe: { x: 12, y: 5 }, second: { x: 12, y: 6 } });
+    expect(offers(swing(bow, HIT)).map((o) => o.id)).toEqual(['horde']);
+    expect(offers(swing(duel(hunter(with_('greataxe')), beside), HIT)).map((o) => o.id)).toEqual(['cleave', 'horde']);
+  });
+
+  it('is nobody\'s who did not pick it', () => {
+    expect(offers(swing(duel(hunter({ classOptionIds: ['colossus-slayer'] }), beside), HIT))).toEqual([]);
+    expect(offers(swing(duel(hunter({ classes: [{ classId: 'ranger', level: 3 }] }), beside), HIT))).toEqual([]);
+  });
+
+  it('is on a phone\'s turn, by name', () => {
+    const r = tough(swing(duel(hunter(), beside), HIT));
+    const { view, field } = table(r);
+    const id = activeEncounter(r).combatants.find((c) => c.kind === 'monster' && c.maxHp === 100)!.id;
+    const play = playOf(r);
+    expect(play.turn.hordeSwing?.weapon).toBe('longsword');
+    expect(deedsFor(view, field, meOf(r), view.buildOf(meOf(r).rosterId)!, { action: false, bonus: false }, false).deeds)
+      .toContainEqual({ id: 'horde', label: 'Horde Breaker', targets: [id], free: true });
   });
 });
 

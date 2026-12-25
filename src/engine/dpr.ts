@@ -1,4 +1,5 @@
 import { agonizingBonus } from './agonizingBlast';
+import { chosenDice, potentBonus } from './blessedStrikes';
 import type { Build } from '../types';
 import type { MasteryProperty, Weapon } from '../data/weapons';
 import { MASTERY_LABELS } from '../data/weapons';
@@ -488,6 +489,7 @@ export function computeDpr(input: DprInput): DprResult {
   const sneakDice = sneakAttackDice(slices);
   const tabled = [
     ...tabledRiders(slices),
+    ...chosenDice(input).map(({ name, dice }) => ({ name, die: 8, dice })),
     ...(pactBlade?.lifedrinker === 'once' ? [{ name: 'Lifedrinker', die: 6, dice: 1 }] : []),
   ];
   // These are spells, so they count when the character actually has them - not
@@ -887,7 +889,8 @@ function spellDamageAt(
     slotLevel,
     characterLevel: input.totalLevel,
     castingMod: casting.mod,
-    perRay: agonizingBonus(spell, input.build, input.castingSources?.find((s) => s.classId === 'warlock')?.mod ?? casting.mod, input.castingSources),
+    perRay: agonizingBonus(spell, input.build, input.castingSources?.find((s) => s.classId === 'warlock')?.mod ?? casting.mod, input.castingSources) +
+      potentBonus(spell, input, input.castingSources),
   });
   const dice = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice.replace(/[+-]\d+$/, '')), 0);
   const all = rolls.reduce((sum, roll) => sum + averageRoll(roll.dice), 0);

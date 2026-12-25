@@ -127,6 +127,66 @@ export const CLASS_OPTIONS: ClassOption[] = [
       { when: style('spell'), delta: 1, why: 'A cantrip is something this build will use every fight.' },
     ],
   },
+  // ------------------- picked at 7th, and by a Hunter at 3rd (§243)
+  {
+    id: 'divine-strike', name: 'Divine Strike', kind: 'blessed-strikes', classId: 'cleric',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Once on each of your turns, a weapon hit deals an extra 1d8 radiant or necrotic damage. 2d8 from 14th.',
+    base: 5,
+    rules: [
+      { when: any(style('str-melee', 'dex-melee', 'dex-ranged')), delta: 3, why: 'This build hits with a weapon most turns, which is all it asks.' },
+      { when: style('spell'), delta: -2, why: 'A Cleric who casts every turn hits with no weapon.' },
+    ],
+  },
+  {
+    id: 'potent-spellcasting', name: 'Potent Spellcasting', kind: 'blessed-strikes', classId: 'cleric',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Your Wisdom modifier on the damage of every Cleric cantrip. From 14th, temporary hit points with it.',
+    base: 5,
+    rules: [
+      { when: style('spell'), delta: 3, why: 'A damaging cantrip is what this build does with a turn it saves a slot on.' },
+    ],
+  },
+  {
+    id: 'primal-strike', name: 'Primal Strike', kind: 'elemental-fury', classId: 'druid',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Once on each of your turns, a weapon or beast form hit deals an extra 1d8 cold, fire, lightning or thunder damage. 2d8 from 15th.',
+    base: 5,
+    rules: [
+      { when: sub('moon'), delta: 3, why: 'It works on a beast form\'s attacks, which is where a Moon Druid spends the fight.' },
+      { when: any(style('str-melee', 'dex-melee', 'dex-ranged')), delta: 2, why: 'This build hits with a weapon most turns, which is all it asks.' },
+    ],
+  },
+  {
+    id: 'potent-spellcasting-druid', name: 'Potent Spellcasting', kind: 'elemental-fury', classId: 'druid',
+    source: 'PHB', rulesets: ['2024'],
+    summary: 'Your Wisdom modifier on the damage of every Druid cantrip. From 15th, 300 feet more range on them.',
+    base: 5,
+    rules: [
+      { when: style('spell'), delta: 3, why: 'A damaging cantrip is what this build does with a turn it saves a slot on.' },
+    ],
+  },
+  {
+    id: 'colossus-slayer', name: 'Colossus Slayer', kind: 'hunters-prey', classId: 'ranger',
+    source: 'PHB',
+    summary: 'Once a turn, a weapon hit on somebody who is missing hit points deals an extra 1d8.',
+    base: 7,
+    rules: [{ when: extraAttack(), delta: 1, why: 'A second attack is another chance to land it each turn.' }],
+  },
+  {
+    id: 'giant-killer', name: 'Giant Killer', kind: 'hunters-prey', classId: 'ranger',
+    source: 'PHB', rulesets: ['2014'],
+    summary: 'When a Large or larger creature within 5 feet attacks you, use your reaction to attack it back.',
+    base: 4,
+    rules: [{ when: style('str-melee', 'dex-melee'), delta: 1, why: 'It wants you within 5 feet of something big, which is where this build stands.' }],
+  },
+  {
+    id: 'horde-breaker', name: 'Horde Breaker', kind: 'hunters-prey', classId: 'ranger',
+    source: 'PHB',
+    summary: 'Once on each of your turns, attack again with the same weapon at somebody else within 5 feet of the first.',
+    base: 6,
+    rules: [],
+  },
   // ------------------------------------------------------- fighting styles
   // Under 2024 these are feats, added in Phase 1b; here they are the 2014
   // class feature. The ids match the feat records, so a character switching

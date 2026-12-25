@@ -68,6 +68,7 @@ const LABELS: Record<Deed, string> = {
   'push-hit': 'Push',
   topple: 'Topple',
   cleave: 'Cleave',
+  horde: 'Horde Breaker',
   'move-mark': 'Move the mark',
   tear: 'Break free',
   cut: 'Cut a web',
@@ -240,6 +241,7 @@ export function doDeed(
     case 'push-hit':
     case 'topple':
     case 'cleave':
+    case 'horde':
       return doMastery(view, field, me, id, target?.id, rng) ?? { why: 'You cannot do that now.' };
     case 'release':
       return said(releaseGrapple(view, view.roster, me) ?? view.roster);

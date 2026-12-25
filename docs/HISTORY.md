@@ -12663,3 +12663,39 @@ still not asked for. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,447 tests, build inside its limits with 18.9 kB of
 first paint to spare, and `scratchpad/run242.mjs` on a phone and a desktop with no console
 errors.
+
+## 243. What a Hunter, a Cleric and a Druid pick
+
+Three classes choose between features that add damage. The app printed the choice as one line
+of text, never asked for it, and so never rolled it.
+
+**The Builder asks.** A Hunter picks at level 3, in both rulesets. A 2024 Cleric picks Divine
+Strike or Potent Spellcasting at 7, and a 2024 Druid picks Primal Strike or Potent Spellcasting.
+The pick goes away if the level or the subclass does.
+
+**The dice come with the hit.** Divine Strike, Primal Strike and Colossus Slayer are rolled
+with the first hit on your own turn that earns them. Colossus Slayer waits for somebody who is
+already hurt, and an earlier hit in the same attack counts. Potent Spellcasting adds Wisdom to
+that class's cantrips. Two of them come from the 2014 domains as well, and those now add their
+cantrip bonus too.
+
+**Horde Breaker is a second swing.** After an attack with somebody else within 5 feet of its
+target, the player and the DM are both offered one more, hit or miss, once a turn. It does not
+use up an attack.
+
+**The damage estimate knows about them.** A 2014 domain's Divine Strike was missing from it, so
+those Clerics will see their number go up.
+
+Not done. Giant Killer can be picked, but the reaction attack it gives is the DM's to run. The
+estimate leaves out Horde Breaker, and it takes for granted that Colossus Slayer's target is
+hurt. Horde Breaker only goes on to monsters, and it does not look at ammunition or at whether
+a thrown weapon is still in hand. Where Divine Strike or Primal Strike has a choice of damage
+type, the app takes whichever hurts the target most and does not ask. The level 14 and 15
+improvements to Potent Spellcasting, temporary hit points and a longer range, are left out. The
+app has no Wild Shape forms, so Primal Strike only comes with weapons. The Hunter's wording is
+from memory, because the licensed data does not name its options. No second reviewer has
+looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,463 tests, build inside its limits with 14.7 kB of
+first paint to spare, and `scratchpad/run243.mjs` on a phone and a desktop with no console
+errors.

@@ -1,4 +1,5 @@
 import { agonizingBonus } from './engine/agonizingBlast';
+import { potentBonus } from './engine/blessedStrikes';
 import { spellAim } from './engine/aim';
 import type { BuildContext } from './engine/character';
 import type { PlayState } from './play';
@@ -156,7 +157,8 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     slotLevel,
     characterLevel: ctx.totalLevel,
     castingMod: source?.mod ?? 0,
-    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources),
+    perRay: agonizingBonus(spell, ctx.build, ctx.mods.cha, ctx.spellcasting.sources) +
+      potentBonus(spell, ctx, ctx.spellcasting.sources),
     toHit: source?.attackBonus ?? null,
     saveDc: source ? source.saveDc + (innate ? 1 : 0) : null,
     healBonus: discipleOfLife(ctx.subclassIds, spell.level === 0 ? 0 : slotLevel),

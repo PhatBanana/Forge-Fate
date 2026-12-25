@@ -135,6 +135,9 @@ export function ordersOf(slices: ClassSlice[], { ruleset, classOptionIds }: Orde
 export const OPTION_KINDS: ClassOptionKind[] = [
   'divine-order',
   'primal-order',
+  'blessed-strikes',
+  'elemental-fury',
+  'hunters-prey',
   'fighting-style',
   'pact-boon',
   'invocation',

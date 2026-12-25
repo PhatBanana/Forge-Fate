@@ -45,11 +45,11 @@ playing. The section named in each says why it was left.
   forecast and the danger wash count a bite without its poison. **M**. §206, §207, §230.
 - `[ ]` **The rest of the reactions**: Riposte, throwing back what a monk deflects, and
   Hellish Rebuke for a monster, for a tiefling's free casting, and against harm that is
-  not a strike or a spell. **M**. §204, §211, §214.
+  not a strike or a spell. A Hunter's Giant Killer too. **M**. §204, §211, §214, §243.
 - `[ ]` **The 130 stat block abilities** that name a condition and are not read. Mostly
   ones that depend on a charge, on failing by five, or on 0 hit points. **M**. §200.
-- `[ ]` **The rest of the dice that come with a hit**: a 2024 Hunter's and Cleric's choice of
-  option, and what this app's own classes spend or mark to get theirs. **M**. §235.
+- `[ ]` **The rest of the dice that come with a hit**: what this app's own classes spend or
+  mark to get theirs. **M**. §235.
 - `[ ]` **Harm that comes round and is still read out**: a gelatinous cube's Engulf, which
   happens as it moves, a djinni's whirlwind, and hit point maximums that fall by the day.
   **S**. §210, §239.

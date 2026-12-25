@@ -47,7 +47,10 @@ export interface Overspend {
     | 'metamagic'
     | 'maneuver'
     | 'divine-order'
-    | 'primal-order';
+    | 'primal-order'
+    | 'blessed-strikes'
+    | 'elemental-fury'
+    | 'hunters-prey';
   /** Plural noun for a sentence: "cantrips", "Eldritch Invocations". */
   label: string;
   allowed: number;

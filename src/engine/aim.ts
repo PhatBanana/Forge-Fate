@@ -3,6 +3,7 @@ import { masterySlots } from './attacks';
 import type { Attack } from './attacks';
 import { cunningFor } from './cunning';
 import { sneakAttackDice } from './dpr';
+import { breaksHordes, chosenDice } from './blessedStrikes';
 import type { OnceATurn, Strike } from './strikes';
 
 /**
@@ -16,9 +17,7 @@ import type { OnceATurn, Strike } from './strikes';
 const feats = (ctx: BuildContext) => (id: string) => ctx.featIds.has(id);
 const has = (ctx: BuildContext, name: string) => ctx.features.some((f) => f.name === name);
 
-type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery'>;
-
-const ENERGIES = /\b(acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/g;
+type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery' | 'horde'>;
 
 /** §235: the extra dice one hit a turn has, with this weapon. */
 function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
@@ -27,14 +26,7 @@ function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
   if (sneak && (!weapon.melee || weapon.properties.includes('finesse'))) {
     out.push({ name: 'Sneak Attack', dice: `${sneak}d6`, sneak: has(ctx, 'Rakish Audacity') ? 'duel' : 'ally', ...cunningFor(ctx) });
   }
-  const divine = ctx.features.find((f) => f.name === 'Divine Strike');
-  if (divine) {
-    const cleric = ctx.slices.find((s) => s.klass.id === 'cleric')?.entry.level ?? 0;
-    // War's is the weapon's own type, and its line names none.
-    const types = divine.summary.match(ENERGIES);
-    out.push({ name: 'Divine Strike', dice: cleric >= 14 ? '2d8' : '1d8', own: true, ...(types ? { types: [...types] } : {}) });
-  }
-  return out;
+  return [...out, ...chosenDice(ctx).map(({ dice, ...one }) => ({ ...one, dice: `${dice}d8` }))];
 }
 
 /** §235: a Paladin of 11th's d8 on every melee hit. */
@@ -73,6 +65,7 @@ export function weaponAim(ctx: BuildContext, line: Attack): Aim {
   return {
     ...(kind ? { mastery: { kind, mod, dc: 8 + mod + ctx.proficiency, weapon: line.weapon.id } } : {}),
     ...(once.length ? { onceATurn: once } : {}),
+    ...(breaksHordes(ctx) ? { horde: line.weapon.id } : {}),
     ...(smites ? { smites: true as const } : {}),
     ...(critOn ? { critOn } : {}),
     ...(sharp ? { farOk: true as const, pastCover: true as const } : {}),

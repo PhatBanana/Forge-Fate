@@ -116,6 +116,9 @@ export interface TurnState {
       it has been made, and the turn Cleave's and Nick's one swing was used on. */
   masteryHit?: { on: string; id: string; how: 'push' | 'topple' | 'cleave'; dc: number; weapon: string };
   cleft?: string;
+  /** §243: a Hunter's last swing, for the one Horde Breaker adds, and the turn that was used on. */
+  hordeSwing?: { on: string; id: string; weapon: string };
+  horded?: string;
   /** §236: the extra swing two light weapons give has been made this turn. */
   nicked?: true;
   drained?: string;

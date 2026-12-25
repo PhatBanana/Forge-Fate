@@ -44,7 +44,10 @@ export type ClassOptionKind =
   | 'maneuver'
   | 'pact-boon'
   | 'divine-order'
-  | 'primal-order';
+  | 'primal-order'
+  | 'blessed-strikes'
+  | 'elemental-fury'
+  | 'hunters-prey';
 
 export interface ClassFeature {
   level: number;
@@ -203,7 +206,7 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     { level: 5, name: 'Destroy Undead (CR 1/2 or below)', summary: 'Turned undead of low enough CR are destroyed outright.', rulesets: ['2014'] },
     { level: 5, name: 'Sear Undead', summary: 'Turn Undead also deals radiant damage: a d8 for each point of your Wisdom modifier.', rulesets: ['2024'] },
     { level: 6, name: 'Channel Divinity (2/rest)', summary: 'A second use of Channel Divinity per rest.', rulesets: ['2014'] },
-    { level: 7, name: 'Blessed Strikes', summary: '1d8 extra damage on one weapon hit each turn, or your Wisdom modifier on Cleric cantrip damage.', rulesets: ['2024'] },
+    { level: 7, name: 'Blessed Strikes', summary: '1d8 extra damage on one weapon hit each turn, or your Wisdom modifier on Cleric cantrip damage.', rulesets: ['2024'], grants: { kind: 'blessed-strikes', count: 1 } },
     { level: 8, name: 'Destroy Undead (CR 1 or below)', summary: 'Destroy turned undead up to CR 1.', rulesets: ['2014'] },
     { level: 10, name: 'Divine Intervention', summary: 'Ask your deity for help. A percentile roll at first, automatic at 20.', rulesets: ['2014'] },
     { level: 10, name: 'Divine Intervention', summary: 'Cast any Cleric spell of 5th level or lower without a slot or materials, once per long rest.', rulesets: ['2024'] },
@@ -231,7 +234,7 @@ export const CLASS_FEATURES: Record<ClassId, ClassFeature[]> = {
     // number of known forms with it (§168).
     { level: 4, name: 'Wild Shape (CR 1/2, no Fly Speed)', summary: 'Six known forms, up to CR 1/2.', rulesets: ['2024'] },
     { level: 5, name: 'Wild Resurgence', summary: 'With no Wild Shape left, trade a spell slot for a use. Once per long rest, trade a use for a 1st level slot.', rulesets: ['2024'] },
-    { level: 7, name: 'Elemental Fury', summary: '1d8 extra elemental damage on one weapon or beast attack each turn, or your Wisdom modifier on Druid cantrip damage.', rulesets: ['2024'] },
+    { level: 7, name: 'Elemental Fury', summary: '1d8 extra elemental damage on one weapon or beast attack each turn, or your Wisdom modifier on Druid cantrip damage.', rulesets: ['2024'], grants: { kind: 'elemental-fury', count: 1 } },
     { level: 8, name: 'Wild Shape (CR 1)', summary: 'Beasts up to CR 1, flying forms included.', rulesets: ['2014'] },
     { level: 8, name: 'Wild Shape (CR 1)', summary: 'Eight known forms, up to CR 1, flying forms included.', rulesets: ['2024'] },
     { level: 15, name: 'Improved Elemental Fury', summary: 'The extra elemental damage grows to 2d8, or your cantrips reach 300 feet further.', rulesets: ['2024'] },

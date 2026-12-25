@@ -8,7 +8,7 @@ import type { AttackOption, CastWay, DeedOption, ItemOption, SpellOption, Told }
 const wayName = ({ slot, level }: CastWay) => (slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`);
 
 /** §186: added to a hit already made, so offered ahead of the next thing. */
-const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
+const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
 
 /** What the free ones cost, when it is not feet. */
 const costs: Partial<Record<DeedOption['id'], string>> = {
@@ -16,6 +16,7 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   'push-hit': 'costs nothing',
   topple: 'costs nothing',
   cleave: 'costs nothing',
+  horde: 'costs nothing',
   smite: 'takes a pact slot',
   'smite-prone': 'takes a pact slot',
   drain: 'takes a Hit Die',

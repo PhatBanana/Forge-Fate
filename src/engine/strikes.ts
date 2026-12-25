@@ -35,7 +35,7 @@ export interface StrikeRange {
   ranged?: { normal: number; long: number };
 }
 
-/** §235: Sneak Attack and Divine Strike. */
+/** §235: Sneak Attack and Divine Strike, and §243's Primal Strike and Colossus Slayer. */
 export interface OnceATurn {
   name: string;
   dice: string;
@@ -45,6 +45,8 @@ export interface OnceATurn {
   sneak?: 'ally' | 'duel';
   /** On their own turns only. */
   own?: true;
+  /** §243: only on somebody who has lost hit points. */
+  hurt?: true;
   /** §242: what its dice may be given up for, how many at once, and what was picked. */
   trades?: Trade[];
   most?: number;
@@ -89,6 +91,8 @@ export interface Strike {
   /** §236: the 2024 mastery property this character brings to it, with the
       modifier and the save DC it goes by. */
   mastery?: Mastery;
+  /** §243: a Hunter's Horde Breaker, and the weapon's id for the second swing. */
+  horde?: string;
   /** §185: made with a Warlock's pact weapon. */
   pact?: true;
   /** A miss still deals half, as Acid Arrow's does. */

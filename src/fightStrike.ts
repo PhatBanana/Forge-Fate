@@ -42,6 +42,7 @@ import {
   sealedOff,
   sourcesOf,
   stanceOf,
+  hpIn,
   hpNowIn,
   maxHpOf,
 } from './fightFacts';
@@ -374,6 +375,8 @@ function blowsInto(
   let drained = false;
   // §235: Sneak Attack and Divine Strike, by name, and a hit a Paladin may smite on.
   const onceUsed = { ...attackerPlay?.turn.onceUsed };
+  const standing = hpIn(view, updated, target);
+  const wholeBefore = !standing || standing.now >= standing.max;
   let slips = false;
   let smiteHit: { on: string; id: string; crit?: true } | undefined;
   let pactHit = false;
@@ -506,6 +509,8 @@ function blowsInto(
     const added = new Map<number, string[]>();
     for (const once of hit ? strike.onceATurn ?? [] : []) {
       if (isRunning(enc) && (onceUsed[once.name] === nowUp || (once.own && !ownTurn))) continue;
+      // §243: an earlier hit in the same volley counts.
+      if (once.hurt && !totalDamage && wholeBefore) continue;
       if (once.sneak && !sneaks(view, updated, attacker, target, odds.mode, once.sneak)) continue;
       onceUsed[once.name] = nowUp;
       // §242: given up before they are rolled, and what for lands with the other riders.
@@ -708,6 +713,14 @@ function blowsInto(
     if (entry) {
       const turn = { ...entry.play.turn, onceUsed, ...(smiteHit ? { smiteHit } : {}) };
       next = updatePlay(next, entry.id, { ...entry.play, turn });
+    }
+  }
+  // §243: hit or miss, for one more at somebody beside them.
+  const horde = ownTurn && strikes.find((s) => s.horde)?.horde;
+  if (horde && attacker?.kind === 'character') {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    if (entry && entry.play.turn.horded !== nowUp) {
+      next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, hordeSwing: { on: nowUp, id: target.id, weapon: horde } } });
     }
   }
   // §242: at once, so the feet a Withdraw gave are gone by the next swing.

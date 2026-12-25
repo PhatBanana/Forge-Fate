@@ -7,6 +7,7 @@ import { cannotAct } from './engine/advantage';
 import { sizeRank } from './engine/shove';
 import { clearLine } from './engine/sight';
 import { maxReach } from './engine/strikes';
+import type { Strike } from './engine/strikes';
 import type { FightEvent } from './fightEvents';
 import { conditionsOf, hpNowIn, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -25,14 +26,14 @@ import { keyOf } from './terrain';
  *
  * Each is offered once the hit is in, as a smite is, and costs nothing. Push and
  * Topple are for the one that was hit. Cleave is a second swing, once a turn, at
- * somebody beside them.
+ * somebody beside them. §243: a Hunter's Horde Breaker is another, hit or miss.
  */
 
-export type MasteryDeed = 'push-hit' | 'topple' | 'cleave';
+export type MasteryDeed = 'push-hit' | 'topple' | 'cleave' | 'horde';
 export interface MasteryOffer {
   id: MasteryDeed;
   label: string;
-  /** Whom a Cleave could go on to. */
+  /** Whom a Cleave or a Horde Breaker could go on to. */
   targets?: string[];
 }
 interface Field extends StrikeContext {
@@ -60,20 +61,50 @@ function cleaving({ play, ctx, hit }: NonNullable<ReturnType<typeof openHit>>) {
   return strike;
 }
 
+/** Who is within 5 feet of the first one, and where this can get at them. */
+function beside(view: FightView, field: Field, me: Combatant, target: Combatant, strike: Strike): string[] {
+  if (!me.at || !target.at) return [];
+  return view.encounter.combatants.filter((c) =>
+    c.kind === 'monster' && c.id !== target.id && c.hp > 0 && c.at &&
+    distanceBetween(c.at, target.at!) <= 5 && distanceBetween(c.at, me.at!) <= maxReach(strike) &&
+    clearLine(field.sight, me.at!, c.at) &&
+    !(field.visible && (!field.visible.has(keyOf(c.at)) || c.hidden))).map((c) => c.id);
+}
+
+/** §243: the same weapon again, whole, and whom at. */
+function hordeSwing(view: FightView, field: Field, me: Combatant) {
+  if (me.kind !== 'character') return null;
+  const play = view.roster.entries.find((e) => e.id === me.rosterId)?.play;
+  const ctx = view.buildOf(me.rosterId);
+  const swing = play?.turn.hordeSwing;
+  const on = turnKeyOf(view.encounter);
+  if (!play || !ctx || !swing || swing.on !== on || play.turn.horded === on) return null;
+  if (hpNowIn(view, view.roster, me) <= 0 || cannotAct(conditionsOf(view, me))) return null;
+  const target = view.encounter.combatants.find((c) => c.id === swing.id);
+  const line = ctx.attacks.find((one) => one.weapon.id === swing.weapon);
+  if (!target || !line) return null;
+  const strike = strikeFor(ctx, play, line);
+  const targets = beside(view, field, me, target, strike);
+  return targets.length ? { play, strike, targets, on } : null;
+}
+
 export function masteryOffers(view: FightView, field: Field, me: Combatant): MasteryOffer[] {
+  const horde = hordeSwing(view, field, me);
+  return [
+    ...onHit(view, field, me),
+    ...(horde ? [{ id: 'horde' as const, label: 'Horde Breaker', targets: horde.targets }] : []),
+  ];
+}
+
+function onHit(view: FightView, field: Field, me: Combatant): MasteryOffer[] {
   const open = openHit(view, me);
   if (!open) return [];
   const { play, hit, target } = open;
   const name = combatantName(target, view.roster);
   if (hit.how === 'cleave') {
     const strike = play.turn.cleft === hit.on ? null : cleaving(open);
-    if (!strike || !me.at || !target.at) return [];
-    const targets = view.encounter.combatants.filter((c) =>
-      c.kind === 'monster' && c.id !== target.id && c.hp > 0 && c.at &&
-      distanceBetween(c.at, target.at!) <= 5 && distanceBetween(c.at, me.at!) <= maxReach(strike) &&
-      clearLine(field.sight, me.at!, c.at) &&
-      !(field.visible && (!field.visible.has(keyOf(c.at)) || c.hidden)));
-    return targets.length ? [{ id: 'cleave', label: 'Cleave', targets: targets.map((c) => c.id) }] : [];
+    const targets = strike ? beside(view, field, me, target, strike) : [];
+    return targets.length ? [{ id: 'cleave', label: 'Cleave', targets }] : [];
   }
   if (hpNowIn(view, view.roster, target) <= 0) return [];
   if (hit.how === 'topple') {
@@ -94,7 +125,20 @@ export function doMastery(
   onto: string | undefined,
   rng: Rng,
 ): { roster: Roster; lines: string[]; events?: FightEvent[] } | null {
-  const offer = masteryOffers(view, field, me).find((o) => o.id === id);
+  if (id === 'horde') {
+    const horde = hordeSwing(view, field, me);
+    const next = horde?.targets.includes(onto ?? '') && view.encounter.combatants.find((c) => c.id === onto);
+    if (!horde || !next) return null;
+    const { hordeSwing: _swung, ...turn } = horde.play.turn;
+    const spent = updatePlay(view.roster, me.rosterId, { ...horde.play, turn: { ...turn, horded: horde.on } });
+    const lines: string[] = [];
+    const roster = strikesInto(
+      now(view, spent), field, spent, { name: combatantName(me, view.roster), id: me.id },
+      [{ ...horde.strike, label: `${horde.strike.label} (Horde Breaker)` }], next, { tell: (line) => void lines.push(line) }, rng,
+    );
+    return { roster, lines };
+  }
+  const offer = onHit(view, field, me).find((o) => o.id === id);
   const open = openHit(view, me);
   if (!offer || !open) return null;
   const { play, hit, target } = open;

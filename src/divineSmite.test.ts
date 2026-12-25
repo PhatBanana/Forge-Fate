@@ -141,6 +141,45 @@ describe('Divine Strike', () => {
   });
 });
 
+describe('what a class lets them pick (§243)', () => {
+  const pick = (classId: 'cleric' | 'druid' | 'ranger', level: number, id: string, more: Partial<Build> = {}): Partial<Build> => ({
+    ruleset: '2024', classes: [{ classId, level, ...(classId === 'ranger' ? { subclassId: 'hunter' } : {}) }],
+    weapons: { mainHandId: 'mace', magicBonus: {} }, classOptionIds: [id], ...more,
+  });
+
+  it('gives a 2024 Cleric Divine Strike from 7th, only when picked', () => {
+    expect(logOf(swing(duel(pick('cleric', 7, 'divine-strike')), HIT))).toContain('6 radiant (Divine Strike 1d8)');
+    expect(logOf(swing(duel(pick('cleric', 14, 'divine-strike')), HIT))).toContain('Divine Strike 2d8');
+    expect(logOf(swing(duel(pick('cleric', 6, 'divine-strike')), HIT))).not.toContain('Divine Strike');
+    expect(logOf(swing(duel(pick('cleric', 7, 'potent-spellcasting')), HIT))).not.toContain('Divine Strike');
+  });
+
+  it('and nothing from an older domain once they have', () => {
+    const forge = (ids: string[]) => pick('cleric', 8, '', { classes: [{ classId: 'cleric', level: 8, subclassId: 'forge' }], classOptionIds: ids });
+    expect(logOf(swing(duel(forge([])), HIT))).toContain('Divine Strike');
+    expect(logOf(swing(duel(forge(['potent-spellcasting'])), HIT))).not.toContain('Divine Strike');
+    expect(logOf(swing(duel(forge(['divine-strike'])), HIT)).match(/Divine Strike 1d8/g)).toHaveLength(1);
+  });
+
+  it('gives a Druid Primal Strike, on their own turns, growing at 15', () => {
+    expect(logOf(swing(duel(pick('druid', 7, 'primal-strike')), HIT))).toContain('6 fire (Primal Strike 1d8)');
+    expect(logOf(swing(duel(pick('druid', 15, 'primal-strike')), HIT))).toContain('Primal Strike 2d8');
+    expect(logOf(swing(next(duel(pick('druid', 7, 'primal-strike'))), HIT))).not.toContain('Primal');
+  });
+
+  it('gives a Hunter Colossus Slayer on somebody hurt, once a turn, on anybody\'s turn', () => {
+    const r = duel(pick('ranger', 3, 'colossus-slayer'));
+    const first = swing(r, HIT);
+    expect(logOf(first)).not.toContain('Colossus');
+    expect(playOf(first).turn.onceUsed?.['Colossus Slayer']).toBeUndefined();
+    const second = swing(first, HIT);
+    expect(logOf(second)).toContain('bludgeoning (Colossus Slayer 1d8)');
+    expect(lost(second) - lost(first)).toBe(lost(first) + 6);
+    expect(lost(swing(second, HIT)) - lost(second)).toBe(lost(first));
+    expect(logOf(swing(next(first), HIT))).toContain('Colossus');
+  });
+});
+
 describe('the Paladin of 11', () => {
   it.each(['2014', '2024'] as const)('has a d8 of radiant on every melee hit in %s', (ruleset) => {
     const once = swing(duel(paladin(11, ruleset)), HIT);

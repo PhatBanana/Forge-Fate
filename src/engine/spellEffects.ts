@@ -27,7 +27,7 @@ export interface CastAt {
   characterLevel: number;
   /** The casting ability's modifier, for the few spells that add it. */
   castingMod: number;
-  /** Added to every ray, which is what Agonizing Blast does. */
+  /** Added to every ray, which is what Agonizing Blast does, and Potent Spellcasting. */
   perRay?: number;
 }
 
