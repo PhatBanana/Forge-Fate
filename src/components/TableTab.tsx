@@ -252,7 +252,8 @@ import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { expectedDamage, planTurn } from '../engine/enemyTurn';
 import type { Spot, TurnPlan } from '../engine/enemyTurn';
-import { gatesBeside, openBetween, shutSides, swingGate } from '../engine/edges';
+import { gatesBeside, lockGate, openBetween, shutSides, swingGate } from '../engine/edges';
+import { swingDoor } from '../seatDoors';
 import { threatened } from '../engine/foresight';
 import {
   chronicleLine,
@@ -385,7 +386,7 @@ type Tool =
   /** The mark brush: each click toggles a marked square. */
   | { kind: 'mark' }
   /** §219: each click opens or shuts the door beside a square. */
-  | { kind: 'door' }
+  | { kind: 'door'; lock?: true }
   /** §190: a way to another scene, waiting for its square on this one. */
   | { kind: 'way'; to: string; id?: string }
   /** The walk: clicks spend feet, and only the active combatant's. */
@@ -1140,6 +1141,15 @@ export function TableTab({
       const mapLayout = encounter.mapLayout;
       const beside = gatesBeside(mapLayout?.gates, at);
       if (!mapLayout || !beside.length) return say?.('No door beside that square.');
+      if (tool.lock) {
+        const lock = beside.some((gate) => !gate.locked);
+        // Not in the log, which the players can read.
+        setEncounter({
+          ...encounter,
+          mapLayout: beside.filter((gate) => !gate.locked === lock).reduce(lockGate, mapLayout),
+        });
+        return say?.(lock ? 'Locked. The players cannot open it.' : 'Unlocked.');
+      }
       const open = beside.some((gate) => !gate.open);
       setEncounter(
         appendLog(
@@ -4076,6 +4086,13 @@ export function TableTab({
     const who = whoSteps(encounter, ask, playersMove);
     if ('why' in who) return who.why;
     const { mover } = who;
+    if (ask.door) {
+      const next = mover.kind === 'character' && swingDoor(fight, encounter, mover, ask.door);
+      if (!next) return undefined;
+      if ('why' in next) return next.why;
+      onChange(next);
+      return undefined;
+    }
     const key = keyOf(ask.to);
     const sees = seenFor(encounter, eachSees, partyVisible, ask.rosterId);
     const known = knownFor(encounter, dungeon, sees, ask.rosterId);
@@ -5621,7 +5638,7 @@ export function TableTab({
         {tool?.kind === 'door' && (
           <div className="hud-aim-row">
             <button type="button" className="hud-aim-banner" onClick={() => setTool(null)} title="Press to cancel">
-              Doors: <b>click a square beside one to open or shut it</b> — Esc when done
+              Doors: <b>click a square beside one to {tool.lock ? 'lock or unlock' : 'open or shut'} it</b> — Esc when done
             </button>
           </div>
         )}
@@ -6259,17 +6276,26 @@ export function TableTab({
       {!!encounter.mapLayout?.gates?.length && (
         <>
           <h4 className="panel-sub" style={{ marginTop: 16 }}>Doors</h4>
-          <button
-            type="button"
-            className={`btn btn-sm ${tool?.kind === 'door' ? 'btn-primary' : ''}`}
-            aria-pressed={tool?.kind === 'door'}
-            onClick={() => {
-              putDownTools();
-              if (tool?.kind !== 'door') setTool({ kind: 'door' });
-            }}
-          >
-            Open and shut doors
-          </button>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {([['Open and shut doors', {}], ['Lock doors', { lock: true }]] as const).map(([label, more]) => {
+              const on = tool?.kind === 'door' && !!tool.lock === ('lock' in more);
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className={`btn btn-sm ${on ? 'btn-primary' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => {
+                    putDownTools();
+                    if (!on) setTool({ kind: 'door', ...more });
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="muted">Players open the unlocked ones themselves, from the square beside.</p>
         </>
       )}
 

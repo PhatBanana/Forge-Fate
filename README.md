@@ -248,7 +248,8 @@ own.
 which Dungeondraft and others write) and its picture, walls, doors and lights are laid on
 the grid. Walls run along the lines between squares, so a slanted or round one becomes
 steps. You can draw such walls and doors by hand too, with **Thin wall**. In a fight the
-DM opens and shuts the doors, and a shut one stops both sight and steps.
+DM opens and shuts the doors, and a shut one stops both sight and steps. A player beside
+a door opens it from their own device, unless the DM has locked it.
 
 **In three dimensions.** Press **3D** and the map is a board: walls, light and
 shadows, a miniature for every class and monster, and a camera you can turn, tilt

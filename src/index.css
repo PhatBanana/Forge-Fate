@@ -5179,6 +5179,10 @@ dl.detail-list {
   stroke-width: 1;
 }
 
+.dmap-gate.is-locked rect {
+  fill: var(--ink);
+}
+
 .dmap-gate.is-open rect {
   fill: none;
   stroke-dasharray: 2 1;
@@ -10423,11 +10427,13 @@ body:has(.hud-aim-row) .btl-tail {
 }
 
 .seat-turn .btn,
+.seat-doors .btn,
 .seat-turn select {
   min-height: 44px;
 }
 
-.seat-turn .btn small {
+.seat-turn .btn small,
+.seat-doors .btn small {
   margin-left: 6px;
   opacity: 0.75;
 }
@@ -10435,6 +10441,10 @@ body:has(.hud-aim-row) .btl-tail {
 .seat-turn-list .btn.is-on,
 .seat-turn-list .btn[aria-pressed='true'] {
   outline: 2px solid var(--accent);
+}
+
+.seat-doors {
+  margin-bottom: 10px;
 }
 
 .seat-turn-go .btn-primary {

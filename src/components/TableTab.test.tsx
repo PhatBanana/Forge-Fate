@@ -5932,7 +5932,14 @@ describe('§219: the doors in thin walls', () => {
     click(5, 3);
     expect(view.encounter.mapLayout!.gates).toEqual([{ x: 5, y: 3, w: 0, h: 1 }]);
     expect(view.onChange.mock.calls).toHaveLength(writes + 2);
-    fireEvent.keyDown(window, { key: 'Escape' });
+    // §220: and the other tool locks it, without a line the players could read.
+    const logged = view.encounter.log?.length;
+    await user.click(screen.getByRole('button', { name: 'Lock doors' }));
     expect(screen.getByRole('button', { name: 'Open and shut doors' })).toHaveAttribute('aria-pressed', 'false');
+    click(4, 3);
+    expect(view.encounter.mapLayout!.gates).toEqual([{ x: 5, y: 3, w: 0, h: 1, locked: true }]);
+    expect(view.encounter.log).toHaveLength(logged!);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Lock doors' })).toHaveAttribute('aria-pressed', 'false');
   });
 });

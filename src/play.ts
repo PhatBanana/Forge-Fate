@@ -84,6 +84,8 @@ export interface TurnState {
    */
   spellCast?: boolean;
   bonusSpellCast?: boolean;
+  /** §220: opened a door or the like, which is free once a turn. */
+  handled?: true;
   /** §204: a Shield is up, until their next turn begins. */
   shield?: true;
   /** §211: 2024's Defensive Duelist is up against melee attacks, as long. */

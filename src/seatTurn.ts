@@ -102,6 +102,8 @@ export interface SeatTurn {
   feet?: number;
   /** What has not been spent. */
   left: { action: boolean; bonus: boolean };
+  /** §220: what opening a door costs now. Absent when it cannot be done. */
+  door?: 'free' | 'action';
   /** Swings an Attack action already taken still has in it. */
   swings?: number;
   /** Why they can do nothing but end it. */
@@ -238,6 +240,7 @@ export function readTurn(v: unknown): SeatTurn | null {
     ...(Number.isFinite(v.feet) ? { feet: v.feet as number } : {}),
     left: { action: left.action === true, bonus: left.bonus === true },
     ...(Number.isInteger(v.swings) ? { swings: v.swings as number } : {}),
+    ...(v.door === 'free' || v.door === 'action' ? { door: v.door } : {}),
     ...(isText(v.held) ? { held: v.held } : {}),
     attacks: Array.isArray(v.attacks) ? v.attacks.filter(isAttack) : [],
     spells: Array.isArray(v.spells) ? v.spells.filter(isSpell) : [],

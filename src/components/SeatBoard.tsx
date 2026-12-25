@@ -21,6 +21,8 @@ import type { PlayersBoard, StepAsk } from '../playersView';
 import { keyOf } from '../terrain';
 import { caughtIn, groundOf, isRooted, mayPlace } from '../castGround';
 import { newId } from '../storage';
+import { gatesBeside } from '../engine/edges';
+import type { Gate } from '../engine/edges';
 import type { ActAsk } from '../seatTurn';
 import { SeatTurn } from './SeatTurn';
 import { useSeatTurn } from './useSeatTurn';
@@ -194,6 +196,15 @@ export function SeatBoard({
     setAsking(false);
     setNote(refusal.why);
   }, [refusal]);
+  /* §220: the doors beside them. In a fight the DM's screen says what one costs. */
+  const doorCost = running ? turn?.door : 'free';
+  const doors = canWalk && doorCost ? gatesBeside(board.layout.gates, token.at) : [];
+  const doorsKey = JSON.stringify(doors);
+  // It swung, and nobody moved, so nothing above has noticed.
+  useEffect(() => {
+    setAsking(false);
+    setNote(null);
+  }, [doorsKey]);
   const patience = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (asking) {
@@ -223,6 +234,15 @@ export function SeatBoard({
     setAsking(true);
     onStep!({ rosterId, to });
   };
+  const swing = ({ x, y, w, h }: Gate) => {
+    if (asking || !linkUp) return;
+    setNote(null);
+    setAsking(true);
+    onStep!({ rosterId, to: token!.at, door: { x, y, w, h } });
+  };
+  /** Which way it is from them, said only when there are two. */
+  const wayTo = ({ x, y, w }: Gate) =>
+    w ? (y === token!.at.y ? 'north' : 'south') : x === token!.at.x ? 'west' : 'east';
   const put = (at: Square) => {
     if (hand.wants === 'spot' && !lay.some((s) => keyOf(s.at) === keyOf(at))) {
       return setNote(`${inHand!.label} cannot be put there from here.`);
@@ -451,6 +471,21 @@ export function SeatBoard({
         >
           {dashing ? 'Dash there' : 'Move there'}
         </button>
+      )}
+      {doors.length > 0 && !chosen && !inHand && (
+        <div className="seat-turn-list seat-doors" role="group" aria-label="Doors">
+          {doors.map((door) => (
+            <button
+              key={`${door.x},${door.y},${door.w}`}
+              className="btn"
+              disabled={asking || !linkUp}
+              onClick={() => swing(door)}
+            >
+              {`${door.open ? 'Shut' : 'Open'} the ${doors.length > 1 ? `${wayTo(door)} ` : ''}door`}
+              {running && <small>{doorCost === 'free' ? 'free' : 'takes your action'}</small>}
+            </button>
+          ))}
+        </div>
       )}
       <SeatTurn
         hand={hand}

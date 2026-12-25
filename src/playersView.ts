@@ -2,6 +2,7 @@ import { corridorSquares, dungeonFrom, hydrateLayout, MAP_SIZES } from './engine
 import type { Corridor, Dungeon, DungeonLayout, MapSize } from './engine/dungeon';
 import { cannotAct, mayApproach } from './engine/advantage';
 import { edgesOf, knownStretches } from './engine/edges';
+import type { Stretch } from './engine/edges';
 import type { LightLevel } from './engine/light';
 import { squaresOf, stairsFrom, storeyOf } from './engine/storeys';
 import type { Extent } from './engine/storeys';
@@ -225,7 +226,10 @@ export function knownLayout(
     // §219: a wall is found from either side of it, a door all at once.
     ...edgesOf({
       walls: knownStretches(dungeon.walls, isKnown),
-      gates: dungeon.gates?.filter((gate) => knownStretches([gate], isKnown).length),
+      // §220: that one is locked is for whoever tries it to find out.
+      gates: dungeon.gates
+        ?.filter((gate) => knownStretches([gate], isKnown).length)
+        .map((gate) => ({ ...gate, locked: false })),
     }),
     // Sprung ones only, and without the note: that is the DM's to read out.
     traps: dungeon.traps
@@ -525,6 +529,8 @@ export const ownFight = (board: PlayersBoard | null, encounter: EncounterState):
 export interface StepAsk {
   rosterId: string;
   to: Square;
+  /** §220: a door beside them to open or shut, and `to` is where they stand. */
+  door?: Stretch;
 }
 
 /** Who a step is for, or why it cannot be taken. The ground is the caller's. */
@@ -554,7 +560,10 @@ const listOf = <T>(v: unknown, is: (one: unknown) => one is T): T[] =>
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 export const isStepAsk = (v: unknown): v is StepAsk =>
-  isObject(v) && isText(v.rosterId) && isSquare(v.to);
+  isObject(v) && isText(v.rosterId) && isSquare(v.to) && (v.door === undefined || isStretch(v.door));
+
+const isStretch = (v: unknown): v is Stretch =>
+  isObject(v) && [v.x, v.y, v.w, v.h].every(Number.isInteger);
 
 const isToken = (v: unknown): v is Token =>
   isObject(v) &&

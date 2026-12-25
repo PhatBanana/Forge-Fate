@@ -878,6 +878,10 @@ describe('§170: the shared board', () => {
     seat.say({ kind: 'step', rosterId: 'c0', to: { x: 3, y: 4 } });
     host.say({ kind: 'refused', rosterId: 'c0', why: 'It is not your turn.' });
     expect(asked).toEqual([{ rosterId: 'c0', to: { x: 3, y: 4 } }]);
+    // §220: a door goes along with it.
+    const door = { rosterId: 'c0', to: { x: 3, y: 4 }, door: { x: 4, y: 4, w: 0, h: 1 } };
+    seat.say({ kind: 'step', ...door });
+    expect(asked[1]).toEqual(door);
     expect(refused).toEqual(['It is not your turn.']);
   });
 
@@ -909,5 +913,6 @@ describe('§170: the shared board', () => {
     expect(isTableMessage({ kind: 'step', rosterId: 'c0', to: { x: 1, y: 2 } })).toBe(true);
     expect(isTableMessage({ kind: 'step', rosterId: 'c0', to: { x: 'a', y: 2 } })).toBe(false);
     expect(isTableMessage({ kind: 'step', rosterId: 'c0' })).toBe(false);
+    expect(isTableMessage({ kind: 'step', rosterId: 'c0', to: { x: 1, y: 2 }, door: { x: 1 } })).toBe(false);
   });
 });

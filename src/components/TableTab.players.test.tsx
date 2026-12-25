@@ -7,6 +7,7 @@ import type { EncounterState } from '../encounter';
 import { activeEncounter, updateEncounter } from '../storage';
 import type { Roster } from '../storage';
 import type { PlayersView, StepAsk } from '../playersView';
+import type { Gate } from '../engine/edges';
 import type { Act, ActAsk } from '../seatTurn';
 import { fixtureMonster } from '../test/fight';
 import { fighter, rosterOf, wizard } from '../test/factories';
@@ -107,6 +108,50 @@ describe('a player’s step, on the DM’s screen', () => {
     expect(await t.ask('c1', 18, 20)).toBeUndefined();
     expect(t.at('c1')).toEqual({ x: 18, y: 20 });
     expect(await t.ask('c1', 25, 20)).toMatch(/no way there/);
+  });
+});
+
+/** §220. */
+describe('a player at a door', () => {
+  afterEach(cleanup);
+  const DOOR = { x: 3, y: 2, w: 0, h: 1 };
+  const walled = (gates: Gate[], change: (enc: EncounterState) => EncounterState = (e) => e) =>
+    start((enc) =>
+      change({
+        ...enc,
+        mapLayout: { rooms: [{ id: 1, x: 1, y: 1, w: 12, h: 10 }], corridors: [], doors: [], gates },
+      }),
+    );
+  const swing = (door = DOOR, rosterId = 'c0') => ({ rosterId, to: { x: 2, y: 2 }, door });
+
+  it('opens and shuts it before the fight, at no cost', async () => {
+    const t = table(walled([DOOR]));
+    expect(await t.put(swing(), swing(), swing())).toEqual([undefined, undefined, undefined]);
+    expect(t.enc().mapLayout!.gates).toEqual([{ ...DOOR, open: true }]);
+    expect(t.enc().log![0].text).toMatch(/ opens a door\.$/);
+    expect(t.play(0).turn.handled).toBeUndefined();
+    expect(t.view()!.board.layout.gates).toEqual([{ ...DOOR, open: true }]);
+    expect(await t.put(swing(DOOR, 'c1'))).toEqual(['You are not beside that door.']);
+  });
+
+  it('is free once a turn, then the action, then not at all', async () => {
+    const t = table(walled([DOOR], running));
+    expect(t.view()!.board.turn!.door).toBe('free');
+    await t.put(swing());
+    expect(t.view()!.board.turn).toMatchObject({ door: 'action', left: { action: true } });
+    await t.put(swing());
+    expect(t.view()!.board.turn).toMatchObject({ left: { action: false } });
+    expect(t.view()!.board.turn!.door).toBeUndefined();
+    expect((await t.put(swing()))[0]).toMatch(/your action is spent/);
+    expect(t.enc().mapLayout!.gates).toEqual([DOOR]);
+    expect(await t.put(swing(DOOR, 'c1'))).toEqual(['It is not your turn.']);
+  });
+
+  it('finds a locked one locked, and is not told before', async () => {
+    const t = table(walled([{ ...DOOR, locked: true }], running));
+    expect(t.view()!.board.layout.gates).toEqual([DOOR]);
+    expect(await t.put(swing())).toEqual(['It is locked.']);
+    expect(t.play(0).turn.handled).toBeUndefined();
   });
 });
 

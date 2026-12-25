@@ -5,6 +5,7 @@ import { SeatBoard } from './SeatBoard';
 import { packSquares } from '../squares';
 import type { PlayersBoard } from '../playersView';
 import type { SeatTurn } from '../seatTurn';
+import type { Gate } from '../engine/edges';
 
 /** §170. A small blank map, the player at 2,2 and an orc at 5,2. */
 const board = (over: Partial<PlayersBoard> = {}): PlayersBoard => ({
@@ -53,6 +54,38 @@ const mount = (over: Partial<Parameters<typeof SeatBoard>[0]> = {}) => {
 };
 
 const said = () => screen.getByRole('status').textContent;
+
+describe('§220: doors from the seat', () => {
+  afterEach(cleanup);
+  const EAST = { x: 3, y: 2, w: 0, h: 1 };
+  const NORTH = { x: 2, y: 2, w: 1, h: 0 };
+  const at = (gates: Gate[], over: Partial<PlayersBoard> = {}) =>
+    board({ layout: { rooms: [], corridors: [], doors: [], traps: [], gates }, ...over });
+  const button = () => screen.getByRole('button', { name: /the .*door/ });
+
+  it('asks for the one beside them, and is ready again once it has swung', () => {
+    const { onStep, again } = mount({ running: false, board: at([EAST, { x: 9, y: 9, w: 1, h: 0 }]) });
+    expect(button()).toHaveTextContent(/^Open the door$/);
+    fireEvent.click(button());
+    expect(onStep).toHaveBeenCalledWith({ rosterId: 'c0', to: { x: 2, y: 2 }, door: EAST });
+    expect(button()).toBeDisabled();
+    again({ board: at([{ ...EAST, open: true }]) });
+    expect(button()).toBeEnabled();
+    expect(button()).toHaveTextContent(/^Shut the door$/);
+  });
+
+  it('says which of two, what it costs, and nothing when it cannot be paid', () => {
+    const turn: SeatTurn = {
+      combatantId: 'me', key: 'k', left: { action: true, bonus: true }, door: 'action',
+      attacks: [], spells: [], deeds: [], items: [],
+    };
+    const { again } = mount({ board: at([NORTH, { ...EAST, open: true }], { turn }) });
+    expect(screen.getByRole('button', { name: /Open the north door/ })).toHaveTextContent('takes your action');
+    expect(screen.getByRole('button', { name: /Shut the east door/ })).toBeTruthy();
+    again({ board: at([NORTH], { turn: { ...turn, door: undefined } }) });
+    expect(screen.queryByRole('group', { name: 'Doors' })).toBeNull();
+  });
+});
 
 describe('moving from the seat', () => {
   afterEach(() => {

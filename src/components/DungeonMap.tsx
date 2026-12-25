@@ -715,15 +715,15 @@ MapCoreProps & TopDownExtraProps) {
             y2={(y + south) * CELL}
           />
         ))}
-        {dungeon.gates?.map(({ x, y, w: east, h: south, open }) => (
+        {dungeon.gates?.map(({ x, y, w: east, h: south, open, locked }) => (
           // Lying along x, then turned to stand along y. An open one swings out.
           <g
             key={`g${x},${y},${east}`}
-            className={`dmap-gate ${open ? 'is-open' : ''}`}
+            className={`dmap-gate ${open ? 'is-open' : locked ? 'is-locked' : ''}`}
             transform={`translate(${x * CELL} ${y * CELL})${south ? ' rotate(90)' : ''}`}
           >
             <rect x={0} y={-1.6} width={(east + south) * CELL} height={3.2} transform={open ? 'rotate(-75)' : undefined} />
-            <title>{open ? 'Open door' : 'Shut door'}</title>
+            <title>{open ? 'Open door' : locked ? 'Locked door' : 'Shut door'}</title>
           </g>
         ))}
       </g>

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Square } from '../encounter';
 import type { Dungeon } from './dungeon';
 import { dungeonFrom, hydrateLayout, layoutOf } from './dungeon';
-import { gatesBeside, knownStretches, shutSides, sidesOf, stretchesOf, swingGate, turnSides, wallOnLine } from './edges';
+import {
+  gatesBeside, hydrateEdges, knownStretches, lockGate, shutSides, sidesOf, stretchesOf, swingGate, turnSides, wallOnLine,
+} from './edges';
 import { planTurn } from './enemyTurn';
 import { threatened } from './foresight';
 import { routeTo, walkMap } from './path';
@@ -150,5 +152,14 @@ describe('the wall tool', () => {
     const open = swingGate(map, gate);
     expect(open.gates).toEqual([{ ...DOOR, open: true }]);
     expect(swingGate(open, open.gates![0]).gates).toEqual([DOOR]);
+  });
+
+  it('§220: locks a door shut, and keeps the lock when it is stored', () => {
+    const map = field({ ...SPLIT, gates: [{ ...DOOR, open: true }] });
+    const locked = lockGate(map, map.gates![0]);
+    expect(locked.gates).toEqual([{ ...DOOR, locked: true }]);
+    expect(hydrateEdges(JSON.parse(JSON.stringify(locked))).gates).toEqual([{ ...DOOR, locked: true }]);
+    expect(lockGate(locked, locked.gates![0]).gates).toEqual([DOOR]);
+    expect(swingGate(locked, locked.gates![0]).gates).toEqual([{ ...DOOR, open: true }]);
   });
 });

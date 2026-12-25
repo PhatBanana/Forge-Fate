@@ -37,6 +37,7 @@ import { mayTarget, strikesInto } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import { isKnownTo, knownFor } from './playersView';
 import { movingMark } from './fightMarks';
+import { handlingCost } from './seatDoors';
 import { placeGuardians } from './fightGuardians';
 
 /**
@@ -197,6 +198,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   const held = hpNowOf(view, me) <= 0 ? 'Down' : cannotAct(conditionsOf(view, me));
   if (held) return { ...turn, held };
 
+  const door = handlingCost(play);
   const slots = [...(left.action ? ['action' as const] : []), ...(left.bonus ? ['bonus' as const] : [])];
   // A spell granted and prepared both is one spell.
   const listed = new Map(slots.flatMap((slot) => spellsFor(ctx, slot)).map((s) => [s.id, s]));
@@ -227,6 +229,7 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   const sheet = sheetOf(ctx, play);
   return {
     ...turn,
+    ...(door ? { door } : {}),
     deeds: does.deeds,
     items: drinksFor(ctx, left, within(view, field, me, 5).filter((c) => mendable(view, c)).map((c) => c.id)),
     attacks: ctx.attacks.flatMap((line, i): AttackOption[] => {

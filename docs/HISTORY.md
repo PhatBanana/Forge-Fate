@@ -12007,3 +12007,32 @@ square open together.
 
 Gates: `tsc -b` and `oxlint` clean, 4,150 tests, build inside its limit, and
 `scratchpad/run219.mjs`, which passes 15 checks in the workshop, on a phone and on a desktop.
+
+## 220. Doors players open themselves
+
+**A button beside the door.** A player standing next to a door in a thin wall gets **Open
+the door** or **Shut the door** on their own device. With two doors in reach the buttons
+say which way each one is. The DM's device checks the ask and swings the door, and the log
+says who did it.
+
+**What it costs.** Before a fight, nothing. On a turn the first is free, the second takes
+the action, and after that there is no button. The button says which it will be. This is
+the free object interaction of 5.1, and 2024 has the same rule and calls the action
+Utilize. I confirmed the wording only from forum posts that quote it, not from an SRD page.
+
+**Locked doors.** The Field drawer has a second tool, **Lock doors**. A locked door is filled
+in on the DM's plan. Players are not shown the lock: the button is there, and pressing it says
+"It is locked." and costs nothing. Locking writes no line in the log, since players read it. The
+DM can still open a locked door, which takes the lock off.
+
+The first run of the probe found that the door was dropped between the player's device and
+the DM's, so every press was read as a walk to where they already stood. The unit tests had all
+gone round that step. `src/sync.test.ts` covers it now.
+
+Not done. Nobody can pick a lock or force a door here: the DM unlocks it when the roll is good.
+A Thief's Fast Hands does not pay for a second door. Drawing a weapon or picking something
+up does not use the free one. The square doors of a generated dungeon stay as they were,
+always passable. Monsters do not open doors. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,156 tests, build inside its limit, and
+`scratchpad/run220.mjs`, which passes 22 checks on a phone and on a desktop.

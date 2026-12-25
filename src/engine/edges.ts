@@ -23,6 +23,8 @@ export interface Stretch {
 /** A door in such a wall. Shut unless it says otherwise. */
 export interface Gate extends Stretch {
   open?: boolean;
+  /** §220: the players cannot open it. The DM can. */
+  locked?: boolean;
 }
 
 interface At {
@@ -146,12 +148,21 @@ export const swingGate = <T extends Edged>(layout: T, gate: Gate): T => ({
   gates: layout.gates?.map((g) => (g === gate ? { ...stretch(g), ...(!g.open && { open: true }) } : g)),
 });
 
+/** §220: one door locked, which shuts it, or unlocked. */
+export const lockGate = <T extends Edged>(layout: T, gate: Gate): T => ({
+  ...layout,
+  gates: layout.gates?.map((g) => (g === gate ? { ...stretch(g), ...(!g.locked && { locked: true }) } : g)),
+});
+
+export const sameStretch = (a: Stretch, b: Stretch): boolean =>
+  a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
 const stretch = ({ x, y, w, h }: Stretch): Stretch => ({ x, y, w, h });
 
 /** Both lists, copied, and neither when it is empty: most maps have none. */
 export const edgesOf = ({ walls, gates }: Edged): Edged => ({
   ...(walls?.length && { walls: walls.map(stretch) }),
-  ...(gates?.length && { gates: gates.map((g) => ({ ...stretch(g), ...(g.open && { open: true }) })) }),
+  ...(gates?.length && { gates: gates.map((g) => ({ ...stretch(g), ...(g.open ? { open: true } : g.locked && { locked: true }) })) }),
 });
 
 /** A layout with some of its sides taken out, doors whole. */
@@ -206,6 +217,6 @@ export function hydrateEdges(raw: Partial<Record<'walls' | 'gates', unknown>>): 
   const list = (v: unknown) => (Array.isArray(v) ? v.filter(real) : []);
   return edgesOf({
     walls: list(raw.walls),
-    gates: list(raw.gates).map((g) => ({ ...g, open: g.open === true })),
+    gates: list(raw.gates).map((g) => ({ ...g, open: g.open === true, locked: g.locked === true })),
   });
 }
