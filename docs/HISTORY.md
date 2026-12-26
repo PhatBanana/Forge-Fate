@@ -13301,3 +13301,29 @@ phone would pass. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,733 tests, and the build inside its limits. No browser run, as
 nothing on screen changed.
+
+## 260. A reaction between the blows
+
+**Between the blows.** An ogre swings twice at a Battle Master and misses with the first. Until now
+both blows were rolled before anybody was asked about a Riposte, so a riposte that would have killed
+the ogre came after the second blow had landed. A fighter dropped by the second never got to answer
+the first. Now they are asked before the next blow is rolled. If the answer kills whoever was
+swinging, the rest of the volley does not happen.
+
+That applies only to somebody who has a Riposte or a Giant Killer and the reaction to spend on it.
+Every other volley is rolled as it was. Somebody who lets the first miss go is not asked again in
+that volley. That is a choice for speed and not the rule, which would let them wait for the next
+one. Hellish Rebuke is still asked for once, after the last blow.
+
+**As a turn starts or ends.** A warlock hurt by an enemy's aura, or by a fire an enemy lit, is now
+asked about Hellish Rebuke. The tally already kept who had done each piece of damage, so nothing new
+is stored. Plain burning ground has nobody behind it and gets no question.
+
+So "End turn" may now have to wait, as an attack does. Nothing is written until the answer is in,
+and then the whole turn change is one step and one undo.
+
+Not done. Somebody who walks into an aura and is hurt there is not asked. Of the stat block
+reactions §247 lists, none are built here. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,742 tests, and the build inside its limits. No browser run: the
+question on screen is the one §214 added.

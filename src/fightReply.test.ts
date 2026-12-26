@@ -85,6 +85,27 @@ describe.each(['2014', '2024'] as const)('Riposte (%s)', (ruleset) => {
     expect(play.resourcesSpent).toEqual({});
   });
 
+  it('§260: comes before the next blow is rolled, and a volley ends with whoever was swinging it', () => {
+    const roster = table(fighter(ruleset), ogre);
+    const enc = activeEncounter(roster);
+    const weak = updateEncounter(roster, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hp: 5 } : c)) });
+    const volley = [claw({ label: 'First' }), claw({ label: 'Second' })];
+    const { asked, foe, log } = go(weak, ['riposte'], [[2, 20], [19, 20], [8, 8], [8, 8], [19, 20], [8, 8]], volley, ruleset);
+    expect(asked).toHaveLength(1);
+    expect(foe.hp).toBe(0);
+    expect(log).toMatch(/First/);
+    expect(log).not.toMatch(/Second/);
+  });
+
+  it('§260: can be taken before a later blow of the same volley drops them', () => {
+    const roster = table(fighter(ruleset), ogre);
+    const low = updatePlay(roster, 'c0', { ...roster.entries[0].play, currentHp: 1 });
+    const { asked, play, log } = go(low, ['riposte'], [[2, 20], [19, 20], [1, 8], [1, 8], [19, 20], [8, 8]], [claw(), claw()], ruleset);
+    expect(asked).toHaveLength(1);
+    expect(log).toMatch(/Bram ripostes/);
+    expect(play.currentHp).toBe(0);
+  });
+
   it.each([
     ['a hit', (r: Roster) => r, [claw({ toHit: 40 })]],
     ['a missed shot', (r: Roster) => r, [arrow({ toHit: -20 })]],

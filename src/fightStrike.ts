@@ -62,7 +62,7 @@ import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
-import { replies } from './fightReply';
+import { mayHitBack, replies } from './fightReply';
 import type { Swung } from './fightReply';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
 import type { ReactContext } from './fightReact';
@@ -145,6 +145,21 @@ export function strikesInto(
   opts?: Parameters<typeof blowsInto>[6],
   rng: Rng = defaultRng,
 ): Roster {
+  // §260: the reaction is to a blow, not to the volley, so it comes before the next one.
+  if (strikes.length > 1 && who.id && mayHitBack(view, updated, targetRef.id, ctx)) {
+    let out = updated;
+    let declined: Swung = {};
+    for (const [i, strike] of strikes.entries()) {
+      const swinger = activeEncounter(out).combatants.find((c) => c.id === who.id);
+      if (!swinger || hpNowIn(now(view, out), out, swinger) <= 0) break;
+      const swung: Swung = { ...declined };
+      const paid = i ? { ...opts, spendAction: false } : opts;
+      out = blowsInto(now(view, out), ctx, out, who, [strike], targetRef, { ...paid, swung }, rng);
+      out = replies(now(view, out), out, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
+      if (swung.declined) declined = { declined: true };
+    }
+    return rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
+  }
   const swung: Swung = {};
   const out = blowsInto(view, ctx, updated, who, strikes, targetRef, { ...opts, swung }, rng);
   // §214: once the whole volley is in, as its damage lands in one write.

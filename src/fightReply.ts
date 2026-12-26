@@ -41,6 +41,8 @@ export interface Swung {
   missed?: true;
   /** A stat block's own Riposte turned one, and this is what it swings. */
   parried?: string;
+  /** §260: asked about an earlier blow of this volley, and let it go. */
+  declined?: true;
   /** The last blow they brought down to nothing. */
   stopped?: { label: string; type: string; melee: boolean };
 }
@@ -61,6 +63,18 @@ type Swing = typeof strikesInto;
 
 interface Option extends Choice {
   go: (roster: Roster) => Roster;
+}
+
+/**
+ * §260: whether a blow at them may be answered before the next one is rolled.
+ * Only then is a volley taken a blow at a time and asked about in between.
+ */
+export function mayHitBack(view: FightView, roster: Roster, toId: string, field: StrikeContext): boolean {
+  const live = now(view, roster);
+  const c = live.encounter.combatants.find((one) => one.id === toId);
+  const ctx = c?.kind === 'character' ? view.buildOf(c.rosterId) : undefined;
+  return !!field.react && !!c && !!ctx && mayReact(live, roster, c) &&
+    (ctx.build.classOptionIds.includes('riposte') || killsGiants(ctx));
 }
 
 export function replies(
@@ -133,7 +147,7 @@ export function replies(
   };
   const options: Option[] = [];
 
-  if (mayReact(live, roster, c) && standing(foe)) {
+  if (!swung.declined && mayReact(live, roster, c) && standing(foe)) {
     const lines = ctx.attacks.filter((a) => a.hand !== 'off').map((a) => strikeFor(ctx, play, a));
     const near = lines.flatMap((s) => asMelee(s) ?? []).find((s) => feet === undefined || feet <= maxReach(s));
     const spent = (r: Roster) => change(r, setTurnSlot(playIn(r), 'reaction', true));
@@ -208,5 +222,7 @@ export function replies(
     { ...(seen ? { by: at } : {}), label: stopped?.label ?? 'an attack', then: stopped ? 'caught' : 'swung' },
     offered.map(({ id, label }) => ({ id, label })),
   );
-  return offered.find((o) => o.id === said)?.go(roster) ?? roster;
+  const chosen = offered.find((o) => o.id === said);
+  if (!chosen && !stopped) swung.declined = true;
+  return chosen?.go(roster) ?? roster;
 }

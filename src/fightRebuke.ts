@@ -41,6 +41,22 @@ export function rebukes(
     .reduce((out, c) => rebuke(view, out, c.id, byId, field, rng, tell), after);
 }
 
+/**
+ * §260: the same for what a turn starting or ending did. Nobody swung, so
+ * whose it was comes off the tally: an aura's caster, whoever set them burning.
+ * Plain ground is nobody's, and is answered by nobody.
+ */
+export function rebukesAtEdge(view: FightView, before: Roster, after: Roster, field: StrikeContext, rng: Rng): Roster {
+  if (!field.react || before === after) return after;
+  const of = (r: Roster, id: string) => activeEncounter(r).tally?.[id];
+  return activeEncounter(after).combatants
+    .filter((c) => (of(after, c.id)?.taken ?? 0) > (of(before, c.id)?.taken ?? 0))
+    .flatMap((c) => Object.entries(of(after, c.id)?.from ?? {})
+      .filter(([by, times]) => by !== c.id && times > (of(before, c.id)?.from?.[by] ?? 0))
+      .map(([by]) => [c.id, by] as const))
+    .reduce((out, [id, by]) => rebuke(view, out, id, by, field, rng), after);
+}
+
 function rebuke(
   view: FightView,
   roster: Roster,

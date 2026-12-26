@@ -40,9 +40,8 @@ playing. The section named in each says why it was left.
 
 - `[ ]` **What "Run it" leaves alone**: spells that stay on the ground, whatever only
   charms, slows or pushes, and a roper's tendrils. **M**. §206, §207, §246, §252.
-- `[ ]` **The last of the reactions**: asking between the blows of a volley instead of
-  after it, Hellish Rebuke against an aura or a burn as a turn starts or ends, and the 2024
-  stat block reactions §247 lists. **M**. §247.
+- `[ ]` **The last of the reactions**: the stat block ones §247 lists, and Hellish Rebuke for
+  somebody hurt by walking into an aura. **M**. §247, §260.
 - `[ ]` **The last 16 stat block abilities** that name a condition and are not read. What
   attaches or smothers: the cloaker and the darkmantle in both editions, the 2024 rug, and
   the 2014 shambling mound's double slam. What the DM still runs whole: ghosts possessing,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, refreshMonster } from './encounter';
+import { ENVIRONMENT, addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, refreshMonster } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { Combatant, MonsterCombatant } from './encounter';
@@ -11,7 +11,8 @@ import type { StrikeContext } from './fightStrike';
 import { arrive } from './fightSpells';
 import { castPlanned, payMonsterCast } from './fightMonsterCast';
 import { takeAct } from './seatActs';
-import { rebukes } from './fightRebuke';
+import { rebukes, rebukesAtEdge } from './fightRebuke';
+import { landDamage } from './fightDamage';
 import { readQuestions } from './seatReactions';
 import { Unanswered } from './fightReact';
 import type { Blow, Choice } from './fightReact';
@@ -638,6 +639,25 @@ describe.each(['2014', '2024'] as const)('Hellish Rebuke (%s)', (ruleset) => {
     rebukes(viewOf(roster, ruleset), roster, next, me.id, field, () => 0.5);
     rebukes(viewOf(roster, ruleset), roster, next, undefined, field, () => 0.5);
     expect(asked).toBe(0);
+  });
+
+  it('§260: answers what the start or end of a turn did, when it was somebody’s', () => {
+    const roster = lock();
+    const v = viewOf(roster, ruleset);
+    const [me, them] = [charOf(v, 'c0'), monsterOf(v)];
+    const asks = (by: string, dealt = 1) => {
+      const asked: Blow[] = [];
+      const field: StrikeContext = { sight: { dungeon, terrain: {}, elevation: {} }, litAt: () => 'bright', houseRules: DEFAULT_HOUSE_RULES, react: (_who, blow) => (asked.push(blow), id) };
+      const next = rebukesAtEdge(v, roster, landDamage(v, roster, me, dealt, by, () => 0.5), field, () => 0.5);
+      return { asked, hp: hpOf(next) };
+    };
+    const burnt = asks(them.id);
+    expect(burnt.asked).toEqual([{ by: 'Ogre', label: 'Hellish Rebuke', hurt: true }]);
+    expect(burnt.hp).toBeLessThan(ogre.hp);
+    // Plain ground is nobody, their own fire is their own, and nothing is nothing.
+    expect(asks(ENVIRONMENT).asked).toEqual([]);
+    expect(asks(me.id).asked).toEqual([]);
+    expect(asks(them.id, 0).asked).toEqual([]);
   });
 
   it('sends the phone a question it can read', () => {

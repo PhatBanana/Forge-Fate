@@ -204,7 +204,7 @@ import { answered, answersOf, openQuestions, whyNot } from '../seatReactions';
 import type { HeldWalk, Question, SeatQuestion } from '../seatReactions';
 import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
-import { rebukes } from '../fightRebuke';
+import { rebukes, rebukesAtEdge } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
@@ -478,6 +478,7 @@ interface Doers {
   monsterCasts: (id: string, ability: string, spellId: string, slot: MonsterTurnSlot) => void;
   step: (ask: StepAsk) => string | undefined;
   act: (ask: ActAsk) => string | undefined;
+  turnOver: (how?: 'delay' | 'leave') => void;
 }
 
 export function TableTab({
@@ -3593,15 +3594,13 @@ export function TableTab({
    * start to theirs.
    */
   const advance = (how?: 'delay' | 'leave') => {
-    if (waiting) {
-      say?.('Somebody has a reaction to decide on first.');
-      return;
-    }
+    // §260: what a turn's end or start does to somebody may be answered, so it waits like a swing.
+    if (asking.current) turnOver(how);
+    else attempt((now) => now.turnOver(how));
+  };
+  const turnOver = (how?: 'delay' | 'leave') => {
     // Nobody left to let past: it is still their turn.
     if (how === 'delay' && active && !passTurn(encounter, active.id).began) return;
-    /* §92: the ending turn takes its plan with it - a plan is for one turn,
-       and one that lingered would read as next round's intention. */
-    if (isRunning(encounter) && active) setPlans(withdrawIntent(plans, active.id));
     /*
       The ending turn settles its debts first: a wall of fire bites whoever
       ends a turn standing in it, composed into the same write as the turn
@@ -3630,6 +3629,7 @@ export function TableTab({
     const settled = base;
     if (!how && isRunning(encounter) && active) {
       base = rageEdge(fight, turnEdge(fight, base, active.id, 'end', defaultRng, sightContext), active.id);
+      base = rebukesAtEdge(fight, roster, base, strikeContext, defaultRng);
     }
     // §202: stamped with the turn it happened in, not the one opening.
     base = settleMarks(fight, base);
@@ -3884,8 +3884,14 @@ export function TableTab({
       updated = turnEdge(fight, opened, began.id, 'start', defaultRng);
       updated = guardiansAtEdge(fight, updated, began.id, 'start', defaultRng, strikeContext);
       const ready = settleAfflictions(fight, opened, updated, defaultRng);
-      updated = settleAfflictions(fight, ready, spellZoneEdge(fight, ready, began.id, 'start'), defaultRng);
+      const bitten = settleAfflictions(fight, ready, spellZoneEdge(fight, ready, began.id, 'start'), defaultRng);
+      updated = settleAfflictions(fight, bitten, rebukesAtEdge(fight, opened, bitten, strikeContext, defaultRng), defaultRng);
     }
+
+    /* §92: the ending turn takes its plan with it - a plan is for one turn,
+       and one that lingered would read as next round's intention. Nothing above
+       this line may touch the screen: a question asked up there starts it again. */
+    if (isRunning(encounter) && active) setPlans(withdrawIntent(plans, active.id));
 
     // The phase card: a round wrap announces the round, otherwise whoever
     // just came up. Keyed by seq so each advance replays the animation.
@@ -4157,7 +4163,7 @@ export function TableTab({
     if (paused && !waiting) setPaused(null);
   }, [paused, waiting]);
   const doers = {
-    walkTo, runPlan, aimAt, resolveStrikes, castOn, casts, monsterCasts,
+    walkTo, runPlan, aimAt, resolveStrikes, castOn, casts, monsterCasts, turnOver,
     goOn: (walk: HeldWalk<TurnPlan>) => goOn(walk),
     step: (ask: StepAsk) => takeStep(ask),
     act: (ask: ActAsk) => takeActed(ask),

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { TableTab } from './TableTab';
-import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant, turnKeyOf } from '../encounter';
+import { addCharacter, addMonster, currentCombatant, emptyEncounter, nextTurn, placeCombatant, turnKeyOf } from '../encounter';
 import type { TableTalkHandle } from './useTableTalk';
 import type { ThrowPart } from '../tableTalk';
 import type { EncounterState } from '../encounter';
@@ -472,6 +472,68 @@ describe('§204: a hit that waits for an answer', () => {
     await reply(t, 'shield');
     await vi.waitFor(() => expect(t.log()).toMatch(/: hit/));
     expect(t.play(0).slotsSpent[0] ?? 0).toBe(0);
+  });
+});
+
+describe('§260: a turn that waits for an answer', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  /** A warlock on fire, by the goblin's hand, at one edge of their own turn. */
+  const burning = (at: 'start' | 'end') =>
+    start((r) => {
+      const base = wizard();
+      const build = {
+        ...base, classes: [{ classId: 'warlock' as const, level: 5 }], spellIds: ['hellish-rebuke'], preparedIds: ['hellish-rebuke'],
+        weapons: { magicBonus: {} }, defenses: { ...base.defenses, armorId: 'none' as const, shield: false },
+      };
+      const enc = activeEncounter(r);
+      const [me, , goblin] = enc.combatants;
+      const fire = {
+        id: 'fire', on: me.id, by: goblin.id, label: 'Burning', conditions: [], save: { ability: 'dex' as const, dc: 10, spell: false },
+        passes: 0, fails: 0, harms: { at, dice: '1d4', type: 'fire' },
+      };
+      const lit = updateEncounter(r, { ...enc, afflictions: [fire] });
+      return { ...lit, entries: lit.entries.map((e, i) => (i ? e : { ...e, build })) };
+    });
+  const endTurn = () => fireEvent.click(screen.getByRole('button', { name: /end turn/i }));
+  const up = (t: Awaited<ReturnType<typeof table>>) => currentCombatant(t.enc());
+
+  it.each(['start', 'end'] as const)('asks about the %s of one, and writes it all as one step', async (at) => {
+    const t = await table(burning(at));
+    if (at === 'end') endTurn();
+    const was = up(t)!.id;
+    const before = JSON.stringify(t.enc());
+    endTurn();
+    expect(JSON.stringify(t.enc())).toBe(before);
+    expect(t.asks()).toMatchObject([{ rosterId: 'c0', when: 'hurt', who: 'Goblin', with: 'Hellish Rebuke' }]);
+    // Pressed again, it is still waiting.
+    endTurn();
+    expect(JSON.stringify(t.enc())).toBe(before);
+    const [q] = t.asks();
+    await t.act('c0', { type: 'react', question: q.id, take: true, choice: q.choices![0].id }, q.id);
+    await vi.waitFor(() => expect(up(t)!.id).not.toBe(was));
+    expect(t.log()).toMatch(/casts Hellish Rebuke/);
+    expect(t.goblin().hp).toBeLessThan(90);
+    expect(t.play(0).pactSpent).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(up(t)!.id).toBe(was);
+    expect(t.goblin().hp).toBe(90);
+    expect(t.play(0).pactSpent).toBe(0);
+  });
+
+  it('goes on without a word when it is let go', async () => {
+    const t = await table(burning('start'));
+    const was = up(t)!.id;
+    endTurn();
+    const [q] = t.asks();
+    await t.act('c0', { type: 'react', question: q.id, take: false }, q.id);
+    await vi.waitFor(() => expect(up(t)!.id).not.toBe(was));
+    expect(t.log()).not.toMatch(/Hellish Rebuke/);
+    expect(t.goblin().hp).toBe(90);
   });
 });
 
