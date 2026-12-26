@@ -212,7 +212,7 @@ import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestAlongside, bestBonus, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, poisonOf, rechargeAtStart, roundsOf } from '../fightMonsterCast';
-import { castingOf, isFinishing, payForCast, wastedCast } from '../casting';
+import { castingOf, isFinishing, payForCast, plannable, wastedCast } from '../casting';
 import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
 import type { Spell } from '../data/spells';
@@ -7277,7 +7277,7 @@ export function TableTab({
         !(partyVisible && (!c.at || !partyVisible.has(keyOf(c.at)) || c.hidden)),
     );
     /* §98: what this character can cast, for the plan that casts it. */
-    const castable = derived.get(selected.rosterId)?.ctx.spellcasting.castable ?? [];
+    const ctx = derived.get(selected.rosterId)?.ctx;
     return (
       /* §105: the shared composer, in the cockpit's voice. The target
          veil above stays this screen's policy - live sight, not the
@@ -7288,9 +7288,9 @@ export function TableTab({
         perspective="cockpit"
         combatantId={selected.id}
         targets={targets.map((t) => ({ id: t.id, label: nameOf(t) }))}
-        castable={castable}
+        castable={ctx ? plannable(ctx) : []}
         /* §153: the same pack the seat sees, for the tablet passed across. */
-        carried={(derived.get(selected.rosterId)?.ctx.inventory.lines ?? []).map((l) => l.label)}
+        carried={(ctx?.inventory.lines ?? []).map((l) => l.label)}
         plan={plan}
         onQueue={(intent) => {
           setPlans(queueIntent(plans, intent));

@@ -16,8 +16,9 @@ import type { StrikeContext } from './fightStrike';
 /**
  * §214: Hellish Rebuke, the one reaction asked for once the damage is in.
  *
- * The SRD data has what it does, but not its casting time's "which you take
- * when damaged by a creature within 60 feet of you that you can see".
+ * SRD 5.1: "which you take in response to being damaged by a creature within 60
+ * feet of you that you can see". 5.2.1 says the same. The API's data leaves that
+ * out, so §257 read it in the published PDFs.
  */
 const ID = 'hellish-rebuke';
 const REACH = 60;

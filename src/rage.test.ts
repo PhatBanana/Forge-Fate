@@ -323,6 +323,19 @@ describe('Frenzy', () => {
     expect(longRest(next, { barbarian: 5 }).exhaustion).toBe(0);
   });
 
+  it.each([['2014', false], ['2024', true]] as const)('Reckless Attack off their own turn, %s: %s', (ruleset, still) => {
+    // §257: "during this turn" in 5.1, "until the start of your next turn" in 5.2.
+    const ctx = at(5, ruleset);
+    const mine = started(table(5, ruleset, { ...emptyPlay(), turn: { ...emptyPlay().turn, reckless: 'active', attacked: true } }));
+    const said = (roster: Roster) => {
+      const v = viewOf(roster);
+      return logOf(strikesInto(v, field, roster, { name: 'Barbarian', id: charOf(v, 'c0').id },
+        [strikeFor(ctx, playOf(roster), ctx.attacks[0])], monsterOf(v), {}, flat(0.5)));
+    };
+    expect(said(mine)).toContain('Reckless Attack');
+    expect(said(started(mine)).includes('Reckless Attack')).toBe(still);
+  });
+
   it('2024 spends Frenzy on the first Strength hit after a miss', () => {
     const ctx = at(5, '2024', berserker);
     const roster = started(table(5, '2024', startRage(ctx, emptyPlay()), berserker));

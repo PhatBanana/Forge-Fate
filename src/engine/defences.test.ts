@@ -129,12 +129,13 @@ describe('putting damage through', () => {
     expect(out.notes[0]).toBe('immune to poison');
   });
 
-  it('cancels resistance against vulnerability, which is a ruling', () => {
-    // The SRD does not say. Cancelling is what most tables do, and the only
-    // answer that does not depend on which is applied first.
-    const out = applyDefences(10, { type: 'fire' }, { resist: ['fire'], vulnerable: ['fire'] });
-    expect(out.dealt).toBe(10);
-    expect(out.notes[0]).toMatch(/they cancel/);
+  it('halves for resistance and then doubles for vulnerability', () => {
+    // §257: SRD 5.2.1's own example, 23 fire: 11, then 22.
+    const both = { resist: ['fire'], vulnerable: ['fire'] };
+    expect(applyDefences(23, { type: 'fire' }, both).dealt).toBe(22);
+    expect(applyDefences(10, { type: 'fire' }, both).dealt).toBe(10);
+    expect(applyDefences(1, { type: 'fire' }, both).dealt).toBe(0);
+    expect(applyDefences(23, { type: 'fire' }, both).notes[0]).toMatch(/halved, then doubled/);
   });
 
   it('does not halve a skeleton’s wounds from a magic mace', () => {

@@ -287,7 +287,9 @@ function blowsInto(
   const attackerBuild = attacker?.kind === 'character' ? view.buildOf(attacker.rosterId) : undefined;
   const ownTurn = isRunning(enc) && currentCombatant(enc)?.id === attacker?.id;
   const declared = ownTurn && attackerPlay?.turn.reckless === 'armed' && !attackerPlay.turn.attacked;
-  const reckless = declared || attackerPlay?.turn.reckless === 'active';
+  // §257: SRD 5.1 gives the advantage "during this turn", 5.2 "until the start of your next turn".
+  const reckless = declared || (attackerPlay?.turn.reckless === 'active' &&
+    (ownTurn || !isRunning(enc) || attackerBuild?.build.ruleset === '2024'));
   const targetReckless = target.kind === 'character' &&
     updated.entries.find((e) => e.id === target.rosterId)?.play.turn.reckless === 'active';
   const frenzy = reckless && ownTurn && attackerPlay && attackerBuild ? frenzyDice(attackerBuild, attackerPlay) : 0;

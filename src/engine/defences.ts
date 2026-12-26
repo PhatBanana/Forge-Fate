@@ -173,10 +173,11 @@ export interface DamageOutcome {
 /**
  * Put damage through a creature's defences.
  *
- * Immunity wins outright. Resistance and vulnerability to the same type
- * **cancel**, which is a ruling rather than a quotation - the SRD does not say
- * what happens, and cancelling is what most tables do and the only answer that
- * does not depend on the order they are applied in.
+ * Immunity wins outright. §257: with resistance and vulnerability to the same
+ * type, the damage is halved and then doubled, in that order. SRD 5.1:
+ * "Resistance and then vulnerability are applied after all other modifiers to
+ * damage". SRD 5.2.1 gives the same order. So an odd number loses a point, and
+ * whatever a save or a bonus does has to be done before this is asked.
  *
  * Halving rounds down, as the SRD rounds everything down.
  */
@@ -204,8 +205,8 @@ export function applyDefences(amount: number, blow: Blow, defences: Defences): D
     return { dealt: 0, notes };
   }
   if (resist && vulnerable) {
-    notes.unshift(`resistant and vulnerable to ${blow.type} — they cancel`);
-    return { dealt: amount, notes };
+    notes.unshift(`resistant and vulnerable to ${blow.type} — halved, then doubled`);
+    return { dealt: Math.floor(amount / 2) * 2, notes };
   }
   if (resist) {
     notes.unshift(`resists ${blow.type}`);

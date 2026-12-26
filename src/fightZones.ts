@@ -77,25 +77,24 @@ export function biteZone(
   if (!parsed) return roster;
   const dice = rollNotation(parsed, rng);
   noteDice(undefined, `${zone.label} damage`, dice);
-  const rolled = dice.total;
-
-  // A fire elemental standing in a wall of fire is the case this fixes.
-  const through = applyDefences(
-    rolled,
-    { type: effect.damage.type.toLowerCase(), ...(effect.spell ? { magical: true, spell: true } : {}) },
-    defencesOf(view, combatant),
-  );
-  let dealt = through.dealt;
-  let saveNote = through.notes.length ? ` (${through.notes.join('; ')})` : '';
+  let rolled = dice.total;
+  let saveNote = '';
   if (effect.save) {
     const ability = effect.save.ability as Ability;
     const odds = saveOddsFor(view, roster, combatant, ability, { spell: effect.spell ?? false }) ?? PLAIN;
     const save = rollSave(odds, ability, effect.save.dc, rng);
-    // Halving the post-defence figure, not the raw roll: resistance and a
-    // successful save both apply, and each halves what is left.
-    dealt = Math.floor(dealt * shareTaken(odds.evasion, save.pass, effect.save.half));
-    saveNote += ` — ${save.text}${odds.evasion && effect.save.half ? ' (Evasion)' : ''}`;
+    rolled = Math.floor(rolled * shareTaken(odds.evasion, save.pass, effect.save.half));
+    saveNote = ` — ${save.text}${odds.evasion && effect.save.half ? ' (Evasion)' : ''}`;
   }
+
+  // §257: the save first, and then what they are made of. A fire elemental
+  // standing in a wall of fire is the case this fixes.
+  const { dealt, notes } = applyDefences(
+    rolled,
+    { type: effect.damage.type.toLowerCase(), ...(effect.spell ? { magical: true, spell: true } : {}) },
+    defencesOf(view, combatant),
+  );
+  if (notes.length) saveNote = ` (${notes.join('; ')})${saveNote}`;
 
   const name = combatantName(combatant, roster);
   const enc = appendLog(

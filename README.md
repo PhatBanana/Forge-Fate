@@ -541,11 +541,11 @@ is written from the books, and the app says which is which.
 - **Subclass spell lists are the SRD's, in both editions.** A Life Cleric, Devotion
   Paladin and Fiend Warlock get theirs, and in 2024 a Draconic Sorcerer too. No
   licensed source has the others, so they are granted nothing. Circle of the Land
-  is not granted either: it follows a land the app does not ask for.
+  gets the spells of whichever land you pick.
 - **Most Eldritch Invocations are text.** The pact weapon, Thirsting Blade and
   Devouring Blade are in the numbers, as are the ones that change sight, swimming or
-  skills. Lifedrinker and Eldritch Smite are applied in a fight. Agonizing Blast is
-  applied to Eldritch Blast only. Eldritch Mind and the at-will spells are for the
+  skills. Lifedrinker, Eldritch Smite and Eldritch Mind are applied in a fight, and
+  Agonizing Blast to the cantrip you chose it for. The at-will spells are for the
   table to apply.
 - **The spell list is the SRD plus a few from later books.** 344 spells in 2014, 357 in 2024, every
   full caster covered at every level they reach. Toll the Dead, Absorb Elements
@@ -555,8 +555,6 @@ is written from the books, and the app says which is which.
   they keep their 2014 wording.
 - **Artificer infusions are not modelled**, and two class resources are
   2014-only: Divine Sense and Flash of Genius, each for a reason the app states.
-- **Rage is applied in a fight; Frenzy is not.** Neither edition's extra attack or
-  damage is added, nor 2014's exhaustion afterwards.
 
 **Recorded rather than computed**, which is a smaller gap than being missing.
 

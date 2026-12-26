@@ -13190,3 +13190,43 @@ this section.
 Gates: `tsc -b` and `oxlint` clean, 4,691 tests, build inside its limits with 6.6 kB of first
 paint to spare, and `scratchpad/run256.mjs` on a phone, a desktop and the DM's screen with no
 console errors.
+
+## 257. Checked against the book
+
+Two things in one section: what a review by another model found in §217 to §256, and the rules
+this project had marked as written from memory.
+
+**The review.** GPT-6.3 Astra read the targeted areas of §217 to §256 and found four faults. All
+four were fixed in `c73aeed`. A database that failed to open could be saved over with an empty
+one, and an import could stop halfway and say it had worked. A monster moved by hand kept the run
+it had made before, and so its charge. A bite that killed a monster could still put a condition on
+the body. A TaleSpire slab with many tiles was slow to stack, and a map imported without a picture
+kept the last map's. The review did not play the app with several people connected.
+
+**The PDFs.** The two APIs leave out what sets off a reaction. The SRD 5.1 and 5.2.1 PDFs print
+it, so the rules marked as from memory were read there. Hellish Rebuke, both Counterspells, 2024's
+Spare the Dying, Giant Killer, the monk's deflecting, 2014's Divine Smite, the 2024 born spells,
+the 2014 tiefling's, and 2024 Multiattack being the Attack action were all right already. Three
+things were not.
+
+- **Resistance and vulnerability together** used to cancel. The book halves first and then
+  doubles, so 23 fire is 22 and not 23.
+- **Burning ground** took a creature's defenses into account before its save. The save goes
+  first. It matters by one point, when an odd number meets a vulnerability.
+- **Reckless Attack in 2014** gives its advantage "during this turn". The app also gave it on an
+  opportunity attack later in the round, which only the 2024 wording allows.
+
+**Planning a born spell.** The list for "When your turn comes" left out the spells a race is born
+with, so a tiefling fighter was not offered any. The DM's version had the same hole.
+
+**The README** still said that Frenzy, Eldritch Mind and the Circle of the Land's spells were not
+applied. §198 and §199 had done all three.
+
+Not done. The djinni's whirlwind was on the roadmap as an hour's work. It needs a monster to put
+down ground that is not a spell, move it with whoever is inside, and follow two editions that agree
+on little, so it is down as a sitting now. Nine rules are in neither SRD and stay from memory, and
+the roadmap names them. A Dexterity save rolled from a character's own sheet still leaves out the 2
+that Slow takes off. No second reviewer has looked at the changes made after `c73aeed`.
+
+Gates: `tsc -b` and `oxlint` clean, 4,702 tests, build inside its limits with 6 kB of first paint
+to spare, and `scratchpad/run256.mjs` run again on the fixed build with no console errors.

@@ -79,6 +79,15 @@ describe('ground that bites', () => {
     expect(activeEncounter(spared).log?.[0]?.text).toMatch(/pass.*no damage/);
   });
 
+  it('halves for the save before it doubles for vulnerability', () => {
+    // §257: 13, saved to 6, doubled to 12. The other way round makes 13.
+    const roster = updateEncounter(rosterOf(fighter()), addMonster(emptyEncounter(), fixtureMonster('skeleton'), { rng: () => 0.5 }));
+    const v = viewOf(roster);
+    const rubble = fire({ effect: { damage: { dice: '2d6+1', type: 'bludgeoning' }, save: { ability: 'dex', dc: 5, half: true } } } as Partial<Zone>);
+    expect(activeEncounter(biteZone(v, roster, monsterOf(v).id, rubble, 'walks into', maxRoll)).log![0].text)
+      .toMatch(/vulnerable to bludgeoning.*, 12 bludgeoning/);
+  });
+
   it('asks about Magic Resistance only where a spell made the ground', () => {
     const roster = updateEncounter(rosterOf(fighter()), addMonster(emptyEncounter(), fixtureMonster('imp'), { rng: () => 0.5 }));
     const v = viewOf(roster);

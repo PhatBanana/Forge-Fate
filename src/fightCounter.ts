@@ -29,7 +29,8 @@ import type { StrikeContext } from './fightStrike';
  * SRD 5.1: a spell no higher than the slot fails. A higher one takes an ability
  * check against 10 + its level. SRD 5.2: whoever is casting makes a Constitution
  * save, and on a failure the spell is lost with the action but not the slot.
- * Which of the two is asked of whoever does the countering.
+ * Which of the two is asked of whoever does the countering. Both editions ask for
+ * a caster they can see within 60 feet (§257, from the published PDFs).
  *
  * §214: a Counterspell is a spell being cast too, so the other side may stop it
  * in turn. One level deep: nobody is asked about the answer to the answer.

@@ -49,12 +49,11 @@ playing. The section named in each says why it was left.
 - `[ ]` **What else this app's own classes do**: the features of theirs that need a choice, a
   push or a second swing, the Adept's disciplines, and all of the Marshal's. §253 lists them.
   **M**. §244, §253.
-- `[ ]` **A djinni's whirlwind**, which moves with whoever it has caught. The code for zones
-  could carry it. **S**. §210, §254.
+- `[ ]` **A djinni's whirlwind**, which moves with whoever it has caught. The two editions
+  move it, hurt with it and let people out of it in different ways, and nothing yet lets a
+  monster put down ground that is not a spell. **M**, and it was down as S until somebody read
+  the code. §210, §254, §257.
 - `[ ]` **Nature's Sanctuary**, for the Land druid. **M**. §199, §212.
-- `[ ]` **Rules written from memory.** What sets off Hellish Rebuke, and 2014's
-  Counterspell, is not printed in the licensed data, so it needs checking against a
-  book. So does the order that halving and stacking penalties apply in (§213). **S**
 - `[!]` **Lair actions.** No licensed source carries them, so building them would mean
   making the content up. §42.
 - `[!]` **Non-SRD subclasses** (about 108). No licensed source. The app's own
@@ -68,12 +67,12 @@ Things deliberately not done, kept here so they stay decisions rather than
 drifting back into "todo". Each was argued once; the full reasoning is in
 `docs/HISTORY.md` under the section named.
 
-- **Git LFS, or dropping the probe screenshots** - the 92 PNGs in
-  `scratchpad/` are about half this repository's history by bytes, and
-  they grow by roughly a megabyte a section. Neither cure is worth it:
+- **Git LFS, or dropping the probe screenshots** - the 821 PNGs in
+  `scratchpad/` come to 104 MB (2026-12-26), up from 92 and 27 MB when this was
+  decided, and the repository is about 210 MB. Neither cure looked worth it:
   LFS puts a setup step in front of every clone, and dropping them
-  destroys the visual record the "Gates" lines cite. At 27 MB this is
-  years from mattering. What *was* worth doing is the cheap half -
+  destroys the visual record the "Gates" lines cite. They grew faster than
+  that decision expected, so it is worth asking again. What *was* worth doing is the cheap half -
   `docs/development.md` now says not to commit a re-run whose only
   difference is anti-aliasing. (§109)
 - **Suffocation, lifestyle expenses and downtime** - none of them happen in a
@@ -144,6 +143,12 @@ difference turned out to matter fourteen times over.
   subclasses, **54** of the 70 2024 feats, and **12** of the 16 2024
   backgrounds. Each is labelled by its source badge in the Builder, and the
   SRD-covered fraction is pinned in the audit so it cannot drift quietly.
+- **Read in the SRD PDFs by hand, with no test against them:** what sets off Hellish Rebuke and
+  Counterspell, the order damage is adjusted in, and the class features §257 lists.
+- `[!]` **In neither SRD, so still from memory:** Sharpshooter, Crossbow Expert, Gunner, Spell
+  Sniper, Great Weapon Master, Defensive Duelist, 2014's Hex, and the Battle Master's Riposte
+  and dice. Two different things that each halve a speed halve it once here. Neither SRD says
+  whether that is right. (§213, §257)
 - `[!]` **Not verifiable:** the ~108 non-SRD subclasses. No licensed source
   carries them; the community sites that do are unlicensed copies, and the
   two open-source alternatives evaluated in 2026-08 turned out to be
@@ -163,6 +168,7 @@ asserted twice on the strength of one unchecked URL and one bad afternoon.
 | **dnd5eapi** `/api/2024/*` | SRD 5.2 | Feats, backgrounds, species, poisons, weapon-mastery-properties, and since autumn 2026 all 341 monsters, 339 spells and the class levels. Rate-limited to 100 requests a second. |
 | **Open5e** `v2/?document__key=srd-2014` | SRD 5.1 | Second opinion. 319 spells, 1 feat, 1 background. |
 | **Open5e** `v2/?document__key=srd-2024` | SRD 5.2 | The 2024 equipment table and class progressions; 339 spells, 17 feats, 4 backgrounds. Also 331 creatures, and the only source for a 2024 monster's initiative. |
+| **The SRD PDFs**, 5.1 and 5.2.1 | Both | Published by Wizards of the Coast. They print what the APIs leave out, such as what a reaction waits for. Read by hand, not loaded. |
 
 Two traps worth writing down:
 

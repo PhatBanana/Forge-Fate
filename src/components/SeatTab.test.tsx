@@ -230,6 +230,18 @@ describe('the fight from the chair', () => {
     expect(within(composer).queryByRole('option', { name: 'Cast a spell' })).toBeNull();
   });
 
+  it('§257: a fighter born with spells is offered them', async () => {
+    const user = userEvent.setup();
+    const roster = rosterOf({ ...fighter(), raceId: 'tiefling' }, wizard());
+    let enc = emptyEncounter();
+    enc = addCharacter(enc, 'c0', { initiative: 10 });
+    enc = addCharacter(enc, 'c1', { initiative: 20 });
+    enc = nextTurn(enc).encounter;
+    seat({ roster: updateEncounter(roster, enc), seatId: 'c0' });
+    await user.selectOptions(screen.getByLabelText('What you plan to do'), 'cast');
+    expect(screen.getByRole('option', { name: /Thaumaturgy/ })).toBeInTheDocument();
+  });
+
   it('on your turn, reads the plan back and offers no button to run it', () => {
     const roster = runningRoster();
     // The plan hangs on the fighter's combatant id, not their roster id.

@@ -78,6 +78,13 @@ const bornOnly = (ctx: BuildContext) => {
   return bornSpellsOf(ctx).filter(({ spell }) => !known.has(spell.id));
 };
 
+/** §257: everything they could say they will cast, a race's own spells among it. */
+export function plannable(ctx: BuildContext): Spell[] {
+  const { castable } = ctx.spellcasting;
+  const known = new Set(castable.map((s) => s.id));
+  return [...castable, ...bornSpellsOf(ctx).map(({ spell }) => spell).filter((s) => !known.has(s.id))];
+}
+
 /** §245: put off by a 2014 Slow last turn, paid for then, and theirs to finish now. */
 export const isFinishing = (play: PlayState, spell: Spell) => !!play.held?.ready && play.held.id === spell.id;
 

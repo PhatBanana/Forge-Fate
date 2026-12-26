@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { castingOf, mayCast, payForCast, spellsFor, waysToPay } from './casting';
+import { castingOf, mayCast, payForCast, plannable, spellsFor, waysToPay } from './casting';
 import { BORN_SPELLS } from './data/bornSpells';
 import { spellById } from './data/spells2024';
 import { deriveBuild } from './engine/character';
@@ -41,6 +41,12 @@ describe('born spells', () => {
     expect(play.slotsSpent.every((n) => !n)).toBe(true);
     expect(waysToPay(ctx, play, rebuke)).toEqual([]);
     expect(waysToPay(ctx, longRest(play, {}), rebuke)).toHaveLength(1);
+  });
+
+  it('can be planned for a later turn, once each', () => {
+    expect(plannable(fighter('tiefling', '2014')).map((s) => s.id)).toEqual(['thaumaturgy', 'hellish-rebuke', 'darkness']);
+    const lock = who({ raceId: 'tiefling', ruleset: '2014', classes: [{ classId: 'warlock', level: 5 }], spellIds: ['hellish-rebuke'] });
+    expect(plannable(lock).filter((s) => s.id === 'hellish-rebuke')).toHaveLength(1);
   });
 
   it('5.1 keeps it from the slots of a class that does not know it, and 5.2 does not', () => {

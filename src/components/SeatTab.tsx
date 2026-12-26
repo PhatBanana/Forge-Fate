@@ -26,6 +26,7 @@ import { describeIntent, intentFor } from '../seats';
 import type { Intent, Seat } from '../seats';
 import type { ArtPiece } from '../mapArt';
 import { keyOf } from '../terrain';
+import { plannable } from '../casting';
 import type { PlayState } from '../play';
 import { markOf } from '../playMark';
 import type { PlayMark } from '../playMark';
@@ -380,7 +381,7 @@ export function SeatTab({
             perspective="seat"
             combatantId={me.id}
             targets={targets.map((t) => ({ id: t.id, label: t.label }))}
-            castable={ctx.spellcasting.castable}
+            castable={plannable(ctx)}
             /* §153: the pack, by label, so "use an item" names a real thing. */
             carried={ctx.inventory.lines.map((l) => l.label)}
             plan={plan}
