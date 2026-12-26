@@ -124,7 +124,9 @@ export function indexedDbAdapter(db: IDBDatabase): PersistAdapter {
     new Promise<T>((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const request = work(tx.objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
+      // A successful request can still be rolled back before commit.
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error ?? new Error('Storage transaction aborted'));
       request.onerror = () => reject(request.error);
     });
 
@@ -171,7 +173,7 @@ let inFlight: Promise<void> = Promise.resolve();
  * dirty so the next write burst tries them again - a portrait deleted to
  * make room is enough for the retry to land.
  */
-export type SaveTrouble = 'refused' | 'memory-only';
+export type SaveTrouble = 'refused' | 'memory-only' | 'unreadable';
 
 let trouble: SaveTrouble | null = null;
 const troubleListeners = new Set<(kind: SaveTrouble) => void>();
@@ -285,8 +287,10 @@ export async function hydrate(preferred?: PersistAdapter): Promise<void> {
       cache.set(key, value);
     }
   } catch {
-    // An unreadable store is an empty one; the app starts fresh rather than
-    // not at all.
+    // Never migrate or autosave over a database we could not read.
+    adapter = memoryAdapter();
+    reportTrouble('unreadable');
+    return;
   }
   await migrateFromWebStorage();
 }
@@ -468,12 +472,21 @@ export function parseBackup(text: string): { backup: Backup | null; error?: stri
  * caller reloads afterwards, because every store was read once at boot.
  */
 export async function importAll(backup: Backup): Promise<number> {
+  if (adapter.kind === 'memory') throw new Error('Storage is temporary. Restore requires persistent storage.');
+  await flush();
+  if (dirty.size) throw new Error('Could not save pending changes. Restore cancelled.');
   let written = 0;
   for (const [key, value] of Object.entries(backup.data)) {
     if (!key.startsWith(KEY_PREFIX) || SESSION_ONLY.test(key)) continue;
-    write(key, value);
+    // Ordinary writes retry silently. Restore must confirm each write before reload.
+    try {
+      await adapter.write(key, value);
+    } catch {
+      reportTrouble('refused');
+      throw new Error(`Restore stopped after ${written} stores. Check available storage and retry.`);
+    }
+    cache.set(key, value);
     written++;
   }
-  await flush();
   return written;
 }

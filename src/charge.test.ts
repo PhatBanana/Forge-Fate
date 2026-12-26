@@ -96,7 +96,7 @@ const ranFrom = (e: Ruleset, name: string, from = 2, stop = 8): Roster => {
   // The beast goes first, whatever it rolled.
   enc = { ...enc, combatants: enc.combatants.map((c) => (c.id === who.id ? { ...c, initiative: 30 } : c)) };
   enc = nextTurn(enc).encounter;
-  enc = placeCombatant(recordRun(spendMonsterMovement(enc, who.id, (stop - from) * 5), who.id, { x: from, y: 8 }, walk(from, stop)), who.id, { x: stop, y: 8 });
+  enc = placeCombatant(recordRun(spendMonsterMovement(enc, who.id, (stop - from) * 5), who.id, { x: from, y: 8 }, walk(from, stop)), who.id, { x: stop, y: 8 }, true);
   return updateEncounter(rosterOf({ ...fighter(20), ruleset: e }, { ...wizard(), ruleset: e }), enc);
 };
 /** To hit on this face, damage dice at their lowest, and then the save. */
@@ -135,6 +135,13 @@ describe('a charge that lands', () => {
   it('does not count a token somebody dragged there', () => {
     const start = change(ranFrom('2014', 'Boar'), (enc) => placeCombatant(enc, enc.combatants.find((c) => c.kind === 'monster')!.id, { x: 8, y: 9 }));
     expect(log(hits('2014', start, ['Tusk']))).not.toMatch(/Charge/);
+  });
+
+  it('cannot recover a run by dragging back to its endpoint', () => {
+    const r = ranFrom('2014', 'Boar');
+    const id = beast(r).id;
+    const back = change(r, enc => placeCombatant(placeCombatant(enc, id, { x: 8, y: 9 }), id, { x: 8, y: 8 }));
+    expect(log(hits('2014', back, ['Tusk']))).not.toMatch(/Charge/);
   });
 
   it('is over with the turn', () => {

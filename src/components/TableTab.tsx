@@ -1513,7 +1513,7 @@ export function TableTab({
     to = route[route.length - 1];
     const cost = choice.via.cost.get(keyOf(to)) ?? choice.cost;
     const needsDash = cost > walkBudget.base;
-    let enc = placeCombatant(activeEncounter(updated), self.id, to);
+    let enc = placeCombatant(activeEncounter(updated), self.id, to, true);
     if (needsDash) enc = appendLog(enc, `${nameOf(self)} Dashes.`);
 
     /*

@@ -110,10 +110,12 @@ describe('laying it on a floor', () => {
     const upstairs = { ...old, x: 1009 };
     const draft: DungeonMapFields = {
       ...plain,
+      art: [0, 1000].map(x => ({ id: String(x), x, y: 0, w: 8, h: 8 })),
       layout: { rooms: [room], corridors: [], doors: [], storeys: 2, walls: [old, upstairs] },
       lights: [{ label: 'Lamp', at: p(3, 3), bright: 5, dim: 5 }, { label: 'Lamp', at: p(1003, 3), bright: 5, dim: 5 }],
     };
     const next = layForeign(draft, map, 1, 'small');
+    expect(next.art).toEqual([draft.art![0]]);
     expect(next.mapSize).toBe('large');
     expect(next.layout).toMatchObject({ rooms: [room], walls: [old, { x: 1002, y: 1, w: 0, h: 3 }] });
     expect(next.lights!.map((l) => l.at)).toEqual([p(3, 3), p(1004, 6)]);

@@ -129,7 +129,7 @@ function seenBy(sight: SightContext, eyes: Eyes, size: Extent, litAt: (at: Squar
   let kept = looked.get(litAt);
   if (!kept) looked.set(litAt, (kept = new Map()));
   const { at, ...senses } = eyes;
-  const who = `${keyOf(at)} ${JSON.stringify(senses)}`;
+  const who = `${size.width}x${size.height} ${keyOf(at)} ${JSON.stringify(senses)}`;
   const field = fieldOf(sight);
   const last = kept.get(who);
   if (last?.field === field) return last.seen;

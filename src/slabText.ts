@@ -208,7 +208,12 @@ function spaced(all: Piece[], alongX?: boolean): boolean {
 /** How far apart two of them standing one straight above the other usually are. */
 function stacked(all: Piece[]): number {
   const columns = new Map<string, number[]>();
-  for (const { x, y, z } of all) columns.set(`${x},${z}`, [...(columns.get(`${x},${z}`) ?? []), y]);
+  for (const { x, y, z } of all) {
+    const key = `${x},${z}`;
+    const column = columns.get(key);
+    if (column) column.push(y);
+    else columns.set(key, [y]);
+  }
   const seen = new Map<number, number>();
   for (const ys of columns.values()) {
     ys.sort((a, b) => a - b);

@@ -658,10 +658,11 @@ export function placeCombatant(
   encounter: EncounterState,
   id: string,
   at: Square | undefined,
+  walking = false,
 ): EncounterState {
   return {
     ...encounter,
-    combatants: encounter.combatants.map((c) => (c.id === id ? { ...c, at } : c)),
+    combatants: encounter.combatants.map((c) => (c.id === id ? { ...c, at, ...(!walking && c.kind === 'monster' && c.ran && { ran: undefined }) } : c)),
   };
 }
 

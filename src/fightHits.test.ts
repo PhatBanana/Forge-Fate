@@ -16,7 +16,7 @@ import { strikeOf } from './engine/strikes';
 import type { Strike } from './engine/strikes';
 import { saveAttackOf } from './engine/saveAttack';
 import { bareStrikeOf, riderOf } from './engine/monsterHolds';
-import { withRider } from './fightHits';
+import { landRider, withRider } from './fightHits';
 import { castingOf } from './casting';
 import { deriveBuild } from './engine/character';
 import { emptyPlay, longRest, maxNow, restoreMax } from './play';
@@ -239,6 +239,16 @@ describe('a bite that brings poison (§230)', () => {
     const pass = swing(hale('wyvern'), [bite], faces(0.9, 0, 0, 0.99));
     expect(log(pass)).toMatch(/CON save \d+ vs DC 15: pass against Stinger, 21 poison/);
     expect(temp(pass) - temp(fail)).toBe(21);
+  });
+
+  it('skips the condition when the extra damage kills a monster', () => {
+    const start = table('rat');
+    const bite = withRider(fixtureMonster('wyvern'), attack('wyvern', 'Stinger'));
+    const rider = bite.inflicts!;
+    const strike = { ...bite, inflicts: { ...rider, hold: { ...rider.hold, conditions: ['poisoned'] } } };
+    const end = landRider(viewOf(start), start, foe(start).id, pc(start).id, strike, LOW);
+    expect(foe(end)).toMatchObject({ hp: 0 });
+    expect(conditionsOf(viewOf(end), foe(end))).not.toContain('poisoned');
   });
 
   it('counts the assassin’s poison once', () => {

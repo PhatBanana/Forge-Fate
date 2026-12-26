@@ -4,9 +4,14 @@ import type { DungeonMapFields } from './dungeons';
 import { STOREY } from './engine/storeys';
 import { buildOf, floorsFor, laySlab, slabSaid } from './slab';
 import type { SlabMap } from './slab';
-import { addCatalogue, loadCatalogue, readIndex, readSlab } from './slabText';
+import { addCatalogue, guessed, loadCatalogue, readIndex, readSlab } from './slabText';
 import type { Catalogue, Piece } from './slabText';
 import { slabText } from './slabWrite.fixture';
+
+it('handles many pieces in a single column without copying each prefix', () => {
+  const pieces = Array.from({ length: 30000 }, (_, i) => ({ id: 'stack', x: 0, y: i / 100, z: 0, turn: 0 }));
+  expect(guessed(pieces).stack).toBeDefined();
+});
 
 const KNOWN: Catalogue = {
   floor: ['stone floor', '', 1, 1, 0.5, 1, 0, 0, 0],

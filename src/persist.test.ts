@@ -5,6 +5,7 @@ import {
   flush,
   hydrate,
   importAll,
+  indexedDbAdapter,
   memoryAdapter,
   onSaveTrouble,
   parseBackup,
@@ -62,6 +63,40 @@ const fakeStorage = (): Storage => {
 };
 
 beforeEach(() => resetForTests());
+
+it('does not acknowledge a successful request if its transaction aborts', async () => {
+  const request = { result: 'key', onsuccess: undefined as (() => void) | undefined };
+  const tx = { objectStore: () => ({ put: () => request }), onabort: () => {}, error: Error('aborted') };
+  const store = indexedDbAdapter({ transaction: () => tx } as unknown as IDBDatabase);
+  const result = store.write('key', 'value');
+  request.onsuccess?.();
+  tx.onabort();
+  await expect(result).rejects.toThrow('aborted');
+});
+
+it('isolates a failed read from migration and autosaves', async () => {
+  const key = KEY_PREFIX + 'demo';
+  const { adapter, map } = asyncAdapter({ [key]: 'current' });
+  const legacy = fakeStorage();
+  legacy.setItem(key, 'obsolete');
+  vi.stubGlobal('localStorage', legacy);
+  try {
+    await hydrate({ ...adapter, readAll: async () => { throw Error(); } });
+    expect(saveTrouble()).toBe('unreadable');
+    write(key, 'fresh');
+    await flush();
+    expect(map.get(key)).toBe('current');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('rejects a refused restore on both storage paths', async () => {
+  for (const store of [asyncAdapter().adapter, webStorageAdapter(fakeStorage())]) {
+    resetForTests({ ...store, write: async () => { throw Error(); } });
+    await expect(importAll({ format: 'forge-fate-backup', version: 1, savedAt: '', data: { [KEY_PREFIX + 'demo']: 'new' } })).rejects.toThrow(/Restore stopped/);
+  }
+});
 
 describe('the synchronous surface over an asynchronous store', () => {
   it('answers reads from the cache the moment hydration is done', async () => {

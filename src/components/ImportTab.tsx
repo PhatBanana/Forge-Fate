@@ -346,7 +346,12 @@ function BackupPanel() {
             <button
               className="btn btn-primary"
               onClick={async () => {
-                await importAll(pending);
+                try {
+                  await importAll(pending);
+                } catch (error) {
+                  setProblem(error instanceof Error ? error.message : 'Restore failed.');
+                  return;
+                }
                 // Every store was read once at boot; a reload reads the
                 // restored ones.
                 window.location.reload();

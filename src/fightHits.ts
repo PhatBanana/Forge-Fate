@@ -120,7 +120,9 @@ export function landRider(
       tell?.(`${name} ${save.pass ? 'saves' : 'fails the save'} against ${label}: ${dealt || 'no'} ${type} damage.`);
       const up = hpNowIn(seen, out, target) > 0;
       out = landDamage(now(view, out), out, target, dealt, by, rng);
-      const fell = up && hpNowIn(now(view, out), out, target) <= 0;
+      const current = activeEncounter(out).combatants.find(c => c.id === targetId);
+      if (!current) return out;
+      const fell = up && hpNowIn(now(view, out), out, current) <= 0;
       if (fell && bites.drops) out = dropped(view, out, target, by, label, dc, say);
       if (fell && target.kind === 'monster') return out;
     }

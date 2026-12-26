@@ -813,7 +813,9 @@ export default function App() {
       if (told.has(kind)) return;
       told.add(kind);
       say(
-        kind === 'memory-only'
+        kind === 'unreadable'
+          ? 'Could not read your saves. Reload to retry. Changes in this tab are temporary, so download a backup before leaving.'
+          : kind === 'memory-only'
           ? 'This browser is not keeping anything - nothing made here will survive closing the tab. A private window does this; a normal one will save.'
           : 'Saving failed - the browser refused the write, usually because storage is full. Your work is still here; download a backup now, and remove a portrait or two to make room.',
       );

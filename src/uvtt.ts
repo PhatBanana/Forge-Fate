@@ -198,7 +198,7 @@ export function layForeign(
       gates: [...others(layout.gates), ...map.gates.map(up)],
     },
     lights: lights.length ? lights : undefined,
-    ...(art && { art: layPicture(draft.art, floor, { ...art, x: floor * STOREY }) }),
+    art: layPicture(draft.art, floor, art && { ...art, x: floor * STOREY }),
   };
 }
 
