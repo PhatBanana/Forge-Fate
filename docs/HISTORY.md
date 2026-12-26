@@ -13575,3 +13575,34 @@ tightened, and the last cannot be reached in play. In Chrome, over the relay, an
 8 off a blow aimed at somebody else, a Warden spoiled a swing and hit back, a Reckoner with no
 reaction left still caught an ogre walking off, and a Harrier shot through a goblin into the ogre
 behind it. No console errors.
+
+## 269. A Land druid's Nature's Sanctuary
+
+The 14th-level feature is a different thing in each edition. Until now the table ran both by hand.
+
+**2014, a beast has to pass a save.** When a beast or a plant attacks the druid it rolls Wisdom
+against their spell save DC first. If it fails, the attack misses and nobody rolls to hit. If it
+passes, it attacks as usual and is not asked again in this fight. The miss is a real one, so a druid
+with Riposte may answer it. Players read that the wolf turned away, not what it rolled.
+
+**2024, a cube of trees.** It is a button on the player's phone and on the DM's screen. It takes the
+action and a Wild Shape, then asks for a spot within 120 feet, as a spell does. The druid's side has
+half cover inside the 15 foot cube, on attacks and on Dexterity saves, and their friends resist what
+the druid's Nature's Ward resists. It lasts ten rounds. "Move Nature's Sanctuary" takes the bonus
+action and carries it up to 60 feet. The cube goes when the druid is incapacitated, falls to 0 hit
+points or leaves the fight. Sacred Flame still ignores it.
+
+**Forecasts count it too.** The number the DM reads before a roll now has the trees' cover in it. It
+also has a Warden's Warded Ground, which the roll counted and the forecast had left out since §253.
+
+Not done. The rule makes a 2014 beast immune for 24 hours, and here that ends with the fight. The DM
+picks the beast's new target. Run it does not know the druid is hard to bite. An attack roll from a
+monster's spell asks for no save. A Dexterity save rolled from the player's own sheet leaves the trees'
+2 out. Land's Aid, from 3rd level in 2024, is still for the table. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,861 tests, and the build inside its limits. Sixteen of the
+rules were broken on purpose, one at a time. Thirteen were caught at once and three after the tests
+were tightened. In Chrome, over the relay, a wolf could not bite a 2014 druid. A 2024 druid put the
+trees down from a phone and moved them 20 feet, and the DM did the same from the desk, where an ogre
+then swung into half cover. No console errors.

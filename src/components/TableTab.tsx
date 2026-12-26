@@ -261,6 +261,7 @@ import { layCast, noStep } from '../fightLays';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
 import { answers as namedBy, cornered, initiativeAid, slippery } from '../callFacts';
 import { callable, callOffers, callOn } from '../fightCalls';
+import { sheltered } from '../fightClassHits';
 import { doPsi, psiOffers } from '../psionicHit';
 import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
 import { legendarySaveOf } from '../engine/saveAttack';
@@ -2926,6 +2927,7 @@ export function TableTab({
       if (from && (distanceBetween(from, at) > tool.casting.range || !clearLine(sightContext, from, at))) return;
     }
     const caster = encounter.combatants.find((c) => c.id === tool.casterId);
+    if (area.from && distanceBetween(area.from.at, at) > area.from.feet) return;
     if (area.empty && (!caster || noStep(fight, strikeContext, caster, at))) return;
     const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
     if (aimed && (!tool.from || (tool.placed && !area.self))) {
@@ -3372,7 +3374,8 @@ export function TableTab({
         const ac = acOf(fight, c);
         if (ac === undefined) return null;
         const los = attacker?.at && c.at ? lineOfSight(sightContext, attacker.at, c.at) : null;
-        const cover: Cover = los?.cover ?? 'none';
+        // §269: the trees, and Warded Ground, as the roll will have them.
+        const cover = sheltered(fight, attacker, c, los?.cover ?? 'none');
         const effectiveAc = ac + COVER_AC[cover];
         /*
           The same bonus the dice will get, or the percentage under the
@@ -3436,7 +3439,7 @@ export function TableTab({
     return out.sort((a, b) => (a.foe !== b.foe ? (a.foe ? -1 : 1) : b.chance - a.chance));
     // hpOf/nameOf are stable per render and derive from the same stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, encounter.combatants, sightContext, roster.entries, partyVisible]);
+  }, [tool, encounter.combatants, encounter.zones, encounter.called, sightContext, roster.entries, partyVisible]);
 
   /**
    * The same list for a cast: who it may land on, and what the dice think.
@@ -6645,11 +6648,14 @@ export function TableTab({
             if (out) onChange(out);
           },
         }] : [];
-      }), ...own.filter((o) => !o.after).map(({ id, targets, ...offer }) => ({
+      }), ...own.filter((o) => !o.after).map(({ id, targets, area, ...offer }) => ({
         ...offer,
         kind: id,
         ...(targets ? { targets: targets.map((to) => ({ id: to, name: nameOf(encounter.combatants.find((c) => c.id === to)!) })) } : {}),
-        act: (onto?: string) => classDeed(id, onto),
+        // §269: one that goes on the ground is put in hand first, and paid for when it lands.
+        act: (onto?: string) => area && (id === 'sanctuary' || id === 'move-sanctuary')
+          ? armCast(selected, { label: offer.label, spell: false, area: { ...area, self: false }, range: area.range, effect: { kind: 'zone', lays: id, feet: area.feet } })
+          : classDeed(id, onto),
       }))]}
       onMoveMark={moveMark ? {
         label: `Move ${moveMark.spell}`,

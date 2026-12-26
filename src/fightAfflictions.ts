@@ -890,7 +890,14 @@ function isHeld(view: FightView, roster: Roster, a: Pick<Affliction, 'by' | 'lab
 /** A concentration lost before another zone's bite cannot give it one last turn. */
 export function settleSpellZones(view: FightView, roster: Roster): Roster {
   const enc = activeEncounter(roster);
-  const kept = ({ held, label }: { held?: string; label: string }) => !held || isHeld(view, roster, { by: held, label });
+  // §269: no concentration, but it goes when the druid cannot act.
+  const able = (by: string) => {
+    const druid = find(roster, by);
+    const live = now(view, roster);
+    return !!druid && hpNowIn(live, roster, druid) > 0 && !conditionsOf(live, druid).some((id) => INCAPACITATING.includes(id));
+  };
+  const kept = ({ held, label, sanctuary }: { held?: string; label: string; sanctuary?: { by: string } }) =>
+    (!held || isHeld(view, roster, { by: held, label })) && (!sanctuary || able(sanctuary.by));
   const zones = enc.zones?.filter((z) => kept(z) && (!z.condition ||
     !zoneConditionOf(z.condition.id, z.condition.ruleset)?.concentration ||
     isHeld(view, roster, { by: z.condition.by, label: z.label })),

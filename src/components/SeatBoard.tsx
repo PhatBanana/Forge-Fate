@@ -412,7 +412,7 @@ export function SeatBoard({
               ? area
                 ? placed
                   ? hand.wants
-                    ? 'Tap it again to cast, or tap somewhere else.'
+                    ? `Tap it again to ${hand.deed ? 'put it there' : 'cast'}, or tap somewhere else.`
                     : 'It is all around you. Press the button to cast.'
                   : hand.wants === 'way'
                     ? 'Tap the way it should point.'

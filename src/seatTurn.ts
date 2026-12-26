@@ -105,6 +105,8 @@ export const DEEDS = [
   'reckoning', 'quarry', 'psi', 'psi-crit',
   // §267: four more on a hit already made, and what is done on their own turn.
   'reel', 'fell', 'repel', 'hadar', 'shove-mind', 'pull-mind', 'hold-mind', 'blood-price', 'catch',
+  // §269: a Land druid's trees, put down and moved.
+  'sanctuary', 'move-sanctuary',
   'move-mark',
   // §251: the extra action Haste gives.
   'haste-attack', 'haste-dash', 'haste-disengage', 'haste-hide',
@@ -130,6 +132,8 @@ export interface DeedOption {
   free?: true;
   /** Who, for the ones that are done to somebody. */
   targets?: string[];
+  /** §269: where, for the ones that are put on the map. */
+  area?: GroundOption;
 }
 
 export interface SeatTurn {
@@ -165,7 +169,7 @@ export type Act =
   /** §176: `at` is where it goes and `toward` which way it points, each left
       out where the shape has no such choice. */
   | { type: 'place'; spellId: string; slot: Slot; at?: Square; toward?: Square; spared?: string[] }
-  | { type: 'deed'; deed: Deed; bonus?: true; target?: string }
+  | { type: 'deed'; deed: Deed; bonus?: true; target?: string; at?: Square }
   | { type: 'use'; itemId: string; target: string }
   /** §196: on somebody else's turn, so it names the question and not a turn. */
   /** §204: and what with, where there was more than one thing to do. */
@@ -213,7 +217,7 @@ function isAct(v: unknown): v is Act {
     case 'place':
       return isId(v.spellId) && isSlot(v.slot) && orNone(v.at, isSquare) && orNone(v.toward, isSquare) && orNone(v.spared, isIds);
     case 'deed':
-      return isDeed(v.deed) && orNone(v.target, isId);
+      return isDeed(v.deed) && orNone(v.at, isSquare) && orNone(v.target, isId);
     case 'use':
       return isId(v.itemId) && isId(v.target);
     case 'react':
@@ -249,10 +253,11 @@ const isGround = (v: unknown): v is GroundOption =>
   ZONE_SHAPES.some((s) => s.shape === v.shape) &&
   Number.isFinite(v.feet) &&
   orNone(v.empty, (e) => e === true) &&
+  orNone(v.from, (f) => isObject(f) && isSquare(f.at) && Number.isFinite(f.feet)) &&
   orNone(v.range, Number.isFinite);
 
 const isDeedOption = (v: unknown): v is DeedOption =>
-  isObject(v) && isDeed(v.id) && isText(v.label) && orNone(v.targets, isIds);
+  isObject(v) && isDeed(v.id) && isText(v.label) && orNone(v.targets, isIds) && orNone(v.area, isGround);
 
 const isChoice = (v: unknown): v is { id: string; label: string } => isObject(v) && isId(v.id) && isText(v.label);
 

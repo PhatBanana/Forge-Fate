@@ -58,7 +58,7 @@ export function useSeatTurn(
     const at = first && whereIs(id);
     return !at || distanceBetween(first, at) <= spell!.near!;
   });
-  const area = way && spell?.area;
+  const area = (way && spell?.area) || deed?.area;
   const placed = area ? placeOf(area, me, spot.at, spot.toward) : null;
   /** What the next tap on the map says about it. */
   const wants = !area
@@ -69,7 +69,7 @@ export function useSeatTurn(
   const limit = way?.picks ?? 1;
   const each = !!spell?.each && limit > 1;
   const picks = chosen.filter((id) => targets.includes(id)).slice(0, limit);
-  const ready = ending || !!placed || (!!deed && !deed.targets) || (!!way && !!spell?.told) || (each ? picks.length === limit : picks.length > 0);
+  const ready = ending || !!placed || (!!deed && !deed.targets && !deed.area) || (!!way && !!spell?.told) || (each ? picks.length === limit : picks.length > 0);
 
   const arm = (next: Armed | null) => {
     setArmed(next);
@@ -87,11 +87,13 @@ export function useSeatTurn(
     else if (attack && at[0]) onAct({ type: 'attack', attackId: attack.id, target: at[0], ...(cunning.length ? { cunning } : {}) });
     else if (item && at[0]) onAct({ type: 'use', itemId: item.id, target: at[0] });
     else if (deed) {
+      if (deed.area && !placed) return;
       onAct({
         type: 'deed',
         deed: deed.id,
         ...(deed.bonus ? { bonus: true } : {}),
         ...(at[0] ? { target: at[0] } : {}),
+        ...(deed.area && placed ? { at: placed.at } : {}),
       });
     } else if (spell && way && area) {
       if (!placed) return;

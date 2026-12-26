@@ -13,7 +13,7 @@ import { exhaustionEffect } from './engine/exhaustion';
 import { COVER_AC } from './engine/sight';
 import type { Cover } from './engine/sight';
 import { grantsUnder, sideOf } from './zones';
-import { conditionsOf, exhaustionOf, hpNowIn, ragingAs, rulesetOf, saveBonusFor, stanceOf } from './fightFacts';
+import { conditionsOf, exhaustionOf, hpNowIn, ragingAs, rulesetOf, sanctuariesOver, saveBonusFor, stanceOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { rollSwings, swingsOn } from './fightSwings';
 import type { Swing } from './fightSwings';
@@ -38,6 +38,8 @@ export interface SaveAsk {
   spell: boolean;
   /** What stands between them and where it came from. */
   cover?: Cover;
+  /** §269: it gives cover no benefit, so the druid's trees are none either. */
+  pastCover?: boolean;
   /** The conditions at stake, for whoever is hard to frighten or to charm. */
   against?: string[];
   /** Something about this one casting that tilts it, named for the log. */
@@ -106,11 +108,12 @@ export function saveOddsFor(
   roster: Roster,
   c: Combatant,
   ability: Ability,
-  { spell, cover = 'none', against = [], up: helps, down: hinders, by }: SaveAsk,
+  { spell, cover: from = 'none', pastCover, against = [], up: helps, down: hinders, by }: SaveAsk,
 ): SaveOdds | null {
   const base = saveBonusFor(view, c, ability);
   if (base === null) return null;
 
+  const cover = from === 'none' && !pastCover && sanctuariesOver({ ...view, encounter: activeEncounter(roster) }, c).length ? 'half' : from;
   const conditions = conditionsOf(view, c);
   const traits = traitsOf(view, c);
   const tired = exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c));

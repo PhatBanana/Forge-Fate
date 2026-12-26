@@ -18,6 +18,8 @@ export type CastArea = SpellArea & {
   self?: boolean;
   /** §250: one empty square to stand in, for a step through the mist. */
   empty?: true;
+  /** §269: ground that is already down, and how far it may be moved at once. */
+  from?: { at: Square; feet: number };
 };
 
 export interface Placed {
@@ -54,6 +56,7 @@ export function mayPlace(sight: SightContext, area: CastArea, me: Square, range:
   if (isRooted(area)) return true;
   if (area.self) return groundOf(area, { at, angle: 0 }).some((s) => distanceBetween(me, s) <= 5);
   if (area.empty && !walkable(sight, at)) return false;
+  if (area.from && distanceBetween(area.from.at, at) > area.from.feet) return false;
   return distanceBetween(me, at) <= range && clearLine(sight, me, at);
 }
 

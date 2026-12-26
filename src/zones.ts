@@ -178,6 +178,8 @@ export interface Zone {
   effect?: ZoneEffect;
   /** §250: whoever is concentrating on it, for one that asks no save. */
   held?: string;
+  /** §269: a 2024 Land druid's trees and vines, and whose they are. */
+  sanctuary?: { by: string };
   guardians?: { by: string; edition: '2014' | '2024'; spared: string[]; hit?: Record<string, string> };
   /** §212: the turn a spell's ground last got each creature, by any trigger,
       which is what holds off a second casting of the same spell. */
@@ -624,7 +626,8 @@ export function hydrateZones(parsed: unknown): Zone[] | undefined {
         (bound.edition === '2014' || bound.edition === '2024') && Array.isArray(bound.spared)
         ? { ...bound, spared: bound.spared.filter((id) => typeof id === 'string') }
         : undefined;
-      return { ...zone, condition: hydrateCondition(zone.condition), effect: hydrateEffect(zone.effect), guardians };
+      const sanctuary = typeof zone.sanctuary?.by === 'string' ? { by: zone.sanctuary.by } : undefined;
+      return { ...zone, condition: hydrateCondition(zone.condition), effect: hydrateEffect(zone.effect), guardians, sanctuary };
     });
   return zones.length ? zones : undefined;
 }

@@ -67,7 +67,7 @@ export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>
 
 export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number }
   /** §250: ones that ask for no save. `fightLays.ts` puts them down. */
-  | { kind: 'zone'; lays: 'darkness' | 'silence' | 'step'; feet: number };
+  | { kind: 'zone'; lays: 'darkness' | 'silence' | 'step' | 'sanctuary' | 'move-sanctuary'; feet: number };
 
 /** §249: whether it is for your own side: healing, or something good to have on you. */
 export const helps = (effect: Casting['effect']): boolean =>
@@ -140,6 +140,7 @@ export const oddsAgainst = (
     ...(hold?.wary && foe ? { up: 'fighting you' } : {}),
     ...(weakTo(view, target, hold) ? { down: 'its nature' } : arrears ? { down: arrears } : {}),
     cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
+    ...(effect.ignoresCover ? { pastCover: true } : {}),
   });
   const first = odds(effect.ability);
   const other = effect.or && odds(effect.or);

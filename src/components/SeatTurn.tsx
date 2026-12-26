@@ -29,6 +29,7 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   'hold-mind': 'takes a psi die',
   'blood-price': 'takes hit points',
   catch: 'takes a second Reckoning',
+  sanctuary: 'takes a Wild Shape',
   psi: 'takes a psi die',
   'psi-crit': 'takes three psi dice',
   smite: 'takes a pact slot',
@@ -139,7 +140,7 @@ export function SeatTurn({
           <b>{option.label}</b> —{' '}
           {area
             ? wants === 'spot' && !placed
-              ? 'where?'
+              ? `where?${deed && costOf(deed) ? ` It ${costOf(deed)}${deed.bonus ? '' : ' and your action'}.` : ''}`
               : wants === 'way' && !placed
                 ? 'which way?'
                 : spell?.guardians ? 'choose who is unaffected.' : inside.length

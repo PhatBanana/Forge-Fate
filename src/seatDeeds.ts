@@ -1,5 +1,6 @@
 import type { Deed, DeedOption } from './seatTurn';
-import type { Combatant } from './encounter';
+import type { Combatant, Square } from './encounter';
+import { SANCTUARY } from './fightSanctuary';
 import { appendLog, distanceBetween } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -87,6 +88,8 @@ const LABELS: Record<Deed, string> = {
   'hold-mind': 'Hold',
   'blood-price': 'Blood Price',
   catch: 'Catch',
+  sanctuary: SANCTUARY,
+  'move-sanctuary': `Move ${SANCTUARY}`,
   'move-mark': 'Move the mark',
   ...HASTE,
   tear: 'Break free',
@@ -144,8 +147,8 @@ export function deedsFor(
   for (const { id, label } of psiOffers(view, me)) deeds.push({ id, label, free: true });
   for (const offer of masteryOffers(view, field, me)) deeds.push({ ...offer, free: true });
   const own = classOffers(view, field, me).filter((o) => (left.action || !o.action) && (left.bonus || !o.bonus));
-  for (const { id, label, targets, action, bonus } of own) {
-    deeds.push({ id, label, ...(targets ? { targets } : {}), ...(bonus ? { bonus } : action ? {} : { free: true as const }) });
+  for (const { id, label, targets, area, action, bonus } of own) {
+    deeds.push({ id, label, ...(targets ? { targets } : {}), ...(area ? { area } : {}), ...(bonus ? { bonus } : action ? {} : { free: true as const }) });
   }
   if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
@@ -234,6 +237,7 @@ export function doDeed(
   { id, bonus }: DeedOption,
   target: Combatant | undefined,
   rng: Rng,
+  at?: Square,
 ): { roster: Roster; lines: string[]; events?: FightEvent[] } | { why: string } {
   const name = combatantName(me, view.roster);
   const slot = bonus ? 'bonusAction' : 'action';
@@ -296,7 +300,9 @@ export function doDeed(
     case 'hold-mind':
     case 'blood-price':
     case 'catch':
-      return doClass(view, field, me, id, target?.id, rng) ?? { why: 'You cannot do that now.' };
+    case 'sanctuary':
+    case 'move-sanctuary':
+      return doClass(view, field, me, id, target?.id, rng, at) ?? { why: 'You cannot do that now.' };
     case 'release':
       return said(releaseGrapple(view, view.roster, me) ?? view.roster);
     case 'stand':

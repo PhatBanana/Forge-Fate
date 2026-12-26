@@ -64,6 +64,7 @@ import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
+import { turnedAway } from './fightSanctuary';
 import { coverFor, interpose, nobodyFalls, turnBack } from './fightCover';
 import { mayHitBack, replies } from './fightReply';
 import type { Swung } from './fightReply';
@@ -498,6 +499,21 @@ function blowsInto(
       crowded: crowded && !melee && !strike.closeOk,
     };
     let odds = oddsFor(facing);
+    // §269: a beast or a plant that cannot bring itself to attack throws no die at all.
+    const warded = down ? null : turnedAway(view, updated, attacker, target, seen ? who.name : undefined, rng);
+    if (warded) {
+      updated = warded.roster;
+      enc = activeEncounter(updated);
+      lines.push(warded.line);
+      if (warded.plain) {
+        opts?.tell?.(warded.plain);
+        ctx.reacted?.(warded.plain);
+      }
+      if (warded.stops) {
+        if (opts?.swung) Object.assign(opts.swung, { attacked: true }, melee ? { missed: true } : {});
+        continue;
+      }
+    }
     // §268: before the die is thrown, and only while it would change how.
     const blocked = down || odds.mode === 'disadvantage' ? null
       : interpose(view, updated, attacker, target, seen ? who.name : undefined, ctx);

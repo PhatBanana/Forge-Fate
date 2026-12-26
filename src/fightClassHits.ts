@@ -12,7 +12,7 @@ import type { SpellHold } from './engine/spellEffects';
 import type { Strike } from './engine/strikes';
 import { afflict, clingsTo, now } from './fightAfflictions';
 import { landDamage } from './fightDamage';
-import { conditionsOf, defencesOf, hpNowIn, sizeOf, sourcesOf } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, sanctuariesOver, sizeOf, sourcesOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { combatantName } from './hitPoints';
@@ -73,10 +73,11 @@ export function sharpened(view: FightView, attacker: Combatant | undefined, targ
   return out;
 }
 
-/** Warded Ground: somebody beside a Warden has half cover from the Warden's quarry. */
+/** Warded Ground: somebody beside a Warden has half cover from the Warden's quarry.
+    §269: and anybody in their druid's trees has it from everybody. */
 export const sheltered = (view: FightView, attacker: Combatant | undefined, target: Combatant, cover: Cover): Cover =>
-  cover === 'none' && attacker &&
-  namersOf(view, attacker.id, 'quarry', 'Warded Ground').some((c) => c.id !== target.id && c.kind === target.kind && near(c, target, 10))
+  cover === 'none' && (sanctuariesOver(view, target).length > 0 || (!!attacker &&
+  namersOf(view, attacker.id, 'quarry', 'Warded Ground').some((c) => c.id !== target.id && c.kind === target.kind && near(c, target, 10))))
     ? 'half' : cover;
 
 /** What the target's defences come to against this attacker. */

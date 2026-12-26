@@ -54,7 +54,6 @@ playing. The section named in each says why it was left.
   move it, hurt with it and let people out of it in different ways, and nothing yet lets a
   monster put down ground that is not a spell. **M**, and it was down as S until somebody read
   the code. §210, §254, §257.
-- `[ ]` **Nature's Sanctuary**, for the Land druid. **M**. §199, §212.
 - `[!]` **Lair actions.** No licensed source carries them, so building them would mean
   making the content up, and Sean decided on 2026-12-26 not to: people want the book's own,
   not an imitation. §42.

@@ -369,7 +369,14 @@ export function takeAct(
     if (deed.targets && !(against && deed.targets.includes(against.id))) {
       return { why: 'You cannot reach them from here.' };
     }
-    return doDeed(view, field, me, deed, deed.targets && against, rng);
+    const { area } = deed;
+    if (area) {
+      if (!act.at || !me.at) return { why: 'Say where it goes first.' };
+      const ground = knownFor(view.encounter, field.sight.dungeon, field.visible, entry.id);
+      if (ground && !ground.has(keyOf(act.at))) return { why: 'You do not know that ground yet.' };
+      if (!mayPlace(field.sight, area, me.at, area.range ?? Infinity, act.at)) return { why: `${deed.label} cannot be put there from here.` };
+    }
+    return doDeed(view, field, me, deed, deed.targets && against, rng, act.at);
   }
   if (act.type === 'use') {
     const item = turn.items.find((i) => i.id === act.itemId);

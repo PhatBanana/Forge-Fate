@@ -1,6 +1,9 @@
 import { hasFeature } from './callFacts';
 import { appendLog, currentCombatant, distanceBetween, isRunning, turnKeyOf } from './encounter';
-import type { Combatant } from './encounter';
+import type { Combatant, Square } from './encounter';
+import { mayPlace } from './castGround';
+import { laySanctuary, SANCTUARY, sanctuaryGround } from './fightSanctuary';
+import type { GroundOption } from './seatTurn';
 import { cannotAct } from './engine/advantage';
 import type { BuildContext } from './engine/character';
 import { applyDefences } from './engine/defences';
@@ -36,7 +39,7 @@ import type { Roster } from './storage';
  * Four are added to a hit already made, and wait on the turn until they are used
  * or it ends. The rest are done on their own turn and cost what each one says.
  */
-export type ClassDeed = Nudge['kind'] | 'shove-mind' | 'pull-mind' | 'hold-mind' | 'blood-price' | 'catch';
+export type ClassDeed = Nudge['kind'] | 'shove-mind' | 'pull-mind' | 'hold-mind' | 'blood-price' | 'catch' | 'sanctuary' | 'move-sanctuary';
 export interface ClassOffer {
   id: ClassDeed;
   label: string;
@@ -47,6 +50,8 @@ export interface ClassOffer {
   action?: true;
   bonus?: true;
   targets?: string[];
+  /** §269: ground to put it on. */
+  area?: GroundOption;
 }
 interface Field extends StrikeContext {
   /** What the party can see. Null when nothing is hidden from whoever asks. */
@@ -127,6 +132,11 @@ export function classOffers(view: FightView, field: Field, me: Combatant): Class
   if (reckonings && reckonings.left > 0 && has('Catch') && play.turn.justCalled?.on === on && caught(view, field, me, play).length) {
     out.push({ id: 'catch', label: 'Catch', cost: 'takes a second Reckoning' });
   }
+  // §269: the trees stay a minute, and may be moved every turn of it.
+  const lay = !play.turn.action && (poolOf(ctx, play, 'wild-shape')?.left ?? 0) > 0 && sanctuaryGround(view, me, ctx, false);
+  if (lay) out.push({ id: 'sanctuary', label: SANCTUARY, cost: 'takes the action and a Wild Shape', action: true, area: lay });
+  const shift = !play.turn.bonusAction && sanctuaryGround(view, me, ctx, true);
+  if (shift) out.push({ id: 'move-sanctuary', label: `Move ${SANCTUARY}`, cost: 'takes the bonus action', bonus: true, area: shift });
   return out;
 }
 
@@ -151,7 +161,7 @@ function held(ctx: BuildContext, crush: boolean): SpellHold {
 
 /** Do one that is on offer. `lines` are what the players hear. */
 export function doClass(
-  view: FightView, field: Field, me: Combatant & { kind: 'character' }, id: ClassDeed, onto: string | undefined, rng: Rng,
+  view: FightView, field: Field, me: Combatant & { kind: 'character' }, id: ClassDeed, onto: string | undefined, rng: Rng, at?: Square,
 ): Done | null {
   const offer = classOffers(view, field, me).find((o) => o.id === id);
   const open = standing(view, me);
@@ -177,6 +187,14 @@ export function doClass(
     const enc = activeEncounter(spent);
     const called = [...(enc.called ?? []), ...more.map((c) => ({ by: me.id, on: c.id, kind: 'reckoning' as const }))];
     return { roster: say(updateEncounter(spent, { ...enc, called }), line), lines: [line] };
+  }
+  if (id === 'sanctuary' || id === 'move-sanctuary') {
+    if (!at || !me.at || !offer.area || !mayPlace(field.sight, offer.area, me.at, offer.area.range ?? Infinity, at)) return null;
+    const move = id === 'move-sanctuary';
+    const pool = poolOf(ctx, play, 'wild-shape')!;
+    const paid = write(move ? setTurnSlot(play, 'bonusAction', true) : setTurnSlot(spendResource(play, pool.key, pool.max), 'action', true));
+    const out = laySanctuary(paid, me, at, move);
+    return { roster: out.roster, lines: [out.line] };
   }
   if (!target) return null;
 

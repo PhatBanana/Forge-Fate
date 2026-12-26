@@ -11,6 +11,7 @@ import type { Defences } from './engine/defences';
 import { hitPointsOf } from './hitPoints';
 import type { MaxHpOf } from './hitPoints';
 import type { Ruleset } from './types';
+import { inZone } from './zones';
 import { RAGE_RESISTS, isRaging } from './rage';
 import { primalModifier } from './engine/proficiency';
 import { resourceLeft } from './play';
@@ -280,6 +281,14 @@ export function hasNaturesWard(view: FightView, c: Combatant): boolean {
   return !!ctx && landDruidLevel(ctx.slices, ctx.build.ruleset) >= 10;
 }
 
+/** §269: the druids whose Nature's Sanctuary this one is in, on their own side. */
+export function sanctuariesOver(view: FightView, c: Combatant): Combatant[] {
+  const { zones, combatants } = view.encounter;
+  if (!c.at || !zones?.some((z) => z.sanctuary)) return [];
+  const by = new Set(zones.filter((z) => z.sanctuary && inZone(z, c.at!)).map((z) => z.sanctuary!.by));
+  return combatants.filter((druid) => by.has(druid.id) && druid.kind === c.kind);
+}
+
 /** What they resist, ignore or take double from. */
 export function defencesOf(view: FightView, c: Combatant): Defences {
   if (c.kind !== 'monster') {
@@ -293,6 +302,11 @@ export function defencesOf(view: FightView, c: Combatant): Defences {
     if (has('Cinder Step')) rage.resist = [...(rage.resist ?? []), 'fire'];
     // §266: only while there is a psi die left.
     if (ctx && has('Held Together') && psiLeft(ctx, playOf(view, c.rosterId))) rage.resist = [...(rage.resist ?? []), 'psychic', 'force'];
+    // §269: "your allies gain the current Resistance of your Nature's Ward".
+    for (const druid of sanctuariesOver(view, c)) {
+      if (druid.id === c.id || druid.kind !== 'character') continue;
+      rage.resist = [...(rage.resist ?? []), LAND_RESISTANCE[land2024Of(playOf(view, druid.rosterId)?.landCircle)]];
+    }
     if (!ctx || landDruidLevel(ctx.slices, ctx.build.ruleset) < 10) return rage;
     if (ctx.build.ruleset === '2014') return { ...rage, immune: ['poison'] };
     const land = land2024Of(playOf(view, c.rosterId)?.landCircle);

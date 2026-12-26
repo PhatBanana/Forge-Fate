@@ -1,3 +1,4 @@
+import { doClass } from './classDeeds';
 import { addLight } from './encounterLights';
 import { appendLog, distanceBetween, placeCombatant } from './encounter';
 import type { Combatant, Square } from './encounter';
@@ -80,6 +81,11 @@ export function layCast(
   placed: Placed, caught: string[], rng: Rng = defaultRng, tell?: (line: string, about?: string) => void, field?: StrikeContext,
 ): Roster {
   if (!('lays' in effect)) return placeSpellZone(view, roster, by, label, effect, placed, caught, rng, tell);
+  if (effect.lays === 'sanctuary' || effect.lays === 'move-sanctuary') {
+    const me = view.encounter.combatants.find((c) => c.id === by);
+    if (me?.kind !== 'character' || !field) return roster;
+    return doClass(view, { ...field, visible: null }, me, effect.lays, undefined, rng, placed.at)?.roster ?? roster;
+  }
   if (effect.lays === 'step') return step(view, roster, by, label, placed.at, rng, field);
 
   // A second casting takes the first one's place.
