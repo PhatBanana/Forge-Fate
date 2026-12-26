@@ -12,12 +12,13 @@ import type { CastArea, Placed } from './castGround';
 import { monsterCastingOf } from './casting';
 import { castersOf } from './monsterSpells';
 import { expectedDamage } from './engine/enemyTurn';
-import type { Alongside, CastPlan, Spot } from './engine/enemyTurn';
+import type { Alongside, CastPlan, Left, Spot } from './engine/enemyTurn';
 import { cannotAct } from './engine/advantage';
 import { isShot } from './engine/aim';
 import { routineOptions } from './engine/strikes';
 import type { Strike } from './engine/strikes';
 import { swapsOf } from './engine/swaps';
+import type { Wants } from './engine/wants';
 import { SIZES } from './engine/shove';
 import { expectedTotal, parseNotation } from './engine/dice';
 import { rollDie } from './engine/dice';
@@ -202,6 +203,9 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean,
       // A web waits for nobody to be in reach (§209).
       if (read.effect.inflicts?.web) return [];
       if (/no creature grappled/.test(desc) && heldBy(view, caster)) return [];
+      // §258: singing again would let go of everybody who is listening.
+      if (read.effect.inflicts?.concentration && caster.concentratingOn && (caster.concentratingOn !== one.name ||
+        view.encounter.afflictions?.some((a) => a.by === caster.id && a.concentration))) return [];
       return [{
         ability: ability.name, level: 0, spoken: false,
         casting: { label: one.name, spell: false, ...read },
@@ -410,6 +414,7 @@ export function bestCast(
   view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], squares: readonly Spot[],
   only?: (ability: string, label: string) => boolean,
   from: Option[] = optionsFor(view, caster),
+  round?: { foeId: string; before: (ability: string, label: string) => Strike[] },
 ): CastPlan | null {
   const options = from.filter((o) => !only || only(o.ability, o.casting.label)).sort((a, b) => b.level - a.level);
   if (!options.length) return null;
@@ -433,10 +438,17 @@ export function bestCast(
       ...(left === undefined ? {} : { left }), ...(bonus ? { bonus } : {}),
     };
     const fits = (c: Combatant) => !upTo || SIZES.indexOf(sizeOf(view, c)) <= SIZES.indexOf(upTo);
-    const worths = (crowded: boolean) => new Map(enemies.map((c) => [c.id, fits(c) ? worthOf(view, c, casting, caster.id, crowded) : 0]));
+    // §258: a bite for whoever the claws will have hold of by then, if one lands.
+    const wants = effect.kind === 'save' ? effect.wants : undefined;
+    const grabbed = wants && round && enemies.find((c) => c.id === round.foeId && lacks(view, c, caster.id, wants, true));
+    const grabs = grabbed ? grabbing(view, grabbed, wants, round!.before(ability, casting.label)) : [];
+    const lands = grabbed ? 1 - grabs.reduce((miss, s) => miss * (1 - hitChance(s.toHit, acOf(view, grabbed) ?? 10)), 1) : 0;
+    const ready = { ...casting, effect: { ...effect, wants: undefined } } as Casting;
+    const once = (c: Combatant, worth: (of: Casting) => number) => (!fits(c) ? 0 : grabs.length && c === grabbed ? lands * worth(ready) : worth(casting));
+    const worths = (crowded: boolean) => new Map(enemies.map((c) => [c.id, once(c, (of) => worthOf(view, c, of, caster.id, crowded))]));
     const free = worths(false);
     const crowded = effect.kind === 'strikes' ? worths(true) : free;
-    const holds = new Map(enemies.map((c) => [c.id, fits(c) ? holdWorth(view, c, casting, caster) : 0]));
+    const holds = new Map(enemies.map((c) => [c.id, once(c, (of) => holdWorth(view, c, of, caster))]));
     let worth = free;
     const speaks = (at: Square) => !spoken || !silencedAt(encounter, at);
     const sees = (from: Square, to: Square) => distanceBetween(from, to) <= range && clearLine(sight, from, to);
@@ -466,6 +478,7 @@ export function bestCast(
           expected: Object.fromEntries(hit.map((c) => [c.id, value(c)])),
           ...(placed ? { placed } : {}),
           ...(also.length ? { also } : {}),
+          ...(grabs.length && hit.includes(grabbed!) ? { after: true as const } : {}),
           ...(effect.kind === 'save' && effect.inflicts?.conditions.length ? { holds: true as const } : {}),
           ...(effect.kind === 'save' && hit.some((c) => holds.get(c.id)! > 0) ? {
             held: Object.fromEntries(hit.map((c) => [c.id, holds.get(c.id)!])), leaves: effect.inflicts!.conditions,
@@ -492,7 +505,8 @@ export function bestCast(
     }
 
     if (!area) {
-      const many = effect.kind === 'save' ? effect.limit ?? 1 : 1;
+      // §258: an otyugh slams everybody it has hold of.
+      const many = effect.kind === 'save' ? effect.limit ?? (effect.many && wants ? Infinity : 1) : 1;
       for (const spot of spots) {
         worth = crowded !== free && (pressedHere || pressed(spot.at)) ? crowded : free;
         const near = enemies
@@ -560,11 +574,12 @@ export const bestBonus = (view: FightView, sight: SightContext, caster: MonsterC
   bestCast(view, sight, caster, foes, [spot], undefined, burstOptions(view, caster, false, true));
 
 /** §246: what its Multiattack lets it use from here, each with the attacks it costs. */
-export function bestAlongside(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], spot: Spot): Alongside[] {
+export function bestAlongside(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], spot: Spot, foeId?: string, left?: Left): Alongside[] {
   const block = view.monsterById(caster.monsterId);
   return (block ? swapsOf(block) : []).flatMap(({ uses, drop, from }) => {
     const cast = bestCast(view, sight, caster, foes, [spot], (ability, label) =>
-      uses.some((u) => u.ability === ability && (!u.spell || u.spell === label)));
+      uses.some((u) => u.ability === ability && (!u.spell || u.spell === label)),
+    undefined, foeId && left ? { foeId, before: () => left(drop, from) } : undefined);
     return cast ? [{ cast, drop, ...(from ? { from } : {}) }] : [];
   });
 }
@@ -573,14 +588,16 @@ export function bestAlongside(view: FightView, sight: SightContext, caster: Mons
 export const roundsOf = (monster: Monster, oneAttack = false): Strike[][] =>
   routineOptions(monster, oneAttack).map((round) => round.map((strike) => withRider(monster, strike)));
 
+/** §258: which of these blows would leave them as a later one wants them. */
+const grabbing = (view: FightView, target: Combatant, wants: Wants, before: readonly Strike[]): Strike[] =>
+  before.filter((s) => s.inflicts?.hold.conditions.some((id) => wants.any.includes(id) || wants.mine.includes(id)) && !sparedBy(view, target, s.inflicts.hold));
+
 /** §258: whether an attack may be used on them, or will be by the time the
     round comes to it: a claw that grabs, and then the bite. */
 export const mayStrike = (view: FightView, by: string) => (strike: Strike, foeId: string, before: Strike[]): boolean => {
   const { wants } = strike;
   const target = wants && view.encounter.combatants.find((c) => c.id === foeId);
-  if (!target || !lacks(view, target, by, wants, true)) return true;
-  const ready = [...wants.any, ...wants.mine];
-  return before.some((s) => s.inflicts?.hold.conditions.some((id) => ready.includes(id)) && !sparedBy(view, target, s.inflicts.hold));
+  return !target || !lacks(view, target, by, wants, true) || grabbing(view, target, wants, before).length > 0;
 };
 
 /** §246: and what the poison of one is worth on somebody it hits. */
@@ -615,10 +632,16 @@ export function poisonOf(view: FightView, monster: Monster, party: readonly Comb
 }
 
 /** A breath spent, and what it is. Nobody counters one. */
-function payBurst(view: FightView, roster: Roster, id: string, { ability, label, bonus }: CastPlan): { roster: Roster; casting: Casting; spares?: boolean } | null {
+function burstFor(view: FightView, roster: Roster, id: string, { ability, label, bonus }: CastPlan): Option | undefined {
+  const c = activeEncounter(roster).combatants.find((one) => one.id === id);
+  return c?.kind === 'monster' ? [...burstOptions(view, c, false, bonus), ...webOptions(view, c)].find((o) => o.ability === ability && o.casting.label === label) : undefined;
+}
+
+function payBurst(view: FightView, roster: Roster, id: string, plan: CastPlan): { roster: Roster; casting: Casting; spares?: boolean } | null {
+  const { ability, label, bonus } = plan;
   const enc = activeEncounter(roster);
   const c = enc.combatants.find((one) => one.id === id);
-  const found = c?.kind === 'monster' && [...burstOptions(view, c, false, bonus), ...webOptions(view, c)].find((o) => o.ability === ability && o.casting.label === label);
+  const found = burstFor(view, roster, id, plan);
   const block = c?.kind === 'monster' ? view.monsterById(c.monsterId) : undefined;
   const own = (bonus ? block?.bonusActions : block?.actions)?.find((a) => a.name === ability);
   if (!c || !found || !own) return null;
@@ -640,7 +663,10 @@ export function castPlanned(view: FightView, roster: Roster, casterId: string, p
   };
   const caster = standing(roster).find((c) => c.id === casterId);
   const { placed } = plan;
-  const wanted = (r: Roster) => standing(r).filter((c) => plan.targetIds.includes(c.id));
+  // §258: the claws may have missed, and then there is nobody to bite.
+  const use = plan.spellId ? undefined : burstFor(view, roster, casterId, plan)?.casting.effect;
+  const wants = use?.kind === 'save' ? use.wants : undefined;
+  const wanted = (r: Roster) => standing(r).filter((c) => plan.targetIds.includes(c.id) && !lacks(now(view, r), c, casterId, wants, true));
   if (!caster?.at || !wanted(roster).length) return null;
   const { ability, spellId } = plan;
   const paid = spellId

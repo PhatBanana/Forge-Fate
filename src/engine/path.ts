@@ -213,6 +213,21 @@ export function walkMap(
   return { cost, prev };
 }
 
+/**
+ * §258: whether somebody could be moved one step, from a square to one it
+ * touches. The same law the walk above keeps: nothing that stops feet, no wall
+ * between, and a diagonal wants a passable shoulder. For a shove, which goes
+ * somewhere without anybody walking there.
+ */
+export function mayStep(ctx: SightContext, from: Square, to: Square, blocked?: ReadonlySet<string>): boolean {
+  const { foot } = fieldOf(ctx);
+  const mayPass = (at: Square) => {
+    const i = indexIn(ctx.dungeon, at);
+    return i >= 0 && !(foot[i] & SHUT) && !blocked?.has(keyOf(at));
+  };
+  return mayPass(to) && openBetween(shutSides(ctx.dungeon), from, to, mayPass);
+}
+
 /** The old shape, kept for the callers that only want the where and the cost. */
 export function reachableFrom(
   ctx: SightContext,

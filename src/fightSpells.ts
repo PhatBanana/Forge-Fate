@@ -12,7 +12,7 @@ import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import { combatantName } from './hitPoints';
 import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { drain, feedOn, landDamage, takenOf } from './fightDamage';
+import { drain, dropToZero, feedOn, landDamage, takenOf } from './fightDamage';
 import {
   afflictFor,
   dropConcentration,
@@ -127,6 +127,7 @@ export const oddsAgainst = (
   // §258: a stomp is for somebody who is already down.
   const unmet = lacks(view, target, by, effect.wants, planning);
   if (unmet) return unmet;
+  if (effect.heard && conditionsOf(view, target).includes('deafened')) return 'cannot hear it';
   const spared = hold && !effect.rolls.length ? sparedBy(view, target, hold) : null;
   if (spared) return spared;
   const odds = (ability: Ability) => saveOddsFor(view, roster, target, ability, {
@@ -184,6 +185,18 @@ export function knows(view: FightView, roster: Roster, target: Combatant, caster
   return canSeeFrom(live, sight, target)(caster.id) && lightSees(live, target, caster.at, litAt);
 }
 
+/** §258: a monster's own ability can be concentrated on, as a harpy's song is.
+    A spell's caster has begun already, by the time it lands. */
+function concentrateOn(roster: Roster, id: string, label: string): Roster {
+  const caster = activeEncounter(roster).combatants.find((c) => c.id === id);
+  if (caster?.kind !== 'monster' || caster.concentratingOn === label) return roster;
+  const out = caster.concentratingOn ? dropConcentration(roster, caster) : roster;
+  const enc = activeEncounter(out);
+  return updateEncounter(out, {
+    ...enc, combatants: enc.combatants.map((c) => (c.id === id && c.kind === 'monster' ? { ...c, concentratingOn: label } : c)),
+  });
+}
+
 export function arrive(
   view: FightView,
   roster: Roster,
@@ -235,6 +248,7 @@ export function arrive(
   const hold = effect.kind === 'save' ? effect.inflicts : undefined;
   // One held spell at a time: casting it afresh lets go of the last ones.
   let out = hold?.concentration ? releaseHeldBy(view, roster, by.id) : roster;
+  if (!spell && hold?.concentration) out = concentrateOn(out, by.id, label);
   // §249: before this lands, or a caster's own Invisibility would end itself.
   if (spell || rolled.length) out = endFleeting(view, out, by.id, spell ? 'they cast a spell' : 'they did harm');
   const opening = rolled.length
@@ -243,6 +257,7 @@ export function arrive(
   tell?.(opening);
   out = say(out, opening);
   const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
+  let caught = false;
 
   for (const { id } of targets) {
     // §258: before anything that would pass over somebody too big to fall.
@@ -278,6 +293,7 @@ export function arrive(
         tell?.(`${name} is unaffected.`, id);
         continue;
       }
+      caught = true;
       // §239: nothing to roll for somebody already in its mouth.
       const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, odds.as ?? effect.ability, effect.dc, rng);
       verdict = effect.noSave ? '' : ` ${save.text},`;
@@ -328,10 +344,10 @@ export function arrive(
 
     // §258: no dice for it. They are simply at 0, whatever was propping them up.
     const now0 = hpNowIn(seen, out, target);
-    const downed = effect.kind === 'save' && effect.downs !== undefined && failed && now0 > 0 && now0 <= effect.downs;
+    // Somebody there already takes none of the damage it does to the hale.
+    const downed = effect.kind === 'save' && effect.downs !== undefined && failed && now0 <= effect.downs;
     if (downed) {
-      const spare = target.kind === 'character' ? out.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0;
-      dealt = now0 + spare;
+      dealt = 0;
       notes.length = 0;
     }
     const reeled = effect.kind === 'save' && effect.pull && by.id && asks?.sight && standing(out, by.id)?.at
@@ -340,14 +356,14 @@ export function arrive(
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
     // Everything on one line, so the condition is decided before it is said and
     // put on after the damage: a corpse is not blinded.
-    const falls = target.kind === 'monster' && hpNowIn(seen, out, target) <= dealt;
+    const falls = target.kind === 'monster' && (downed || now0 <= dealt);
     const held =
       failed && hold && effect.kind === 'save' && !falls && !back && !sparedBy(seen, target, hold) &&
         (hold.frail === undefined || spent)
         ? afflictFor(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold }, total, rng)
         : null;
     const does = [
-      ...(downed ? ['drops to 0 hit points'] : []),
+      ...(downed ? [now0 > 0 ? 'drops to 0 hit points' : 'is already at 0 hit points'] : []),
       ...(effect.kind === 'save' && effect.pull ? [reeled ? `is hauled ${reeled.feet} feet closer` : 'cannot be hauled any closer'] : []),
       ...(!downed && rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
       // §213: a slowing has landed without any condition to show for it.
@@ -356,7 +372,7 @@ export function arrive(
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
-    out = landDamage(view, out, target, dealt, by.id, rng);
+    out = downed ? dropToZero(view, out, target, by.id, rng) : landDamage(view, out, target, dealt, by.id, rng);
     if (reeled) out = reeled.then(out);
     if (effect.kind === 'save' && effect.feeds === true && dealt > 0) out = feedOn(out, by.id, dealt, tell);
     const drains = effect.kind === 'save' ? effect.drains : undefined;
@@ -365,8 +381,9 @@ export function arrive(
       out = drain(view, out, standing(out, id) ?? target, by.id, takenOf(drains, took), drains, say);
     }
   }
-  // §258: the aboleth's own share is dice, whatever its victims made of it.
-  const share = effect.kind === 'save' && typeof effect.feeds === 'string' ? parseNotation(effect.feeds) : null;
+  // §258: the aboleth's own share is dice, whatever its victims made of it, as
+  // long as it had one.
+  const share = caught && effect.kind === 'save' && typeof effect.feeds === 'string' ? parseNotation(effect.feeds) : null;
   if (share) out = feedOn(out, by.id, rollNotation(share, rng).total, tell);
   return out;
 }

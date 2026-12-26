@@ -13260,16 +13260,26 @@ the squares that give one, follows the way the walk would really go, and says "w
 reason. The forecast leaves out attacks that need somebody prone, because it cannot tell when
 anybody will be.
 
-**The scenes** in the Field drawer now load when the drawer opens. The battle screen had gone
-1.4 kB over its limit, and this is the same move §238 and §251 made.
+**The scenes** in the Field drawer now load when the drawer opens, and so do the group saves and the
+table's questions in the Areas drawer. The battle screen had gone over its limit twice, and this is
+the same move §238 and §251 made.
+
+**What a second reader found.** Astra read the first version and found 14 mistakes. All are fixed.
+A monster could stomp somebody standing as an opportunity attack. A reel or a shove pulled people
+through walls. An aboleth healed with nobody to drain. A sea hag's glare emptied the hit points and
+left out the rest of dropping to 0. The harpy's song took no concentration. An otyugh slammed one
+of the creatures it held and not all of them. "Run it" could plan a walk that fear forbids, or a
+bite that needed a grab which had just missed. Aiming at somebody the attack cannot be used on spent
+the action. Tests written for the fixes showed that two of them, the opportunity attack and the
+wasted action, did nothing at first: neither place had been told who the attack was for.
 
 Not done. The 16 are on the roadmap by name. The forecast's damage does not count a charge. Four
 things are the DM's to keep: how many creatures one monster may have charmed at a time, a charmed
 creature's walk toward the harpy, what an air elemental's whirlwind does with whoever it flings,
 and the walking and leaping inside an ability. "Run it" does not choose the 2014 charms, the
-roars, or an ability that moves the monster as part of using it. No second reviewer has looked at
-this section.
+roars, or an ability that moves the monster as part of using it. Nobody but
+the author has read the fixes to Astra's 14 findings.
 
-Gates: `tsc -b` and `oxlint` clean, 4,720 tests, build inside its limits with 5.7 kB of first
-paint and 1.7 kB of the battle screen to spare, and `scratchpad/run258.mjs` on a phone, a desktop
+Gates: `tsc -b` and `oxlint` clean, 4,733 tests, build inside its limits with 5.5 kB of first
+paint and 3.9 kB of the battle screen to spare, and `scratchpad/run258.mjs` on a phone, a desktop
 and the DM's screen with no console errors.

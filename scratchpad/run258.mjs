@@ -137,6 +137,13 @@ for (const [device, options, theme] of [
   now = await disk();
   say(now.play.currentHp < before && /Stomp/.test(now.log.split(' / ').slice(0, 3).join()), `${device}: ${before} to ${now.play.currentHp} ${now.log.split(' / ').slice(0, 2).join(' / ')}`);
   await shot(dm, 'stomped');
+  for (const [name, sign] of [['Field', /Scenes/], ['Areas', /Group save|saving throw/i]]) {
+    await dm.locator('.btl-cmd', { hasText: name }).first().click();
+    await dm.waitForTimeout(900);
+    say(sign.test(await words(dm)), `${device}: the ${name} drawer fills in`);
+    await shot(dm, name.toLowerCase());
+    await dm.locator('.btl-cmd', { hasText: name }).first().click();
+  }
   say(!dm.errors.length && !player.errors.length, `${device}: no console errors ${[...dm.errors, ...player.errors].join(' | ')}`);
   await dm.context().close();
   await player.context().close();

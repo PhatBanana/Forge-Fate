@@ -87,6 +87,8 @@ export interface CastPlan extends Spot {
   expected: Record<string, number>;
   /** §246: it leaves them held, so it comes before the swings it goes with. */
   holds?: true;
+  /** §258: only for somebody the round's own blows have got hold of first. */
+  after?: true;
   /** §252: what it is worth besides its damage, in the same points: the damage
       somebody held will not do, or the hit points somebody hurt gets back. */
   held?: Record<string, number>;
@@ -127,6 +129,9 @@ export interface Alongside {
   /** Which attacks it may cost, where the block says. */
   from?: string[];
 }
+
+/** The round, less the attacks worth least of those it may give up. */
+export type Left = (drop: number, from?: readonly string[]) => Strike[];
 
 export interface TurnInput {
   self: Actor;
@@ -182,8 +187,9 @@ export interface TurnInput {
   /** §252: what it could do with its bonus action from where it ends up. */
   bonusFrom?: (spot: Spot) => CastPlan | null;
   /** §246: what its Multiattack would let it use from this square, and the
-      attacks each one costs. */
-  alongside?: (spot: Spot) => Alongside[];
+      attacks each one costs. §258: with whom the rest of the round is for, and
+      what is left of it once so many are given up. */
+  alongside?: (spot: Spot, foeId: string, left: Left) => Alongside[];
   /** §246: what a hit's poison is worth against one of them, saved against and all. */
   bites?: (strike: Strike, foeId: string) => number;
   /** §258: whether an attack may be used on them, `before` it being what the
@@ -455,11 +461,14 @@ function decide(input: TurnInput): TurnPlan {
       .reduce<Spot | null>((a, s) => (a && a.cost <= s.cost ? a : s), null);
     for (const at of beside && keyOf(beside.at) !== keyOf(spot.at) ? [spot, beside] : [spot]) {
       const each = (s: Strike) => worthAt([s], foe, at.at);
-      for (const { cast, drop, from } of input.alongside(at)) {
+      const left: Left = (drop, from) => {
         const least = whole.map((s, i) => ({ s, i })).filter(({ s }) => !from || from.includes(s.label))
           .sort((a, b) => each(a.s) - each(b.s)).slice(0, drop).map(({ i }) => i);
-        const strikes = whole.filter((_, i) => !least.includes(i));
-        if (least.length < drop || !strikes.length) continue;
+        return least.length < drop ? [] : whole.filter((_, i) => !least.includes(i));
+      };
+      for (const { cast, drop, from } of input.alongside(at, foe.id, left)) {
+        const strikes = left(drop, from);
+        if (!strikes.length) continue;
         const swung = worthAt(strikes, foe, at.at);
         const worth: Worth = [0, 0];
         for (const id of new Set([foe.id, ...cast.targetIds])) {

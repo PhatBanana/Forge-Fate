@@ -138,6 +138,14 @@ export interface SpellHold extends Inflicts {
   /** §255: only on somebody with this many hit points or fewer. Anybody with
       more takes the damage, and nobody has both. */
   frail?: number;
+  /** §258: the blows of whoever did it do not ask for the save again. */
+  notOwn?: true;
+  /** §258: for a day, which is as long as it runs until somebody rests. */
+  day?: true;
+  /** §258: over once whoever did it is dead or gone, or cannot act either. */
+  holder?: 'lives' | 'acts';
+  /** §258: these only while they are `on`: paralyzed while frightened. */
+  leans?: { on: string; ids: string[] };
 }
 
 /**
@@ -207,6 +215,8 @@ export type SpellEffect =
       pull?: number;
       /** §258: another save they may roll in its place. */
       or?: Ability;
+      /** §258: only on those who can hear it. */
+      heard?: true;
       /** The most creatures it may be pointed at, where the book counts. */
       limit?: number }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */

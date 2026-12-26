@@ -889,10 +889,12 @@ export function opportunitySwing(
   view: FightView,
   c: Combatant,
   strikesForCharacter: (c: Combatant) => Strike[],
+  /** §258: who it would be at, for a blow that asks something of them. */
+  target?: Combatant,
 ): Strike[] {
   if (c.kind === 'monster') {
     const monster = view.monsterById(c.monsterId);
-    return monster ? opportunityStrike(monster) : [];
+    return monster ? opportunityStrike(monster, (s) => !target || !lacks(view, target, c.id, withRider(monster, s).wants, true)) : [];
   }
   const melee = strikesForCharacter(c).flatMap((s) => asMelee(s) ?? []);
   return melee.length ? [melee[0]] : [];

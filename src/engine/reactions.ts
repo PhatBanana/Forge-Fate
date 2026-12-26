@@ -170,9 +170,12 @@ export function readiedFor(
  *
  * Empty when the creature has no melee attack at all, which is the honest
  * answer for a monster whose only action is a ranged one.
+ *
+ * §258: `may` leaves out what it could not use on whoever is moving. A giant's
+ * Stomp is its hardest blow, and it is no use on somebody still standing.
  */
-export function opportunityStrike(monster: Monster): Strike[] {
-  const melee = singleStrikes(monster).flatMap((s) => asMelee(s) ?? []);
+export function opportunityStrike(monster: Monster, may: (strike: Strike) => boolean = () => true): Strike[] {
+  const melee = singleStrikes(monster).flatMap((s) => asMelee(s) ?? []).filter(may);
   if (!melee.length) return [];
   const average = (s: Strike) =>
     s.damage.reduce((sum, part) => {

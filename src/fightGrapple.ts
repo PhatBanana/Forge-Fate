@@ -21,8 +21,7 @@ import {
   shoveContest,
 } from './engine/shove';
 import type { Lean } from './engine/shove';
-import { openBetween, shutSides } from './engine/edges';
-import { walkable } from './engine/sight';
+import { mayStep } from './engine/path';
 import type { SightContext } from './engine/sight';
 import { elevationAt } from './terrain';
 import { combatantName } from './hitPoints';
@@ -36,7 +35,7 @@ import { halfProficiencyFor } from './engine/proficiency';
 import { monsterMod } from './data/monsters';
 import type { FightView } from './fightFacts';
 import { badSaveOn } from './fightSaves';
-import { movementLeftFor, speedOf, standUpCostFor } from './fightMovement';
+import { movementLeftFor, speedOf, standUpCostFor, zoneOverlays } from './fightMovement';
 import { crossSpellZones } from './fightSpellZones';
 import { biteZone } from './fightZones';
 import { nothingHappened } from './fightEvents';
@@ -310,7 +309,7 @@ export function pushAway(
 ): { feet: number; drop: number; then: (r: Roster) => Roster; events: Resolution['events'] } | null {
   const encounter = activeEncounter(roster);
   if (!target.at) return null;
-  const shut = shutSides(sight.dungeon);
+  const { blocked } = zoneOverlays(encounter.zones);
   const height = (at: Square) => elevationAt(encounter.elevation ?? {}, at);
   const route = [target.at];
   /*
@@ -326,7 +325,7 @@ export function pushAway(
     const to = pull ? { x: 2 * last.x - away.x, y: 2 * last.y - away.y } : away;
     if (
       (pull && distanceBetween(from, last) <= 5) ||
-      !walkable(sight, to) || !openBetween(shut, last, to) ||
+      !mayStep(sight, last, to, blocked) ||
       encounter.combatants.some((c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y)
     ) break;
     drop = Math.max(drop, fallFeet(height(last), height(to)));

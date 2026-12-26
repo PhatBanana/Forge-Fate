@@ -490,7 +490,7 @@ describe('limited abilities', () => {
     enc = recordDamage(enc, { by: a.id, to: b.id, amount: 6 });
     enc = recordDamage(enc, { by: a.id, to: b.id, amount: 4, downed: true });
     expect(enc.tally![a.id]).toEqual({ dealt: 10, taken: 0, kills: 1, drops: 0 });
-    expect(enc.tally![b.id]).toEqual({ dealt: 0, taken: 10, kills: 0, drops: 1, hits: 2 });
+    expect(enc.tally![b.id]).toEqual({ dealt: 0, taken: 10, kills: 0, drops: 1, hits: 2, from: { [a.id]: 2 } });
 
     // Ending stamps the rounds and says so; starting again wipes the slate.
     enc = endEncounter(enc);

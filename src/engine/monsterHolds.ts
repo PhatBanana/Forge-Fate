@@ -19,7 +19,7 @@ import { webOf } from './webs';
  * them, and the stat block still says them.
  */
 
-type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains']; fells?: true };
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { concentration?: true; save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains']; fells?: true };
 /** Returning false refuses the whole ability. */
 type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
 
@@ -81,7 +81,9 @@ const lasting = (d: Draft, said: string | undefined) => {
   if (!said) return;
   if (/out of line of sight/.test(said)) d.onDamage = 'ends';
   if (/web is destroyed/.test(said)) d.web = webOf(said) ?? undefined;
-  if (/for 1 minute/.test(said)) d.rounds = 10;
+  if (/until the aboleth dies/.test(said)) d.holder = 'lives';
+  if (/for (?:24 hours|1 day)/.test(said)) d.day = true;
+  else if (/for 1 minute/.test(said)) d.rounds = 10;
   else if (/for 10 minutes/.test(said)) d.rounds = 100;
   else if (/for 1 hour/.test(said)) d.rounds = 600;
   // The mummy lord's dust is counted on whoever is in it, not on the mummy lord.
@@ -137,8 +139,9 @@ const badly = (d: Draft, more: Partial<Badly> & { conditions: string[] }): boole
 };
 
 /** Two saves deep: a cockatrice, a gorgon. */
-const toStone = (d: Draft) => {
+const toStone = (d: Draft, day = false) => {
   add(d, 'restrained');
+  if (day) d.day = true;
   Object.assign(d, { repeat: 'end', need: 1, worsens: ['petrified'] });
 };
 
@@ -202,7 +205,7 @@ const CLAUSES: Clause[] = [
   // ---- two stages
   clause(
     'First Failure: The target has the Restrained condition(?: and repeats the save|\\. The target repeats the save) at the end of its next turn if it is still Restrained, ending the effect on itself on a success\\. Second Failure: The target has the Petrified condition,? instead of the Restrained condition(?:, for 24 hours)?\\.',
-    (_, d) => toStone(d),
+    (m, d) => toStone(d, /for 24 hours/.test(m[0])),
   ),
   clause(
     `First Failure: The target has the Incapacitated condition until the end of its next turn, when it repeats the save\\. Second Failure: The target has the Paralyzed condition, and it repeats the save ${TURNS}, ending the effect on itself on a success\\. After 1 minute, it succeeds automatically\\.`,
@@ -223,7 +226,7 @@ const CLAUSES: Clause[] = [
     '(?:and )?the target must succeed on a DC (\\d+) (Constitution) saving throw against being magically petrified\\. On a failed save, the creature begins to turn to stone and is restrained\\. It must repeat the saving throw at the end of its next turn\\. On a success, the effect ends\\. On a failure, the creature is petrified for 24 hours\\.',
     (m, d) => {
       save(d, m[1], m[2]);
-      toStone(d);
+      toStone(d, true);
     },
   ),
   clause(
@@ -503,6 +506,17 @@ const CLAUSES: Clause[] = [
     d.rounds = 10;
   }),
 
+  // §258: an androsphinx's second roar. No longer frightened, they can move,
+  // and have nothing left to save against. They are still deaf.
+  clause(
+    `While Frightened, the target has the Paralyzed condition, and it repeats the save ${TURNS}, ending the effect on itself on a success\\.`,
+    (_, d) => {
+      if (!d.conditions.includes('frightened')) return false;
+      add(d, 'paralyzed');
+      Object.assign(d, { repeat: 'end', leans: { on: 'frightened', ids: ['paralyzed'] } });
+    },
+  ),
+
   // ---- what poison brings
   clause('While Poisoned, the target has the Paralyzed condition\\.', (_, d) => hang(d, 'paralyzed')),
   clause('Until this poison ends, the target is (unconscious|paralyzed)\\.', (m, d) => hang(d, m[1])),
@@ -603,9 +617,10 @@ const CLAUSES: Clause[] = [
     (_, d) => void (d.onDamage = 'saves'),
   ),
   // Only harm from the vampire's own side asks again, which a hit does not say.
-  // The dryad's is the same.
-  skip(
+  // The dryad's is the same. §258: how long it lasts is kept to all the same.
+  clause(
     "Each time the (?:vampire or the vampire's companions|dryad or its allies) do anything harmful to the target, it can repeat the saving throw, ending the effect on itself on a success\\. Otherwise, the effect lasts 24 hours or until [^.]*\\.",
+    (_, d) => void Object.assign(d, { day: true, holder: 'lives' }),
   ),
   clause(
     "The charmed target is under the aboleth's control and can't take reactions, and the aboleth and the target can communicate telepathically with each other over any distance\\.",
@@ -638,7 +653,7 @@ const CLAUSES: Clause[] = [
       "Success: The target is immune to this harpy's Luring Song for 24 hours\\.",
     (_, d) => {
       add(d, 'charmed');
-      Object.assign(d, { repeat: 'end', onDamage: 'saves', once: 'over' });
+      Object.assign(d, { repeat: 'end', onDamage: 'saves', once: 'over', notOwn: true, holder: 'acts' });
       alsoSays(d, 'walks to the harpy until the song ends');
       return hang(d, 'incapacitated');
     },
@@ -795,9 +810,9 @@ export const tidy = (desc: string) => {
   return text.endsWith('.') ? text : `${text}.`;
 };
 
-const asRider = ({ save: ability, dc, bites, drains, fells, ...rest }: Draft): Rider => ({
+const asRider = ({ save: ability, dc, bites, drains, fells, concentration, ...rest }: Draft): Rider => ({
   // Where nothing is rolled the ability is never asked for.
-  hold: { ...rest, save: ability ?? 'con', concentration: false },
+  hold: { ...rest, save: ability ?? 'con', concentration: !!concentration },
   ...(dc === undefined ? {} : { dc }),
   ...(bites ? { bites } : {}),
   ...(drains ? { drains } : {}),
@@ -894,6 +909,8 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   if (at < 0) return null;
   const before = sentences.slice(0, at).join(' ');
   if (GROUND.test(before)) return null;
+  // §258: a 2024 harpy concentrates on her song, and so can be made to stop.
+  if (/Concentration ends on it\b/.test(before)) draft.concentration = true;
   let rest = sentences.slice(at).join(' ');
 
   if (newer >= 0) {

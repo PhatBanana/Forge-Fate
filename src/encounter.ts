@@ -246,6 +246,11 @@ export interface Affliction extends Hampers {
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
   /** §200: over once, it cannot be done to them again. See `shaken`. */
   once?: true;
+  /** §258: see `SpellHold`, which has the same four. */
+  notOwn?: true;
+  day?: true;
+  holder?: 'lives' | 'acts';
+  leans?: { on: string; ids: string[] };
 }
 
 export interface EncounterState {
@@ -698,6 +703,8 @@ export interface TallyEntry {
   drops: number;
   /** §167: separate times they were hurt, for spells that ask about each. */
   hits?: number;
+  /** §258: how many of those each of the others did. */
+  from?: Record<string, number>;
 }
 
 const tallyOf = (encounter: EncounterState, id: string): TallyEntry =>
@@ -726,7 +733,8 @@ export function recordDamage(
   encounter: EncounterState,
   hit: { by?: string; to: string; amount: number; downed?: boolean; hits?: number },
 ): EncounterState {
-  if (hit.amount <= 0) return encounter;
+  // §258: brought to 0 with no damage done is still somebody brought down.
+  if (hit.amount <= 0 && !hit.downed) return encounter;
   const tally = { ...encounter.tally };
   const target = tallyOf(encounter, hit.to);
   tally[hit.to] = {
@@ -734,6 +742,8 @@ export function recordDamage(
     taken: target.taken + hit.amount,
     drops: target.drops + (hit.downed ? 1 : 0),
     hits: (target.hits ?? 0) + (hit.hits ?? 1),
+    // §258: and whose, for a song that its singer's own claws do not break.
+    ...(hit.by ? { from: { ...target.from, [hit.by]: (target.from?.[hit.by] ?? 0) + (hit.hits ?? 1) } } : {}),
   };
   if (hit.by && hit.by !== hit.to) {
     const dealer = tallyOf({ ...encounter, tally }, hit.by);

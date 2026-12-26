@@ -1,6 +1,6 @@
 import { noteDice } from './fightDice';
 import { appendLog, currentCombatant, isRunning } from './encounter';
-import type { Affliction, Combatant, HeldSpell } from './encounter';
+import type { Affliction, Combatant, HeldSpell, TallyEntry } from './encounter';
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -154,7 +154,13 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
 }
 
 /** Which of its conditions can land on this one at all. */
-export function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'conditions' | 'together'>): string[] {
+export function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'conditions' | 'together' | 'leans'>): string[] {
+  const { leans } = hold;
+  if (leans) {
+    // §258: nobody who cannot be frightened is paralyzed with fear.
+    const ids = landing(view, c, { conditions: hold.conditions });
+    return ids.includes(leans.on) ? ids : ids.filter((id) => !leans.ids.includes(id));
+  }
   if (c.kind !== 'monster') {
     const ctx = ragingAs(view, c);
     const play = view.roster.entries.find((e) => e.id === c.rosterId)?.play;
@@ -224,7 +230,8 @@ export function heldBack(
   if (hold.douse && view.encounter.afflictions?.some((a) => a.on === c.id && a.douse)) return 'already burning';
   if (hold.conditions.length && hold.conditions.every((id) => id === 'prone' && has.includes(id))) return 'already prone';
   // §239: what it does to somebody already in its grip, and how many it has room for.
-  if (hold.gripped && !(has.includes('grappled') && sourcesOf(view, c).grappled === by)) {
+  // §258: a grapple put on by hand says nobody's name, and will do, as in `lacks`.
+  if (hold.gripped && !(has.includes('grappled') && (sourcesOf(view, c).grappled ?? by) === by)) {
     const holder = find(view.roster, by);
     return `not grappled by ${holder ? combatantName(holder, view.roster) : 'it'}`;
   }
@@ -334,7 +341,7 @@ export function afflict(
     save: { ability: hold.save, dc: hold.tearDc ?? dc, spell },
     passes: 0,
     fails: 0,
-    ...(hold.repeat ? { repeat: hold.repeat } : {}),
+    ...(hold.repeat && (!hold.leans || landed.includes(hold.leans.on)) ? { repeat: hold.repeat } : {}),
     ...(hold.repeatOutOfSight ? { repeatOutOfSight: true as const } : {}),
     ...(hold.repeatInSight ? { repeatInSight: true as const } : {}),
     ...(hold.sticky ? { sticky: true as const } : {}),
@@ -382,6 +389,10 @@ export function afflict(
     ...(hold.escape ? { escape: hold.escape } : {}),
     ...(hold.after ? { after: hold.after } : {}),
     ...(hold.once === 'over' ? { once: true as const } : {}),
+    ...(hold.notOwn ? { notOwn: true as const } : {}),
+    ...(hold.day ? { day: true as const } : {}),
+    ...(hold.holder ? { holder: hold.holder } : {}),
+    ...(hold.leans && landed.includes(hold.leans.on) ? { leans: hold.leans } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
   // §249: nobody concentrates on Mage Armor, so a second one takes the first one's place here.
@@ -500,7 +511,9 @@ function easeOff(view: FightView, roster: Roster, a: Affliction): Roster {
  * them has its due. It is asked after the rest, so what it takes stays taken.
  */
 export function dayPasses(view: FightView, roster: Roster, on: string, rng: Rng): Roster {
-  return afflictionsIn(roster).filter((a) => a.on === on && a.daily).reduce((out, a) => {
+  // §258: and what was only ever for a day is over.
+  const rested = afflictionsIn(roster).filter((a) => a.on === on && a.day).reduce((out, a) => end(view, out, a, 'a day has gone by'), roster);
+  return afflictionsIn(rested).filter((a) => a.on === on && a.daily).reduce((out, a) => {
     const c = find(out, on);
     const { dice, save } = a.daily!;
     if (c?.kind !== 'character') return out;
@@ -519,7 +532,7 @@ export function dayPasses(view: FightView, roster: Roster, on: string, rng: Rng)
     out = drain(now(view, out), out, c, a.by, roll.total, { lasting: true });
     const took = (a.daily!.took ?? 0) + lost() - before;
     return withAfflictions(out, afflictionsIn(out).map((x) => (x.id === a.id ? { ...x, daily: { ...a.daily!, took } } : x)));
-  }, roster);
+  }, rested);
 }
 
 function lift(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
@@ -798,11 +811,15 @@ const hpAt = (view: FightView, roster: Roster, id: string): number | null => {
   return hpNowIn(now(view, roster), roster, c) + temp;
 };
 
-/** How many separate times they were hurt between the two. */
-function timesHurt(view: FightView, before: Roster, after: Roster, id: string): number {
-  const hits = (r: Roster) => activeEncounter(r).tally?.[id]?.hits ?? 0;
+/** How many separate times they were hurt between the two. §258: leaving out
+    the blows of `notBy`, where those do not count. */
+function timesHurt(view: FightView, before: Roster, after: Roster, id: string, notBy?: string): number {
+  const since = (count: (t: TallyEntry | undefined) => number | undefined) =>
+    (count(activeEncounter(after).tally?.[id]) ?? 0) - (count(activeEncounter(before).tally?.[id]) ?? 0);
+  const hits = since((t) => t?.hits);
+  if (hits > 0) return Math.max(0, hits - (notBy ? since((t) => t?.from?.[notBy]) : 0));
   const [was, is] = [hpAt(view, before, id), hpAt(view, after, id)];
-  return Math.max(hits(after) - hits(before), was !== null && is !== null && is < was ? 1 : 0);
+  return was !== null && is !== null && is < was ? 1 : 0;
 }
 
 /**
@@ -942,12 +959,26 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
       out = easeOff(view, withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id)), a);
       continue;
     }
-    if (a.within) {
+    if (a.within || a.holder) {
       const holder = find(out, a.by);
       if (!holder || hpNowIn(now(view, out), out, holder) <= 0) {
         out = end(view, out, a, holder ? 'it is dead' : 'it is gone');
         continue;
       }
+      if (a.holder === 'acts' && conditionsOf(now(view, out), holder).some((x) => INCAPACITATING.includes(x))) {
+        out = end(view, out, a, `${combatantName(holder, out)} cannot keep it up`);
+        continue;
+      }
+    }
+    // §258: no longer frightened, and so no longer paralyzed. The rest stays.
+    if (a.leans && !conditionsOf(now(view, out), c).includes(a.leans.on)) {
+      const { leans, repeat: _repeat, ...rest } = a;
+      const left = still.filter((x) => !leans.ids.includes(x));
+      const gone = still.filter((x) => leans.ids.includes(x));
+      if (gone.length) out = lift(view, out, { ...a, conditions: gone, once: undefined }, `no longer ${says(leans.on)}`);
+      const others = afflictionsIn(out).filter((x) => x.id !== id);
+      out = withAfflictions(out, left.length ? [...others, { ...rest, conditions: left }] : others);
+      continue;
     }
     if (a.together && !still.includes(a.conditions[0])) {
       out = end(view, out, { ...a, conditions: still }, `no longer ${says(a.conditions[0])}`);
@@ -974,7 +1005,7 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
     // §210: whichever door the healing came by.
     if (a.noHeal && old.has(id)) out = unmend(view, before, out, a, c);
     if (a.onDamage && old.has(id)) {
-      const hurt = timesHurt(view, before, after, a.on);
+      const hurt = timesHurt(view, before, after, a.on, a.notOwn ? a.by : undefined);
       if (hurt && a.onDamage === 'ends') out = end(view, out, a, 'they were hurt');
       else {
         for (let i = 0; i < hurt; i++) {

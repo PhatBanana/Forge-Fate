@@ -273,6 +273,54 @@ describe('§196: a reaction, on the DM’s screen', () => {
   });
 });
 
+describe('§258: what a creature will not do', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const menu = () => within(document.querySelector('.rail-monster .cmd-menu') as HTMLElement);
+
+  it('plans no walk towards whoever frightened it', async () => {
+    const scared = (r: Roster) => {
+      const enc = activeEncounter(r);
+      return updateEncounter(r, {
+        ...enc,
+        combatants: enc.combatants.map((c) =>
+          c.kind === 'monster' ? { ...c, conditions: ['frightened' as const], conditionSources: { frightened: enc.combatants.find((o) => o.kind === 'character' && o.rosterId === 'c0')!.id } } : c),
+      });
+    };
+    const t = await table(start(scared, FAR, 'wolf'), { seated: [] });
+    const run = await screen.findByRole('button', { name: 'Run it' });
+    expect(document.querySelector('.rail-plan-why')!.textContent).toMatch(/get no closer/);
+    fireEvent.click(run);
+    expect(t.goblin().at!.x).toBeGreaterThanOrEqual(FAR.x);
+    expect(t.log()).not.toMatch(/Bite/);
+  });
+
+  it('spends nothing on a stomp at somebody standing, and stomps them once they are down', async () => {
+    const t = await table(start(undefined, FROM, 'elephant'), { seated: [] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const stomp = () => {
+      for (const name of [/^Attack/, /^Stomp/]) {
+        const one = menu().queryByRole('button', { name });
+        if (one) fireEvent.click(one);
+      }
+      const down = document.querySelector('.dmap-token.character')!;
+      fireEvent.pointerDown(down);
+      fireEvent.pointerUp(down);
+      fireEvent.click(down);
+    };
+    stomp();
+    expect(t.log()).toBe('Elephant — Stomp: Basher is not prone.');
+    expect(t.goblin().actionSpent).toBeFalsy();
+    t.change((r) => updatePlay(r, 'c0', { ...r.entries[0].play, conditions: ['prone'] }));
+    stomp();
+    await vi.waitFor(() => expect(t.log()).toMatch(/Stomp \d+ vs AC/));
+    expect(t.goblin().actionSpent).toBe(true);
+  });
+});
+
 describe('§204: a hit that waits for an answer', () => {
   afterEach(() => {
     cleanup();

@@ -3,7 +3,7 @@ import type { Combatant } from './encounter';
 import { damageMonster, lowerMonsterMax, setDormant } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { damage, hpNow, loseMax, maxNow, resourceLeft, spendResource } from './play';
+import { damage, endRage, hpNow, loseMax, maxNow, resourceLeft, spendResource } from './play';
 import type { Drain } from './engine/spellEffects';
 import type { PlayState } from './play';
 import type { Rng } from './engine/dice';
@@ -110,6 +110,32 @@ export function feedOn(roster: Roster, by: string, amount: number, tell?: (line:
   out = updateEncounter(out, damageMonster(activeEncounter(out), by, -back));
   tell?.(`${eater.label} looks the better for it.`);
   return say(out, `${eater.label} — ${back} hit points back.`);
+}
+
+/**
+ * §258: "drops to 0 hit points", which is not damage. Temporary hit points stay
+ * where they are, nothing is resisted, and nobody already down is hurt by it. A
+ * Barbarian's Relentless Rage asks about dropping to 0, so it still answers.
+ */
+export function dropToZero(view: FightView, roster: Roster, target: Combatant, by: string | undefined, rng: Rng): Roster {
+  const left = hpNowIn(view, roster, target);
+  if (left <= 0) return roster;
+  const entry = target.kind === 'character' ? roster.entries.find((e) => e.id === target.rosterId) : undefined;
+  if (target.kind === 'character' && !entry) return roster;
+  const spare = entry?.play.tempHp ?? 0;
+  const grit = entry ? relentless(view, roster, target, left + spare, rng) : null;
+  const enc = recordDamage(activeEncounter(roster), { ...(by ? { by } : {}), to: target.id, amount: 0, hits: 0, downed: !grit?.stands });
+  const out = updateEncounter(roster, enc);
+  if (!entry) return dropConcentration(updateEncounter(out, damageMonster(enc, target.id, left)), target);
+  if (grit) {
+    const stood = updatePlay(updateEncounter(out, appendLog(enc, grit.line)), entry.id, {
+      ...grit.play, tempHp: spare, concentratingOn: entry.play.concentratingOn,
+    });
+    return grit.stands ? stood : dropConcentration(stood, target);
+  }
+  return updatePlay(dropConcentration(out, target), entry.id, {
+    ...endRage(entry.play), currentHp: 0, concentratingOn: undefined,
+  });
 }
 
 /** §205: a monster holding a spell saves to keep it, as a character does. */

@@ -65,7 +65,7 @@ function groundOf(desc: string): SaveAttack['area'] | null {
 const RESAID: [RegExp, { name?: string; desc: string }[]][] = [
   [/^The sphinx emits a magical roar\. Each time it roars before finishing a long rest, the roar is louder .* First Roar\. Each creature that fails a DC 18 /, [
     { name: 'First Roar', desc: 'Wisdom Saving Throw: DC 18, each creature within 500 feet of the sphinx that can hear the roar. Failure: The target has the Frightened condition for 1 minute, and it repeats the save at the end of each of its turns, ending the effect on itself on a success.' },
-    { name: 'Second Roar', desc: 'Wisdom Saving Throw: DC 18, each creature within 500 feet of the sphinx that can hear the roar. Failure: The target has the Deafened and Frightened and Paralyzed conditions for 1 minute, and it repeats the save at the end of each of its turns, ending the effect on itself on a success.' },
+    { name: 'Second Roar', desc: 'Wisdom Saving Throw: DC 18, each creature within 500 feet of the sphinx that can hear the roar. Failure: The target has the Frightened and Deafened conditions for 1 minute. While Frightened, the target has the Paralyzed condition, and it repeats the save at the end of each of its turns, ending the effect on itself on a success.' },
     { name: 'Third Roar', desc: 'Constitution Saving Throw: DC 18, each creature within 500 feet of the sphinx that can hear the roar. Failure: 44 (8d10) Thunder damage, and the target has the Prone condition. Success: Half damage only.' },
   ]],
   [/^If the bulette jumps at least 15 ft\./, [
@@ -163,6 +163,8 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const many = cube || /\beach (?:[\w-]+ )?(?:creature|enemy|target|humanoid)\b|three bolts/i.test(desc);
   // §213: a golem picks who it slows, so its 10 ft is a reach and no burst.
   const area = many && !near && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
+  // §258: a trample or a glare is for one of them, and only so far off.
+  const [, within] = (wants || downs !== undefined) && /within (\d+) (?:feet|ft)/i.exec(desc.split(/Failure:/)[0]) || [];
   return {
     effect: {
       kind: 'save',
@@ -176,9 +178,10 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       ...(wants ? { wants } : {}),
       ...(downs === undefined ? {} : { downs }),
       ...(/which can make a Dexterity save instead/.test(desc) ? { or: 'dex' as const } : {}),
+      ...(/\bthat can hear\b|\bable to hear\b/i.test(desc) ? { heard: true as const } : {}),
     },
     ...(area ? { area } : {}),
-    ...(near ? { range: 5 } : {}),
+    ...(near ? { range: 5 } : !area && within ? { range: Number(within) } : {}),
   };
 }
 

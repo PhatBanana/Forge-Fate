@@ -37,6 +37,9 @@ export function wantsOf(desc: string): Wants | undefined {
     `\\b(?:one|a|each) (?:creature|target)(?: within \\d+ (?:feet|ft)(?: of (?:itself|it|the [a-z ]+?))?)?,?(?: that is)? (${COND}(?:(?:,| or|, or) ${COND})*) by (?:the|it|its)\\b`, 'i',
   ).exec(head);
   if (by) for (const c of words(by[1])) mine.add(c);
+  // The 2014 otyugh "slams creatures grappled by it into each other".
+  const all = new RegExp(`\\bcreatures (${COND}) by (?:the|it)\\b`, 'i').exec(head);
+  if (all) mine.add(all[1].toLowerCase());
   const has = new RegExp(
     `\\b(?:one|a) creature(?: within \\d+ (?:feet|ft)(?: of (?:itself|it|the [a-z ]+?))?)? (?:that is willing or )?that has the ((?:${COND}|,| or| )+) condition`, 'i',
   ).exec(head);

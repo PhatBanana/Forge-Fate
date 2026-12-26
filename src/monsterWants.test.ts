@@ -8,14 +8,14 @@ import { planTurn, feetBetween } from './engine/enemyTurn';
 import { routineOptions, strikeOf } from './engine/strikes';
 import { breathsOf, legendarySaveOf, saveAttackOf } from './engine/saveAttack';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { mayStrike, poisonOf } from './fightMonsterCast';
+import { bestAlongside, bestCast, castPlanned, mayStrike, poisonOf } from './fightMonsterCast';
 import { runWorth } from './fightCharge';
 import { withRider } from './fightHits';
 import { conditionsOf, hpNowIn } from './fightFacts';
 import { landDamage } from './fightDamage';
-import { lacks, sparedBy } from './fightAfflictions';
+import { dayPasses, lacks, settleAfflictions, sparedBy } from './fightAfflictions';
 import { arrive, oddsAgainst } from './fightSpells';
-import { strikesInto } from './fightStrike';
+import { opportunitySwing, strikesInto } from './fightStrike';
 import { viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
 import fixture2014 from './data/srd/srd-2014-monsters.json';
@@ -228,5 +228,139 @@ describe('the abilities themselves', () => {
     expect(sparedBy(view(r, '2014'), at(r, 1), hold)).toBeNull();
     expect(spared('Hill Giant')).toBeNull();
     expect(spared('Wolf')).toBe('not a humanoid or giant');
+  });
+});
+
+describe('what the second reading of it found', () => {
+  const me = (r: Roster) => at(r, 0) as MonsterCombatant;
+  const cond = (r: Roster, e: Ruleset, i = 1) => [...conditionsOf(view(r, e), at(r, i))].sort();
+  const settle = (before: Roster, after: Roster, e: Ruleset, rng = low) => settleAfflictions(view(after, e), before, after, rng);
+  const wound = (r: Roster, i: number, to: number): Roster =>
+    updateEncounter(r, { ...activeEncounter(r), combatants: activeEncounter(r).combatants.map((c, n) => (n === i && c.kind === 'monster' ? { ...c, hp: to } : c)) });
+  const saveOf = (e: Ruleset, who: string, ability: string, part = 0) => {
+    const { effect } = saveAttackOf(breathsOf(named(e, who, ability))[part])!;
+    if (effect.kind !== 'save') throw new Error('no save');
+    return effect;
+  };
+  const sing = (r: Roster, e: Ruleset, who: string, ability: string, rng = low, part = 0) =>
+    arrive(view(r, e), r, { by: { name: 'It', id: me(r).id }, label: ability, effect: saveOf(e, who, ability, part), spell: false } as never, [at(r, 1).id], rng);
+
+  it('has something to swing at somebody leaving, and never a stomp at somebody up', () => {
+    const r = table('2014', 'Elephant');
+    const swung = (x: Roster) => opportunitySwing(view(x, '2014'), at(x, 0), () => [], at(x, 1)).map((s) => s.label);
+    expect(swung(r)).toEqual(['Gore']);
+    expect(swung(put(r, ['prone']))).toHaveLength(1);
+  });
+
+  it('does not reel anybody through a pillar', () => {
+    const r0 = table('2024', 'Roper', [{ x: 8, y: 8 }]);
+    const r = put(r0, ['grappled'], me(r0).id);
+    const walled = { ...ctx, sight: { ...sight, terrain: { '6,8': 'pillar' as const } } };
+    const { effect } = saveAttackOf(named('2024', 'Roper', 'Reel'))!;
+    const after = arrive(view(r, '2024'), r, { by: { name: 'It', id: me(r).id }, label: 'Reel', effect, spell: false, asks: walled } as never, [at(r, 1).id], low);
+    expect(at(after, 1).at).toEqual({ x: 7, y: 8 });
+  });
+
+  it('gives an aboleth nothing for draining nobody', () => {
+    const { effect } = legendarySaveOf(named('2014', 'Aboleth', 'Psychic Drain'), block('2014', 'Aboleth').actions)!;
+    const r = wound(table('2014', 'Aboleth'), 0, 50);
+    expect(hp(use(r, '2014', effect, low), '2014', 0)).toBe(50);
+  });
+
+  it('counts a glare as a drop, and ends what they were holding', () => {
+    const effect = saveOf('2014', 'Sea Hag', 'Death Glare');
+    const r0 = put(table('2014', 'Sea Hag'), ['frightened']);
+    const c = at(r0, 1);
+    if (c.kind !== 'character') throw new Error('not them');
+    const r = updatePlay(r0, c.rosterId, { ...r0.entries.find((x) => x.id === c.rosterId)!.play, concentratingOn: 'Bless', tempHp: 7 });
+    const after = use(r, '2014', effect, low);
+    const play = after.entries.find((x) => x.id === c.rosterId)!.play;
+    expect(play).toMatchObject({ currentHp: 0 });
+    expect(play.concentratingOn).toBeUndefined();
+    expect(activeEncounter(after).tally?.[c.id]?.drops).toBe(1);
+  });
+
+  it('keeps a harpy singing, and stops when it cannot', () => {
+    const r = table('2024', 'Harpy');
+    const sung = sing(r, '2024', 'Harpy', 'Luring Song');
+    expect(me(sung).concentratingOn).toBe('Luring Song');
+    expect(cond(sung, '2024')).toContain('charmed');
+    // Again would let go of them, so it is not offered.
+    expect(bestCast(view(sung, '2024'), sight, me(sung), [at(sung, 1).id], [{ at: me(sung).at!, cost: 0 }])?.label).not.toBe('Luring Song');
+    const out = updateEncounter(sung, { ...activeEncounter(sung), combatants: activeEncounter(sung).combatants.map((c, i) => (i || c.kind !== 'monster' ? c : { ...c, conditions: ['stunned'] })) });
+    expect(cond(settle(sung, out, '2024'), '2024')).not.toContain('charmed');
+  });
+
+  it('saves again when somebody else hurts them, and not when the harpy does', () => {
+    const sung = sing(table('2014', 'Harpy'), '2014', 'Harpy', 'Luring Song');
+    expect(cond(sung, '2014')).toContain('charmed');
+    const by = (who: string | undefined) => settle(sung, landDamage(view(sung, '2014'), sung, at(sung, 1), 1, who, high), '2014', high);
+    expect(cond(by(me(sung).id), '2014')).toContain('charmed');
+    expect(cond(by(undefined), '2014')).not.toContain('charmed');
+  });
+
+  it('frees whoever a dead aboleth had, and a charm a day later', () => {
+    const held = sing(table('2014', 'Aboleth'), '2014', 'Aboleth', 'Enslave');
+    expect(cond(held, '2014')).toContain('charmed');
+    expect(cond(settle(held, wound(held, 0, 0), '2014'), '2014')).not.toContain('charmed');
+    const vampire = 'Vampire, Vampire Form';
+    const charmed = sing(table('2014', vampire), '2014', vampire, 'Charm');
+    expect(cond(charmed, '2014')).toContain('charmed');
+    expect(cond(dayPasses(view(charmed, '2014'), charmed, at(charmed, 1).id, low), '2014')).not.toContain('charmed');
+  });
+
+  it('leaves them deafened when the fright of a second roar is gone, and passes over the deaf', () => {
+    const part = breathsOf(named('2014', 'Androsphinx', 'Roar')).findIndex((b) => b.name.startsWith('Second'));
+    const r = table('2014', 'Androsphinx');
+    const roared = sing(r, '2014', 'Androsphinx', 'Roar', low, part);
+    expect(cond(roared, '2014')).toEqual(['deafened', 'frightened', 'paralyzed']);
+    const c = at(roared, 1);
+    if (c.kind !== 'character') throw new Error('not them');
+    const play = roared.entries.find((x) => x.id === c.rosterId)!.play;
+    const bold = updatePlay(roared, c.rosterId, { ...play, conditions: play.conditions!.filter((x) => x !== 'frightened') });
+    expect(cond(settle(roared, bold, '2014'), '2014')).toEqual(['deafened']);
+    expect(oddsAgainst(view(put(r, ['deafened']), '2014'), put(r, ['deafened']), at(r, 1), { effect: saveOf('2014', 'Androsphinx', 'Roar', part), spell: false })).toBe('cannot hear it');
+  });
+
+  it('plans claws and then a bite for a vampire spawn, and bites nobody it missed', () => {
+    const r = table('2024', 'Vampire Spawn');
+    const claw = strike('2024', 'Vampire Spawn', 'Claw');
+    const here = { at: me(r).at!, cost: 0 };
+    const v = view(r, '2024');
+    const them = at(r, 1).id;
+    const offer = (left: ReturnType<typeof strike>[]) => bestAlongside(v, sight, me(r), [them], here, them, () => left).map((o) => o.cast);
+    expect(offer([])).toEqual([]);
+    const [bite] = offer([claw, claw]);
+    expect(bite).toMatchObject({ label: 'Bite', targetIds: [them], after: true });
+    // Two chances to have hold of them, and short of certain.
+    expect(bite.expected[them]).toBeGreaterThan(offer([claw])[0].expected[them]);
+    // Missed, so nothing is bitten and nothing is spent.
+    expect(castPlanned(v, r, me(r).id, bite, ctx, low)).toBeNull();
+    const held = put(r, ['grappled'], me(r).id);
+    const bitten = castPlanned(view(held, '2024'), held, me(held).id, bite, ctx, low)!;
+    expect(hp(bitten, '2024', 1)).toBeLessThan(hp(held, '2024', 1));
+  });
+
+  it('slams everybody an otyugh has hold of', () => {
+    for (const e of ['2014', '2024'] as const) {
+      const r0 = table(e, 'Otyugh', [{ x: 4, y: 8 }, { x: 3, y: 7 }]);
+      const holding = (r: Roster, i: number): Roster => {
+        const c = at(r, i);
+        return c.kind === 'character' ? updatePlay(r, c.rosterId, { ...r.entries.find((x) => x.id === c.rosterId)!.play, conditions: ['grappled'], conditionSources: { grappled: me(r).id } }) : r;
+      };
+      const one = holding(r0, 1);
+      const both = holding(one, 2);
+      const slams = (r: Roster) => bestCast(view(r, e), sight, me(r), [at(r, 1).id, at(r, 2).id], [{ at: me(r).at!, cost: 0 }]);
+      expect(slams(r0), e).toBeNull();
+      expect(slams(one)?.targetIds, e).toEqual([at(r0, 1).id]);
+      expect([...slams(both)!.targetIds].sort(), e).toEqual([at(r0, 1).id, at(r0, 2).id].sort());
+    }
+  });
+
+  it('knows how far off a glare or a trample may be', () => {
+    expect(saveAttackOf(named('2014', 'Sea Hag', 'Death Glare'))?.range).toBe(30);
+    expect(saveAttackOf(named('2024', 'Sea Hag', 'Death Glare'))?.range).toBe(30);
+    expect(saveAttackOf(named('2024', 'Elephant', 'Trample'))?.range).toBe(5);
+    expect(saveAttackOf(named('2024', 'Otyugh', 'Tentacle Slam'))?.range).toBeUndefined();
   });
 });

@@ -130,8 +130,6 @@ import { onStorey } from '../mapStorey';
 import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
 import { FloorPicker } from './FloorPicker';
 import type { PlayersView, StepAsk } from '../playersView';
-import { GroupSaves } from './GroupSaves';
-import { AskTheTable } from './AskTheTable';
 import { FallenPanel } from './FallenPanel';
 import type { SaveCall, SaveResult } from './GroupSaves';
 import type { CheckCall } from '../checkCall';
@@ -273,7 +271,7 @@ import { legendarySaveOf } from '../engine/saveAttack';
 import { failChanceOf, rollSave, saveOddsFor, shareTaken } from '../fightSaves';
 import { meleeReach, provokedBy, readiedFor } from '../engine/reactions';
 import { planTurn } from '../engine/enemyTurn';
-import type { Spot, TurnPlan } from '../engine/enemyTurn';
+import type { Left, Spot, TurnPlan } from '../engine/enemyTurn';
 import { gatesBeside, lockGate, openBetween, shutSides, swingGate } from '../engine/edges';
 import { swingDoor } from '../seatDoors';
 import { threatened } from '../engine/foresight';
@@ -323,6 +321,9 @@ const TablePanel = lazy(async () => ({ default: (await import('./TablePanel')).T
 const ForecastPanel = lazy(async () => ({ default: (await import('./ForecastPanel')).ForecastPanel }));
 /** §258: and the scenes, for the same reason. */
 const ScenesPanel = lazy(async () => ({ default: (await import('./ScenesPanel')).ScenesPanel }));
+/** §258: the Areas drawer's two forms, likewise. */
+const GroupSaves = lazy(async () => ({ default: (await import('./GroupSaves')).GroupSaves }));
+const AskTheTable = lazy(async () => ({ default: (await import('./AskTheTable')).AskTheTable }));
 const EncounterLibrary = lazy(async () => ({ default: (await import('./EncounterLibrary')).EncounterLibrary }));
 
 /**
@@ -1468,7 +1469,7 @@ export function TableTab({
       if (!swinger || !mayStillReact(afterReactions, swinger)) continue;
       // §253: a Harrier on the run is a hard thing to hit.
       const hampered = slippery(fight, self, swinger.id);
-      const strikes = opportunitySwing(swinger).map((s) => (hampered ? { ...s, hampered } : s));
+      const strikes = opportunitySwing(swinger, self, afterReactions).map((s) => (hampered ? { ...s, hampered } : s));
       if (!strikes.length) continue;
       const said = asked?.answers.get(swinger.id);
       if (said === false) {
@@ -1630,7 +1631,7 @@ export function TableTab({
         const waiting = activeEncounter(next).combatants.find((c) => c.id === taker.id);
         const mover = activeEncounter(next).combatants.find((c) => c.id === self.id);
         if (!waiting || !mover || !mayStillReact(next, waiting) || (hitPointsOf(mover, next, maxHpOf)?.now ?? 0) <= 0) continue;
-        const strikes = opportunitySwing(waiting);
+        const strikes = opportunitySwing(waiting, mover, next);
         if (!strikes.length) continue;
         const said = asked?.answers.get(waiting.id);
         if (said === false) {
@@ -1896,6 +1897,11 @@ export function TableTab({
 
   const conditionsOf = (c: Combatant) => factConditionsOf(fight, c);
   const sourcesOf = (c: Combatant) => factSourcesOf(fight, c);
+  /** Where being frightened lets it walk to, from where it is. */
+  const daresTo = (c: Combatant) => {
+    const mover = { conditions: conditionsOf(c), conditionSources: sourcesOf(c) };
+    return (to: Square) => !c.at || mayApproach(mover, c.at, to, (id) => encounter.combatants.find((o) => o.id === id)?.at);
+  };
   const grapplerOf = (c: Combatant) => factGrapplerOf(fight, c);
   const heldBy = (c: Combatant) => factHeldBy(fight, c);
   const passivePerceptionOf = (c: Combatant) => factPassivePerceptionOf(fight, c);
@@ -2255,18 +2261,15 @@ export function TableTab({
       anyway, so the tiles said "you can walk here" and the click did
       nothing. A refusal nobody can see is indistinguishable from a bug.
 
-      The mover and the source lookup depend only on `selected`, so they are
+      What it depends on is all `selected`'s, so it is
       built once here rather than once per washed square.
     */
-    const mover = selected?.at
-      ? { conditions: conditionsOf(selected), conditionSources: sourcesOf(selected) }
-      : undefined;
-    const sourceAt = (id: string) => encounter.combatants.find((c) => c.id === id)?.at;
+    const dares = selected && daresTo(selected);
     for (const key of walk.cost.keys()) {
       const choice = routeChoice(key);
       if (!choice || choice.cost > walkBudget.dash) continue;
       const [x, y] = key.split(',').map(Number);
-      if (mover && !mayApproach(mover, selected!.at!, { x, y }, sourceAt)) continue;
+      if (dares && !dares({ x, y })) continue;
       out.push(choice.cost <= walkBudget.base ? { at: { x, y } } : { at: { x, y }, dash: true });
     }
     return out;
@@ -2318,8 +2321,8 @@ export function TableTab({
   const bonusFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spot: Spot) =>
     bestBonus(fight, sightContext, c, knownFoes(actors), spot);
   /** §246: with an attack given up for it, and what a hit's poison adds. */
-  const alongside = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spot: Spot) =>
-    bestAlongside(fight, sightContext, c, knownFoes(actors), spot);
+  const alongside = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[]) => (spot: Spot, foeId: string, left: Left) =>
+    bestAlongside(fight, sightContext, c, knownFoes(actors), spot, foeId, left);
   const bites = () => {
     const known = new Map<Strike, Map<string, number>>();
     return (strike: Strike, id: string) => {
@@ -2361,9 +2364,11 @@ export function TableTab({
     const actors = battleActors();
 
     const candidates: Square[] = [];
+    // §258: nor will it plan a walk that being frightened refuses it.
+    const dares = daresTo(active);
     for (const key of walk.cost.keys()) {
       const [x, y] = key.split(',').map(Number);
-      candidates.push({ x, y });
+      if (dares({ x, y })) candidates.push({ x, y });
     }
 
     return planTurn({
@@ -2386,7 +2391,7 @@ export function TableTab({
       castFrom: (spots) => castFrom(active, actors, spots),
       ...(active.bonusActionSpent ? {} : { bonusFrom: (spot: Spot) => bonusFrom(active, actors, spot) }),
       // §240: slowed, it has the one attack and nothing to swap.
-      ...(oneAttackOn(fight, active.id) ? {} : { alongside: (spot: Spot) => alongside(active, actors, spot) }),
+      ...(oneAttackOn(fight, active.id) ? {} : { alongside: alongside(active, actors) }),
       bites: bites(),
       // §209: as with the try below, a second one would be a free shot.
       ...(active.actionSpent ? {} : { webFrom: (spots: Spot[]) => webFrom(active, actors, spots) }),
@@ -2456,12 +2461,13 @@ export function TableTab({
         encounter.combatants.filter((o) => o.id !== c.id && o.at).map((o) => keyOf(o.at!)),
       );
 
+      const dares = daresTo(c);
       if (showDanger) {
         const spots: Square[] = [c.at];
         for (const [key, cost] of mWalk.cost) {
           if (cost > budget.base || taken.has(key)) continue;
           const [x, y] = key.split(',').map(Number);
-          spots.push({ x, y });
+          if (dares({ x, y })) spots.push({ x, y });
         }
         const routines = routineOptions(monster, oneAttackOn(fight, c.id));
         const reachFeet = Math.max(castReach(fight, c), ...(routines.length ? routines.map(routineReach) : [5]));
@@ -2472,7 +2478,7 @@ export function TableTab({
         const candidates: Square[] = [];
         for (const key of mWalk.cost.keys()) {
           const [x, y] = key.split(',').map(Number);
-          candidates.push({ x, y });
+          if (dares({ x, y })) candidates.push({ x, y });
         }
         const plan = planTurn({
           self: actors.find((a) => a.id === c.id)!,
@@ -2490,7 +2496,7 @@ export function TableTab({
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
           bonusFrom: (spot) => bonusFrom(c, actors, spot),
-          ...(oneAttackOn(fight, c.id) ? {} : { alongside: (spot: Spot) => alongside(c, actors, spot) }),
+          ...(oneAttackOn(fight, c.id) ? {} : { alongside: alongside(c, actors) }),
           bites: bites(),
           webFrom: (spots) => webFrom(c, actors, spots),
           snare: snareOn(fight, c)?.label,
@@ -2766,9 +2772,11 @@ export function TableTab({
 
     // §246: squeezed first and stabbed after, when it does both. Otherwise the
     // swings come first, and a slot is kept if they were enough.
-    if (there && !enemyPlan.cast?.holds) swing();
-    if (there) castIt();
-    if (there && enemyPlan.cast?.holds && able()) swing();
+    // §258: and a bite that needs the claws' grip waits to see if it has one.
+    const first = enemyPlan.cast?.holds && !enemyPlan.cast.after;
+    if (there && !first) swing();
+    if (there && able()) castIt();
+    if (there && first && able()) swing();
 
     if (enemyPlan.tear) updated = tearFree(fight, updated, active);
     else if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast && !enemyPlan.extra) {
@@ -2787,11 +2795,23 @@ export function TableTab({
     const aim = tool;
     attempt((now) => now.aimAt(target, aim));
   };
+  /** Its strikes with what its stat block adds to them, such as who a stomp is for. */
+  const ridden = (id: string | undefined, strikes: Strike[]) => {
+    const up = encounter.combatants.find((c) => c.id === id);
+    const block = up?.kind === 'monster' ? byId.get(up.monsterId) : undefined;
+    return block ? strikes.map((s) => withRider(block, s)) : strikes;
+  };
+
   const aimAt = (target: Combatant, tool: Extract<Tool, { kind: 'aim' }>) => {
     const [first, ...rest] = tool.strikes;
     const now = tool.oneByOne ? [first] : tool.strikes;
     let empowered = false;
     const who = { name: tool.attacker, id: tool.attackerId };
+    // §258: nobody it may be used on, so the log says why and nothing is spent.
+    if (ridden(who.id, now).every((s) => lacks(fight, target, who.id, s.wants))) {
+      onChange(strikesInto(roster, who, now, target));
+      return;
+    }
     const { monsterCost } = tool;
     noteLunge(who.id, target.at);
     let next = strikesInto(roster, who, now, target, { onEvocation: () => { empowered = true; } });
@@ -3027,7 +3047,8 @@ export function TableTab({
    * biggest damage bug this app could ship. A character takes their main hand,
    * which is the first line the sheet lists.
    */
-  const opportunitySwing = (c: Combatant) => strikeOpportunity(fight, c, strikesFor);
+  const opportunitySwing = (c: Combatant, target?: Combatant, on = roster) =>
+    strikeOpportunity({ ...fight, roster: on, encounter: activeEncounter(on) }, c, strikesFor, target);
 
   /**
    * Whether one combatant can see another, for the rules that ask.
@@ -3428,6 +3449,8 @@ export function TableTab({
         if (!tool.casting.area && tool.casting.range &&
             (hidden || (caster?.at && c.at && distanceBetween(caster.at, c.at) > tool.casting.range))) return [];
         if (tool.casting.guardians && c.id === tool.casterId) return [];
+        // §258: as an aim leaves them off, when it is for one of them.
+        if (effect.kind === 'save' && !tool.casting.area && lacks(fight, c, tool.casterId, effect.wants)) return [];
         if (effect.kind === 'mark' &&
             (!caster || c.id === caster.id || hidden || !inMarkRange(caster, c) ||
               (effect.move && encounter.marks?.some((mark) => mark.by === caster.id && mark.on === c.id)))) return [];
@@ -8231,7 +8254,7 @@ export function TableTab({
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
     { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}{fieldPanel}</> },
-    { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <>{zonePanel}{savesPanel}{askPanel}</> },
+    { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <>{zonePanel}<Suspense fallback={null}>{savesPanel}{askPanel}</Suspense></> },
     { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded
        to not echo a panel title it sits above. */

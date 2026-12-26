@@ -165,7 +165,7 @@ export interface ZoneOverlays {
  * pathfinder eats: a wall of force is a wall, a web is deep ground, a
  * wall of fire is somewhere a route would rather not go.
  */
-const zoneOverlays = (zones: Zone[] | undefined): ZoneOverlays => ({
+export const zoneOverlays = (zones: Zone[] | undefined): ZoneOverlays => ({
   blocked: zoneSquareKeys(zones, (z) => Boolean(z.effect?.blocks)),
   difficult: zoneSquareKeys(zones, (z) => Boolean(z.effect?.difficult)),
   // The same ground, filtered to the side it actually slows - Spirit

@@ -8,6 +8,7 @@ exports[`who an ability is for > reads every one of them, in both books 1`] = `
   "2014 Elk | Hooves: {"any":["prone"],"mine":[]}",
   "2014 Giant Elk | Hooves: {"any":["prone"],"mine":[]}",
   "2014 Mammoth | Stomp: {"any":["prone"],"mine":[]}",
+  "2014 Otyugh | Tentacle Slam: {"any":[],"mine":["grappled"]}",
   "2014 Roper | Reel: {"any":[],"mine":["grappled"]}",
   "2014 Sea Hag | Death Glare: {"any":["frightened"],"mine":[]}",
   "2014 Succubus/Incubus | Draining Kiss: {"any":[],"mine":["charmed"],"willing":true}",
