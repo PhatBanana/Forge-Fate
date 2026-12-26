@@ -427,7 +427,9 @@ export function SeatBoard({
               : board.ways?.some((at) => keyOf(at) === here)
               ? 'You are at a way out. The DM takes the party through.'
               : running
-                ? 'Tap a lit square to move there.'
+                ? turn?.feet === 0
+                  ? 'You have no movement left.'
+                  : 'Tap a lit square to move there.'
                 : 'Tap anywhere you have been to walk there.';
 
   return (

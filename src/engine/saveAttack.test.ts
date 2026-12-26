@@ -57,7 +57,7 @@ describe('a save attack read off the stat block', () => {
         const read = saveAttackOf(a);
         if (!read) continue;
         for (const roll of read.effect.rolls) expect(parseNotation(roll.dice), `${m.name} ${a.name}`).not.toBeNull();
-        if (/\b(cone|line|sphere|emanation|radius|cube)\b/i.test(a.desc) && read.effect.many && !read.area) {
+        if (/\b(cone|line|sphere|emanation|radius|cube)\b/i.test(a.desc) && read.effect.many && !read.area && m.name !== 'Gelatinous Cube') {
           missed.push(`${m.name}: ${a.name} - ${a.desc.slice(0, 160)}`);
         }
       }

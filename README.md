@@ -356,7 +356,9 @@ next save when its turn comes, and comes off when the save is made, the time run
 out or the caster stops concentrating. A wight's or a vampire's drain comes off the
 hit point maximum, and a long rest gives it back. A behir or a giant toad swallows
 whoever it holds: they are out of everybody's reach but its own, its stomach does its
-damage each turn, and enough harm from inside brings them back up. Somebody slowed gets
+damage each turn, and enough harm from inside brings them back up. A gelatinous cube engulfs up to four, and they
+pull themselves out. A mummy's curse or an otyugh's disease takes its dice at the party's
+long rest. Somebody slowed gets
 an action or a bonus action and not both, and one attack. A spell that does one of
 several things, such as Hex or Blindness/Deafness, asks its caster which.
 

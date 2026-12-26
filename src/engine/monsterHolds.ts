@@ -420,11 +420,62 @@ const CLAUSES: Clause[] = [
     d.harms = { dice: '1d4', type: 'fire', at: 'start' };
   }),
   clause('it must succeed on a DC (\\d+) (Constitution) saving throw or be cursed with mummy rot\\.', (m, d) => save(d, m[1], m[2])),
-  mending("The cursed target can't regain hit points, and its hit point maximum decreases by [^.]* every 24 hours that elapse\\."),
+  clause("The cursed target can't regain hit points, and its hit point maximum decreases by \\d+ \\(([^)]*)\\) for every 24 hours that elapse\\.", (m, d) => {
+    d.noHeal = true;
+    d.daily = { dice: m[1] };
+  }),
   skip("If the curse reduces the target's hit point maximum to 0, the target dies, and its body turns to dust\\."),
   skip('The curse lasts until removed by the remove curse spell or other magic\\.'),
   skip('it is cursed\\.'),
-  mending("While cursed, the target can't regain Hit Points, [^.]* every 24 hours that elapse\\."),
+  clause("While cursed, the target can't regain Hit Points, (?:its Hit Point maximum doesn't return to normal when|it gains no benefit from) finishing a Long Rest, and its Hit Point maximum decreases by \\d+ \\(([^)]*)\\) every 24 hours that elapse\\.", (m, d) => {
+    d.noHeal = true;
+    d.daily = { dice: m[1], back: 'rest', ...(/no benefit/.test(m[0]) ? { noRest: true as const } : {}) };
+  }),
+  // §254: and what is caught from a bite.
+  clause(
+    'it must succeed on a DC (\\d+) (Constitution) saving throw against disease or become (poisoned) until the disease is cured\\.',
+    (m, d) => {
+      save(d, m[1], m[2]);
+      add(d, m[3]);
+    },
+  ),
+  clause(
+    'Every 24 hours that elapse, the (?:creature|target) must repeat the saving throw, reducing its hit point maximum by \\d+ \\(([^)]*)\\) on a failure\\.',
+    (m, d) => {
+      if (!d.save || d.dc === undefined) return false;
+      d.daily = { dice: m[1], back: 'over', save: { ability: d.save, dc: d.dc } };
+    },
+  ),
+  clause('The disease is cured on a success\\.', (_, d) => {
+    if (!d.daily?.save) return false;
+    d.daily.save.cures = true;
+  }),
+  skip("This reduction (?:to the target's hit point maximum )?lasts until the disease is cured\\."),
+  skip('The (?:creature|target) dies if the disease reduces its hit point maximum to 0\\.'),
+  clause('it must succeed on a DC (\\d+) (Constitution) saving throw or contract a disease\\.', (m, d) => save(d, m[1], m[2])),
+  clause(
+    "Until the disease is cured, the target can't regain hit points except by magical means, and the target's hit point maximum decreases by \\d+ \\(([^)]*)\\) every 24 hours\\.",
+    (m, d) => {
+      d.daily = { dice: m[1], back: 'over' };
+      alsoSays(d, 'only magic gives them hit points back');
+    },
+  ),
+  skip("If the target's hit point maximum drops to 0 as a result of this disease, the target dies\\."),
+  clause(
+    "First Failure: The target has the (Poisoned) condition\\. While Poisoned, the target's Hit Point maximum doesn't return to normal when finishing a Long Rest, and it repeats the save every 24 hours that elapse, ending the effect on itself on a success\\. Subsequent Failures: The Poisoned target's Hit Point maximum decreases by \\d+ \\(([^)]*)\\)\\.",
+    (m, d) => {
+      if (!d.save || d.dc === undefined) return false;
+      add(d, m[1]);
+      d.daily = { dice: m[2], back: 'rest', save: { ability: d.save, dc: d.dc, cures: true } };
+    },
+  ),
+  clause(
+    "Whenever the Poisoned target finishes a Long Rest, it is subjected to the following effect\\. Constitution Saving Throw: DC (\\d+)\\. Failure: The target's Hit Point maximum decreases by \\d+ \\(([^)]*)\\) and doesn't return to normal until the Poisoned condition ends on the target\\. Success: The Poisoned condition ends\\.",
+    (m, d) => {
+      if (!d.conditions.includes('poisoned')) return false;
+      d.daily = { dice: m[2], back: 'over', save: { ability: 'con', dc: Number(m[1]), cures: true } };
+    },
+  ),
   skip('A creature dies and turns to dust if reduced to 0 Hit Points by this attack\\.'),
 
   // ---- charm
@@ -578,7 +629,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack;
+  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack || !!d.daily;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {
@@ -663,11 +714,32 @@ function targeting(said: string, d: Draft): boolean {
 const GROUND = /whenever|starts? (?:its|their) turn|\benters?\b|subjected|\bif\b/i;
 
 /**
+ * §254: a gelatinous cube's Engulf. It is about who the cube walks over, so the
+ * DM walks it and then names them. What it does to each is all here.
+ */
+function cubeOf(ability: MonsterAbility): Required<Rider> | null {
+  const said = tidy(ability.desc ?? '');
+  if (!ability.save || !/^The cube moves up to its speed\b/i.test(said)) return null;
+  const [, dice] = /takes \d+ \(([^)]*)\) acid damage at the start of each of the cube's turns/i.exec(said) ?? [];
+  const [, dc, skill] = /DC (\d+) Strength( \(Athletics\))? check/.exec(said) ?? [];
+  // One number does for the save and for the way out, as it does in both books.
+  if (!dice || Number(dc) !== ability.save.dc) return null;
+  return asRider({
+    conditions: ['restrained'], save: ability.save.ability as Ability, dc: ability.save.dc,
+    upTo: 'Large', holds: 4, within: { cube: true }, also: 'cannot breathe',
+    harms: { dice: dice.replace(/ /g, ''), type: 'acid', at: 'start', mine: true },
+    tear: skill ? 'athletics' : 'str',
+  }) as Required<Rider>;
+}
+
+/**
  * The condition a save attack puts on whoever fails, with the DC its own words
  * give. Null when it has none, or when the words and the data disagree.
  */
 export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   if (!ability.save || ability.toHit !== undefined) return null;
+  const cube = cubeOf(ability);
+  if (cube) return cube;
   const sentences = tidy(ability.desc ?? '').split(/(?<=\.) (?=[A-Z])/);
   const draft: Draft = { conditions: [] };
   const newer = sentences.findIndex((s) => new RegExp(`^${ABILITY} Saving Throw: DC`).test(s));

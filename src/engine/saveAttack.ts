@@ -22,6 +22,8 @@ export interface SaveAttack {
   effect: Extract<SpellEffect, { kind: 'save' }>;
   /** Absent where the prose names a target rather than ground. */
   area?: SpellArea & { self: boolean };
+  /** §254: how far off they can be, where no shape says it. */
+  range?: number;
 }
 
 /** The damage follows from the failed save in the same breath. */
@@ -29,6 +31,7 @@ const AT_ONCE = [
   /Failure: \d+ \(/, // 5.2
   /saving throw[^.]*(?:, taking|or take) \d+ \(/, // 5.1
   /On a failure, a target takes \d+ \(/, // 5.1's Water Elemental
+  /enters the creature's space, and the creature takes \d+ \(/, // 5.1's cube
 ];
 
 /** The ground it covers, or null for one creature, or for a shape unread. */
@@ -97,9 +100,11 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const drains = rider?.drains;
   if (!atOnce && !hold) return null;
 
-  const many = /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
+  // §254: whoever the cube went over, and they are where it stopped or beside it.
+  const cube = !!hold?.within?.cube;
+  const many = cube || /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
   // §213: a golem picks who it slows, so its 10 ft is a reach and no burst.
-  const area = many && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
+  const area = many && !cube && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
   return {
     effect: {
       kind: 'save',
@@ -112,6 +117,7 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       ...(drains && atOnce ? { drains } : {}),
     },
     ...(area ? { area } : {}),
+    ...(cube ? { range: 5 } : {}),
   };
 }
 

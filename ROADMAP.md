@@ -48,9 +48,8 @@ playing. The section named in each says why it was left.
 - `[ ]` **What else this app's own classes do**: the features of theirs that need a choice, a
   push or a second swing, the Adept's disciplines, and all of the Marshal's. §253 lists them.
   **M**. §244, §253.
-- `[ ]` **Harm that comes round and is still read out**: a gelatinous cube's Engulf, which
-  happens as it moves, a djinni's whirlwind, and hit point maximums that fall by the day.
-  **S**. §210, §239.
+- `[ ]` **A djinni's whirlwind**, which moves with whoever it has caught. The code for zones
+  could carry it. **S**. §210, §254.
 - `[ ]` **Nature's Sanctuary**, for the Land druid. **M**. §199, §212.
 - `[ ]` **Rules written from memory.** What sets off Hellish Rebuke, and 2014's
   Counterspell, is not printed in the licensed data, so it needs checking against a

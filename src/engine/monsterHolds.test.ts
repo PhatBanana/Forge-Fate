@@ -61,10 +61,10 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 61, left: 14 },
-      '2014 save attacks': { read: 57, left: 41 },
-      '2024 attacks': { read: 66, left: 30 },
-      '2024 save attacks': { read: 69, left: 31 },
+      '2014 attacks': { read: 63, left: 12 },
+      '2014 save attacks': { read: 58, left: 40 },
+      '2024 attacks': { read: 68, left: 28 },
+      '2024 save attacks': { read: 70, left: 30 },
     });
   });
 
@@ -118,7 +118,6 @@ describe('the conditions read off monster stat blocks', () => {
   it('leaves to the DM what it cannot be sure of', () => {
     for (const name of [
       '2014 Drow | Hand Crossbow', // worse if the save fails by five
-      '2014 Death Dog | Bite', // a disease
       '2014 Mummy | Dreadful Glare', // worse if the save fails by five
       '2014 Harpy | Luring Song',
       '2014 Tarrasque | Frightful Presence', // disadvantage if in sight

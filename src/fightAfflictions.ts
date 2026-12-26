@@ -6,7 +6,7 @@ import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { hasFeature } from './callFacts';
 import { resourcesOf } from './sheet';
-import { resourceLeft, restoreResource, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
+import { easeMax, resourceLeft, restoreResource, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
 import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
@@ -15,10 +15,10 @@ import type { Hampers, Harm } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hasNaturesWard, hpIn, hpNowIn, ragingAs, rulesetOf, sizeOf, sourcesOf } from './fightFacts';
+import { conditionsOf, defencesOf, hasNaturesWard, hpIn, hpNowIn, maxHpOf, ragingAs, rulesetOf, sizeOf, sourcesOf } from './fightFacts';
 import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
-import { landDamage } from './fightDamage';
+import { drain, landDamage } from './fightDamage';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { canSeeFrom } from './fightSight';
 import type { SightContext } from './engine/sight';
@@ -71,11 +71,12 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.acBase ? [`AC ${a.acBase} + Dexterity without armor`] : []),
   ...(a.lit ? ['attacks at them have advantage, and being invisible does not help'] : []),
   ...(a.fleeting ? ['ends if they attack or cast a spell'] : []),
+  ...(a.daily ? [`a long rest ${a.daily.noRest ? 'does them no good, and ' : ''}takes ${a.daily.dice} off their hit point maximum${a.daily.save ? ' on a failed save' : ''}`] : []),
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
-  a.within ? `swallowed${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
+  a.within ? `${a.within.cube ? 'engulfed' : 'swallowed'}${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed' : a.daily ? 'diseased'
     : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC`
       : a.hasted ? (a.hasted === true ? 'hasted' : 'worn out') : a.d4 ? (a.d4 > 0 ? 'blessed' : 'baned') : a.lit ? 'outlined in light' : a.acBonus ? 'shielded' : a.acBase ? 'in magical armor' : '';
 
@@ -121,7 +122,7 @@ function setCondition(view: FightView, roster: Roster, c: Combatant, id: string,
 export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string | null {
   // §210: nothing to be immune to but the harm itself.
   if (!hold.conditions.length && hold.harms && defencesOf(view, c).immune?.includes(hold.harms.type)) return `immune to ${hold.harms.type}`;
-  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.within ? 'swallowed' : listed(hold.conditions)}`;
+  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.within ? (hold.within.cube ? 'engulfed' : 'swallowed') : listed(hold.conditions)}`;
   if (c.kind === 'character') {
     if (hold.only === 'beast') return 'not a beast';
     // Every species in either edition is a humanoid.
@@ -271,7 +272,7 @@ export function afflict(
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
     hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays ||
-    hold.d4 || hold.acBonus || hold.acBase || hold.lit || hold.hasted;
+    hold.d4 || hold.acBonus || hold.acBase || hold.lit || hold.hasted || hold.daily;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -343,6 +344,7 @@ export function afflict(
     ...(hold.hasted ? { hasted: hold.hasted } : {}),
     ...(hold.lit ? { lit: true as const } : {}),
     ...(hold.fleeting ? { fleeting: true as const } : {}),
+    ...(hold.daily ? { daily: hold.daily } : {}),
     ...(hold.also ? { also: hold.also } : {}),
     ...(hold.douse ? { douse: hold.douse } : {}),
     ...(hold.lasting ? { lasting: true as const } : {}),
@@ -407,9 +409,47 @@ export function end(view: FightView, roster: Roster, a: Affliction, why: string)
   return a.hasted === true ? wearOut(view, out, a) : out;
 }
 
+/** §254: what a disease took off their maximum, once they are rid of it. */
+function easeOff(view: FightView, roster: Roster, a: Affliction): Roster {
+  const { took, back } = a.daily ?? {};
+  const c = took && back ? find(roster, a.on) : undefined;
+  const entry = c?.kind === 'character' ? roster.entries.find((e) => e.id === c.rosterId) : undefined;
+  // Nobody comes back from the dead by being cured.
+  if (!took || !back || !c || !entry || entry.play.deathSaves.failures >= 3) return roster;
+  const out = updatePlay(roster, entry.id, easeMax(entry.play, took, maxHpOf(view)(entry.id), back));
+  return back === 'over' ? say(out, `${combatantName(c, out)} — ${took} back on their hit point maximum.`) : out;
+}
+
+/**
+ * §254: a day gone by, which here is a long rest: every curse and disease on
+ * them has its due. It is asked after the rest, so what it takes stays taken.
+ */
+export function dayPasses(view: FightView, roster: Roster, on: string, rng: Rng): Roster {
+  return afflictionsIn(roster).filter((a) => a.on === on && a.daily).reduce((out, a) => {
+    const c = find(out, on);
+    const { dice, save } = a.daily!;
+    if (c?.kind !== 'character') return out;
+    const lost = () => out.entries.find((e) => e.id === c.rosterId)?.play.maxLost ?? 0;
+    if (save) {
+      const odds = saveOddsFor(now(view, out), out, c, save.ability, { spell: false, against: a.conditions, by: a.by });
+      if (!odds) return out;
+      const rolled = rollSave(odds, save.ability, save.dc, rng);
+      out = say(out, `${combatantName(c, out)} — ${rolled.text} against ${a.label}.`);
+      if (rolled.pass) return save.cures ? end(view, out, a, 'the save is made') : out;
+    }
+    const parsed = parseNotation(dice);
+    if (!parsed) return out;
+    const roll = rollNotation(parsed, rng);
+    const before = lost();
+    out = drain(now(view, out), out, c, a.by, roll.total, { lasting: true });
+    const took = (a.daily!.took ?? 0) + lost() - before;
+    return withAfflictions(out, afflictionsIn(out).map((x) => (x.id === a.id ? { ...x, daily: { ...a.daily!, took } } : x)));
+  }, roster);
+}
+
 function lift(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
   const rest = afflictionsIn(roster).filter((x) => x.id !== a.id);
-  let out = withAfflictions(roster, rest);
+  let out = easeOff(view, withAfflictions(roster, rest), a);
   if (a.once) out = shakeOff(out, a.on, a.by, a.label);
   const c = find(out, a.on);
   if (!c) return out;
@@ -422,9 +462,9 @@ function lift(view: FightView, roster: Roster, a: Affliction, why: string): Rost
   const name = combatantName(c, out);
   if (a.within) {
     // §239: back out where the monster is, and on the ground.
-    out = applyConditions(view, out, c, landing(now(view, out), c, { conditions: ['prone'] }), a.by);
+    if (!a.within.cube) out = applyConditions(view, out, c, landing(now(view, out), c, { conditions: ['prone'] }), a.by);
     const holder = find(out, a.by);
-    return say(out, `${name} is out of ${holder ? combatantName(holder, out) : 'it'}, prone — ${why}.`);
+    return say(out, `${name} is out of ${holder ? combatantName(holder, out) : 'it'}${a.within.cube ? '' : ', prone'} — ${why}.`);
   }
   if (a.needs) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
   if (!a.conditions.length && stateOf(a)) return say(out, `${name} is no longer ${stateOf(a)} — ${a.label}, ${why}.`);
@@ -815,7 +855,7 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
     const still = c ? conditionsOf(now(view, out), c).filter((x) => a.conditions.includes(x)) : [];
     const cured = a.needs && c && !conditionsOf(now(view, out), c).some((x) => a.needs!.includes(x));
     if (!c || cured || (a.conditions.length > 0 && !still.length)) {
-      out = withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id));
+      out = easeOff(view, withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id)), a);
       continue;
     }
     if (a.within) {

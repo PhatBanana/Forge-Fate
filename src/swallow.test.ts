@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
-import { activeEncounter, updateEncounter } from './storage';
+import { activeEncounter, hydrateRoster, updateEncounter } from './storage';
 import type { Roster } from './storage';
 import { generateDungeon } from './engine/dungeon';
 import { riderOf, sureHoldOf } from './engine/monsterHolds';
@@ -12,6 +12,7 @@ import { settleAfflictions, turnEdge } from './fightAfflictions';
 import { conditionsOf, hpNowOf, sealedOff, swallowerOf } from './fightFacts';
 import { arrive } from './fightSpells';
 import { strikesInto } from './fightStrike';
+import { tearFree } from './fightGrapple';
 import { biteZone } from './fightZones';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
 import { fixtureMonster, viewOf } from './test/fight';
@@ -170,6 +171,39 @@ describe('in there', () => {
     expect(hp(free, 0)).toBe(0);
     expect(inside(free)).toBe(false);
     expect(conditionsOf(see(free), who(free, 1))).toContain('prone');
+  });
+});
+
+describe('§254: a gelatinous cube', () => {
+  it.each([['gelatinous-cube', 'str', '6d6'], ['2024:gelatinous-cube', 'athletics', '3d6']])('%s has them in it on a failed save', (id, tear, dice) => {
+    const read = saveAttackOf(action(id, 'Engulf'))!;
+    expect(read).toMatchObject({
+      range: 5, effect: {
+        ability: 'dex', dc: 12, half: id !== 'gelatinous-cube', many: true, rolls: [{ dice: '3d6', type: 'acid' }],
+        inflicts: { conditions: ['restrained'], upTo: 'Large', holds: 4, within: { cube: true }, tear, harms: { dice, at: 'start', mine: true } },
+      },
+    });
+    expect(read.area).toBeUndefined();
+    const start = table(id);
+    const r = lands(id, 'Engulf', 1, start);
+    expect(inside(r)).toBe(true);
+    expect(hp(r)).toBeLessThan(hp(start));
+    expect(log(r)).toMatch(/engulfed, restrained/);
+    expect(activeEncounter(hydrateRoster(r)!).afflictions).toEqual(activeEncounter(r).afflictions);
+    expect(hp(edge(r, 'start', 1))).toBe(hp(r));
+    expect(hp(edge(r, 'start', 0))).toBeLessThan(hp(r));
+    // A save keeps them out of it.
+    expect(inside(lands(id, 'Engulf', 1, start, face(20)))).toBe(false);
+  });
+
+  it('lets them fight their way out, on their feet', () => {
+    const r = lands('2024:gelatinous-cube', 'Engulf');
+    const stuck = settle(r, tearFree(see(r), r, who(r, 1), face(1)));
+    expect(inside(stuck)).toBe(true);
+    const free = settle(r, tearFree(see(r), r, who(r, 1), face(20)));
+    expect(inside(free)).toBe(false);
+    expect(conditionsOf(see(free), who(free, 1))).toEqual([]);
+    expect(log(free)).toMatch(/Basher is out of Gelatinous Cube[^.]* — broke free/);
   });
 });
 

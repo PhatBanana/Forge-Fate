@@ -13076,3 +13076,39 @@ second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,640 tests, build inside its limits with 7.6 kB of first
 paint to spare, and `scratchpad/run253.mjs` on a phone, a desktop and the DM's screen with no
 console errors.
+
+## 254. Being inside a cube, and what a day costs
+
+§239 put people inside a behir or a giant toad. Two kinds of harm that come round were still
+only read out: a gelatinous cube's Engulf, and the diseases and curses that work by the day.
+
+**The cube.** Engulf is under Abilities on the cube's menu. The DM picks who it rolls over and
+presses the button once. Each of them saves, and a failure takes the acid and puts them inside:
+restrained, unable to breathe, and hurt again as each of the cube's turns starts. It holds four,
+none bigger than Large. The player's own screen has "Break free of Engulf", which is a Strength
+check in 2014 and Athletics in 2024. They come out on their feet, and somebody swallowed by a
+toad still comes out prone.
+
+**By the day.** The battle screen's Long rest button now settles these. A mummy's curse takes
+3d6 off the hit point maximum each time, and a diseased rat's bite takes 1d6. An otyugh's bite
+and a death dog's ask for a save first, and in most of them a good save is the cure. A 2024 mummy
+lord's victim gets nothing from the rest at all. When a disease ends, however it ended, the
+hit points it took come back. After a 2024 mummy's or death dog's they
+come back at the next long rest, because that is what the page says.
+
+**One wrong line on the player's screen.** Somebody with 0 feet left was told to tap a lit
+square to move there. It now says they have no movement left.
+
+Not done. The cube moves by hand, so the DM moves it and then uses Engulf, nobody is pushed aside
+on a save, and nothing happens to somebody who walks into it. A Large creature takes one of the
+four places, where the page gives it more. A friend cannot pull anybody out. Somebody turned
+away because the cube is full still takes the acid. Nobody engulfed is stopped from casting a
+spell with words in it. The long rest on the character sheet does not count as a day here, only
+the one on the battle screen. After a 2014 mummy's curse is lifted, the DM gives the lost maximum
+back by hand, since the page does not say when it returns. A monster that catches one of these
+loses nothing by the day. A djinni's whirlwind is still read out. No second reviewer has looked
+at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,652 tests, build inside its limits with 7.2 kB of first
+paint to spare, and `scratchpad/run254.mjs` on a phone, a desktop and the DM's screen with no
+console errors.

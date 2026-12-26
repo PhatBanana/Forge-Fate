@@ -257,7 +257,7 @@ import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, helps, oddsAgainst } from '../fightSpells';
 import { rollSwings, swingsOn, swingWorth } from '../fightSwings';
 import { landDamage } from '../fightDamage';
-import { dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dayPasses, dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
@@ -5333,7 +5333,10 @@ export function TableTab({
         kind === 'short'
           ? shortRest(entry.play, shortKeys, custom, easedByShortRest(info.ctx))
           : longRest(entry.play, hitDice, custom, chosenLand);
-      updated = updatePlay(updated, entry.id, rested);
+      // §254: a mummy's curse can make a night's sleep worth nothing, and it still takes its due.
+      const wasted = kind === 'long' && encounter.afflictions?.some((a) => a.on === c.id && a.daily?.noRest);
+      if (!wasted) updated = updatePlay(updated, entry.id, rested);
+      if (kind === 'long') updated = dayPasses(fight, updated, c.id, defaultRng);
     }
     if (kind === 'long') setRestLands({});
     /* §90: a short rest during a delve is a breath of the run - counted on

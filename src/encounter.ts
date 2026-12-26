@@ -438,7 +438,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks ||
         a.slower || a.sapped || a.exposed || a.oneKind || a.oneThing || a.oneAttack || a.fumbles || a.delays ||
-        a.d4 || a.acBonus || a.acBase || a.lit || a.hasted) &&
+        a.d4 || a.acBonus || a.acBase || a.lit || a.hasted || a.daily) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.d4 === undefined || a.d4 === 1 || a.d4 === -1) &&
       [a.acPenalty, a.dexPenalty, a.slower, a.acBonus, a.acBase].every((x) => x === undefined || Number.isFinite(x)) &&
@@ -461,6 +461,9 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       oneOf(a.douse, ['anyone', 'prone']) &&
       (a.harms === undefined ||
         (typeof a.harms?.dice === 'string' && typeof a.harms.type === 'string' && ['start', 'end'].includes(a.harms.at))) &&
+      (a.daily === undefined || (typeof a.daily?.dice === 'string' && oneOf(a.daily.back, ['over', 'rest']) &&
+        (a.daily.took === undefined || Number.isFinite(a.daily.took)) &&
+        (a.daily.save === undefined || (Number.isFinite(a.daily.save?.dc) && ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(a.daily.save.ability))))) &&
       (a.web === undefined ||
         (Number.isFinite(a.web?.ac) && Number.isFinite(a.web.hp) && a.web.hp > 0 &&
           [a.web.immune, a.web.vulnerable].every((x) => Array.isArray(x) && x.every((t) => typeof t === 'string')))) &&

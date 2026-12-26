@@ -6,14 +6,14 @@ import { generateDungeon } from './engine/dungeon';
 import { riderOf, saveRiderOf } from './engine/monsterHolds';
 import { strikeOf } from './engine/strikes';
 import { saveAttackOf } from './engine/saveAttack';
-import { settleAfflictions, stateOf, turnEdge } from './fightAfflictions';
-import { conditionsOf, hpNowOf } from './fightFacts';
+import { dayPasses, end, settleAfflictions, stateOf, turnEdge } from './fightAfflictions';
+import { conditionsOf, hpNowOf, maxHpOf } from './fightFacts';
 import { douse, firesBy, letGo } from './fightGrapple';
 import { healFromZone } from './fightZones';
 import { arrive } from './fightSpells';
 import { strikesInto } from './fightStrike';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { heal, toggleCondition } from './play';
+import { heal, longRest, toggleCondition } from './play';
 import { fixtureMonster, viewOf } from './test/fight';
 import { fighter, rosterOf, wizard } from './test/factories';
 import fixture2024 from './data/srd/srd-2024-monsters.json';
@@ -45,6 +45,7 @@ const log = (r: Roster) => activeEncounter(r).log!.map((l) => l.text).join('\n')
 const settle = (a: Roster, b: Roster) => settleAfflictions(see(a), a, b, face(1));
 const struck = (monster: string, name: string, on = 1, start = table(monster)) =>
   settle(start, strikesInto(see(start), field, start, { name: 'It', id: who(start, 0).id }, [strikeOf(action(monster, name))!], who(start, on), undefined, hits()));
+const poisoned = (r: Roster) => updatePlay(r, 'c0', toggleCondition(r.entries[0].play, 'poisoned'));
 const edge = (r: Roster, at: 'start' | 'end', i = 1, rng = face(1)) => settle(r, turnEdge(see(r), r, who(r, i).id, at, rng));
 
 describe('reading it', () => {
@@ -130,7 +131,6 @@ describe('what the review of it found', () => {
     const [a] = enc.afflictions!;
     return updateEncounter(r, { ...enc, afflictions: [a, { ...a, id: 'other', harms: { ...a.harms!, dice } }] });
   };
-  const poisoned = (r: Roster) => updatePlay(r, 'c0', toggleCondition(r.entries[0].play, 'poisoned'));
 
   it('bites once for two of the same thing, and it is the worse of them', () => {
     const r = struck('pit-fiend', 'Bite');
@@ -199,7 +199,7 @@ describe('wounds that will not close', () => {
 
   it('gives nothing back while it lasts, and says so', () => {
     const r = struck('mummy', 'Rotting Fist');
-    expect(log(r)).toMatch(/cursed\./);
+    expect(log(r)).toMatch(/cursed \(a long rest takes 3d6 off/);
     const out = mend(r);
     expect(hp(out)).toBe(hp(r));
     expect(log(out)).toMatch(/Basher regains nothing — Rotting Fist\./);
@@ -219,5 +219,71 @@ describe('wounds that will not close', () => {
     const again = struck('mummy', 'Rotting Fist', 1, r);
     expect(hp(again)).toBeLessThan(hp(r));
     expect(log(again)).toMatch(/already cursed/);
+  });
+});
+
+describe('§254: what a day costs', () => {
+  const lost = (r: Roster) => r.entries[0].play.maxLost ?? 0;
+  const full = (r: Roster) => maxHpOf(see(r))('c0');
+  const sleep = (r: Roster, rng = face(1)) => {
+    const rested = updatePlay(r, 'c0', longRest(r.entries[0].play, {}));
+    return settle(r, dayPasses(see(r), rested, who(r, 1).id, rng));
+  };
+  const cure = (r: Roster) => end(see(r), r, activeEncounter(r).afflictions![0], 'cured');
+
+  it('takes a mummy’s dice off the maximum with every long rest, and it stays off', () => {
+    const r = struck('mummy', 'Rotting Fist');
+    const one = sleep(r);
+    expect(lost(one)).toBe(3);
+    expect(log(one)).toMatch(/hit point maximum down by 3/);
+    expect(hp(one)).toBeLessThanOrEqual(hp(r));
+    expect(lost(sleep(one))).toBe(6);
+    expect(activeEncounter(hydrateRoster(one)!).afflictions).toEqual(activeEncounter(one).afflictions);
+    // 2014 says when the curse goes, and not that the hit points come back.
+    expect(lost(cure(one))).toBe(3);
+  });
+
+  it('gives a 2024 mummy’s back at the first rest after the curse', () => {
+    const well = cure(sleep(struck('2024:mummy', 'Rotting Fist')));
+    expect(lost(well)).toBe(3);
+    expect(lost(sleep(well))).toBe(0);
+  });
+
+  it.each(['otyugh', '2024:otyugh', '2024:death-dog'])('%s: a save each day, which is also the cure', (id) => {
+    const r = struck(id, 'Bite');
+    expect(conditionsOf(see(r), who(r, 1))).toContain('poisoned');
+    const ill = sleep(r);
+    expect(lost(ill)).toBe(1);
+    const well = sleep(ill, face(20));
+    expect(conditionsOf(see(well), who(well, 1))).not.toContain('poisoned');
+    expect(activeEncounter(well).afflictions).toBeUndefined();
+    expect(lost(id === '2024:death-dog' ? sleep(well) : well)).toBe(0);
+  });
+
+  it('gives it back however the poison went', () => {
+    const ill = sleep(struck('otyugh', 'Bite'));
+    expect(lost(settle(ill, poisoned(ill)))).toBe(0);
+  });
+
+  it('is only a day held off by a 2014 death dog’s save', () => {
+    const r = sleep(struck('death-dog', 'Bite'), face(20));
+    expect(lost(r)).toBe(0);
+    expect(activeEncounter(r).afflictions).toHaveLength(1);
+  });
+
+  it('leaves a diseased rat’s victim to be mended by magic', () => {
+    const r = struck('giant-rat-diseased', 'Bite');
+    expect(log(r)).toMatch(/diseased \(a long rest takes 1d6 off their hit point maximum, only magic/);
+    expect(lost(sleep(r))).toBe(1);
+  });
+
+  it('kills whoever has none left, and curing them is too late', () => {
+    let r = struck('otyugh', 'Bite');
+    r = updatePlay(r, 'c0', { ...r.entries[0].play, maxLost: full(r) - 1, maxLostKept: full(r) - 1 });
+    const dead = sleep(r);
+    expect(log(dead)).toMatch(/They are dead/);
+    const buried = cure(dead);
+    expect(buried.entries[0].play.deathSaves.failures).toBe(3);
+    expect(lost(buried)).toBe(full(r));
   });
 });

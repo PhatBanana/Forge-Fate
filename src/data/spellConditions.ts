@@ -44,9 +44,24 @@ export interface Harm {
 }
 
 /** §239: swallowed. `spit`: hurt it this much from in there in one turn, and it
-    saves or brings everybody back up. `dealt` is the count so far this turn. */
+    saves or brings everybody back up. `dealt` is the count so far this turn.
+    §254: `cube`: inside a gelatinous cube, which nobody falls out of prone. */
 export interface Within {
+  cube?: true;
   spit?: { at: number; dc: number; dealt?: number };
+}
+
+/** §254: what a curse or a disease takes off the hit point maximum by the day. */
+export interface Daily {
+  dice: string;
+  /** Saved against first. `cures`: passing it is the end of it. */
+  save?: { ability: Ability; dc: number; cures?: true };
+  /** What it took comes back when it ends, or at the next long rest after. */
+  back?: 'over' | 'rest';
+  /** A long rest does them no good at all. */
+  noRest?: true;
+  /** What it has had so far. */
+  took?: number;
 }
 
 /**
@@ -90,6 +105,8 @@ export interface Hampers {
   fleeting?: true;
   /** §251: Haste is on them, or it has just left them and they cannot move or act. */
   hasted?: true | 'over';
+  /** §254: it takes more of them every day. */
+  daily?: Daily;
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }

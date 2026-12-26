@@ -477,6 +477,19 @@ export function loseMax(play: PlayState, amount: number, max: number, lasting = 
     : { ...endRage(next), currentHp: 0, tempHp: 0, deathSaves: { successes: 0, failures: 3 }, concentratingOn: undefined };
 }
 
+/** §254: that much of it back, now or at their next long rest. */
+export function easeMax(play: PlayState, amount: number, max: number, when: 'over' | 'rest'): PlayState {
+  const { maxLost = 0, maxLostKept = 0, ...rest } = play;
+  const kept = Math.max(0, maxLostKept - amount);
+  const lost = when === 'over' ? Math.max(0, maxLost - amount) : maxLost;
+  return {
+    ...rest,
+    ...(when === 'over' ? { currentHp: hpNow(play, max) } : {}),
+    ...(lost ? { maxLost: lost } : {}),
+    ...(kept ? { maxLostKept: kept } : {}),
+  };
+}
+
 /** §238: and given back, by a Greater Restoration or the DM's say-so. */
 export function restoreMax(play: PlayState, max: number): PlayState {
   const { maxLost: _lost, maxLostKept: _kept, ...rest } = play;
