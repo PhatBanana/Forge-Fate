@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../data/srd/srd-2014-monsters.json';
 import type { Monster } from '../data/monsters';
 import {
+  chargeIn,
   forecast,
   monsterDamagePerRound,
   uncountedAbilities,
@@ -216,5 +217,48 @@ describe('the poison of a bite', () => {
     expect(monsterDamagePerRound(spider, 15, { Claw: 6 })).toBe(plain);
     const at = (poison?: Record<string, number>) => forecast({ party: [pc('Ann', 10, 15, 30)], monsters: [{ monster: spider, hp: 26, poison }] })!.monsterDpr;
     expect(at({ Bite: 6 })).toBeGreaterThan(at());
+  });
+});
+
+/** §261 */
+describe('a charge', () => {
+  const armed = (id: string) => ({ monster: find(id), hp: 30 });
+  const drops = (id: string, hp: number) => forecast({ party: [pc('Ann', 10, 15, hp)], monsters: [armed(id)] })!;
+
+  it('is worth its dice on a hit, and twice that on a crit', () => {
+    // A boar's tusk is +3, so it hits AC 15 on a 12: 0.45, and 0.05 to crit. The run adds 1d6.
+    expect(chargeIn(find('boar'), 15)).toMatchObject({ ability: { name: 'Tusk' } });
+    expect(chargeIn(find('boar'), 15)!.more).toBeCloseTo((0.45 + 0.05) * 3.5);
+    // A centaur has its hooves as well, so only the pike of the two is worth more: +6, for 3d6.
+    expect(chargeIn(find('centaur'), 15)).toMatchObject({ alone: false, ability: { name: 'Pike' } });
+    expect(chargeIn(find('centaur'), 15)!.more).toBeCloseTo((0.6 + 0.05) * 10.5);
+  });
+
+  it('is the whole round for one that would rather swing an axe', () => {
+    const run = chargeIn(find('minotaur'), 15)!;
+    expect(run).toMatchObject({ alone: true, ability: { name: 'Gore' } });
+    // The axe is given up for it, so only what the horns do past the axe is more.
+    const axe = monsterDamagePerRound(find('minotaur'), 15);
+    expect(run.more).toBeLessThan(monsterDamagePerRound({ ...find('minotaur'), actions: [run.ability] }, 15));
+    expect(run.more + axe).toBeCloseTo(monsterDamagePerRound({ ...find('minotaur'), actions: [run.ability] }, 15));
+  });
+
+  it('comes off the party once, and is said', () => {
+    const dpr = monsterDamagePerRound(find('boar'), 15);
+    const { more } = chargeIn(find('boar'), 15)!;
+    // A little over four rounds of tusks, and the run makes it four.
+    const said = drops('boar', dpr * 4 + more / 2);
+    expect(said.roundsToDrop).toBe(4);
+    expect(said.monsterDpr).toBeCloseTo(dpr, 1);
+    expect(said.notes.join(' ')).toMatch(/Counted once, in the first round.*Boar/);
+    expect(drops('goblin', 30).notes.join(' ')).not.toMatch(/charge/);
+  });
+
+  it('never drops them in no rounds at all', () => {
+    expect(drops('minotaur', 1).roundsToDrop).toBe(1);
+  });
+
+  it('knows nothing of one that only knocks them over', () => {
+    expect(chargeIn(find('lion'), 15)).toBeNull();
   });
 });

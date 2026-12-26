@@ -1,5 +1,6 @@
 import { AC_RANGE, averageDice, expectedDamage, oddsFor } from './dpr';
 import { parseNotation } from './dice';
+import { chargedDice, chargeOf } from './charge';
 import type { Monster, MonsterAbility } from '../data/monsters';
 
 /**
@@ -114,6 +115,34 @@ export function monsterDamagePerRound(monster: Monster, targetAc: number, poison
 }
 
 /**
+ * §261: the round a monster runs in with, where that beats its usual one.
+ *
+ * Only the dice. Being knocked over helps whoever swings next, which is a
+ * matter of who that is. No size is asked for, as every cap in the two books
+ * is Medium or more and so is nearly every character. One swing has the run
+ * behind it: if that one misses, the extra is gone.
+ */
+export function chargeIn(
+  monster: Monster, targetAc: number, poison?: Record<string, number>,
+): { ability: MonsterAbility; alone: boolean; more: number } | null {
+  const usual = monsterDamagePerRound(monster, targetAc, poison);
+  const parts = monster.actions.find((a) => a.multiattack?.length)?.multiattack ?? [];
+  let best: ReturnType<typeof chargeIn> = null;
+  for (const action of monster.actions) {
+    if (action.toHit === undefined || !action.damage?.length) continue;
+    const charge = chargeOf(monster, action.name);
+    if (!charge?.extra && !charge?.instead) continue;
+    const ability = { ...action, damage: chargedDice(action.damage, charge).damage };
+    const worth = attackDamage(ability, targetAc, poison);
+    // A minotaur's axe is its better swing until it has a run at somebody.
+    const alone = !parts.some((part) => part.name === action.name && part.count > 0);
+    const more = alone ? worth - usual : worth - attackDamage(action, targetAc, poison);
+    if (more > (best?.more ?? 0)) best = { ability, alone, more };
+  }
+  return best;
+}
+
+/**
  * Abilities this deliberately does not count, named so a DM can weigh them by
  * eye rather than wonder what was left out.
  *
@@ -150,7 +179,13 @@ export function forecast({ party, monsters }: Combatants): EncounterForecast | n
   const monsterHp = monsters.reduce((sum, m) => sum + m.hp, 0);
 
   const roundsToClear = partyDpr > 0 ? Math.ceil(monsterHp / partyDpr) : null;
-  const roundsToDrop = monsterDpr > 0 ? Math.ceil(partyHp / monsterDpr) : null;
+  // §261: once each, on the way in, and so out of their hit points and not into the rate.
+  const runs = monsters.flatMap((m) => {
+    const run = chargeIn(m.monster, clampAc(partyAc), m.poison);
+    return run ? [{ name: m.monster.name, more: run.more }] : [];
+  });
+  const opening = runs.reduce((sum, run) => sum + run.more, 0);
+  const roundsToDrop = monsterDpr > 0 ? Math.max(1, Math.ceil((partyHp - opening) / monsterDpr)) : null;
 
   const notes: string[] = [];
   const uncounted = monsters.flatMap((m) =>
@@ -170,6 +205,13 @@ export function forecast({ party, monsters }: Combatants): EncounterForecast | n
     notes.push(
       `Counted as one attack — the stat block states its Multiattack only in prose: ${[
         ...new Set(proseOnly.map((m) => m.monster.name)),
+      ].join(', ')}.`,
+    );
+  }
+  if (runs.length) {
+    notes.push(
+      `Counted once, in the first round — ${Math.round(opening * 10) / 10} more damage from a charge, if they have the room to run: ${[
+        ...new Set(runs.map((run) => run.name)),
       ].join(', ')}.`,
     );
   }

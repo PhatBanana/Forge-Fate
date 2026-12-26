@@ -37,6 +37,8 @@ import { resourcesOf } from './sheet';
 export interface Swung {
   /** Anything was rolled at them. */
   attacked?: true;
+  /** §261: what each blow that landed was, for a monster that needs two. */
+  landed?: string[];
   /** A melee attack missed. */
   missed?: true;
   /** A stat block's own Riposte turned one, and this is what it swings. */

@@ -105,3 +105,16 @@ it('lands the poison with the bite (§252)', () => {
     simulate({ party: [{ ...bruiser, hp: 40, dprAt: () => 4 }], monsters: [{ monster: byId('giant-spider'), hp: 26, poison }] }, { trials: 200, rng: makeRng(3) })!.winRate;
   expect(run({ Bite: 9 })).toBeLessThan(run());
 });
+
+it('runs in with the first round and not the second (§261)', () => {
+  // Every d20 is a 13 and every d6 a 4: a tusk is 5, and 9 with the run behind it.
+  const boar = byId('boar');
+  const party = [{ name: 'Ann', ac: 15, hp: 9, dprAt: () => 6 }];
+  const down = (monster: Monster, hp = 9, dpr = 6) =>
+    simulate({ party: [{ ...party[0], hp, dprAt: () => dpr }], monsters: [{ monster, hp: 11 }] }, { trials: 5, rng: () => 0.6 })!.downRate[0].rate;
+  expect(down(boar)).toBe(1);
+  expect(down({ ...boar, traits: [] })).toBe(0);
+  // At 4 a round she needs three, so it swings twice: 9 and then 5, and never 9 again.
+  expect(down(boar, 14, 4)).toBe(1);
+  expect(down(boar, 15, 4)).toBe(0);
+});

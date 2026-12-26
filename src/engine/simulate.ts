@@ -2,6 +2,7 @@ import { defaultRng, parseNotation, rollD20, rollNotation } from './dice';
 import type { Rng } from './dice';
 import type { Monster, MonsterAbility } from '../data/monsters';
 import { initiativeMod } from '../data/monsters';
+import { chargeIn } from './forecast';
 import type { Combatants } from './forecast';
 
 /**
@@ -36,6 +37,8 @@ import type { Combatants } from './forecast';
  *
  * The party focuses the wounded monster; monsters spread across random living
  * characters. Neither side moves, nobody is out of reach, nothing recharges.
+ * The one exception is §261's: a monster that can charge does so in its first
+ * round.
  * Fixed tactics mean two runs differ only by dice - which is the thing being
  * measured.
  */
@@ -115,6 +118,17 @@ export function simulate(
   const roundCounts: number[] = [];
   const downs = new Map(party.map((p) => [p.name, 0]));
   let hpLeftOnWins = 0;
+  const partyAc = Math.round(party.reduce((sum, p) => sum + p.ac, 0) / party.length);
+  const known = new Map<Monster, MonsterAbility[]>();
+  // §261: the swing with the run behind it comes first, or is the only one.
+  const opensWith = ({ monster, poison }: Combatants['monsters'][number]) => {
+    const usual = routineOf(monster);
+    const run = chargeIn(monster, partyAc, poison);
+    const at = run ? usual.findIndex((a) => a.name === run.ability.name) : -1;
+    const opening = !run ? usual : run.alone ? [run.ability] : [run.ability, ...usual.filter((_, i) => i !== at)];
+    known.set(monster, opening);
+    return opening;
+  };
 
   for (let trial = 0; trial < trials; trial++) {
     // Fresh hit points, fresh initiative. Characters roll at +0 - their sheet
@@ -135,6 +149,7 @@ export function simulate(
         hp: m.hp,
         ac: m.monster.ac,
         routine: routineOf(m.monster),
+        opening: known.get(m.monster) ?? opensWith(m),
         poison: m.poison ?? {},
         initiative: rollD20(initiativeMod(m.monster), 'normal', rng).total,
       })),
@@ -156,7 +171,7 @@ export function simulate(
           const target = foes.reduce((low, f) => (f.hp < low.hp ? f : low));
           target.hp -= actor.dprAt(Math.round(target.ac));
         } else {
-          for (const attack of actor.routine) {
+          for (const attack of round === 1 ? actor.opening : actor.routine) {
             const living = side.filter((c) => c.kind === 'pc' && c.hp > 0);
             if (!living.length) break;
             const target = living[Math.floor(rng() * living.length)];
@@ -191,6 +206,6 @@ export function simulate(
     meanHpLeftOnWin: wins ? Math.round(hpLeftOnWins / wins) : 0,
     caveat:
       'Monster dice are rolled for real; your side deals its modelled damage per round. ' +
-      'Nobody moves, nothing recharges, and the spread comes from initiative, targeting and the monsters’ dice.',
+      'Nobody moves except to charge in the first round, nothing recharges, and the spread comes from initiative, targeting and the monsters’ dice.',
   };
 }

@@ -1,6 +1,6 @@
 import { appendLog } from './encounter';
 import type { Monster } from './data/monsters';
-import { holdsNothing, riderOf } from './engine/monsterHolds';
+import { holdsNothing, pairOf, riderOf } from './engine/monsterHolds';
 import type { Combatant } from './encounter';
 import { applyDefences } from './engine/defences';
 import type { Rider, SpellHold } from './engine/spellEffects';
@@ -152,6 +152,24 @@ export function landRider(
   const does = landedAs(hold, held.landed);
   tell?.(`${name} — ${verdict ? 'fails the save, ' : ''}${does}.`);
   return say(held.roster, `${name} —${verdict} ${does}.`);
+}
+
+/** §261: a shambling mound's two slams, once both are in. */
+export function landPair(
+  view: FightView, roster: Roster, targetId: string, by: string | undefined, landed: readonly string[], rng: Rng,
+  tell?: (line: string) => void,
+): Roster {
+  const fighters = activeEncounter(roster).combatants;
+  const swinger = fighters.find((c) => c.id === by);
+  const block = swinger?.kind === 'monster' ? view.monsterById(swinger.monsterId) : undefined;
+  const pair = block ? pairOf(block) : null;
+  if (!by || !pair || landed.filter((label) => label === pair.label).length < 2) return roster;
+  let out = roster;
+  // Somebody too big to pick up is not held, so the second says nothing of them.
+  for (const { label, hold } of pair.holds) {
+    out = landRider(view, out, targetId, by, { label, toHit: 0, damage: [], inflicts: { hold } }, rng, tell);
+  }
+  return out;
 }
 
 /**

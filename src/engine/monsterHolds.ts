@@ -1,4 +1,4 @@
-import type { MonsterAbility } from '../data/monsters';
+import type { Monster, MonsterAbility } from '../data/monsters';
 import type { Ability } from '../types';
 import type { Badly, Rider, SpellHold } from './spellEffects';
 import { rangeOf } from './strikes';
@@ -941,6 +941,31 @@ export function saveRiderOf(ability: MonsterAbility): Required<Rider> | null {
   if (!draft.drains && !brings(draft)) return null;
   if (draft.dc !== ability.save.dc || draft.save !== ability.save.ability) return null;
   return asRider(draft) as Required<Rider>;
+}
+
+/** §261: two of these on the one target, and what they bring between them. */
+export interface Pair {
+  label: string;
+  /** In order. The second is for somebody the first has hold of. */
+  holds: { label: string; hold: SpellHold }[];
+}
+
+/**
+ * §261: "If both attacks hit a Medium or smaller target, the target is
+ * grappled (escape DC 14), and the shambling mound uses its Engulf on it."
+ * It is the Multiattack that says so, and neither of the attacks.
+ */
+export function pairOf(monster: Pick<Monster, 'actions'>): Pair | null {
+  const all = monster.actions.find((a) => a.multiattack?.length);
+  const twice = all?.multiattack?.find((part) => part.count === 2);
+  const [, size, dc, then] = new RegExp(
+    `If both attacks hit a ${SIZE} or smaller target, the target is grappled \\(escape DC (\\d+)\\), and the [a-z ]+ uses its ([A-Z][a-z]+) on it\\.$`,
+  ).exec(tidy(all?.desc ?? '')) ?? [];
+  const ability = monster.actions.find((a) => a.name === then);
+  const hold = ability && sureHoldOf(ability);
+  if (!twice || !hold) return null;
+  const grip: SpellHold = { conditions: ['grappled'], escape: Number(dc), upTo: size, save: 'str', concentration: false };
+  return { label: twice.name, holds: [{ label: twice.name, hold: grip }, { label: then, hold }] };
 }
 
 /** §239: what is done to somebody already held, with nothing rolled at all: a

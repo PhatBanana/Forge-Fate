@@ -13327,3 +13327,25 @@ reactions §247 lists, none are built here. No second reviewer has looked at thi
 
 Gates: `tsc -b` and `oxlint` clean, 4,742 tests, and the build inside its limits. No browser run: the
 question on screen is the one §214 added.
+
+## 261. A charge in the forecast, and a mound's two slams
+
+**The charge counts.** A minotaur that runs at somebody hits harder, and §258 made the fight roll
+that. The forecast before the fight still knew nothing of it. Now it works out how much more the
+first round does with a run behind it, takes that off the party's hit points once, and adds a line
+saying how much and from which monsters. The simulated fights do the same in round one and go back
+to the usual routine from round two. If the charging attack is one the monster does not normally
+use in its Multiattack, it replaces that round instead of adding to it.
+
+**Both slams.** The 2014 shambling mound picks up and swallows whoever both of its slams hit. The
+sentence is in the Multiattack and not in either attack, so nothing read it, and the DM did it by
+hand. Now two slams from one click that both land grapple the target and then engulf it, in the
+same write and the same undo. Somebody Large is told they are too big, once. A mound that already
+has one person inside it only grapples the next.
+
+Not done. Two slams rolled as two separate clicks do not count as both landing. The forecast counts
+the dice of one charging swing. It leaves out the target being knocked over, assumes there is room
+to run, and ignores size limits. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,752 tests, and the build inside its limits. No browser run:
+the only new thing on screen is one more line in a list of notes.

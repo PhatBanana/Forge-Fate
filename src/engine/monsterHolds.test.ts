@@ -8,7 +8,7 @@ import text2014 from '../data/srd/srd-2014-text.json';
 import text2024 from '../data/srd/srd-2024-text.json';
 import type { Ruleset } from '../types';
 import { chargeOf } from './charge';
-import { riderOf, saveRiderOf, sureHoldOf } from './monsterHolds';
+import { pairOf, riderOf, saveRiderOf, sureHoldOf } from './monsterHolds';
 import { breathsOf, legendarySaveOf, saveAttackOf } from './saveAttack';
 import { gripOf, wantsOf } from './wants';
 import { asSwing } from './swallow';
@@ -51,7 +51,8 @@ const abilities = EDITIONS.flatMap((ruleset) =>
         charge: chargeOf(m, ability.name)?.prone,
         read: readOf(ability),
         // §258: what it needs of them first, or an effect that is no condition.
-        needs: needsOf(m, ability),
+        // §261: and what a Multiattack brings when both of them land.
+        needs: needsOf(m, ability) || (!!ability.multiattack && !!pairOf(m)),
       })),
   ),
 );
@@ -86,7 +87,7 @@ describe('the conditions read off monster stat blocks', () => {
     );
     expect(counted).toEqual({
       '2014 attacks': { read: 78, left: 2 },
-      '2014 save attacks': { read: 84, left: 11 },
+      '2014 save attacks': { read: 85, left: 10 },
       '2024 attacks': { read: 93, left: 3 },
       '2024 save attacks': { read: 92, left: 8 },
     });

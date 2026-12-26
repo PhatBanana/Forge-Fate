@@ -207,6 +207,53 @@ describe('§254: a gelatinous cube', () => {
   });
 });
 
+/** §261 */
+describe('a 2014 mound’s two slams', () => {
+  const slam = strikeOf(action('shambling-mound', 'Slam'))!;
+  const both = (start: Roster, rolls: number[], on = 1) => {
+    let n = 0;
+    // Each d20, and two low dice of damage after one that hits.
+    const faces = rolls.flatMap((face) => (face > 10 ? [(face - 0.5) / 20, 0.01, 0.01] : [(face - 0.5) / 20]));
+    const rng = () => faces[n++] ?? 0.01;
+    return settle(start, strikesInto(see(start), field, start, { name: 'It', id: who(start, 0).id }, [slam, slam], who(start, on), undefined, rng));
+  };
+
+  it('take hold of whoever both of them hit, and put them inside', () => {
+    const r = both(table('shambling-mound'), [19, 19]);
+    expect(conditionsOf(see(r), who(r, 1)).sort()).toEqual(['blinded', 'grappled', 'restrained']);
+    expect(log(r)).toMatch(/escape DC 14/);
+    // And its own turn is when they start to run out of breath.
+    expect(hp(edge(r, 'start', 0))).toBeLessThan(hp(r));
+  });
+
+  it('do nothing of the kind when only one lands', () => {
+    for (const rolls of [[19, 2], [2, 19]]) {
+      const start = table('shambling-mound');
+      const r = both(start, rolls);
+      expect(hp(r)).toBeLessThan(hp(start));
+      expect(conditionsOf(see(r), who(r, 1))).toEqual([]);
+    }
+  });
+
+  it('leave somebody Large where they are, and say it the once', () => {
+    let enc = addMonster(activeEncounter(table('shambling-mound')), block('ogre'), { rng: () => 0.5 });
+    const ogre = enc.combatants.find((c) => c.kind === 'monster' && c.monsterId === 'ogre')!;
+    enc = placeCombatant(enc, ogre.id, { x: 5, y: 9 });
+    const start = updateEncounter(table('shambling-mound'), enc);
+    let n = 0;
+    const r = settle(start, strikesInto(see(start), field, start, { name: 'It', id: who(start, 0).id }, [slam, slam], ogre, undefined, () => (n++ % 3 ? 0.01 : 0.92)));
+    expect(conditionsOf(see(r), activeEncounter(r).combatants.find((c) => c.id === ogre.id)!)).toEqual([]);
+    expect(log(r).match(/Ogre — /g)).toHaveLength(1);
+  });
+
+  it('have room for one', () => {
+    const one = both(table('shambling-mound'), [19, 19]);
+    const two = both(one, [19, 19], 2);
+    expect(conditionsOf(see(two), who(two, 2))).toEqual(['grappled']);
+    expect(conditionsOf(see(two), who(two, 1))).toContain('blinded');
+  });
+});
+
 it('a 2014 mound’s Engulf is a save against no breath, at the start of its turn', () => {
   const start = table('shambling-mound');
   // Its Multiattack takes hold when both slams land, which the DM does by hand.

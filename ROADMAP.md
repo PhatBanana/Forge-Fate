@@ -42,12 +42,11 @@ playing. The section named in each says why it was left.
   charms, slows or pushes, and a roper's tendrils. **M**. §206, §207, §246, §252.
 - `[ ]` **The last of the reactions**: the stat block ones §247 lists, and Hellish Rebuke for
   somebody hurt by walking into an aura. **M**. §247, §260.
-- `[ ]` **The last 16 stat block abilities** that name a condition and are not read. What
-  attaches or smothers: the cloaker and the darkmantle in both editions, the 2024 rug, and
-  the 2014 shambling mound's double slam. What the DM still runs whole: ghosts possessing,
-  chain devils unnerving, a dretch's cloud, the 2014 kraken's fling, the 2024 roc's drop and
-  the 2024 mummy lord's sand. The two djinn have their own line below. The forecast's damage
-  does not count a charge. **M**. §200, §258.
+- `[ ]` **The last 15 stat block abilities** that name a condition and are not read. What
+  attaches or smothers: the cloaker and the darkmantle in both editions, and the 2024 rug.
+  What the DM still runs whole: ghosts possessing, chain devils unnerving, a dretch's cloud,
+  the 2014 kraken's fling, the 2024 roc's drop and the 2024 mummy lord's sand. The two djinn
+  have their own line below. **M**. §200, §258, §261.
 - `[ ]` **What else this app's own classes do**: the features of theirs that need a choice, a
   push or a second swing, the Adept's disciplines, and all of the Marshal's. §253 lists them.
   **M**. §244, §253.

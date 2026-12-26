@@ -15,7 +15,7 @@ import { rollConcentration } from './fightSaves';
 import { relentless, shakeMonster } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
-import { landRider, withRider } from './fightHits';
+import { landPair, landRider, withRider } from './fightHits';
 import { chargeOn, landCharge } from './fightCharge';
 import { chargedDice } from './engine/charge';
 import type { Charge } from './engine/charge';
@@ -149,6 +149,7 @@ export function strikesInto(
   if (strikes.length > 1 && who.id && mayHitBack(view, updated, targetRef.id, ctx)) {
     let out = updated;
     let declined: Swung = {};
+    const landed: string[] = [];
     for (const [i, strike] of strikes.entries()) {
       const swinger = activeEncounter(out).combatants.find((c) => c.id === who.id);
       if (!swinger || hpNowIn(now(view, out), out, swinger) <= 0) break;
@@ -157,11 +158,14 @@ export function strikesInto(
       out = blowsInto(now(view, out), ctx, out, who, [strike], targetRef, { ...paid, swung }, rng);
       out = replies(now(view, out), out, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
       if (swung.declined) declined = { declined: true };
+      landed.push(...(swung.landed ?? []));
     }
+    out = landPair(view, out, targetRef.id, who.id, landed, rng, opts?.tell);
     return rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
   }
   const swung: Swung = {};
-  const out = blowsInto(view, ctx, updated, who, strikes, targetRef, { ...opts, swung }, rng);
+  let out = blowsInto(view, ctx, updated, who, strikes, targetRef, { ...opts, swung }, rng);
+  out = landPair(view, out, targetRef.id, who.id, swung.landed ?? [], rng, opts?.tell);
   // §214: once the whole volley is in, as its damage lands in one write.
   const burnt = rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
   return replies(view, burnt, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
@@ -680,6 +684,7 @@ function blowsInto(
     }
     totalDamage += dealt;
     if (hit) struck += 1;
+    if (hit) (swung.landed ??= []).push(strike.label);
     if (hit && strike.inflicts) riders.push({ strike, took });
     if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
