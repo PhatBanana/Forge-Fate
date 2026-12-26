@@ -27,8 +27,6 @@ about what a group would miss first, and nobody has played a session on it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **Minis from a file**, GLB models in place of the drawn ones. A slab holds no creatures,
-  so this is how a group brings its own. They are big, and every phone would need a copy. **L**
 - `[ ]` **What a slab still loses.** Tents, traps, webs, gallows and the like have nothing here to
   become, and are only named. A roof is dropped. §273. **M**
 

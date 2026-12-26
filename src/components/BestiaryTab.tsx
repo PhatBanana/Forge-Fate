@@ -15,8 +15,9 @@ import {
 import { parseNotation } from '../engine/dice';
 import { Panel } from './shared';
 import { MonsterCard } from './MonsterCard';
+import { MiniFile } from './MiniFile';
 import { MonsterFace } from './MonsterFace';
-import { copyFace, setFace } from '../faces';
+import { copyFace, dropFace } from '../faces';
 import type { Ruleset } from '../types';
 import { srdName, useMonsters } from './useMonsters';
 
@@ -141,7 +142,7 @@ export function BestiaryTab({
                         className="btn btn-sm btn-danger"
                         onClick={() => {
                           onChange(removeMonster(saved, monster.id));
-                          setFace(monster.id, null);
+                          dropFace(monster.id);
                           if (editingId === monster.id) setEditingId(null);
                           setConfirming(null);
                         }}
@@ -511,6 +512,7 @@ export function BestiaryTab({
           subtitle="The stat block a DM will be looking at."
         >
           <MonsterFace key={editing.id} monster={editing} />
+          <MiniFile key={`mini-${editing.id}`} id={editing.id} name={editing.name} every />
           <MonsterCard monster={editing} />
         </Panel>
         {list}

@@ -207,7 +207,7 @@ export function keepHandler({
     pending++;
     try {
       const body = method === 'PUT' ? await readBody(req, { view: viewLimit, table: tableLimit, art: artLimit }[kind]) : null;
-      if (kind === 'art' && body && !(typeof body.src === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(body.src))) {
+      if (kind === 'art' && body && !(typeof body.src === 'string' && /^data:(image\/jpeg|model\/x-forge-mini);base64,[A-Za-z0-9+/=]+$/.test(body.src))) {
         return reply(res, 400);
       }
       // A public view is the §170 state envelope. Its projection is made by

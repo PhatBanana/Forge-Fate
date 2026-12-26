@@ -51,6 +51,7 @@ import {
   withoutLastStorey,
 } from '../dungeons';
 import type { DungeonMapFields } from '../dungeons';
+import { STARTER_DUNGEONS } from '../starterDungeons';
 
 /**
  * The dungeon workshop - where places are built, away from the fight.
@@ -1066,6 +1067,33 @@ export function DungeonsTab({
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="dgn-panel">
+            <h2>Starter maps</h2>
+            <ul className="dgn-list">
+              {STARTER_DUNGEONS.map(({ id, name: title, map }) => (
+                <li key={id}>
+                  <b>{title}</b>
+                  <span className="dgn-row-actions">
+                    <button className="btn btn-sm" onClick={() => {
+                      stepDraft(map);
+                      setName(title);
+                      setStorey(0);
+                      setCamera(WHOLE_MAP);
+                    }}>
+                      Edit {title}
+                    </button>
+                    {onBattle && (
+                      <>
+                        <button className="btn btn-sm btn-primary" aria-label={`Use ${title} in a battle`} onClick={() => onBattle(id)}>Use in a battle</button>
+                        <button className="btn btn-sm" aria-label={`Begin a delve into ${title}`} onClick={() => onBattle(id, true)}>Begin a delve</button>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section className="dgn-panel">

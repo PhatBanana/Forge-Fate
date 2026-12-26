@@ -65,6 +65,10 @@ export interface Token {
   portrait?: string;
   /** §216: on a player's board, which picture that is. They come apart. */
   face?: string;
+  /** §274: the miniature from a file that it stands on the 3D board as, and what
+      a player's board calls that until it comes. */
+  figure?: string;
+  shape?: string;
   /**
    * §67: which class sprite the 3D board stands up for this token, and in
    * what pose. Characters only - monsters keep their cards. Both maps other

@@ -7669,6 +7669,13 @@ input.pcard-amount {
   font-size: 12px;
 }
 
+/* A miniature is taller than a face and has nothing to crop. */
+.mon-mini img {
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+}
+
 .strip-tile.is-bloodied .strip-bar i {
   background: var(--orange) !important;
 }

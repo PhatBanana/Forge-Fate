@@ -310,6 +310,10 @@ describe('a relay that keeps tables', () => {
     expect(await (await get('AAAAAA/art/aaaa1111')).json()).toEqual(jpeg('QUJD'));
     expect((await drop('AAAAAA/art/aaaa1111')).status).toBe(204);
     expect((await get('AAAAAA/art/aaaa1111')).status).toBe(404);
+    // §274: a miniature is kept where the pictures are.
+    const mini = { src: 'data:model/x-forge-mini;base64,QUJD' };
+    expect((await put('AAAAAA/art/aaaa1111', mini)).status).toBe(200);
+    expect(await (await get('AAAAAA/art/aaaa1111')).json()).toEqual(mini);
   });
 
   it('takes only pictures, only so many and only so large', async () => {

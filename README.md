@@ -273,6 +273,14 @@ steps. You can draw such walls and doors by hand too, with **Thin wall**. In a f
 DM opens and shuts the doors, and a shut one stops both sight and steps. A player beside
 a door opens it from their own device, unless the DM has locked it.
 
+**Starter maps.** Open Lantern Inn, Sunken Vault, or Ashgate Ruins from
+**Dungeons → Starter maps**. Use one in a battle, begin a delve under fog, or
+edit it in the workshop and save your own version.
+
+**Custom 3D minis.** Choose a GLB or STL on a monster or character's mini
+control. Forge & Fate keeps a simplified copy and sends it to players when
+they can see the token. Turn or tip the model to align it with the board.
+
 **Builds from TaleSpire.** Paste a slab, the text people share their TaleSpire builds as,
 and it becomes a map: the ground, how high it is, and most walls. Show the app the
 `index.json` files from your own TaleSpire folder once, and doors, furniture, lights and

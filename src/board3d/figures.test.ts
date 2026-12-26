@@ -12,7 +12,8 @@ import { beastArtOf, FAMILIES, scaleOf } from '../engine/beasts';
 import type { BeastArt, BeastFamily } from '../engine/beasts';
 import { CLASSES as ALL } from '../data/classes';
 import { SHAPE_WORDS, shapeFor, SHAPES } from './beasts3d';
-import { beastFigure, figureHeight, heroFigure } from './figures';
+import { packMini } from '../miniModel';
+import { beastFigure, figureHeight, heroFigure, miniGeometry } from './figures';
 
 const CLASSES = ALL.map((c) => c.id);
 /** How far from its centre a body may reach: dragons have wings. */
@@ -191,5 +192,33 @@ describe('the miniatures', () => {
       expect(big.boundingBox!.min.y).toBeGreaterThanOrEqual(-0.02 * scaleOf('gargantuan'));
       expect(big.boundingBox!.min.y).toBeLessThanOrEqual(0.1 * scaleOf('gargantuan'));
     }
+  });
+});
+
+describe('a miniature from a file (§274)', () => {
+  // A cube of twelve triangles, all one mid grey.
+  const cube = packMini({
+    at: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]),
+    index: new Uint16Array([
+      0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5,
+    ]),
+    rgb: new Uint8Array(24).fill(188),
+  });
+
+  it('stands on its base at the size it is asked for, with hard edges kept hard', () => {
+    const geometry = miniGeometry(cube)!;
+    expect(extent(geometry).low).toBeCloseTo(0, 5);
+    expect(figureHeight(geometry)).toBeCloseTo(1.05, 3);
+    expect(figureHeight(miniGeometry(cube, 1.6)!)).toBeCloseTo(1.68, 3);
+    const normal = geometry.getAttribute('normal');
+    for (let i = 0; i < normal.count; i++) {
+      expect(Math.max(...[normal.getX(i), normal.getY(i), normal.getZ(i)].map(Math.abs))).toBeCloseTo(1, 3);
+    }
+    // Colours as light, which is how the rest of the board keeps them.
+    expect(geometry.getAttribute('color').getX(0)).toBeCloseTo(0.503, 2);
+  });
+
+  it('is nothing when the string is something else', () => {
+    expect(miniGeometry('data:model/x-forge-mini;base64,AAAA')).toBeNull();
   });
 });

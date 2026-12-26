@@ -251,6 +251,10 @@ describe('Worker shelf', () => {
     expect(JSON.stringify([...relay.entries()])).not.toContain(key);
     relay.restart();
     expect(await (await api.get('AAAAAA/art/aaaa')).json()).toEqual(picture);
+    // §274: and a miniature.
+    const mini = { src: 'data:model/x-forge-mini;base64,QUJD' };
+    expect((await api.put('AAAAAA/art/bbbb', mini)).status).toBe(200);
+    expect(await (await api.get('AAAAAA/art/bbbb')).json()).toEqual(mini);
     const expiry = 1000 + KEEP_LIMITS.expiryDays * KEEP_DAY;
     expect(relay.alarmTime()).toBe(expiry);
 

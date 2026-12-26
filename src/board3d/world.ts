@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide,
+  ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide,
   Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, RingGeometry, Scene, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three';
@@ -21,7 +21,7 @@ import { FURNITURE, facingFor, flame } from './furniture';
 import { surfaceTexture } from './textures';
 import type { Between } from './ground';
 import type { Surface } from './textures';
-import { beastFigure, figureHeight, heroFigure } from './figures';
+import { beastFigure, figureHeight, heroFigure, miniGeometry } from './figures';
 import { dropLabel, fitLabel, label } from './labels';
 import type { LabelLine } from './labels';
 import { DiceTray } from './dice';
@@ -149,6 +149,8 @@ export class World {
   private surfaces = new Map<string, MeshStandardMaterial>();
   private flats = new Map<string, MeshBasicMaterial>();
   private solids = new Map<string, BufferGeometry>();
+  /** §274: miniatures from files, by the file and then by how big they stand. */
+  private models = new Map<string, Map<number, BufferGeometry | null>>();
   private pictures = new Map<string, HTMLImageElement>();
   private signs = new Map<string, unknown>();
   /** §225: the very objects last looked at, by the same names. */
@@ -819,6 +821,14 @@ export class World {
     return image.complete && image.naturalWidth > 0 ? image : null;
   }
 
+  /** The DM's own miniature for this one. A string that is not one leaves it as it was. */
+  private model({ figure, beast }: Token): BufferGeometry | null {
+    if (!figure) return null;
+    const scale = beast?.scale ?? 1;
+    const sizes = kept(this.models, figure, () => new Map<number, BufferGeometry | null>());
+    return kept(sizes, scale, () => miniGeometry(figure, scale));
+  }
+
   private standing(at: Square): Vec3 {
     return { x: at.x + 0.5, y: this.ground!.floorAt(at), z: at.y + 0.5 };
   }
@@ -834,7 +844,8 @@ export class World {
       const { seen } = mini;
       mini.token = token;
       mini.home = this.standing(token.at);
-      const body = token.beast ? beastFigure(token.beast, token.beast.monsterId) : heroFigure(token.classId);
+      const own = this.model(token);
+      const body = own ?? (token.beast ? beastFigure(token.beast, token.beast.monsterId) : heroFigure(token.classId));
       if (mini.body.geometry !== body) this.fitMini(mini, body);
 
       // A miniature seen for the first time has no past to act out.
@@ -872,6 +883,12 @@ export class World {
       mini.yaw = turnTowards(mini.yaw, facingOf(token, tokens));
 
       const { material } = mini.body;
+      // A cloak in somebody's file is often one sheet, drawn from both sides.
+      const side = own ? DoubleSide : FrontSide;
+      if (material.side !== side) {
+        material.side = side;
+        material.needsUpdate = true;
+      }
       const faint = !!token.hiding;
       if (material.transparent !== faint) {
         material.transparent = faint;
@@ -1104,6 +1121,7 @@ export class World {
     this.cloth = null;
     this.glowing.dispose();
     for (const geometry of this.solids.values()) geometry.dispose();
+    for (const sizes of this.models.values()) for (const geometry of sizes.values()) geometry?.dispose();
     this.renderer.dispose();
   }
 }

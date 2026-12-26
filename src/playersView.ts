@@ -302,12 +302,13 @@ function faceName(src: string): string {
 
 function tokenFor(token: Token, visible: ReadonlySet<string> | null, label?: string): Token {
   const seen = (at: Square) => !visible || visible.has(keyOf(at));
-  const { odds: _odds, targetable: _targetable, portrait, ...rest } = token;
+  const { odds: _odds, targetable: _targetable, portrait, figure, ...rest } = token;
   return {
     ...rest,
     // The DM's title carries hit points.
     title: label ?? token.title,
     ...(portrait && { face: faceName(portrait) }),
+    ...(figure && { shape: faceName(figure) }),
     // A route starts and passes where nobody was looking.
     walk: token.walk?.route.every(seen) ? token.walk : undefined,
     lunge: token.lunge && seen(token.lunge.toward) ? token.lunge : undefined,
@@ -445,7 +446,10 @@ export function playersView({
     // Built up like the rest: §189 put every other map on the roster.
     roster: { entries: roster.entries, activeId: roster.activeId, encounter: encounterFor(encounter, visible) },
     ...(art && { art: { art, squares: found } }),
-    faces: Object.fromEntries(shown.flatMap(({ portrait }) => (portrait ? [[faceName(portrait), portrait]] : []))),
+    // Minis after the pictures, which are smaller and get there sooner.
+    faces: Object.fromEntries(
+      [...shown.map((t) => t.portrait), ...shown.map((t) => t.figure)].flatMap((src) => (src ? [[faceName(src), src]] : [])),
+    ),
     board: {
       ...(art && { art: mapNameOf(art) }),
       size: encounter.mapSize ?? 'medium',
@@ -589,6 +593,7 @@ const isToken = (v: unknown): v is Token =>
   isSquare(v.at) &&
   (v.kind === 'character' || v.kind === 'monster') &&
   (v.face === undefined || isText(v.face)) &&
+  (v.shape === undefined || isText(v.shape)) &&
   (v.conditions === undefined || (Array.isArray(v.conditions) && v.conditions.every(isObject))) &&
   (v.beast === undefined || (isObject(v.beast) && Array.isArray(v.beast.primary))) &&
   (v.walk === undefined ||
@@ -654,7 +659,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     ) as PlayersBoard['gloom'],
     zones: listOf(raw.zones, isZone),
     // An address in a token would be fetched. Faces come by themselves (§216).
-    tokens: listOf(raw.tokens, isToken).map(({ portrait: _portrait, ...token }) => token),
+    tokens: listOf(raw.tokens, isToken).map(({ portrait: _portrait, figure: _figure, ...token }) => token),
     fog:
       fog && isText(fog.visible) && isText(fog.explored)
         ? { visible: fog.visible, explored: fog.explored }

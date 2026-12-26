@@ -242,7 +242,7 @@ export class KeepShelf {
       }) : null;
       const body = input?.body;
       if (kind === 'art' && body &&
-          !(typeof body.src === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(body.src))) {
+          !(typeof body.src === 'string' && /^data:(image\/jpeg|model\/x-forge-mini);base64,[A-Za-z0-9+/=]+$/.test(body.src))) {
         return reply(400);
       }
       if (kind === 'view' && body &&

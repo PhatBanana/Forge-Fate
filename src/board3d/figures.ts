@@ -1,11 +1,12 @@
 /**
  * The miniatures on the 3D board, built in code.
  *
- * No models and no textures: every figure is a short recipe of chunky parts
- * with a colour per part, merged into one geometry so a token is one draw
- * call. Heroes come one per class, as the 2D sprites do. Monsters are a shape
- * picked from the id, falling back to the family's (`beasts3d`), in the
- * colours and at the size `engine/beasts` gives them.
+ * No models and no textures, except what a DM brings (`miniGeometry`): every
+ * figure is a short recipe of chunky parts with a colour per part, merged into
+ * one geometry so a token is one draw call. Heroes come one per class, as the
+ * 2D sprites do. Monsters are a shape picked from the id, falling back to the
+ * family's (`beasts3d`), in the colours and at the size `engine/beasts` gives
+ * them.
  *
  * The proportions are a painted tabletop miniature's, not a person's. Head,
  * hands and weapons are oversized because the board is read from ten or
@@ -17,10 +18,13 @@
  * +z therefore holds its right-hand weapon on the -x side.
  */
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   SRGBColorSpace,
 } from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { readMini } from '../miniModel';
 import type { BeastArt, Rgb } from '../engine/beasts';
 import { SHAPES, shapeFor } from './beasts3d';
 import { glow, rod, ball, gem, box, lathe, plate, sheet, ring, shell, assemble, hex, SKIN, DARK, STEEL, IRON, GOLD, BRASS, LEATHER, HIDE, WOOD, CREAM, WHITE, BONE, FUR, sword, greataxe, mace, staff, javelin, humanoid, cape, beard, hair, held, tube, robe, hood, roundShield, flame } from './figureparts';
@@ -576,6 +580,24 @@ export function beastFigure(art: BeastArt, monsterId?: string): BufferGeometry {
     beastCache.set(key, figure);
   }
   return figure;
+}
+
+/** §274: one from a file. Nothing when the string is no miniature. */
+export function miniGeometry(src: string, scale = 1): BufferGeometry | null {
+  const shape = readMini(src);
+  if (!shape) return null;
+  const { at, index, rgb } = shape;
+  const paint = new Float32Array(rgb.length);
+  const colour = new Color();
+  for (let i = 0; i < rgb.length; i += 3) {
+    colour.setRGB(rgb[i] / 255, rgb[i + 1] / 255, rgb[i + 2] / 255, SRGBColorSpace).toArray(paint, i);
+  }
+  const joined = new BufferGeometry();
+  joined.setAttribute('position', new BufferAttribute(at, 3));
+  joined.setAttribute('color', new BufferAttribute(paint, 3));
+  joined.setIndex(new BufferAttribute(index, 1));
+  // Round where it is round and sharp at a sword's edge, whatever the colours do.
+  return toCreasedNormals(joined.scale(scale, scale, scale), Math.PI / 4);
 }
 
 /** Height of the figure's top in world units, for floating labels. */

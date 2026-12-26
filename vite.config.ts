@@ -73,6 +73,9 @@ export default defineConfig({
         */
         manualChunks: (id: string) => {
           // §171: the 3D library is fetched by the 3D board and nobody else.
+          // §274: what opens a model file goes with the one button that does. Named, it
+          // would take the library along with it.
+          if (/\/three\/examples\/jsm\/(loaders|libs|utils\/SkeletonUtils)/.test(id)) return undefined;
           if (/\/node_modules\/three\//.test(id)) return 'three';
           if (id.includes('/node_modules/')) return 'vendor';
           /*

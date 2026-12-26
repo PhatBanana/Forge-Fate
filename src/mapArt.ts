@@ -52,6 +52,14 @@ const IS_JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 /** It becomes the address of an image, so it may only be one. */
 export const isPicture = (v: unknown): v is string => typeof v === 'string' && IS_JPEG.test(v);
 
+/** §274: a miniature from a file, kept and sent like a picture. `miniModel.ts` reads it. */
+export const MINI_HEAD = 'data:model/x-forge-mini;base64,';
+export const isMini = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  v.length < 600_000 &&
+  v.startsWith(MINI_HEAD) &&
+  /^[A-Za-z0-9+/=]+$/.test(v.slice(MINI_HEAD.length));
+
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -107,7 +115,7 @@ export const pictureOf = (id: string): string | null => read(ART_KEY + id);
 
 /** One from the relay. */
 export function addPicture(id: string, src: unknown): boolean {
-  if (!isPicture(src) || src.length > MAX_BYTES) return false;
+  if (!isMini(src) && (!isPicture(src) || src.length > MAX_BYTES)) return false;
   write(ART_KEY + id, src);
   return true;
 }

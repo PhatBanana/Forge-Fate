@@ -33,7 +33,8 @@ import type { SceneFrom } from './ScenesPanel';
 import type { ZoneForm } from './AreasPanel';
 import { addWay, placeWay, removeWay, waysHere } from '../ways';
 import { randomSeed } from '../engine/dungeon';
-import { applyDungeon, beginDelve, loadDungeons } from '../dungeons';
+import { applyDungeon, beginDelve } from '../dungeons';
+import { availableDungeons } from '../starterDungeons';
 import { loadEncounters, loadIntoPlay, saveEncounters } from '../encounters';
 import type { Roster } from '../storage';
 import { activeEncounter, newId, updateEncounter, updatePlay } from '../storage';
@@ -304,8 +305,9 @@ import { read, write } from '../persist';
 import { canUseWebGl } from '../engine/gl/context';
 import { DEFAULT_SEED, dungeonFrom } from '../engine/dungeon';
 import { artOf } from '../mapArt';
-import { useFaces } from '../faces';
+import { miniKey, useFaces } from '../faces';
 import { MonsterFace } from './MonsterFace';
+import { MiniFile } from './MiniFile';
 import { seen, springTraps, trapSaid, trapsOn } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, recordStep, redo, undo } from '../undo';
 import type { Say } from '../toast';
@@ -1006,7 +1008,7 @@ export function TableTab({
     battlefield picker reads it. Loaded once per mount - a DM who saves a map
     mid-session revisits the tab, which remounts this.
   */
-  const [dungeonLibrary] = useState(loadDungeons);
+  const [dungeonLibrary] = useState(availableDungeons);
 
   /* Prep filters: "CR 2 to 4, undead" is how the question actually asks. */
   const [crMin, setCrMin] = useState('');
@@ -4020,6 +4022,7 @@ export function TableTab({
           c.kind === 'character'
             ? roster.entries.find((e) => e.id === c.rosterId)?.build.details.portrait
             : faceOf(c.monsterId),
+        figure: faceOf(miniKey(c.kind === 'character' ? c.rosterId : c.monsterId)),
         /*
           §67: which class sprite the 3D board stands up, and in what pose.
           Characters only - a monster has no class, and its card carries its
@@ -6625,6 +6628,7 @@ export function TableTab({
       Pick somebody in the turn order to see what is left of them.
     </p>
   ) : selectedEntry ? (
+    <>
     <PlayCard
       ctx={derived.get(selectedEntry.id)!.ctx}
       play={selectedEntry.play}
@@ -6785,6 +6789,8 @@ export function TableTab({
           : [],
       )}
     />
+    <MiniFile key={selectedEntry.id} id={selectedEntry.id} name={nameOf(selected)} />
+    </>
   ) : selectedMonster ? (
     <div className="rail-monster">
       <div className="row" style={{ gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
@@ -7128,6 +7134,7 @@ export function TableTab({
       )}
 
       <MonsterFace key={selectedMonster.id} monster={selectedMonster} />
+      <MiniFile key={`mini-${selectedMonster.id}`} id={selectedMonster.id} name={selectedMonster.name} every />
       <MonsterCard monster={selectedMonster} />
     </div>
   ) : (
