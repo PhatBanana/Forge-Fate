@@ -32,7 +32,9 @@ import type { Monster, MonsterAbility } from '../data/monsters';
 export interface Combatants {
   /** One per character: what they put out, and what they can take. */
   party: { name: string; dprAt: (ac: number) => number; ac: number; hp: number }[];
-  monsters: { monster: Monster; hp: number }[];
+  /** `poison` is what a hit with that attack adds on average, once the party's
+      own saves are counted (§252). The caller's, because it knows the saves. */
+  monsters: { monster: Monster; hp: number; poison?: Record<string, number> }[];
 }
 
 export interface EncounterForecast {
@@ -62,11 +64,11 @@ const mean = (values: number[]) =>
  * bite that is piercing plus fire - has them summed, because they land
  * together on the same hit.
  */
-function attackDamage(ability: MonsterAbility, targetAc: number): number {
+function attackDamage(ability: MonsterAbility, targetAc: number, poison: Record<string, number> = {}): number {
   if (ability.toHit === undefined || !ability.damage?.length) return 0;
   // Crits are the ordinary 20 only: no SRD monster has an expanded crit range.
   const odds = oddsFor(ability.toHit, targetAc, 20, false);
-  let total = 0;
+  let total = odds.hit * (poison[ability.name] ?? 0);
   for (const part of ability.damage) {
     /*
       `parseNotation` rather than `dpr.ts`'s `parseDice`.
@@ -95,7 +97,7 @@ function attackDamage(ability: MonsterAbility, targetAc: number): number {
  * which is deliberately conservative: a monster with a bite *or* a tail slap
  * does not do both, and guessing that it does would overstate every fight.
  */
-export function monsterDamagePerRound(monster: Monster, targetAc: number): number {
+export function monsterDamagePerRound(monster: Monster, targetAc: number, poison?: Record<string, number>): number {
   const byName = new Map(monster.actions.map((a) => [a.name, a]));
 
   const multi = monster.actions.find((a) => a.multiattack?.length);
@@ -103,12 +105,12 @@ export function monsterDamagePerRound(monster: Monster, targetAc: number): numbe
     let total = 0;
     for (const part of multi.multiattack) {
       const action = byName.get(part.name);
-      if (action) total += attackDamage(action, targetAc) * part.count;
+      if (action) total += attackDamage(action, targetAc, poison) * part.count;
     }
     if (total > 0) return total;
   }
 
-  return Math.max(0, ...monster.actions.map((a) => attackDamage(a, targetAc)));
+  return Math.max(0, ...monster.actions.map((a) => attackDamage(a, targetAc, poison)));
 }
 
 /**
@@ -140,7 +142,7 @@ export function forecast({ party, monsters }: Combatants): EncounterForecast | n
 
   const partyDpr = party.reduce((sum, p) => sum + p.dprAt(clampAc(monsterAc)), 0);
   const monsterDpr = monsters.reduce(
-    (sum, m) => sum + monsterDamagePerRound(m.monster, clampAc(partyAc)),
+    (sum, m) => sum + monsterDamagePerRound(m.monster, clampAc(partyAc), m.poison),
     0,
   );
 

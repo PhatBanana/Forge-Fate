@@ -87,6 +87,13 @@ export interface CastPlan extends Spot {
   expected: Record<string, number>;
   /** §246: it leaves them held, so it comes before the swings it goes with. */
   holds?: true;
+  /** §252: what it is worth besides its damage, in the same points: the damage
+      somebody held will not do, or the hit points somebody hurt gets back. */
+  held?: Record<string, number>;
+  /** §252: the conditions that worth is for. Absent for a healing. */
+  leaves?: string[];
+  /** §252: done with its bonus action. */
+  bonus?: true;
   /** How many of them that would drop, and all of it added up, none of it
       counted past the hit points there are to take. */
   kills: number;
@@ -107,6 +114,8 @@ export interface TurnPlan {
   cast?: CastPlan;
   /** §208: or it spends the action getting out of what holds it. */
   tear?: true;
+  /** §252: and with its bonus action, once it has walked. */
+  extra?: CastPlan;
   /** One sentence for the DM, saying why. This is what makes overriding it
       a judgement rather than a guess. */
   reason: string;
@@ -170,6 +179,8 @@ export interface TurnInput {
   /** §206: the best spell it could cast from one of these squares. The caller's,
       because what a spell does and who is in it are the battle's to know. */
   castFrom?: (spots: Spot[]) => CastPlan | null;
+  /** §252: what it could do with its bonus action from where it ends up. */
+  bonusFrom?: (spot: Spot) => CastPlan | null;
   /** §246: what its Multiattack would let it use from this square, and the
       attacks each one costs. */
   alongside?: (spot: Spot) => Alongside[];
@@ -244,8 +255,34 @@ const better = (a: Score, b: Score): boolean => {
  *    nearest enemy is, as far as the budget allows, Dash included - because
  *    a monster that cannot reach anybody should be running, not standing.
  * 5. **Otherwise hold**, and say so.
+ *
+ * §252: and whatever it does, a bonus action goes with it when there is one
+ * worth using from where it ends up.
  */
 export function planTurn(input: TurnInput): TurnPlan {
+  const plan = decide(input);
+  const { self, actors, bonusFrom } = input;
+  const acts = plan.strikes.length || plan.cast || plan.tear;
+  // Dazed, it has one thing to do. Broken, it is only leaving.
+  if (!bonusFrom || !self.at || input.fleeing || (input.oneThing && (acts || plan.move))) return plan;
+  const extra = bonusFrom({ at: plan.move?.to ?? self.at, cost: 0 });
+  if (!extra) return plan;
+  return { ...plan, extra, reason: `${plan.reason} As a bonus action it ${using(extra, actors)}.${leaving(extra)}${caughtToo(extra, actors)}` };
+}
+
+const named = (ids: string[], actors: Actor[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
+const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
+const using = (cast: CastPlan, actors: Actor[]) => {
+  const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`, cast.recharge?.toLowerCase() ?? ''].filter(Boolean).join(', ');
+  return `${cast.spellId ? 'casts' : 'uses'} ${cast.label} on ${listed(named(cast.targetIds, actors))}${cost ? ` (${cost})` : ''}`;
+};
+const caughtToo = (cast: CastPlan, actors: Actor[]) =>
+  (cast.also ? ` ${listed(named(cast.also, actors))}, down or hidden, would be caught in it too.` : '');
+/** §252: why something that does little damage, or none, was worth doing. */
+const leaving = (cast: CastPlan) =>
+  (cast.leaves?.length ? ` A failed save leaves ${cast.targetIds.length > 1 ? 'each of them' : 'them'} ${listed(cast.leaves)}.` : '');
+
+function decide(input: TurnInput): TurnPlan {
   const { self, actors, options, budget, priceOf, candidates } = input;
 
   const foes = actors.filter((a) => a.id !== self.id && a.side !== self.side && alive(a));
@@ -394,14 +431,6 @@ export function planTurn(input: TurnInput): TurnPlan {
     Neither is counted past what is left to take, so a goblin on its last hit
     point is not worth a Cone of Cold.
   */
-  const named = (ids: string[]) => ids.map((id) => actors.find((f) => f.id === id)?.name ?? id);
-  const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
-  const using = (cast: CastPlan) => {
-    const cost = [cast.level ? `level ${cast.level}` : '', cast.left === undefined ? '' : `${cast.left} left`, cast.recharge?.toLowerCase() ?? ''].filter(Boolean).join(', ');
-    return `${cast.spellId ? 'casts' : 'uses'} ${cast.label} on ${listed(named(cast.targetIds))}${cost ? ` (${cost})` : ''}`;
-  };
-  const caughtToo = (cast: CastPlan) => (cast.also ? ` ${listed(named(cast.also))}, down or hidden, would be caught in it too.` : '');
-
   type Worth = [kills: number, dealt: number];
   const more = (a: Worth, b: Worth) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1] + 1e-9);
   let mostly: Worth = best ? [best.score[0], Math.min(best.score[1], best.foe.hp)] : [0, 0];
@@ -427,10 +456,11 @@ export function planTurn(input: TurnInput): TurnPlan {
         const swung = worthAt(strikes, foe, at.at);
         const worth: Worth = [0, 0];
         for (const id of new Set([foe.id, ...cast.targetIds])) {
-          const hp = foes.find((f) => f.id === id)?.hp ?? 0;
+          const hp = foes.find((f) => f.id === id)?.hp;
           const does = (cast.expected[id] ?? 0) + (id === foe.id ? swung : 0);
-          worth[0] += does >= hp ? 1 : 0;
-          worth[1] += Math.min(hp, does);
+          const drops = hp !== undefined && does >= hp;
+          worth[0] += drops ? 1 : 0;
+          worth[1] += drops ? hp : does + (cast.held?.[id] ?? 0);
         }
         if (!more(worth, mostly)) continue;
         mostly = worth;
@@ -440,7 +470,7 @@ export function planTurn(input: TurnInput): TurnPlan {
           strikes,
           expected: swung,
           cast,
-          reason: `${said(strikes, foe, at.cost, swung + (cast.expected[foe.id] ?? 0) >= foe.hp)}, and ${using(cast)}.${caughtToo(cast)}`,
+          reason: `${said(strikes, foe, at.cost, swung + (cast.expected[foe.id] ?? 0) >= foe.hp)}, and ${using(cast, actors)}.${leaving(cast)}${caughtToo(cast, actors)}`,
         };
       }
     }
@@ -448,7 +478,7 @@ export function planTurn(input: TurnInput): TurnPlan {
 
   const cast = input.castFrom?.(spots.filter((s) => s.cost <= near));
   if (cast && more([cast.kills, cast.dealt], mostly)) {
-    const does = using(cast);
+    const does = using(cast, actors);
     const all = cast.targetIds.length;
     return {
       ...(cast.cost > 0 ? { move: { to: cast.at, cost: cast.cost, dash: false } } : {}),
@@ -456,7 +486,7 @@ export function planTurn(input: TurnInput): TurnPlan {
       cast,
       reason: `${cast.cost > 0 ? `Moves ${cast.cost} ft and ${does}` : `${does[0].toUpperCase()}${does.slice(1)}`}${
         cast.kills ? `, which should drop ${cast.kills === all ? (all > 1 ? 'them all' : 'them') : cast.kills === 1 ? 'one of them' : `${cast.kills} of them`}` : ''
-      }.${caughtToo(cast)}`,
+      }.${leaving(cast)}${caughtToo(cast, actors)}`,
     };
   }
 

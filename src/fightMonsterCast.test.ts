@@ -9,7 +9,7 @@ import type { Actor, Spot } from './engine/enemyTurn';
 import { feetBetween } from './engine/enemyTurn';
 import { routineOptions } from './engine/strikes';
 import { DEFAULT_HOUSE_RULES } from './houseRules';
-import { bestAlongside, bestCast, biteWorth, castPlanned, castReach, payMonsterCast, rechargeAtStart, roundsOf } from './fightMonsterCast';
+import { bestAlongside, bestBonus, bestCast, biteWorth, castPlanned, castReach, payMonsterCast, poisonOf, rechargeAtStart, roundsOf, turnsHeld } from './fightMonsterCast';
 import { acOf, hpNowOf, sizeOf } from './fightFacts';
 import { now } from './fightAfflictions';
 import { Unanswered } from './fightReact';
@@ -220,14 +220,16 @@ describe('a breath', () => {
     const next = castPlanned(viewOf(r), r, mage(r).id, cast!, field, () => 0.5)!;
     expect(mage(next)).toMatchObject({ actionSpent: true, recharge: { 'Fire Breath': false } });
     expect(next.entries.every((e) => e.play.currentHp !== null)).toBe(true);
-    expect(choose(next)).toBeNull();
+    expect(choose(next)?.label).not.toBe('Fire Breath');
     expect(castPlanned(viewOf(next), next, mage(next).id, cast!, field, () => 0.5)).toBeNull();
     // It may be back by its next turn, so the wash still shows it.
     expect(castReach(viewOf(next), mage(next))).toBe(60);
   });
 
   it('goes round its own side', () => {
-    expect(breath('adult-red-dragon', [{ x: 9, y: 8 }], [{ x: 8, y: 8 }, { x: 9, y: 7 }, { x: 9, y: 9 }]).cast).toBeNull();
+    // What is left is its Frightful Presence, which is only for those it chooses (§252).
+    const { cast } = breath('adult-red-dragon', [{ x: 9, y: 8 }], [{ x: 8, y: 8 }, { x: 9, y: 7 }, { x: 9, y: 9 }]);
+    expect(cast).toMatchObject({ label: 'Frightful Presence', targetIds: [expect.any(String)], leaves: ['frightened'] });
   });
 
   it('is one of a metallic dragon’s two, and spends both', () => {
@@ -344,7 +346,7 @@ describe('a round with something else in it', () => {
     expect(p.strikes.map((s) => s.label)).toEqual(['Bite']);
     expect(p.cast).toMatchObject({ label: 'Constrict', holds: true });
     expect(p.move).toMatchObject({ cost: 5 });
-    expect(p.reason).toMatch(/^Closes 5 ft on c0 and attacks — Bite, and uses Constrict on c0\.$/);
+    expect(p.reason).toMatch(/^Closes 5 ft on c0 and attacks — Bite, and uses Constrict on c0\. A failed save leaves them /);
     const near = updateEncounter(r, placeCombatant(activeEncounter(r), mage(r).id, p.move!.to));
     const next = castPlanned(now(v, near), near, mage(r).id, p.cast!, field, () => 0.01)!;
     expect(next.entries[0].play.currentHp).not.toBeNull();
@@ -385,6 +387,9 @@ describe('a round with something else in it', () => {
     // 2d8, half on a save: somewhere between half of 9 and all of it.
     expect(worth).toBeGreaterThan(4.5);
     expect(worth).toBeLessThan(9);
+    // §252: and the forecast has the same number, once for each attack that has any.
+    expect(poisonOf(v, fixtureMonster('giant-spider'), [v.encounter.combatants[1]])).toEqual({ monster: fixtureMonster('giant-spider'), poison: { Bite: worth } });
+    expect(poisonOf(v, fixtureMonster('goblin'), [v.encounter.combatants[1]])).toEqual({ monster: fixtureMonster('goblin') });
     const [plain] = roundsOf(fixtureMonster('goblin')).flat();
     expect(biteWorth(v, v.encounter.combatants[1], plain)).toBe(0);
   });
@@ -405,5 +410,96 @@ describe('a spell that recharges', () => {
     expect(first.casting?.effect.kind).toBe('save');
     expect(activeEncounter(first.roster).combatants.find((c) => c.kind === 'monster')).toMatchObject({ recharge: { Slow: false }, bonusActionSpent: true });
     expect(cast(first.roster)).toBeNull();
+  });
+});
+
+/** §252: what costs somebody their turn, and what puts its own side back up. */
+describe('holding and healing', () => {
+  const blocks = (fixture2024 as unknown as { records: Monster[] }).records;
+  const party = (r: Roster) => activeEncounter(r).combatants.filter((c) => c.kind === 'character').map((c) => c.id);
+  const as = (id: string, at: Square[], friends: Square[] = [], change?: (e: EncounterState) => EncounterState) => {
+    const block = blocks.find((m) => m.id === `2024:${id}`)!;
+    const r = table('goblin', at, friends, change);
+    const seen = (on: Roster) => ({ ...viewOf(on, '2024'), monsterById: (which: string) => (which === mage(on).monsterId ? block : fixtureMonster('orc')) });
+    return { r, seen, v: seen(r) };
+  };
+
+  it('counts the turns a failed save is likely to cost them', () => {
+    const hold = { save: 'wis' as const, conditions: ['paralyzed' as const], concentration: false };
+    // A half chance, saved again at the end of each turn: 1/2 + 1/4 + 1/8.
+    expect(turnsHeld({ ...hold, repeat: 'end' }, ['paralyzed'], [], 0.5)).toBeCloseTo(0.875);
+    // No second save, and no further off than three rounds.
+    expect(turnsHeld({ ...hold, rounds: 10 }, ['paralyzed'], [], 0.5)).toBeCloseTo(1.5);
+    expect(turnsHeld({ ...hold, rounds: 1 }, ['paralyzed'], [], 0.5)).toBeCloseTo(0.5);
+    // Hit once and it is over.
+    expect(turnsHeld({ ...hold, onDamage: 'ends' }, ['paralyzed'], [], 0.5)).toBeCloseTo(0.5);
+    // A third of a turn when it only spoils their aim, and nothing twice over.
+    expect(turnsHeld({ ...hold, rounds: 1 }, ['frightened'], [], 0.9)).toBeCloseTo(0.3);
+    expect(turnsHeld({ ...hold, rounds: 1 }, ['frightened'], ['paralyzed'], 0.9)).toBe(0);
+    expect(turnsHeld({ ...hold, rounds: 1 }, ['prone'], [], 0.9)).toBe(0);
+  });
+
+  it('casts Hold Person where it beats a cantrip, and not twice on one of them', () => {
+    const r = table('priest', [{ x: 5, y: 8 }]);
+    const who = [...monsterFixture.values()].find((m) => /hold person/i.test(JSON.stringify([...m.traits, ...m.actions])))!;
+    const seen = (on: Roster) => ({ ...viewOf(on), monsterById: () => who });
+    const only = (on: Roster) => bestCast(seen(on), sight, mage(on), party(on), [{ at: mage(on).at!, cost: 0 }], (_, label) => label === 'Hold Person');
+    const cast = only(r)!;
+    expect(cast).toMatchObject({ spellId: 'hold-person', leaves: ['paralyzed'], kills: 0 });
+    expect(cast.dealt).toBeGreaterThan(0);
+    const held = castPlanned(seen(r), r, mage(r).id, cast, field, () => 0.01)!;
+    expect(mage(held).concentratingOn).toBe('Hold Person');
+    const free = updateEncounter(held, alter({ concentratingOn: undefined })(activeEncounter(held)));
+    expect(only(held)).toBeNull();
+    expect(only(free)).toBeNull();
+  });
+
+  it('breathes a silver dragon\u2019s paralyzing breath when that is worth more', () => {
+    const r = table('adult-silver-dragon', [{ x: 9, y: 8 }, { x: 10, y: 8 }]);
+    const cast = bestCast(viewOf(r), sight, mage(r), party(r), [{ at: mage(r).at!, cost: 0 }], (_, label) => label === 'Paralyzing Breath')!;
+    expect(cast).toMatchObject({ ability: 'Breath Weapons', leaves: ['paralyzed'] });
+    expect(cast.targetIds).toHaveLength(2);
+    expect(Object.values(cast.held!).every((n) => n > 0)).toBe(true);
+  });
+
+  it('gazes with its bonus action and still has its action', () => {
+    const { r, v } = as('medusa', [{ x: 6, y: 8 }]);
+    const gaze = bestBonus(v, sight, mage(r), party(r), { at: mage(r).at!, cost: 0 })!;
+    expect(gaze).toMatchObject({ label: 'Petrifying Gaze', bonus: true, leaves: ['restrained'] });
+    const next = castPlanned(v, r, mage(r).id, gaze, field, () => 0.01)!;
+    expect(mage(next)).toMatchObject({ bonusActionSpent: true });
+    expect(mage(next).actionSpent).toBeFalsy();
+    // A bonus action is never what it does with its action.
+    expect(bestCast(v, sight, mage(r), party(r), [{ at: mage(r).at!, cost: 0 }])?.label).not.toBe('Petrifying Gaze');
+  });
+
+  it('screeches with another demon in it, and not with a goblin', () => {
+    const near: Square[] = [{ x: 5, y: 8 }];
+    const vrock = (friend: string) => {
+      const r = table('vrock', near, [{ x: 3, y: 9 }]);
+      const v = viewOf(r);
+      const pal = activeEncounter(r).combatants[2] as MonsterCombatant;
+      const on = { ...v, monsterById: (id: string) => fixtureMonster(id === pal.monsterId ? friend : 'vrock') };
+      return bestCast(on, sight, mage(r), party(r), [{ at: mage(r).at!, cost: 0 }], (_, label) => label === 'Stunning Screech');
+    };
+    expect(vrock('hezrou')).toMatchObject({ label: 'Stunning Screech', leaves: ['stunned'] });
+    expect(vrock('goblin')).toBeNull();
+  });
+
+  it('heals whoever is worst off at half or below, and nobody above it', () => {
+    const hurt = (hp: number) => {
+      const r = table('priest', [{ x: 25, y: 8 }], [{ x: 4, y: 8 }], (e) => ({
+        ...e, combatants: e.combatants.map((c, i) => (i === 2 && c.kind === 'monster' ? { ...c, hp, maxHp: 40 } : c)),
+      }));
+      const [healer] = [...monsterFixture.values()].filter((m) => /cure wounds/i.test(JSON.stringify([...m.traits, ...m.actions])));
+      const v = { ...viewOf(r), monsterById: () => healer };
+      return { r, v, cast: bestCast(v, sight, mage(r), party(r), [{ at: mage(r).at!, cost: 0 }], (_, label) => label === 'Cure Wounds') };
+    };
+    expect(hurt(30).cast).toBeNull();
+    const { r, v, cast } = hurt(5);
+    const pal = activeEncounter(r).combatants[2];
+    expect(cast).toMatchObject({ spellId: 'cure-wounds', targetIds: [pal.id], kills: 0, expected: {} });
+    const next = castPlanned(v, r, mage(r).id, cast!, field, () => 0.5)!;
+    expect((activeEncounter(next).combatants[2] as MonsterCombatant).hp).toBeGreaterThan(5);
   });
 });

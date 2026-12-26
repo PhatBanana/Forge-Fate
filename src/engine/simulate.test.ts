@@ -99,3 +99,9 @@ describe('the obvious fights', () => {
     expect(simulate({ party: [], monsters: [] })).toBeNull();
   });
 });
+
+it('lands the poison with the bite (§252)', () => {
+  const run = (poison?: Record<string, number>) =>
+    simulate({ party: [{ ...bruiser, hp: 40, dprAt: () => 4 }], monsters: [{ monster: byId('giant-spider'), hp: 26, poison }] }, { trials: 200, rng: makeRng(3) })!.winRate;
+  expect(run({ Bite: 9 })).toBeLessThan(run());
+});

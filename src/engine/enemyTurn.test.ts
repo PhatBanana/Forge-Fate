@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectedDamage, feetBetween, planTurn } from './enemyTurn';
-import type { Actor, TurnInput } from './enemyTurn';
+import type { Actor, CastPlan, Spot, TurnInput } from './enemyTurn';
 import type { Strike } from './strikes';
 
 /**
@@ -520,5 +520,38 @@ describe('a broken monster', () => {
     expect(broke.move).toBeDefined();
     // Running is exactly the case Rule 3 already allows a Dash for.
     expect(broke.move!.cost).toBeGreaterThan(0);
+  });
+});
+
+/** §252 */
+describe('a bonus action to go with it', () => {
+  const me = goblin({ x: 5, y: 5 });
+  const foe = hero('a', 'Thorin', { x: 8, y: 5 });
+  const gaze = (at: { x: number; y: number }): CastPlan => ({
+    ability: 'Gaze', label: 'Gaze', at, cost: 0, targetIds: ['a'], expected: {}, held: { a: 4 }, leaves: ['restrained'], bonus: true, kills: 0, dealt: 4,
+  });
+
+  it('is asked about from where the walk ends, and said', () => {
+    const asked: Spot[] = [];
+    const plan = planTurn({ ...setup(me, [foe], [[scimitar]]), bonusFrom: (spot) => { asked.push(spot); return gaze(spot.at); } });
+    expect(asked).toEqual([{ at: plan.move!.to, cost: 0 }]);
+    expect(plan.strikes).toEqual([scimitar]);
+    expect(plan.extra).toMatchObject({ label: 'Gaze' });
+    expect(plan.reason).toMatch(/ As a bonus action it uses Gaze on Thorin\. A failed save leaves them restrained\.$/);
+  });
+
+  it('is not for one that is running, or has one thing to do and has done it', () => {
+    const bonusFrom = (spot: Spot) => gaze(spot.at);
+    expect(planTurn({ ...setup(me, [foe], [[scimitar]]), bonusFrom, fleeing: true }).extra).toBeUndefined();
+    expect(planTurn({ ...setup(me, [hero('a', 'Thorin', { x: 6, y: 5 })], [[scimitar]]), bonusFrom, oneThing: true }).extra).toBeUndefined();
+  });
+
+  it('weighs what a hold saves against what the swing does', () => {
+    const near = hero('a', 'Thorin', { x: 6, y: 5 });
+    const cast = (dealt: number): CastPlan => ({ ...gaze(me.at!), bonus: undefined, spellId: 'hold-person', label: 'Hold Person', leaves: ['paralyzed'], held: { a: dealt }, dealt });
+    const worth = (dealt: number) => planTurn({ ...setup(me, [near], [[scimitar]]), castFrom: () => cast(dealt) });
+    expect(worth(1).cast).toBeUndefined();
+    expect(worth(9).cast).toMatchObject({ label: 'Hold Person' });
+    expect(worth(9).reason).toBe('Casts Hold Person on Thorin. A failed save leaves them paralyzed.');
   });
 });

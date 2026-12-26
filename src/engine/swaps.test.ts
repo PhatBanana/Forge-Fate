@@ -25,6 +25,12 @@ describe('what a Multiattack lets it use', () => {
   it('on top of them', () => {
     expect(of('behir')).toEqual([{ drop: 0, uses: [{ ability: 'Constrict' }] }]);
     expect(of('kraken')[0]).toMatchObject({ drop: 0 });
+    // §252: said before the attacks.
+    for (const id of ['adult-red-dragon', 'tarrasque']) {
+      expect(swapsOf(fixtureMonster(id)), id).toEqual([{ drop: 0, uses: [{ ability: 'Frightful Presence' }] }]);
+    }
+    expect(swapsOf(fixtureMonster('mummy'))).toEqual([{ drop: 0, uses: [{ ability: 'Dreadful Glare' }] }]);
+    expect(swapsOf(fixtureMonster('nalfeshnee'))[0].uses[0].ability).toMatch(/^Horror Nimbus/);
     expect(of('kraken')[0].uses.map((u) => u.ability)).toEqual(['Fling', 'Lightning Strike', 'Swallow']);
     expect(of('glabrezu')[0].uses).toEqual([{ ability: 'Pummel' }, { ability: 'Spellcasting' }]);
     expect(of('erinyes')[0].uses).toEqual([{ ability: 'Entangling Rope (Requires Magic Rope)' }]);
@@ -33,6 +39,6 @@ describe('what a Multiattack lets it use', () => {
   it('nothing, for one with attacks and no more', () => {
     expect(of('water-elemental')).toEqual([]);
     expect(of('giant-spider')).toEqual([]);
-    expect(swapsOf(fixtureMonster('adult-red-dragon'))).toEqual([]);
+    expect(swapsOf(fixtureMonster('barbed-devil'))).toEqual([]);
   });
 });

@@ -210,7 +210,7 @@ import { rebukes } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
-import { bestAlongside, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, rechargeAtStart, roundsOf } from '../fightMonsterCast';
+import { bestAlongside, bestBonus, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, poisonOf, rechargeAtStart, roundsOf } from '../fightMonsterCast';
 import { castingOf, isFinishing, payForCast, wastedCast } from '../casting';
 import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
@@ -1771,6 +1771,21 @@ export function TableTab({
     .filter((c): c is NonNullable<typeof c> => !!c);
 
   /*
+    §110: what is true of one combatant, from whichever store owns the
+    fact - the twelve questions the fight asks constantly. They live in
+    `fightFacts.ts` now, where they are reachable without mounting a
+    battle screen; what stays here is one view of this render's fight and
+    the names every call site already knew. First step of ROADMAP §9.
+  */
+  const fight: FightView = {
+    encounter,
+    roster,
+    monsterById: (id) => byId.get(id),
+    buildOf: (rosterId) => derived.get(rosterId)?.ctx,
+    ruleset,
+  };
+
+  /*
     What this fight will actually do.
 
     Everything it needs is already computed: each character's damage curve
@@ -1798,15 +1813,25 @@ export function TableTab({
       })
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
+    const targets = encounter.combatants.filter((c) => c.kind === 'character');
+    const known = new Map<Monster, ReturnType<typeof poisonOf>>();
+    // Ten spiders have the one bite between them.
+    const poisoned = (monster: Monster) => {
+      const one = known.get(monster) ?? poisonOf(fight, monster, targets);
+      known.set(monster, one);
+      return one;
+    };
     const inPlay = encounter.combatants
       .filter((c) => c.kind === 'monster')
       .map((c) => {
         const monster = byId.get(c.monsterId);
-        return monster ? { monster, hp: c.hp } : null;
+        return monster ? { ...poisoned(monster), hp: c.hp } : null;
       })
       .filter((m): m is NonNullable<typeof m> => m !== null);
 
     return { party, monsters: inPlay };
+    // `fight` is new on every render, and these are the parts of it that count here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encounter.combatants, derived, roster.entries, byId]);
 
   const outlook = useMemo(() => forecast(sides), [sides]);
@@ -1861,20 +1886,6 @@ export function TableTab({
   const applyHp = (combatant: Combatant, amount: number) =>
     onChange(applyHitPoints(roster, encounter, combatant, amount, maxHpOf));
 
-  /*
-    §110: what is true of one combatant, from whichever store owns the
-    fact - the twelve questions the fight asks constantly. They live in
-    `fightFacts.ts` now, where they are reachable without mounting a
-    battle screen; what stays here is one view of this render's fight and
-    the names every call site already knew. First step of ROADMAP §9.
-  */
-  const fight: FightView = {
-    encounter,
-    roster,
-    monsterById: (id) => byId.get(id),
-    buildOf: (rosterId) => derived.get(rosterId)?.ctx,
-    ruleset,
-  };
   const conditionsOf = (c: Combatant) => factConditionsOf(fight, c);
   const sourcesOf = (c: Combatant) => factSourcesOf(fight, c);
   const grapplerOf = (c: Combatant) => factGrapplerOf(fight, c);
@@ -2295,6 +2306,9 @@ export function TableTab({
   const knownFoes = (actors: Actor[]) => actors.filter((a) => a.side === 'party' && !a.out && a.hp > 0).map((a) => a.id);
   const castFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spots: Spot[]) =>
     bestCast(fight, sightContext, c, knownFoes(actors), spots);
+  /** §252: and with its bonus action, from where it ends up. */
+  const bonusFrom = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spot: Spot) =>
+    bestBonus(fight, sightContext, c, knownFoes(actors), spot);
   /** §246: with an attack given up for it, and what a hit's poison adds. */
   const alongside = (c: Extract<Combatant, { kind: 'monster' }>, actors: Actor[], spot: Spot) =>
     bestAlongside(fight, sightContext, c, knownFoes(actors), spot);
@@ -2360,6 +2374,7 @@ export function TableTab({
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
+      ...(active.bonusActionSpent ? {} : { bonusFrom: (spot: Spot) => bonusFrom(active, actors, spot) }),
       // §240: slowed, it has the one attack and nothing to swap.
       ...(oneAttackOn(fight, active.id) ? {} : { alongside: (spot: Spot) => alongside(active, actors, spot) }),
       bites: bites(),
@@ -2462,6 +2477,7 @@ export function TableTab({
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
+          bonusFrom: (spot) => bonusFrom(c, actors, spot),
           ...(oneAttackOn(fight, c.id) ? {} : { alongside: (spot: Spot) => alongside(c, actors, spot) }),
           bites: bites(),
           webFrom: (spots) => webFrom(c, actors, spots),
@@ -2470,8 +2486,9 @@ export function TableTab({
 
         const standAt = plan.move?.to ?? c.at;
         if (plan.move) segments.push({ from: c.at, to: plan.move.to, walk: true });
-        if (plan.cast) {
-          const { placed, targetIds, expected } = plan.cast;
+        for (const cast of [plan.extra, plan.cast]) {
+          if (!cast) continue;
+          const { placed, targetIds, expected } = cast;
           const ends = placed && keyOf(placed.at) !== keyOf(standAt)
             ? [placed.at]
             : targetIds.flatMap((id) => encounter.combatants.find((t) => t.id === id)?.at ?? []);
@@ -2713,8 +2730,7 @@ export function TableTab({
     };
 
     // §206: the same, and it says and spends what the menu's own casting would.
-    const castIt = () => {
-      const { cast } = enemyPlan;
+    const castIt = (cast = enemyPlan.cast) => {
       if (!cast) return;
       const first = activeEncounter(updated).combatants.find((c) => c.id === cast.targetIds[0]);
       const done = castPlanned(fight, updated, active.id, cast, strikeContext, defaultRng);
@@ -2724,17 +2740,26 @@ export function TableTab({
       }
     };
 
+    const able = () => {
+      const still = activeEncounter(updated).combatants.find((c) => c.id === active.id);
+      return !!still && (hitPointsOf(still, updated, maxHpOf)?.now ?? 0) > 0 && !cannotAct(factConditionsOf(now(fight, updated), still));
+    };
+    // §252: a gaze comes first, and what it leaves on them helps the swings.
+    if (there && enemyPlan.extra) castIt(enemyPlan.extra);
+    if (there && enemyPlan.extra && !able()) {
+      setMoveArmed(false);
+      onChange(updated);
+      return;
+    }
+
     // §246: squeezed first and stabbed after, when it does both. Otherwise the
     // swings come first, and a slot is kept if they were enough.
     if (there && !enemyPlan.cast?.holds) swing();
     if (there) castIt();
-    if (there && enemyPlan.cast?.holds) {
-      const still = activeEncounter(updated).combatants.find((c) => c.id === active.id);
-      if (still && (hitPointsOf(still, updated, maxHpOf)?.now ?? 0) > 0 && !cannotAct(factConditionsOf(now(fight, updated), still))) swing();
-    }
+    if (there && enemyPlan.cast?.holds && able()) swing();
 
     if (enemyPlan.tear) updated = tearFree(fight, updated, active);
-    else if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast) {
+    else if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast && !enemyPlan.extra) {
       updated = updateEncounter(
         updated,
         appendLog(activeEncounter(updated), `${nameOf(active)} holds.`),

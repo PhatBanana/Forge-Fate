@@ -42,6 +42,10 @@ export function swapsOf(monster: Pick<Monster, 'actions'>): Swap[] {
   const found: Swap[] = [];
   const also = /\b(?:and|it) (?:can )?uses? ([^.]+)\./i.exec(desc)?.[1];
   if (also && !/\b(?:in place|instead) of\b/.test(also)) found.push({ drop: 0, uses: usesIn(also) });
+  // §252: the 2014 dragons and mummies say it first. "It can use its Frightful
+  // Presence. It then makes three attacks."
+  const first = /^The [\w -]+? (?:can use|uses) (?:its )?([\w -]+?)(?: if it can)?(?:\. It then makes| and makes)/.exec(desc)?.[1];
+  if (first) found.push({ drop: 0, uses: usesIn(first) });
   const any = /can replace (one|two|any) attacks? with a use of ([^.]+)\./.exec(desc);
   if (any) found.push({ drop: COUNT[any[1]], uses: usesIn(any[2]) });
   const that = /can replace the ([\w ]+?) attack with a use of ([^.]+)\./.exec(desc) ?? null;

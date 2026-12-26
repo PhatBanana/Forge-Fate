@@ -12990,3 +12990,40 @@ and "Run it" never casts Haste. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,607 tests, build inside its limits with 8.8 kB of first
 paint to spare, and `scratchpad/run251.mjs` on a phone and a desktop with no console errors.
+
+## 252. "Run it" holds, heals and gazes
+
+"Run it" used to weigh damage and nothing else, so a priest never cast Hold Person and a dragon never
+frightened anybody. Now it counts two more things in the same points.
+
+**A hold is worth the damage it stops.** That is what the target does in a round against this
+monster's Armor Class, times the turns a failed save is likely to cost them. Paralyzed, stunned or
+asleep costs a whole turn. Restrained, blinded, frightened or poisoned costs a third of one. A second
+save each turn is counted, and nothing is counted past three rounds or past the first hit if that
+wakes them. Somebody already held, immune, or over it already is worth nothing.
+
+**Healing is worth the hit points it gives back**, and goes to whoever on the monster's side is at
+half or below, the caster included.
+
+**Bonus actions.** A medusa gazes with its bonus action from where it ends up and then attacks, so
+the swings have the advantage. "Run it" says so before you press it, and one undo takes it all back.
+
+**Frightful Presence.** The 2014 dragons, mummies, nalfeshnee and tarrasque use theirs before their
+attacks. §246 missed that wording, and the probe caught it. 24 stat blocks use it now.
+
+**Poison in the forecast.** A spider's bite is now counted with its poison, by the chance of the hit
+and the party's own saves. The simulator adds the average on each hit. A few blocks list that poison
+among the blow's dice, and it is not counted twice there.
+
+The danger wash still shows only where a monster can do damage.
+
+Not done. The third of a turn and the three rounds are my own estimates, not rules. Being prone,
+grappled, charmed, deafened, slowed or pushed counts for nothing, so Slowing Breath, Repulsion Breath
+and Dominate Person are never picked. Neither are spells that stay on the ground, the ones that go by
+hit points such as the 2014 Sleep, a sphinx's roars, or a roper's tendrils. The help a hold gives the
+other monsters is not counted. Nobody above half their hit points is healed. The forecast works its
+poison out again when somebody's hit points or place in the fight change, but not when only a
+condition does. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,618 tests, build inside its limits with 8.8 kB of first
+paint to spare, and `scratchpad/run252.mjs` on a phone and a desktop with no console errors.

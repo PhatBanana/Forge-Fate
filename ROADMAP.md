@@ -38,9 +38,8 @@ Also absent, and not planned until somebody asks: hex maps, a turn timer, and vo
 The fight runs the core rules. These are the ones it still leaves to the people
 playing. The section named in each says why it was left.
 
-- `[ ]` **What "Run it" leaves alone**: breaths and spells that hold, heal or stay on the
-  ground without doing damage, a burst for a bonus action, and a roper's tendrils. The
-  encounter forecast still counts a bite without its poison. **M**. §206, §207, §246.
+- `[ ]` **What "Run it" leaves alone**: spells that stay on the ground, whatever only
+  charms, slows or pushes, and a roper's tendrils. **M**. §206, §207, §246, §252.
 - `[ ]` **The last of the reactions**: asking between the blows of a volley instead of
   after it, Hellish Rebuke against an aura or a burn as a turn starts or ends, and the 2024
   stat block reactions §247 lists. **M**. §247.

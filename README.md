@@ -207,8 +207,10 @@ stat block lists, out of its own slots. A warlock who is hurt is asked whether t
 answer with Hellish Rebuke. A Battle Master who is missed is asked whether to riposte,
 a Hunter with Giant Killer may swing at whatever big thing just swung at them, and a
 monk who stops a blow dead may send it back. **Run it**, which plays a monster's turn
-in one press, picks a damaging spell or a breath weapon when that does more than its
-weapons, and says which and on whom before you press it. Where the stat block lets
+in one press, picks a spell or a breath weapon when that is worth more than its
+weapons, and says which and on whom before you press it. Holding somebody counts for
+the damage they would have done, and healing for the hit points it gives back. A gaze or
+a burst for a bonus action goes with the rest. Where the stat block lets
 it do one in place of an attack, or as well as its attacks, it does both. A breath
 that has been used is rolled for as its owner's turn starts.
 

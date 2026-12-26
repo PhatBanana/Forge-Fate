@@ -205,3 +205,16 @@ describe('the one-line read', () => {
     expect(verdictFor(1, 20)).toContain('1 round,');
   });
 });
+
+/** §252 */
+describe('the poison of a bite', () => {
+  it('is added by the chance of the hit, for the attack that has it', () => {
+    const spider = find('giant-spider');
+    const plain = monsterDamagePerRound(spider, 15);
+    const { toHit } = spider.actions.find((a) => a.name === 'Bite')!;
+    expect(monsterDamagePerRound(spider, 15, { Bite: 6 })).toBeCloseTo(plain + 6 * hitChance(toHit!, 15));
+    expect(monsterDamagePerRound(spider, 15, { Claw: 6 })).toBe(plain);
+    const at = (poison?: Record<string, number>) => forecast({ party: [pc('Ann', 10, 15, 30)], monsters: [{ monster: spider, hp: 26, poison }] })!.monsterDpr;
+    expect(at({ Bite: 6 })).toBeGreaterThan(at());
+  });
+});

@@ -82,14 +82,15 @@ function routineOf(monster: Monster): MonsterAbility[] {
 }
 
 /** One attack, rolled for real. A natural 20 doubles the dice, as the rules say. */
-function rollAttack(attack: MonsterAbility, targetAc: number, rng: Rng): number {
+function rollAttack(attack: MonsterAbility, targetAc: number, rng: Rng, poison = 0): number {
   const d20 = rollD20(attack.toHit ?? 0, 'normal', rng);
   const natural = d20.rolls[0];
   if (natural === 1) return 0;
   const crit = natural === 20;
   if (!crit && d20.total < targetAc) return 0;
 
-  let total = 0;
+  // §252: the average of it, saves and all, and not rolled.
+  let total = Math.round(poison);
   for (const part of attack.damage ?? []) {
     const parsed = parseNotation(part.dice);
     if (!parsed) continue;
@@ -134,6 +135,7 @@ export function simulate(
         hp: m.hp,
         ac: m.monster.ac,
         routine: routineOf(m.monster),
+        poison: m.poison ?? {},
         initiative: rollD20(initiativeMod(m.monster), 'normal', rng).total,
       })),
     ].sort((a, b) => b.initiative - a.initiative);
@@ -158,7 +160,7 @@ export function simulate(
             const living = side.filter((c) => c.kind === 'pc' && c.hp > 0);
             if (!living.length) break;
             const target = living[Math.floor(rng() * living.length)];
-            target.hp -= rollAttack(attack, target.ac, rng);
+            target.hp -= rollAttack(attack, target.ac, rng, actor.poison[attack.name]);
             if (target.hp <= 0) wentDown.add(target.name);
           }
         }
