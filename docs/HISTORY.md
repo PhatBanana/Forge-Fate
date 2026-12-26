@@ -13283,3 +13283,21 @@ the author has read the fixes to Astra's 14 findings.
 Gates: `tsc -b` and `oxlint` clean, 4,733 tests, build inside its limits with 5.5 kB of first
 paint and 3.9 kB of the battle screen to spare, and `scratchpad/run258.mjs` on a phone, a desktop
 and the DM's screen with no console errors.
+
+## 259. A harpy that thought for too long
+
+§258 passed here and failed on GitHub, so the site was not updated. A test gives every caster in the
+book 400 ms to plan a turn, and on GitHub's slower machine the harpy took 685. It took 187 on the PC
+this was written on, which is why nobody saw it. No other monster took more than 60.
+
+Its song reaches 300 feet. To find who could hear it, the planner wrote down all 14,641 squares in
+that circle, once or twice for each square the harpy might stand on, and then looked for three
+people in the list. It now asks each person's square whether it is inside. The harpy takes under 25 ms.
+`zoneSquares`, which draws the ground on the map, asks the same question of each square, so the two
+cannot disagree. Old and new gave the same squares for 2,048 mixes of shape, size and direction.
+
+Not done. The limit in the test is still 400 ms on every machine, so a plan that is slow only on a
+phone would pass. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,733 tests, and the build inside its limits. No browser run, as
+nothing on screen changed.

@@ -4,7 +4,7 @@ import { distanceBetween } from './encounter';
 import { clearLine, walkable } from './engine/sight';
 import type { SightContext } from './engine/sight';
 import { keyOf } from './terrain';
-import { ZONE_SHAPES, zoneSquares } from './zones';
+import { ZONE_SHAPES, inZone, zoneSquares } from './zones';
 
 /**
  * §176: the ground a casting covers, for the DM's screen and a player's.
@@ -44,8 +44,9 @@ export function placeOf(area: CastArea, me: Square | undefined, at?: Square, tow
   return { at: from, angle: Math.atan2(toward.y - from.y, toward.x - from.x) };
 }
 
-export const groundOf = ({ shape, feet }: CastArea, placed: Placed): Square[] =>
-  zoneSquares({ id: 'cast', label: '', tint: 0, shape, feet, ...placed });
+const zoneOf = ({ shape, feet }: CastArea, placed: Placed) => ({ id: 'cast', label: '', tint: 0, shape, feet, ...placed });
+
+export const groundOf = (area: CastArea, placed: Placed): Square[] => zoneSquares(zoneOf(area, placed));
 
 /** In range, with a clear path to it. A cube out of the caster's own hands has
     to touch them instead. */
@@ -68,11 +69,11 @@ export function caughtIn<T extends { id: string; at?: Square }>(
   casterId: string,
   all: readonly T[],
 ): T[] {
-  const inside = new Set(groundOf(area, placed).map(keyOf));
+  const zone = zoneOf(area, placed);
   return all.filter(
     (c) =>
       c.at &&
-      inside.has(keyOf(c.at)) &&
+      inZone(zone, c.at) &&
       !((area.self || area.notYou) && c.id === casterId) &&
       clearLine(sight, placed.at, c.at),
   );

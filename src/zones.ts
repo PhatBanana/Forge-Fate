@@ -396,55 +396,42 @@ export const ZONE_SHAPES: { shape: ZoneShape; label: string; sizes: number[]; ai
   { shape: 'line', label: 'Line', sizes: [30, 60, 100], aimed: true },
 ];
 
+/**
+ * Whether a square is in it. §259: asked of the square, because a harpy's song
+ * covers 14,641 of them and only three had anybody standing there.
+ */
+export function inZone(zone: Zone, at: Square): boolean {
+  const radius = Math.floor(zone.feet / 5);
+  const dx = at.x - zone.at.x;
+  const dy = at.y - zone.at.y;
+  if (zone.shape === 'cube') {
+    const edge = Math.max(1, radius);
+    return dx >= 0 && dx < edge && dy >= 0 && dy < edge;
+  }
+  // Chebyshev, the app's one distance rule: a diagonal is five feet.
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) return false;
+  if (zone.shape === 'sphere') return true;
+  // The aimed shapes: test the square's centre against the ray.
+  const dir = { x: Math.cos(zone.angle), y: Math.sin(zone.angle) };
+  const along = dx * dir.x + dy * dir.y;
+  if (along < 0 || along > radius) return false;
+  const across = Math.abs(dx * -dir.y + dy * dir.x);
+  // A cone is as wide as it is long: half a square of spread per square out,
+  // plus enough slack that the origin square itself is in. A line is one wide.
+  return across <= (zone.shape === 'cone' ? along * 0.5 + 0.01 : 0.5);
+}
+
 /** The squares a zone covers. Pure, so the map and "who is inside" agree. */
 export function zoneSquares(zone: Zone): Square[] {
   const squares: Square[] = [];
   const radius = Math.floor(zone.feet / 5);
-
-  if (zone.shape === 'sphere') {
-    for (let x = zone.at.x - radius; x <= zone.at.x + radius; x++) {
-      for (let y = zone.at.y - radius; y <= zone.at.y + radius; y++) {
-        // Chebyshev, the app's one distance rule: a diagonal is five feet.
-        if (Math.max(Math.abs(x - zone.at.x), Math.abs(y - zone.at.y)) <= radius) {
-          squares.push({ x, y });
-        }
-      }
-    }
-    return squares;
-  }
-
-  if (zone.shape === 'cube') {
-    const edge = Math.max(1, radius);
-    for (let x = zone.at.x; x < zone.at.x + edge; x++) {
-      for (let y = zone.at.y; y < zone.at.y + edge; y++) squares.push({ x, y });
-    }
-    return squares;
-  }
-
-  // The aimed shapes: walk a bounding box and test each centre against the ray.
-  const dir = { x: Math.cos(zone.angle), y: Math.sin(zone.angle) };
   for (let x = zone.at.x - radius; x <= zone.at.x + radius; x++) {
     for (let y = zone.at.y - radius; y <= zone.at.y + radius; y++) {
-      const dx = x - zone.at.x;
-      const dy = y - zone.at.y;
-      const along = dx * dir.x + dy * dir.y;
-      if (along < 0 || along > radius) continue;
-      const across = Math.abs(dx * -dir.y + dy * dir.x);
-      if (zone.shape === 'cone') {
-        // As wide as it is long: half a square of spread per square out, plus
-        // enough slack that the origin square itself is in.
-        if (across <= along * 0.5 + 0.01) squares.push({ x, y });
-      } else {
-        // A line is one square wide.
-        if (across <= 0.5) squares.push({ x, y });
-      }
+      if (inZone(zone, { x, y })) squares.push({ x, y });
     }
   }
   return squares;
 }
-
-export const inZone = (zone: Zone, at: Square): boolean =>
-  zoneSquares(zone).some((s) => s.x === at.x && s.y === at.y);
 
 /** Every square key of every zone a predicate picks - the map's overlays. */
 export function zoneSquareKeys(

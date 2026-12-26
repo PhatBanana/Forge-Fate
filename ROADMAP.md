@@ -58,9 +58,12 @@ playing. The section named in each says why it was left.
   the code. §210, §254, §257.
 - `[ ]` **Nature's Sanctuary**, for the Land druid. **M**. §199, §212.
 - `[!]` **Lair actions.** No licensed source carries them, so building them would mean
-  making the content up. §42.
+  making the content up, and Sean decided on 2026-12-26 not to: people want the book's own,
+  not an imitation. §42.
 - `[!]` **Non-SRD subclasses** (about 108). No licensed source. The app's own
-  subclasses fill the count and are never offered as the missing ones. §56.
+  subclasses fill the count and are never offered as the missing ones. The same decision
+  holds here. What could be built is a way for a group to type in or load
+  what is in the books they own, kept on their own devices and never in this repository. **L**
 
 ---
 
