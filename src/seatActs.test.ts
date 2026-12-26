@@ -369,6 +369,24 @@ describe('laying ground', () => {
     expect(hurt(out.roster, 'Goblin')).toBeGreaterThan(0);
     expect(out.roster.entries[1].play.currentHp).toBeNull();
   });
+
+  it('§264: a Thunderwave throws back whoever fails, and only them', () => {
+    const roster = fight('c1');
+    const build = { ...mage(), spellIds: ['thunderwave'], preparedIds: ['thunderwave'] };
+    const big = { ...roster, entries: [roster.entries[0], { ...roster.entries[1], build }] };
+    const from = activeEncounter(big).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.at!;
+    const start = { x: from.x + 1, y: from.y };
+    const enc = activeEncounter(big);
+    const there = enc.combatants.find((c) => c.at && c.at.x === start.x && c.at.y === start.y);
+    const stood = updateEncounter(big, placeCombatant(
+      placeCombatant(there ? placeCombatant(enc, there.id, { x: 30, y: 20 }) : enc, named(enc, 'Ogre').id, start), named(enc, 'Goblin').id, { x: 30, y: 21 }));
+    // A cube in front of them, touching them.
+    const cast = (rng: () => number) => done(table(stood).act('c1', { type: 'place', spellId: 'thunderwave', slot: 1, at: { x: from.x + 1, y: from.y - 1 } }, rng));
+    const thrown = cast(() => 0);
+    expect(named(activeEncounter(thrown.roster), 'Ogre').at).toEqual({ x: start.x + 2, y: start.y });
+    expect(thrown.lines.join(' ')).toMatch(/is pushed back 10 feet/);
+    expect(named(activeEncounter(cast(() => 0.999).roster), 'Ogre').at).toEqual(start);
+  });
 });
 
 /** §176: the swings an Attack action has in it. */

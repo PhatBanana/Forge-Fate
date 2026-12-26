@@ -437,6 +437,11 @@ describe('holding and healing', () => {
     expect(turnsHeld({ ...hold, rounds: 1 }, ['frightened'], [], 0.9)).toBeCloseTo(0.3);
     expect(turnsHeld({ ...hold, rounds: 1 }, ['frightened'], ['paralyzed'], 0.9)).toBe(0);
     expect(turnsHeld({ ...hold, rounds: 1 }, ['prone'], [], 0.9)).toBe(0);
+    // §264: slowed is a third too, and nothing more to somebody already slowed.
+    const slow = { ...hold, conditions: [], rounds: 1, oneAttack: true as const };
+    expect(turnsHeld(slow, [], [], 0.9)).toBeCloseTo(0.3);
+    expect(turnsHeld(slow, [], [], 0.9, 1 / 3)).toBe(0);
+    expect(turnsHeld({ ...slow, oneAttack: undefined }, [], [], 0.9)).toBe(0);
   });
 
   it('casts Hold Person where it beats a cantrip, and not twice on one of them', () => {

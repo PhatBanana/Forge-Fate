@@ -1,6 +1,6 @@
 import { arrearsOn } from './fightCalls';
 import { noteDice } from './fightDice';
-import { appendLog } from './encounter';
+import { appendLog, distanceBetween } from './encounter';
 import { damageMonster } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -259,8 +259,12 @@ export function arrive(
   out = say(out, opening);
   const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
   let caught = false;
+  // §264: a wave clears the back row first, or the front would have nowhere to go.
+  const source = standing(roster, by.id)?.at;
+  const inTurn = effect.kind === 'save' && effect.push && source
+    ? [...targets].sort((a, b) => (b.at ? distanceBetween(source, b.at) : 0) - (a.at ? distanceBetween(source, a.at) : 0)) : targets;
 
-  for (const { id } of targets) {
+  for (const { id } of inTurn) {
     // §258: before anything that would pass over somebody too big to fall.
     if (hold?.jolts === 'always') out = dropConcentration(out, standing(out, id)!);
     // Read again each time: letting go of the last casting has already changed
@@ -354,10 +358,14 @@ export function arrive(
     const reeled = effect.kind === 'save' && effect.pull && by.id && asks?.sight && standing(out, by.id)?.at
       ? pushAway(seen, out, standing(out, by.id)!.at!, target, effect.pull / 5, asks.sight, rng, true) : null;
 
+    const falls = target.kind === 'monster' && (downed || now0 <= dealt);
+    // §264: a corpse lies where it dropped.
+    const away = effect.kind === 'save' && failed && !falls && effect.push && by.id && asks?.sight && standing(out, by.id)?.at
+      ? pushAway(seen, out, standing(out, by.id)!.at!, target, effect.push / 5, asks.sight, rng) : null;
+
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
     // Everything on one line, so the condition is decided before it is said and
     // put on after the damage: a corpse is not blinded.
-    const falls = target.kind === 'monster' && (downed || now0 <= dealt);
     const held =
       failed && hold && effect.kind === 'save' && !falls && !back && !sparedBy(seen, target, hold) &&
         (hold.frail === undefined || spent)
@@ -367,15 +375,17 @@ export function arrive(
       ...(downed ? [now0 > 0 ? 'drops to 0 hit points' : 'is already at 0 hit points'] : []),
       ...(effect.kind === 'save' && effect.pull ? [reeled ? `is hauled ${reeled.feet} feet closer` : 'cannot be hauled any closer'] : []),
       ...(!downed && rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
+      ...(away ? [`is pushed back ${away.feet} feet${away.drop > 0 ? `, off a ${away.drop} ft drop` : ''}`] : []),
       // §213: a slowing has landed without any condition to show for it.
       ...(held && (held.landed.length || held.roster !== out) ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
-        ? [failed ? 'fails the save' : 'passes the save'] : rolled.length || downed || (effect.kind === 'save' && effect.pull) ? [] : ['unaffected']),
+        ? [failed ? 'fails the save' : 'passes the save'] : rolled.length || downed || away || (effect.kind === 'save' && effect.pull) ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
     out = downed ? dropToZero(view, out, target, by.id, rng) : landDamage(view, out, target, dealt, by.id, rng);
     out = sayIfSplit(view, out, id, Object.keys(took), now0);
     if (reeled) out = reeled.then(out);
+    if (away) out = away.then(out);
     if (effect.kind === 'save' && effect.feeds === true && dealt > 0) out = feedOn(out, by.id, dealt, tell);
     const drains = effect.kind === 'save' ? effect.drains : undefined;
     if (drains && (failed || drains.always)) {

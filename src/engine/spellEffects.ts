@@ -221,6 +221,8 @@ export type SpellEffect =
       feeds?: true | string;
       /** §258: feet it hauls them in. */
       pull?: number;
+      /** §264: feet it knocks back whoever fails. */
+      push?: number;
       /** §258: another save they may roll in its place. */
       or?: Ability;
       /** §258: only on those who can hear it. */
@@ -242,6 +244,9 @@ export function reachOf(range: string): StrikeRange | undefined {
 /** §241: Eyebite's range is "Self", for the eyes, and its text says how far they see. */
 const SAID_IN_TEXT: Record<string, string> = { eyebite: '60 feet' };
 export const spellReach = ({ id, range }: Pick<Spell, 'id' | 'range'>) => reachOf(SAID_IN_TEXT[id] ?? range);
+
+/** §264: "is pushed 10 feet away from you", which is no condition. */
+const PUSHES: Record<string, number> = { thunderwave: 10 };
 
 const LASTS = { '1 minute': 10, '5 minutes': 50 } as const;
 
@@ -303,6 +308,7 @@ export function effectOf(spell: Spell, cast: Cast): Exclude<SpellEffect, { kind:
       half: damage.halfOnSave ?? false,
       rolls,
       many: (damage.targets ?? 1) > 1,
+      ...(PUSHES[spell.id] ? { push: PUSHES[spell.id] } : {}),
       ...(damage.ignoresCover ? { ignoresCover: true } : {}),
       ...(cast.inflicts ? { inflicts: holdOf(spell, cast, cast.inflicts) } : {}),
     };

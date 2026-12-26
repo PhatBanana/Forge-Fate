@@ -13412,3 +13412,32 @@ reactions §247 lists stay with the DM. No second reviewer has looked at this se
 
 Gates: `tsc -b` and `oxlint` clean, 4,789 tests, and the build inside its limits. In a real browser a
 greatsword did a pudding no harm, the log said it could split, and the menu split it.
+
+## 264. "Run it" slows people, and a push moves them
+
+**Slowing.** "Run it" passed over anything that only slows, because nothing said what being slowed
+costs. It now counts as a third of a turn, the same as being poisoned or frightened. That number is a
+guess: one attack in place of two is half of a fighter's damage and none of a wizard's. With it, "Run
+it" will use the Slow spell, a copper dragon's Slowing Breath and a stone golem's Slow. It never
+counts the third twice, so somebody already slowed is not worth slowing again.
+
+**The two stone golems.** The 2014 golem slows everybody it likes within 10 feet for its action. The
+2024 one casts the spell as a bonus action, and "Run it" had never looked at spells cast that way. It
+does now, for this one. Slow reaches six creatures in a 40-foot cube, so nobody it picks is more
+than 35 feet from another.
+
+**Pushes.** A failed save that pushes somebody now moves them, as far as there is room, and they fall
+if there is a drop. That covers Thunderwave in both editions and Repulsion Breath from every bronze
+dragon. The 2014 Repulsion Breath does nothing but push, so until now the app could not use it at
+all. The furthest creature moves first, or it would block whoever stood in front of it. The banner
+says how far the push is before anybody rolls.
+
+Not done. A push is worth nothing to "Run it", so the DM picks Repulsion Breath. The 2024 air
+elemental's Whirlwind is read, but its target is in the same square, which gives no direction, so the
+DM moves them. "Up to" is always the whole distance. Thunderwave does not move loose objects. Spells
+that stay on the ground, charms, walls, the other spells cast as a bonus action and the roper stay
+with the DM. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,799 tests, and the build inside its limits. In a real browser a
+bronze wyrmling's breath threw somebody back 30 feet, and "Run it" had a 2024 golem cast Slow and then
+swing twice.

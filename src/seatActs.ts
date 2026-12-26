@@ -565,6 +565,7 @@ function layGround(
       effect,
       spared,
       spell: true,
+      asks: field,
       coverAt: (at) => lineOfSight(field.sight, placed.at, at).cover,
       // Said the same whether it caught nobody or somebody they cannot see.
       tell: (line, about) => void (about && seen.has(about) && lines.push(line)),

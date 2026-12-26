@@ -3514,6 +3514,7 @@ export function TableTab({
     // §213: some of them put on no condition, only what they take away.
     if (effect.inflicts?.conditions.length) does.push(listed(effect.inflicts.conditions));
     if (effect.inflicts) does.push(...hampersOf(effect.inflicts));
+    if (effect.push) does.push(`pushed ${effect.push} ft`);
     if (effect.inflicts?.boon) return does.join(' + ');
     if (effect.noSave) return `no save · ${does.join(' + ')}`;
     return `${effect.ability.toUpperCase()} save DC ${effect.dc} · ${does.join(' + ')}`;

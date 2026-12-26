@@ -1,3 +1,4 @@
+import type { Hampers } from './data/spellConditions';
 import { appendLog, distanceBetween } from './encounter';
 import type { Combatant, MonsterCombatant, Square } from './encounter';
 import { rechargeReady, setMonsterRecharge, setMonsterTurnSlot, spendMonsterAbilityUse, spendMonsterUse, usesLeft } from './monsterInstance';
@@ -118,6 +119,10 @@ interface Option {
   upTo?: string;
   /** §252: done with its bonus action. */
   bonus?: true;
+  /** §264: everybody it likes within its range, with no area to draw. */
+  all?: true;
+  /** §264: feet between any two of them, where a cube has to hold them all. */
+  spread?: number;
 }
 
 /** §252: concentration spells over an area that do their work as they are cast.
@@ -126,7 +131,8 @@ const AT_ONCE = new Set(['fear', 'hypnotic-pattern', 'sleep']);
 
 /** §252: what a failed save leaves on them that costs them part of a turn. */
 const holding = (hold: SpellHold | undefined): boolean =>
-  !!hold && !hold.boon && !hold.web && !hold.gripped && [...hold.conditions, ...(hold.worsens ?? [])].some((id) => turnLost([id]) > 0);
+  !!hold && !hold.boon && !hold.web && !hold.gripped &&
+  (slowing(hold) > 0 || [...hold.conditions, ...(hold.worsens ?? [])].some((id) => turnLost([id]) > 0));
 
 const rangeOf = (spell: Spell): number => {
   const reach = spellReach(spell);
@@ -134,16 +140,20 @@ const rangeOf = (spell: Spell): number => {
   return reach ? reach.ranged?.normal ?? reach.reach ?? 5 : Infinity;
 };
 
-/** The spells it could cast with its action now, that hurt, hold or heal at once. */
-function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
+/** The spells it could cast with its action now, that hurt, hold or heal at once.
+    §264: or, with `bonus`, the one a stone golem's bonus action has in it. */
+function spellOptions(view: FightView, caster: MonsterCombatant, bonus = false): Option[] {
   const block = view.monsterById(caster.monsterId);
   if (!block) return [];
   // §245: one put off is finished before another is begun, which could be put off too.
   const { held } = caster;
-  const paidByAction = new Set([...block.traits, ...block.actions]);
+  const paidFor = new Set(bonus ? block.bonusActions : [...block.traits, ...block.actions]);
   return castersOf(block, view.ruleset).flatMap((list) => {
-    // One that recharges stays the DM's.
-    if (!paidByAction.has(list.ability) || parseUsage(list.ability.usage)?.kind === 'recharge') return [];
+    // An action that recharges stays the DM's: an ice devil's wall, or a pit
+    // fiend's two spells at once. So does a bonus action that does not: they
+    // are blessings, and steps through the mist.
+    const recharges = parseUsage(list.ability.usage)?.kind === 'recharge';
+    if (!paidFor.has(list.ability) || recharges !== bonus || (recharges && !rechargeReady(caster, list.ability.name))) return [];
     return list.spells.flatMap((one): Option[] => {
       const { spell, uses } = one;
       if (spell.castingTime !== 'action' || (spell.concentration && caster.concentratingOn)) return [];
@@ -156,6 +166,7 @@ function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
       if (!casting || casting.guardians || spell.id === 'heat-metal') return [];
       if (effect?.kind !== 'strikes' && effect?.kind !== 'sure' && effect?.kind !== 'heal'
         && !(effect?.kind === 'save' && !effect.rollOnly && (effect.rolls.length || holding(effect.inflicts)))) return [];
+      if (bonus && effect.kind !== 'save') return [];
       // A wall wants two clicks and a reason.
       if (casting.area && isAimed(casting.area) && !casting.area.self) return [];
       // One that stays burns whoever is in it later on, and where is the DM's to say.
@@ -163,6 +174,9 @@ function spellOptions(view: FightView, caster: MonsterCombatant): Option[] {
       return [{
         ability: list.ability.name, spellId: spell.id, level: one.level, spoken: spell.components?.v !== false,
         casting, range: rangeOf(spell), ...(left === undefined ? {} : { left }),
+        ...(recharges ? { recharge: list.ability.usage } : {}), ...(bonus ? { bonus: true as const } : {}),
+        // "up to six creatures of your choice in a 40-foot Cube": eight squares.
+        ...(spell.id === 'slow' ? { spread: 35 } : {}),
       }];
     });
   });
@@ -177,6 +191,9 @@ const IN_ORDER = /^(?:First|Second|Third) /;
 /** §246: a save against one creature it can point at. Not one it has to be
     holding already, and not one it has to be standing on. */
 const ONE = /Saving Throw: DC \d+, one (?:(\w+) or smaller )?creature (?:the [\w -]+? can see )?within (\d+) feet(?: that the [\w -]+? can see)?\./;
+
+/** §264: 5.1's stone golem, which picks as many as it likes. */
+const SOME = /targets one or more creatures it can see within (\d+) (?:ft|feet)\b/;
 
 /**
  * §207: a breath, or a burst of its own, for its action. `spent` counts those
@@ -194,7 +211,9 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean,
     return breathsOf(ability).flatMap((one): Option[] => {
       const read = saveAttackOf(one);
       const { desc } = one;
-      const [, upTo, feet] = (!read?.area && ONE.exec(desc)) || [];
+      const [, upTo, single] = (!read?.area && ONE.exec(desc)) || [];
+      const some = read?.area ? undefined : SOME.exec(desc)?.[1];
+      const feet = single ?? some;
       const wants = read?.effect.wants;
       // §258: "one creature grappled by it" has no distance, being in its arms.
       const reach = feet ?? (wants && !read.area ? /within (\d+) (?:feet|ft)/i.exec(desc.split(/Failure:/)[0])?.[1] ?? longestReach(block!) : undefined);
@@ -211,6 +230,7 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean,
         casting: { label: one.name, spell: false, ...read },
         range: Number(reach ?? /\bpoint\b[^.]*?within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1] ?? 0),
         ...(upTo ? { upTo } : {}),
+        ...(some ? { all: true as const } : {}),
         ...(left === undefined ? {} : { left }),
         ...(usage?.kind === 'recharge' ? { recharge: ability.usage } : {}),
         ...(/\beach enemy\b|\beach creature of the [\w -]+?'s choice\b/i.test(desc) ? { spares: true } : {}),
@@ -304,19 +324,24 @@ const average = (rolls: SpellRoll[]): number =>
   }, 0);
 
 /** §252: how much of a turn one of these costs whoever has it. Disadvantage on
-    every attack is about a third of the damage. Being prone, grappled, charmed
-    or slowed is worth something too, and nobody here can say how much. */
+    every attack is about a third of the damage. Being prone, grappled or charmed
+    is worth something too, and nobody here can say how much. */
 const HAMPERED = ['restrained', 'blinded', 'frightened', 'poisoned'];
 const turnLost = (conditions: readonly string[]): number =>
   cannotAct([...conditions]) ? 1 : conditions.some((id) => HAMPERED.includes(id)) ? 1 / 3 : 0;
+
+/** §264: and being slowed. One attack in place of two is half a fighter's
+    damage and none of a wizard's, and a bonus action lost is a quarter of a
+    rogue's, so this is a third for everybody and only a guess. */
+const slowing = (h: Hampers | undefined): number => (h?.oneAttack || h?.oneKind ? 1 / 3 : 0);
 
 /** No fight is planned further off than this many rounds. */
 const ROUNDS_AHEAD = 3;
 
 /** §252: how many of their turns a save takes off them, given its chance of failing. */
-export function turnsHeld(hold: SpellHold, conditions: readonly string[], had: readonly string[], fails: number): number {
-  const before = turnLost(had);
-  const each = (ids: readonly string[]) => Math.max(0, turnLost(ids) - before);
+export function turnsHeld(hold: SpellHold, conditions: readonly string[], had: readonly string[], fails: number, slowed = 0): number {
+  const before = Math.max(turnLost(had), slowed);
+  const each = (ids: readonly string[]) => Math.max(0, Math.max(turnLost(ids), slowing(hold)) - before);
   // Somebody will see to it that they are hit.
   const wakes = hold.onDamage === 'ends';
   const rounds = wakes || /^your next turn/.test(hold.lasts ?? '') ? 1 : Math.min(hold.rounds ?? ROUNDS_AHEAD, ROUNDS_AHEAD);
@@ -348,7 +373,8 @@ function holdWorth(view: FightView, target: Combatant, { effect, spell, label }:
   if (effect.kind !== 'save' || !hold || !holding(hold) || isShaken(view, target.id, caster.id, label, hold) || sparedBy(view, target, hold)) return 0;
   const odds = oddsAgainst(view, view.roster, target, { effect, spell, foe: true, by: caster.id, planning: true });
   if (!odds || typeof odds === 'string') return 0;
-  return turnsHeld(hold, landing(view, target, hold), conditionsOf(view, target), failChanceOf(odds, effect.dc)) * theirRound(view, target, caster);
+  const slowed = Math.max(0, ...(view.encounter.afflictions ?? []).filter((a) => a.on === target.id).map(slowing));
+  return turnsHeld(hold, landing(view, target, hold), conditionsOf(view, target), failChanceOf(odds, effect.dc), slowed) * theirRound(view, target, caster);
 }
 
 /** What it can be expected to do to this one, before where it is cast from. */
@@ -431,7 +457,7 @@ export function bestCast(
   const pressedHere = !!caster.at && pressed(caster.at);
   let best: { rank: Rank; plan: CastPlan } | undefined;
 
-  for (const { ability, spellId, level, spoken, casting, range, left, recharge, spares, upTo, bonus } of options) {
+  for (const { ability, spellId, level, spoken, casting, range, left, recharge, spares, upTo, bonus, all, spread } of options) {
     const { area, effect } = casting;
     const said = {
       ability, label: casting.label, ...(spellId ? { spellId } : {}), ...(recharge ? { recharge } : {}), ...(level ? { level } : {}),
@@ -481,7 +507,7 @@ export function bestCast(
           ...(grabs.length && hit.includes(grabbed!) ? { after: true as const } : {}),
           ...(effect.kind === 'save' && effect.inflicts?.conditions.length ? { holds: true as const } : {}),
           ...(effect.kind === 'save' && hit.some((c) => holds.get(c.id)! > 0) ? {
-            held: Object.fromEntries(hit.map((c) => [c.id, holds.get(c.id)!])), leaves: effect.inflicts!.conditions,
+            held: Object.fromEntries(hit.map((c) => [c.id, holds.get(c.id)!])), leaves: [...effect.inflicts!.conditions, ...(slowing(effect.inflicts) ? ['slowed'] : [])],
           } : {}),
         },
       };
@@ -506,7 +532,7 @@ export function bestCast(
 
     if (!area) {
       // §258: an otyugh slams everybody it has hold of.
-      const many = effect.kind === 'save' ? effect.limit ?? (effect.many && wants ? Infinity : 1) : 1;
+      const many = effect.kind === 'save' ? effect.limit ?? (all || (effect.many && wants) ? Infinity : 1) : 1;
       for (const spot of spots) {
         worth = crowded !== free && (pressedHere || pressed(spot.at)) ? crowded : free;
         const near = enemies
@@ -514,7 +540,9 @@ export function bestCast(
           .sort((a, b) => rank([b], 0)[0] - rank([a], 0)[0] || rank([b], 0)[1] - rank([a], 0)[1]);
         for (const first of near) {
           const others = many > 1
-            ? near.filter((c) => c !== first && (!casting.near || distanceBetween(first.at!, c.at!) <= casting.near)).slice(0, many - 1)
+            ? near.reduce<Combatant[]>((so, c) => (
+              c !== first && so.length < many - 1 && (!casting.near || distanceBetween(first.at!, c.at!) <= casting.near) &&
+              (!spread || [first, ...so].every((o) => distanceBetween(o.at!, c.at!) <= spread)) ? [...so, c] : so), [])
             : [];
           if (!beats(rank([first, ...others], spot.cost), best?.rank) || !speaks(spot.at) || !sees(spot.at, first.at!)) continue;
           // Chain Lightning leaps from the first, and the rest are pointed at.
@@ -571,7 +599,7 @@ export function bestCast(
 
 /** §252: a gaze or a burst for its bonus action, from where it ends up. */
 export const bestBonus = (view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], spot: Spot): CastPlan | null =>
-  bestCast(view, sight, caster, foes, [spot], undefined, burstOptions(view, caster, false, true));
+  bestCast(view, sight, caster, foes, [spot], undefined, [...burstOptions(view, caster, false, true), ...spellOptions(view, caster, true)]);
 
 /** §246: what its Multiattack lets it use from here, each with the attacks it costs. */
 export function bestAlongside(view: FightView, sight: SightContext, caster: MonsterCombatant, foes: readonly string[], spot: Spot, foeId?: string, left?: Left): Alongside[] {
@@ -670,7 +698,7 @@ export function castPlanned(view: FightView, roster: Roster, casterId: string, p
   if (!caster?.at || !wanted(roster).length) return null;
   const { ability, spellId } = plan;
   const paid = spellId
-    ? payMonsterCast(view, roster, { id: casterId, ability, spellId, slot: 'actionSpent' }, field, rng)
+    ? payMonsterCast(view, roster, { id: casterId, ability, spellId, slot: plan.bonus ? 'bonusActionSpent' : 'actionSpent' }, field, rng)
     : payBurst(view, roster, casterId, plan);
   if (!paid) return null;
   const { casting } = paid;

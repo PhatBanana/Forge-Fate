@@ -364,3 +364,62 @@ describe('what the second reading of it found', () => {
     expect(saveAttackOf(named('2024', 'Otyugh', 'Tentacle Slam'))?.range).toBeUndefined();
   });
 });
+
+/** §264: "is pushed up to 60 feet straight away from the dragon". */
+describe('a failed save that knocks them back', () => {
+  const breath = (e: Ruleset, who: string) => {
+    const m = block(e, who);
+    return saveAttackOf(m.actions.flatMap(breathsOf).find((a) => a.name === 'Repulsion Breath')!)!;
+  };
+  const push = (e: Ruleset, who: string) => {
+    const { effect } = breath(e, who);
+    return effect.kind === 'save' ? effect.push : undefined;
+  };
+  const sizes = ['Bronze Dragon Wyrmling', 'Young Bronze Dragon', 'Adult Bronze Dragon', 'Ancient Bronze Dragon'];
+
+  it('is read off every bronze dragon, by age', () => {
+    for (const e of ['2014', '2024'] as const) expect(sizes.map((s) => push(e, s))).toEqual([30, 40, 60, 60]);
+    expect(breath('2014', 'Adult Bronze Dragon')).toMatchObject({ area: expect.anything(), effect: { rolls: [], push: 60 } });
+  });
+
+  it('is not read off a bulette, which pushes whoever saves', () => {
+    for (const e of ['2014', '2024'] as const) {
+      expect(saveAttackOf(named(e, 'Bulette', 'Deadly Leap')) ?? { effect: {} }).not.toHaveProperty('effect.push');
+    }
+  });
+
+  const both = (r: Roster, e: Ruleset, effect: ReturnType<typeof breath>['effect'], rng: () => number, on = ctx) =>
+    arrive(view(r, e), r, { by: { name: 'It', id: at(r, 0).id }, label: 'That', effect, spell: false, asks: on } as never, [at(r, 1).id, at(r, 2).id], rng);
+
+  it('moves whoever fails, the back row first, and nobody who saves', () => {
+    for (const e of ['2014', '2024'] as const) {
+      const r = table(e, 'Bronze Dragon Wyrmling', [{ x: 4, y: 8 }, { x: 5, y: 8 }]);
+      const { effect } = breath(e, 'Bronze Dragon Wyrmling');
+      const after = both(r, e, effect, low);
+      expect([at(after, 1).at, at(after, 2).at]).toEqual([{ x: 10, y: 8 }, { x: 11, y: 8 }]);
+      expect(log(after)).toMatch(/is pushed back 30 feet/);
+      expect(log(after)).not.toMatch(/unaffected/);
+      expect(conditionsOf(view(after, e), at(after, 1)).includes('prone')).toBe(e === '2024');
+      const safe = both(r, e, effect, high);
+      expect([at(safe, 1).at, at(safe, 2).at]).toEqual([{ x: 4, y: 8 }, { x: 5, y: 8 }]);
+    }
+  });
+
+  it('stops where there is no more floor', () => {
+    const edge = dungeon.width - 1;
+    const r = table('2014', 'Adult Bronze Dragon', [{ x: 4, y: 8 }, { x: edge - 2, y: 8 }]);
+    const to = at(both(r, '2014', breath('2014', 'Adult Bronze Dragon').effect, low), 2).at!;
+    expect(to.y).toBe(8);
+    expect(to.x).toBeGreaterThanOrEqual(edge - 2);
+    expect(to.x).toBeLessThanOrEqual(edge);
+  });
+
+  it('leaves somebody in the same square where they are, and says nothing of it', () => {
+    const { effect } = saveAttackOf(named('2024', 'Air Elemental', 'Whirlwind'))!;
+    expect(effect).toMatchObject({ push: 20 });
+    const r = table('2024', 'Air Elemental', [{ x: 3, y: 8 }]);
+    const after = use(r, '2024', effect, low);
+    expect(at(after, 1).at).toEqual({ x: 3, y: 8 });
+    expect(log(after)).not.toMatch(/pushed back/);
+  });
+});

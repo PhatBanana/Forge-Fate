@@ -154,7 +154,9 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const [, few] = /If the target has (\d+) Hit Points or fewer, it drops to 0 Hit Points\. Otherwise, the target takes/i.exec(desc) ?? [];
   const downs = few ? Number(few) : /saving throw against this magic or drop to 0 hit points\.$/i.test(desc.trim()) ? Number.MAX_SAFE_INTEGER : undefined;
   const atOnce = !!damage?.length && (!!hold?.frail || !!few || AT_ONCE.some((pattern) => pattern.test(desc)));
-  if (!atOnce && !hold && downs === undefined) return null;
+  // §264: what a failed save does to where they are standing.
+  const back = Number(/(?:Failure:|On a failed save,)[^.]*? pushed (?:up to )?(\d+) (?:feet|ft) (?:straight )?away from the /i.exec(tidy(desc))?.[1] ?? 0);
+  if (!atOnce && !hold && downs === undefined && !back) return null;
 
   // §254: whoever the cube went over, and they are where it stopped or beside it.
   const cube = !!hold?.within?.cube;
@@ -174,6 +176,7 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       rolls: atOnce ? damage : [],
       many,
       ...(hold ? { inflicts: hold } : {}),
+      ...(back ? { push: back } : {}),
       ...(drains && atOnce ? { drains } : {}),
       ...(wants ? { wants } : {}),
       ...(downs === undefined ? {} : { downs }),

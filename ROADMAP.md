@@ -38,8 +38,8 @@ Also absent, and not planned until somebody asks: hex maps, a turn timer, and vo
 The fight runs the core rules. These are the ones it still leaves to the people
 playing. The section named in each says why it was left.
 
-- `[ ]` **What "Run it" leaves alone**: spells that stay on the ground, whatever only
-  charms, slows or pushes, and a roper's tendrils. **M**. §206, §207, §246, §252.
+- `[!]` **What "Run it" leaves alone**, for the DM to choose: spells that stay on the ground,
+  whatever only charms or pushes, a wall, and a roper's tendrils. §206, §207, §246, §252, §264.
 - `[!]` **The last of the stat block reactions**, left to the DM: a goblin boss swapping places, a
   chain devil's mask, a rust monster's antennae, a shield guardian's ward, a giant octopus's ink
   and the few others §247 lists. §247, §263.
