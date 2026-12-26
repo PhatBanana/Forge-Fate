@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Monster } from '../data/monsters';
+import type { Monster, MonsterAbility } from '../data/monsters';
 import { CONDITIONS_BY_ID } from '../data/conditions';
 import { onHitOf, onHitSpells } from '../data/spellConditions';
 import m2014 from '../data/srd/srd-2014-monsters.json';
@@ -7,7 +7,9 @@ import m2024 from '../data/srd/srd-2024-monsters.json';
 import text2014 from '../data/srd/srd-2014-text.json';
 import text2024 from '../data/srd/srd-2024-text.json';
 import type { Ruleset } from '../types';
-import { riderOf, saveRiderOf } from './monsterHolds';
+import { riderOf, saveRiderOf, sureHoldOf } from './monsterHolds';
+import { breathsOf } from './saveAttack';
+import { asSwing } from './swallow';
 import type { Rider } from './spellEffects';
 
 /** §200: the parser against every stat block in both SRDs. */
@@ -20,15 +22,24 @@ const bestiary = {
 const NAMES_A_CONDITION =
   /\b(blinded|charmed|deafened|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/i;
 
+const readOf = (ability: MonsterAbility): Rider | null => {
+  if (ability.toHit !== undefined) return riderOf(ability);
+  const sure = sureHoldOf(ability);
+  return sure ? { hold: sure } : saveRiderOf(ability);
+};
+
 const abilities = EDITIONS.flatMap((ruleset) =>
   bestiary[ruleset].flatMap((m) =>
-    [...m.actions, ...(m.bonusActions ?? []), ...(m.legendary ?? []), ...(m.reactions ?? [])].map((ability) => ({
-      ruleset,
-      name: `${ruleset} ${m.name} | ${ability.name}`,
-      ability,
-      hit: ability.toHit !== undefined,
-      read: (ability.toHit !== undefined ? riderOf(ability) : saveRiderOf(ability)) as Rider | null,
-    })),
+    [...m.actions, ...(m.bonusActions ?? []), ...(m.legendary ?? []), ...(m.reactions ?? [])]
+      // §255: as the monster's menu sees them, each breath by itself and a swallow as a bite.
+      .flatMap((one) => breathsOf(asSwing(m, one)))
+      .map((ability) => ({
+        ruleset,
+        name: `${ruleset} ${m.name} | ${ability.name}`,
+        ability,
+        hit: ability.toHit !== undefined,
+        read: readOf(ability),
+      })),
   ),
 );
 
@@ -41,7 +52,7 @@ const named = (name: string) => {
 /** One read on one line, so that a change to any of them shows in a diff. */
 const line = ({ name, read }: { name: string; read: Rider | null }) => {
   const { conditions, concentration: _, save, ...held } = read!.hold;
-  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}), ...(read!.drains ? { drains: read!.drains } : {}) };
+  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}), ...(read!.drains ? { drains: read!.drains } : {}), ...(read!.fells ? { fells: true } : {}) };
   const said = read!.dc === undefined ? 'no save' : `DC ${read!.dc} ${save}`;
   const more = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
   return `${name}: ${conditions.join('+')}, ${said}${more}`;
@@ -61,10 +72,10 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 63, left: 12 },
-      '2014 save attacks': { read: 58, left: 40 },
-      '2024 attacks': { read: 68, left: 28 },
-      '2024 save attacks': { read: 70, left: 30 },
+      '2014 attacks': { read: 73, left: 7 },
+      '2014 save attacks': { read: 73, left: 20 },
+      '2024 attacks': { read: 73, left: 23 },
+      '2024 save attacks': { read: 80, left: 20 },
     });
   });
 
@@ -76,10 +87,11 @@ describe('the conditions read off monster stat blocks', () => {
     const wrong = abilities.flatMap(({ name, read, ability }) => {
       if (!read) return [];
       const desc = (ability.desc ?? '').toLowerCase();
-      const all = [...read.hold.conditions, ...(read.hold.worsens ?? [])];
+      const all = [...read.hold.conditions, ...(read.hold.worsens ?? []), ...(read.hold.badly?.conditions ?? [])];
       const bad = all.filter((id) => !CONDITIONS_BY_ID[id] || !desc.includes(id));
       if (read.dc !== undefined && !desc.includes(`dc ${read.dc}`)) bad.push(`DC ${read.dc}`);
-      if (read.hold.escape && !desc.includes(`escape dc ${read.hold.escape}`)) bad.push('escape DC');
+      // A shambling mound's Engulf keeps the grip it had, whose DC is in the Multiattack.
+      if (read.hold.escape && !read.hold.gripped && !desc.includes(`escape dc ${read.hold.escape}`)) bad.push('escape DC');
       return bad.length ? [`${name}: ${bad.join()}`] : [];
     });
     expect(wrong).toEqual([]);
@@ -117,16 +129,21 @@ describe('the conditions read off monster stat blocks', () => {
 
   it('leaves to the DM what it cannot be sure of', () => {
     for (const name of [
-      '2014 Drow | Hand Crossbow', // worse if the save fails by five
-      '2014 Mummy | Dreadful Glare', // worse if the save fails by five
       '2014 Harpy | Luring Song',
-      '2014 Tarrasque | Frightful Presence', // disadvantage if in sight
       '2024 Boar | Gore', // only after a charge
-      '2024 Mimic | Pseudopod', // escaping it is harder than the number
+      '2024 Sea Hag | Death Glare', // drops them to 0
       '2024 Elephant | Trample', // needs them prone already
     ]) {
       expect(named(name).read, name).toBeNull();
     }
+  });
+
+  it('reads what failing by five brings, and a save that came to five or less', () => {
+    expect(named('2014 Drow | Hand Crossbow').read?.hold.badly).toEqual({ by: 5, conditions: ['unconscious'], onDamage: 'ends' });
+    expect(named('2014 Sprite | Shortbow').read?.hold.badly).toEqual({ under: 5, conditions: ['unconscious'], onDamage: 'ends' });
+    expect(named('2024 Homunculus | Bite').read?.hold).toMatchObject({
+      conditions: ['poisoned'], lasts: 'your next turn ends', badly: { conditions: ['unconscious'], rounds: 10 },
+    });
   });
 
   it('refuses a sentence it has not been taught, and a number that disagrees', () => {

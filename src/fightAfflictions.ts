@@ -194,7 +194,10 @@ export function heldBack(
   if (isShaken(view, c.id, by, label, hold)) return `has shaken off ${label}`;
   const has = conditionsOf(view, c);
   const own = view.encounter.afflictions?.find((a) => a.on === c.id && a.by === by && a.label === label);
-  if (own) return `already ${stateOf(own)}`;
+  // §255: poisoned, and a second arrow may still put them to sleep. Asleep, and
+  // the arrow itself wakes them, so what it carries is asked for again.
+  const deeper = hold.badly && (hold.badly.onDamage === 'ends' || !hold.badly.conditions.every((id) => has.includes(id)));
+  if (own && !deeper) return `already ${stateOf(own)}`;
   // Whoever lit it, it is one fire.
   if (hold.douse && view.encounter.afflictions?.some((a) => a.on === c.id && a.douse)) return 'already burning';
   if (hold.conditions.length && hold.conditions.every((id) => id === 'prone' && has.includes(id))) return 'already prone';
@@ -264,9 +267,11 @@ export function afflict(
   view: FightView,
   roster: Roster,
   target: Combatant,
-  { by, label, dc, spell, hold, zone, noAction, untilTurnEnd }: {
+  { by, label, dc, spell, hold, zone, noAction, untilTurnEnd, hangsOn }: {
     by: string; label: string; dc: number; spell: boolean; hold: SpellHold;
     zone?: Affliction['zone']; noAction?: Affliction['noAction']; untilTurnEnd?: true;
+    /** §255: conditions this goes with, though it has some of its own. */
+    hangsOn?: string[];
   },
 ): { roster: Roster; landed: string[] } {
   const landed = landing(view, target, hold);
@@ -285,7 +290,7 @@ export function afflict(
   const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id) || (hold.gripped && id === 'grappled')));
   // A timed rider can still apply when the condition was already present.
   if (!mine.length && !onlyRider && !noAction && !goesOn) return { roster: out, landed };
-  const needs = goesOn && !mine.length ? landed.filter((id) => id !== 'prone') : [];
+  const needs = hangsOn ?? (goesOn && !mine.length ? landed.filter((id) => id !== 'prone') : []);
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
@@ -309,6 +314,8 @@ export function afflict(
     fails: 0,
     ...(hold.repeat ? { repeat: hold.repeat } : {}),
     ...(hold.repeatOutOfSight ? { repeatOutOfSight: true as const } : {}),
+    ...(hold.repeatInSight ? { repeatInSight: true as const } : {}),
+    ...(hold.sticky ? { sticky: true as const } : {}),
     ...(zone ? { zone } : {}),
     ...(noAction ? { noAction } : {}),
     ...(hold.hurts ? { hurts: { dice: hold.hurts.dice, type: hold.hurts.type } } : {}),
@@ -359,6 +366,52 @@ export function afflict(
   const kept = afflictionsIn(out).filter((a) => !(hold.boon && !hold.concentration && a.on === target.id && a.label === label));
   out = withAfflictions(out, [...kept, made]);
   return { roster: hold.within ? ungrip(view, out, target) : out, landed };
+}
+
+/**
+ * §255: a save failed, and maybe failed badly.
+ *
+ * What failing by five brings is an affliction of its own beside the first. So
+ * a blow can wake somebody and leave them poisoned, and whoever cures the
+ * poison has woken them too. `total` is null where nothing was rolled.
+ */
+export function afflictFor(
+  view: FightView, roster: Roster, target: Combatant,
+  how: { by: string; label: string; dc: number; spell: boolean; hold: SpellHold },
+  total: number | null, rng: Rng,
+): { roster: Roster; landed: string[] } {
+  const { by, label, dc, spell, hold } = how;
+  const { badly } = hold;
+  if (!badly) return afflict(view, roster, target, how);
+  const bad = total !== null && (badly.under !== undefined ? total <= badly.under : dc - total >= (badly.by ?? 5));
+  const minutes = bad && badly.minutes ? parseNotation(badly.minutes) : null;
+  const longer = minutes ? rollNotation(minutes, rng).total * 10 : badly.rounds;
+  const runs = bad && longer ? { rounds: longer, lasts: undefined, theirs: undefined } : {};
+  const before = afflictionsIn(roster).filter((a) => a.on === target.id && a.by === by && a.label === label);
+  const first = afflict(view, roster, target, { ...how, hold: { ...hold, ...runs } });
+  let out = first.roster;
+  let landed = first.landed;
+  if (bad && (landed.length || badly.alone)) {
+    const { rounds, lasts, theirs, save } = { ...hold, ...runs };
+    const worse = afflict(now(view, out), out, target, {
+      by, label, dc, spell,
+      hold: { conditions: badly.conditions, save, concentration: false, rounds, lasts, theirs, onDamage: badly.onDamage },
+      ...(badly.alone ? {} : { hangsOn: hold.conditions }),
+    });
+    out = worse.roster;
+    landed = [...landed, ...worse.landed];
+  }
+  // A second dose is one poison still, and runs for the longer of the two.
+  const old = new Set(before.map((a) => a.id));
+  const fresh = afflictionsIn(out).filter((a) => a.on === target.id && a.by === by && a.label === label && !old.has(a.id));
+  if (!before.length || !fresh.length) return { roster: out, landed };
+  const left = (all: Affliction[]) => Math.max(...all.map((a) => a.clock?.left ?? Infinity));
+  // A sleep it does not bring this time is not taken over. The blow may wake
+  // them from it, and that is settled with the damage.
+  const mild = new Set(fresh.flatMap((a) => a.conditions));
+  const replaced = before.filter((a) => bad || a.conditions.every((id) => mild.has(id)));
+  const drop = new Set((bad || left(fresh) >= left(replaced) ? replaced : fresh).map((a) => a.id));
+  return { roster: withAfflictions(out, afflictionsIn(out).filter((a) => !drop.has(a.id))), landed };
 }
 
 /** §239: swallowed, so nobody has hold of them any more. §250: or gone from
@@ -466,7 +519,7 @@ function lift(view: FightView, roster: Roster, a: Affliction, why: string): Rost
     const holder = find(out, a.by);
     return say(out, `${name} is out of ${holder ? combatantName(holder, out) : 'it'}${a.within.cube ? '' : ', prone'} — ${why}.`);
   }
-  if (a.needs) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
+  if (a.needs && !a.conditions.length) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
   if (!a.conditions.length && stateOf(a)) return say(out, `${name} is no longer ${stateOf(a)} — ${a.label}, ${why}.`);
   if (!a.conditions.length) return say(out, `${a.label} lets go of ${name} — ${why}.`);
   return say(
@@ -528,7 +581,7 @@ function bottomless(view: FightView, roster: Roster, id: string): Roster {
 }
 
 /** Another save against it, and whatever that settles. */
-function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, advantage = false): Roster {
+function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, advantage = false, down?: string): Roster {
   const c = find(roster, a.on);
   const odds =
     c &&
@@ -536,7 +589,7 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
       spell: a.save.spell,
       against: a.conditions,
       ...(advantage ? { up: 'just hurt' } : {}),
-      ...(deepens(view, roster, a, c) ? { down: 'Deepening' } : {}),
+      ...(deepens(view, roster, a, c) ? { down: 'Deepening' } : down ? { down } : {}),
       by: a.by,
     });
   if (!c || !odds) return roster;
@@ -701,10 +754,14 @@ export function turnEdge(
     const caster = fresh.repeatOutOfSight ? find(out, fresh.by) : undefined;
     const outOfSight = edge === 'end' && sight && c?.at && caster?.at &&
       !canSeeFrom(now(view, out), sight, c)(caster.id);
+    // §255: with no map to say otherwise, whoever frightened them is in sight.
+    const dread = fresh.repeatInSight ? find(out, fresh.by) : undefined;
+    const looming = !!dread && !!c && !isDead(view, out, dread) &&
+      !(sight && c.at && dread.at && !canSeeFrom(now(view, out), sight, c)(dread.id));
     if (fresh.repeat === edge || outOfSight) {
       // Nobody rolls for a corpse.
       if (c && !isDead(view, out, c)) {
-        out = saveAgain(view, out, fresh, rng);
+        out = saveAgain(view, out, fresh, rng, false, looming ? `${combatantName(dread, out)} is in sight` : undefined);
       }
     }
   }
@@ -854,6 +911,11 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
     // The creature left, or somebody took the condition off by hand.
     const still = c ? conditionsOf(now(view, out), c).filter((x) => a.conditions.includes(x)) : [];
     const cured = a.needs && c && !conditionsOf(now(view, out), c).some((x) => a.needs!.includes(x));
+    // §255: awake because the poison is gone, and not only no longer kept asleep.
+    if (c && cured && still.length) {
+      out = end(view, out, { ...a, conditions: still }, `no longer ${listed(a.needs!)}`);
+      continue;
+    }
     if (!c || cured || (a.conditions.length > 0 && !still.length)) {
       out = easeOff(view, withAfflictions(out, afflictionsIn(out).filter((x) => x.id !== id)), a);
       continue;

@@ -199,6 +199,10 @@ export interface Affliction extends Hampers {
   /** They save again at this edge of their own turn. */
   repeat?: 'start' | 'end';
   repeatOutOfSight?: true;
+  /** §255: at disadvantage, while whoever did it is in sight. */
+  repeatInSight?: true;
+  /** §255: checks to break the grapple are at disadvantage. */
+  sticky?: true;
   /** §201: Ground that holds a condition until it goes away. */
   zone?: { id: string; whileInside?: true };
   noAction?: 'action' | 'both';
@@ -454,7 +458,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       Number.isFinite(a.fails) &&
       (a.need === undefined || Number.isFinite(a.need)) &&
       oneOf(a.repeat, ['start', 'end']) &&
-      flag(a.repeatOutOfSight) &&
+      [a.repeatOutOfSight, a.repeatInSight, a.sticky].every(flag) &&
       oneOf(a.noAction, ['action', 'both']) &&
       (flag(a.hasted) || a.hasted === 'over') &&
       oneOf(a.tear, ['str', 'athletics', 'either']) &&

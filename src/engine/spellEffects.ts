@@ -131,6 +131,28 @@ export interface SpellHold extends Inflicts {
   once?: 'saved' | 'over';
   /** What holds once it has worsened. */
   after?: { repeat?: 'end'; rounds?: number; onDamage?: 'ends' };
+  /** §255: what failing badly brings as well. */
+  badly?: Badly;
+  /** §255: checks to break the grapple are at disadvantage. */
+  sticky?: true;
+  /** §255: only on somebody with this many hit points or fewer. Anybody with
+      more takes the damage, and nobody has both. */
+  frail?: number;
+}
+
+/**
+ * §255: a save missed `by` this much, or that came to no more than `under`.
+ * The conditions hang on the first ones, unless they stand `alone`. They run
+ * as long as the first ones do, or both run for these `rounds` or `minutes`.
+ */
+export interface Badly {
+  by?: number;
+  under?: number;
+  conditions: string[];
+  alone?: true;
+  onDamage?: 'ends';
+  rounds?: number;
+  minutes?: string;
 }
 
 /** §200: a condition that rides on a hit. No DC means nothing is rolled. */
@@ -141,6 +163,8 @@ export interface Rider {
       stable, and poisoned and paralyzed for an hour. */
   bites?: { dice: string; type: string; half: boolean; drops?: true };
   drains?: Drain;
+  /** §255: the same of the blow itself, and no save for it. */
+  fells?: true;
 }
 
 /**

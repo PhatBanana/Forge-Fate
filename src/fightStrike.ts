@@ -803,7 +803,7 @@ function blowsInto(
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
   if (who.id) {
-    for (const { strike, took } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took);
+    for (const { strike, took } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0);
   }
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);

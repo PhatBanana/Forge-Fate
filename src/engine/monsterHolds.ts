@@ -1,6 +1,6 @@
 import type { MonsterAbility } from '../data/monsters';
 import type { Ability } from '../types';
-import type { Rider, SpellHold } from './spellEffects';
+import type { Badly, Rider, SpellHold } from './spellEffects';
 import { rangeOf } from './strikes';
 import type { Strike } from './strikes';
 import { webOf } from './webs';
@@ -19,7 +19,7 @@ import { webOf } from './webs';
  * them, and the stat block still says them.
  */
 
-type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains'] };
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains']; fells?: true };
 /** Returning false refuses the whole ability. */
 type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
 
@@ -128,6 +128,13 @@ const alsoSays = (d: Draft, words: string) => {
   d.also = d.also ? `${d.also}; ${words}` : words;
 };
 
+/** §255: worse for whoever fails by five. */
+const badly = (d: Draft, more: Partial<Badly> & { conditions: string[] }): boolean => {
+  if (!d.conditions.length || d.dc === undefined) return false;
+  d.badly = { ...(more.under === undefined ? { by: 5 } : {}), ...more };
+  return true;
+};
+
 /** Two saves deep: a cockatrice, a gorgon. */
 const toStone = (d: Draft) => {
   add(d, 'restrained');
@@ -135,6 +142,48 @@ const toStone = (d: Draft) => {
 };
 
 const CLAUSES: Clause[] = [
+  // ---- §255: failing badly. Shaking them awake is the DM's to do.
+  clause(
+    'If the saving throw fails by 5 or more, the target is also (unconscious) while poisoned in this way\\. The target wakes up if it takes damage or if another creature takes an action to shake it awake\\.',
+    (m, d) => badly(d, { conditions: [m[1]], onDamage: 'ends' }),
+  ),
+  clause(
+    '(?:If the saving throw fails by 5 or more, the target|If its saving throw result is (\\d+) or lower, the poisoned target) falls (unconscious) for the same duration, or until it takes damage or another creature (?:uses|takes) an action to shake it awake\\.',
+    (m, d) => badly(d, { ...(m[1] ? { under: Number(m[1]) } : {}), conditions: [m[2]], onDamage: 'ends' }),
+  ),
+  clause(
+    'If the saving throw fails by 5 or more, the target is instead poisoned for \\d+ \\((\\d+d\\d+)\\) minutes and (unconscious) while poisoned in this way\\.',
+    (m, d) => badly(d, { conditions: [m[2]], minutes: m[1] }),
+  ),
+  clause('If the target fails the saving throw by 5 or more, it is also (paralyzed) for the same duration\\.', (m, d) =>
+    badly(d, { conditions: [m[1]], alone: true })),
+  clause(
+    'Failure by 5 or More: (The target has the Poisoned condition for 1 minute\\. )?While Poisoned, the target (?:also )?has the (Unconscious) condition, which ends early if the target takes (?:any )?damage(?: or a creature within 5 feet of it takes an action to wake it)?\\.',
+    (m, d) => badly(d, { conditions: [m[2].toLowerCase()], onDamage: 'ends', ...(m[1] ? { rounds: 10 } : {}) }),
+  ),
+
+  // ---- §255: with little enough left
+  clause(
+    'Failure: If the target has (\\d+) Hit Points or fewer, it has the (Unconscious) condition for 1 hour, until it takes damage, or until a creature within 5 feet of it takes an action to wake it\\. Otherwise, the target takes \\d+ \\([^)]*\\) [a-z]+ damage\\.',
+    (m, d) => {
+      add(d, m[2]);
+      Object.assign(d, { frail: Number(m[1]), rounds: 600, onDamage: 'ends' });
+    },
+  ),
+
+  // ---- §255: a blow that drops somebody and does not kill them
+  clause(
+    '(?:If this damage reduces the target to 0 Hit Points, the target becomes Stable, and it has|If the target is reduced to 0 Hit Points by this attack, the target becomes Stable but has) the Poisoned condition for 1 hour\\. While (?:Poisoned|it has the Poisoned condition), the target (?:also )?has the Paralyzed condition\\.',
+    (_, d) => void (d.fells = true),
+  ),
+  clause(
+    'A creature reduced to 0 hit points by a swarm of [a-z]+ is stable but poisoned for 1 hour, even after regaining hit points, and paralyzed while poisoned in this way\\.',
+    (_, d) => void (d.fells = true),
+  ),
+  skip('and the target is subjected to the following effect\\.'),
+  // Before the size clause below, which would take the front off it.
+  skip('If the target is Large or smaller, the devil moves the target up to 30 feet straight toward itself\\.'),
+
   // ---- who it applies to
   clause(`If the target is a ${SIZE} or smaller creature, `, (m, d) => void (d.upTo = m[1])),
   clause(`If the target is ${SIZE} or smaller, `, (m, d) => void (d.upTo = m[1])),
@@ -251,7 +300,7 @@ const CLAUSES: Clause[] = [
       d.bites.drops = true;
     },
   ),
-  skip('or \\d+ \\([^)]*\\) [a-z]+ damage if the swarm has half of its hit points or fewer\\.'),
+  skip('or \\d+ \\([^)]*\\) [a-z]+ damage if the swarm (?:has half of its hit points or fewer|is Bloodied)\\.'),
 
   // ---- §238: a hit point maximum that falls
   clause(
@@ -336,6 +385,67 @@ const CLAUSES: Clause[] = [
     return !!d.web;
   }),
 
+  // ---- §255: grips of their own kind
+  clause('Ability checks made to escape this grapple have Disadvantage\\.', (_, d) => {
+    if (!d.conditions.includes('grappled')) return false;
+    d.sticky = true;
+  }),
+  clause(
+    "Until the grapple ends, the target can't cast spells with a Verbal component and takes \\d+ \\(([^)]*)\\) ([a-z]+) damage at the start of each of the [a-z]+'s turns\\.",
+    (m, d) => {
+      alsoSays(d, 'cannot cast a spell with words in it');
+      d.harms = { dice: m[1].replace(/ /g, ''), type: m[2].toLowerCase(), at: 'start', mine: true };
+      return d.conditions.includes('grappled');
+    },
+  ),
+  // A water elemental, in 5.2's words and then in 5.1's.
+  clause(
+    "Until the grapple ends, the target has the Restrained condition, is suffocating unless it can breathe water, and takes \\d+ \\(([^)]*)\\) ([a-z]+) damage at the start of each of the [a-z]+'s turns\\.",
+    (m, d) => {
+      alsoSays(d, 'cannot breathe unless in water they can');
+      d.harms = { dice: m[1].replace(/ /g, ''), type: m[2].toLowerCase(), at: 'start', mine: true };
+      return d.conditions.includes('grappled') && hang(d, 'restrained');
+    },
+  ),
+  skip(`On a failure, a target takes ${DAMAGE}\\.`),
+  clause(`If it is ${SIZE} or smaller, it is also grappled \\(escape DC (\\d+)\\)\\.`, (m, d) => {
+    add(d, 'grappled');
+    Object.assign(d, { upTo: m[1], escape: Number(m[2]) });
+  }),
+  clause('Until this grapple ends, the target is restrained and unable to breathe unless it can breathe water\\.', (_, d) => {
+    alsoSays(d, 'cannot breathe unless in water they can');
+    return d.conditions.includes('grappled') && hang(d, 'restrained');
+  }),
+  skip("If the saving throw is successful, the target is pushed out of the elemental's space\\."),
+  // One Large or two Medium. Which of those it is stays with the DM.
+  clause('The [a-z]+ can grapple one Large creature or up to two Medium or smaller creatures at (?:one|a) time(?: with Whelm)?\\.', (_, d) =>
+    void (d.holds = 2)),
+  clause("At the start of each of the [a-z]+'s turns, each target grappled by it takes \\d+ \\(([^)]*)\\) ([a-z]+) damage\\.", (m, d) => {
+    d.harms = { dice: m[1].replace(/ /g, ''), type: m[2].toLowerCase(), at: 'start', mine: true };
+    return d.conditions.includes('grappled');
+  }),
+  skip('A creature within 5 feet of the elemental can pull a creature or object out of it by [^.]*\\.'),
+  skip('As an action, a creature within 5 feet of the elemental can pull a creature out of it by [^.]*\\.'),
+  // A gold dragon's Banish. They keep their square, which is where most come back.
+  clause(
+    "the target has the (Incapacitated) condition and is transported to a harmless demiplane until the start of the dragon's next turn, at which point it re ?appears in an unoccupied space of the dragon's choice within \\d+ feet of the dragon\\.",
+    (m, d) => {
+      add(d, m[1]);
+      Object.assign(d, { rooted: true, lasts: 'your next turn starts' });
+      alsoSays(d, 'on another plane, out of reach');
+    },
+  ),
+  clause('the target is cursed for 1 hour\\.', (_, d) => void (d.rounds = 600)),
+  clause('Until the curse ends, the target has the (Charmed and Poisoned) conditions\\.', (m, d) => add(d, m[1])),
+  clause(
+    `the target must succeed on a DC (\\d+) ${ABILITY} saving throw or fall (unconscious) for (\\d+) minutes?\\. This effect ends for a creature if the creature takes damage or someone uses an action to wake it\\.`,
+    (m, d) => {
+      save(d, m[1], m[2]);
+      add(d, m[3]);
+      Object.assign(d, { rounds: Number(m[4]) * 10, onDamage: 'ends' });
+    },
+  ),
+
   // ---- what hangs on a grapple
   clause(
     'Until (?:this|the) grapple ends, (?:the (?:target|creature) (?:is restrained|has the restrained condition)' +
@@ -374,6 +484,10 @@ const CLAUSES: Clause[] = [
   ),
 
   // ---- saving again, and how long
+  clause(
+    `(?:The|A) (?:target|creature) can repeat the saving throw ${TURNS}, with disadvantage if the [a-z]+ is within line of sight, ending the effect on itself on a success\\.`,
+    (_, d) => void Object.assign(d, { repeat: 'end', repeatInSight: true }),
+  ),
   clause(
     `The (?:target|creature|poisoned target|frightened target) can repeat the saving throw ${TURNS}, ending the effect on itself on a success\\.`,
     repeats,
@@ -542,6 +656,8 @@ const CLAUSES: Clause[] = [
     "If a creature's saving throw is successful, the creature is immune to the cloaker's moan for the next 24 hours\\.",
     (_, d) => void (d.once = 'saved'),
   ),
+  clause('A target that succeeds on the saving throw is immune to the Dreadful Glare of all mummies [^.]* for the next 24 hours\\.', (_, d) =>
+    void (d.once = 'saved')),
   clause("Success: The target is immune to this [a-z]+'s [a-z' ]+? for (?:the next )?24 hours\\.", (_, d) => void (d.once = 'saved')),
 
   // ---- §239: swallowed, and engulfed
@@ -619,7 +735,6 @@ const CLAUSES: Clause[] = [
   skip('The kraken then moves up to its Speed\\.'),
   skip("Failure or Success: The [a-z]+ can't take this action again until the start of its next turn\\."),
   skip("On a successful save, the target takes half the bludgeoning damage and isn't stunned\\."),
-  skip('If the target is Large or smaller, the devil moves the target up to 30 feet straight toward itself\\.'),
   skip('If the [a-z]+ sees its reflection in the Cone, the [a-z]+ must make this save\\.'),
   skip('If the save fails by 5 or more, the target also ages 1d4 × 10 years\\.'),
   skip('The aging effect can be reversed with a greater restoration spell, but only within 24 hours of it occurring\\.'),
@@ -640,7 +755,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return !!d.bites || !!d.drains || brings(d);
+  return !!d.bites || !!d.drains || !!d.fells || brings(d);
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
@@ -649,12 +764,13 @@ const tidy = (desc: string) => {
   return text.endsWith('.') ? text : `${text}.`;
 };
 
-const asRider = ({ save: ability, dc, bites, drains, ...rest }: Draft): Rider => ({
+const asRider = ({ save: ability, dc, bites, drains, fells, ...rest }: Draft): Rider => ({
   // Where nothing is rolled the ability is never asked for.
   hold: { ...rest, save: ability ?? 'con', concentration: false },
   ...(dc === undefined ? {} : { dc }),
   ...(bites ? { bites } : {}),
   ...(drains ? { drains } : {}),
+  ...(fells ? { fells } : {}),
 });
 
 /** Whether a hold is nothing but the save that came with it. */

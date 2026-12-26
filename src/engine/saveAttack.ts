@@ -93,18 +93,21 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
     return { effect: { kind: 'save', ability: sure.save, dc: 0, half: false, rolls: [], many: false, noSave: true, inflicts: sure } };
   }
   if (!save || ability.toHit !== undefined) return null;
-  const atOnce = !!damage?.length && AT_ONCE.some((pattern) => pattern.test(desc));
   // §200: a gaze or a wail has a condition and no dice, or dice that come later.
   const rider = saveRiderOf(ability);
   const hold = rider && !holdsNothing(rider.hold) ? rider.hold : undefined;
   const drains = rider?.drains;
+  // §255: "Otherwise, the target takes", for whoever an incubus cannot put to sleep.
+  const atOnce = !!damage?.length && (!!hold?.frail || AT_ONCE.some((pattern) => pattern.test(desc)));
   if (!atOnce && !hold) return null;
 
   // §254: whoever the cube went over, and they are where it stopped or beside it.
   const cube = !!hold?.within?.cube;
+  // §255: or whoever the elemental is on top of.
+  const near = cube || /each creature in the [a-z]+['’]s space/i.test(desc);
   const many = cube || /\beach (?:[\w-]+ )?(?:creature|enemy|target)|three bolts/i.test(desc);
   // §213: a golem picks who it slows, so its 10 ft is a reach and no burst.
-  const area = many && !cube && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
+  const area = many && !near && !/targets one or more/i.test(desc) ? groundOf(desc) : null;
   return {
     effect: {
       kind: 'save',
@@ -117,7 +120,7 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       ...(drains && atOnce ? { drains } : {}),
     },
     ...(area ? { area } : {}),
-    ...(cube ? { range: 5 } : {}),
+    ...(near ? { range: 5 } : {}),
   };
 }
 

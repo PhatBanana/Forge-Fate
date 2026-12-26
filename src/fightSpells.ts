@@ -14,7 +14,7 @@ import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './
 import type { FightView } from './fightFacts';
 import { drain, landDamage, takenOf } from './fightDamage';
 import {
-  afflict,
+  afflictFor,
   dropConcentration,
   endFleeting,
   heldBack,
@@ -242,6 +242,7 @@ export function arrive(
     const notes: string[] = [];
     let verdict = '';
     let failed = false;
+    let total: number | null = null;
 
     // §200: a stat block's own condition may have been had, or got over.
     const back = !spell && hold ? heldBack(seen, target, { by: by.id, label, hold }) : null;
@@ -267,6 +268,7 @@ export function arrive(
       const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, effect.ability, effect.dc, rng);
       verdict = effect.noSave ? '' : ` ${save.text},`;
       failed = !save.pass;
+      if ('total' in save) total = save.total;
       if (!failed && hold?.once) out = shakeOff(out, id, by.id, label);
       if (hold?.jolts === 'with the save' && failed) out = dropConcentration(out, target);
       if (hold?.jolts === 'con save' && concentrates(out, target)) {
@@ -280,6 +282,10 @@ export function arrive(
       if (share === 0) amounts = amounts.map(() => 0);
       else if (share === 0.5) amounts = halved(amounts);
     }
+
+    // §255: put to sleep, or hurt, by how much they have left.
+    const spent = hold?.frail !== undefined && hpNowIn(seen, out, target) <= hold.frail;
+    if (spent && failed) amounts = amounts.map(() => 0);
 
     // §204: "you take no damage from Magic Missile", whichever of them came first.
     if (spell && label === 'Magic Missile') {
@@ -311,11 +317,12 @@ export function arrive(
     // put on after the damage: a corpse is not blinded.
     const falls = target.kind === 'monster' && hpNowIn(seen, out, target) <= dealt;
     const held =
-      failed && hold && effect.kind === 'save' && !falls && !back && !sparedBy(seen, target, hold)
-        ? afflict(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold })
+      failed && hold && effect.kind === 'save' && !falls && !back && !sparedBy(seen, target, hold) &&
+        (hold.frail === undefined || spent)
+        ? afflictFor(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold }, total, rng)
         : null;
     const does = [
-      ...(rolled.length ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
+      ...(rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
       // §213: a slowing has landed without any condition to show for it.
       ...(held && (held.landed.length || held.roster !== out) ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
         ? [failed ? 'fails the save' : 'passes the save'] : rolled.length ? [] : ['unaffected']),

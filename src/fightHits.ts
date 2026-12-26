@@ -15,7 +15,7 @@ import type { Strike } from './engine/strikes';
 import { combatantName } from './hitPoints';
 import { defencesOf, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { afflict, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
+import { afflict, afflictFor, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
 
 /**
@@ -71,6 +71,8 @@ export function landRider(
   tell?: (line: string) => void,
   /** §238: what the blow did, by type, after what they shrug off. */
   took: Record<string, number> = {},
+  /** §255: whether this blow is what took them to 0. */
+  felled = false,
 ): Roster {
   const seen = now(view, roster);
   const target = activeEncounter(roster).combatants.find((c) => c.id === targetId);
@@ -86,6 +88,7 @@ export function landRider(
   const name = combatantName(target, roster);
   const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), line));
 
+  if (rider.fells && felled) return dropped(view, roster, target, by, label, 0, say);
   const empty = holdsNothing(hold);
   // Nothing was taken, so there is nothing to save against.
   if (drained === 0 && empty) return roster;
@@ -102,11 +105,13 @@ export function landRider(
   }
   let out = roster;
   let verdict = '';
+  let total: number | null = null;
   if (dc !== undefined) {
     const against = bites?.type === 'poison' && !hold.conditions.includes('poisoned') ? [...hold.conditions, 'poisoned'] : hold.conditions;
     const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against, by });
     if (!odds) return roster;
     const save = rollSave(odds, hold.save, dc, rng);
+    total = save.total;
     const share = bites ? (save.pass ? (bites.half ? 0.5 : 0) : 1) : 0;
     if (bites && share) {
       const { dealt, type, notes } = bitten(seen, out, target, by, strike, bites, share, rng);
@@ -134,7 +139,7 @@ export function landRider(
   }
   if (drained && dc === undefined) out = drain(view, out, target, by, drained, rider.drains!, tell);
   if (empty) return out;
-  const held = afflict(now(view, out), out, target, { by, label, dc: dc ?? 0, spell, hold });
+  const held = afflictFor(now(view, out), out, target, { by, label, dc: dc ?? 0, spell, hold }, total, rng);
   // §210: a fire or a curse is no condition, and has landed all the same.
   if (!held.landed.length && held.roster === out) return out;
   const does = landedAs(hold, held.landed);

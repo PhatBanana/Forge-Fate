@@ -390,14 +390,19 @@ export function escapeGrapple(
   let roll: string;
   const [str, dex] = eitherOf(view, c);
   // §200: a stat block prints its own DC, and both editions check against it.
-  const printed = view.encounter.afflictions?.find(
+  const grip = view.encounter.afflictions?.find(
     (a) => a.on === c.id && a.by === grappler.id && a.conditions[0] === GRAPPLED,
-  )?.escape;
+  );
+  const printed = grip?.escape;
+  // §255: stuck to a mimic. Whatever helps them only makes up for that.
+  const stuck = (up?: Lean): Lean | undefined => (!grip?.sticky ? up : up === true ? undefined : 'down');
   if (printed !== undefined || rulesetOf(view, grappler) === '2024') {
     const dc = printed ?? grabDcFor(view, grappler);
-    const out = escapeCheck(dc, str.bonus, dex.bonus, rng, { str: str.up, dex: dex.up });
+    const lean = { str: stuck(str.up), dex: stuck(dex.up) };
+    const out = escapeCheck(dc, str.bonus, dex.bonus, rng, lean);
+    const down = lean[out.escapeeUsed === 'Acrobatics' ? 'dex' : 'str'] === 'down';
     success = out.success;
-    roll = `${out.escapeeUsed} ${out.roll} vs DC ${dc}`;
+    roll = `${out.escapeeUsed} ${out.roll} vs DC ${dc}${down ? ' at disadvantage' : ''}`;
   } else {
     const grip = skillRoll(view, grappler, 'athletics', 'str');
     const out = escapeContest(str.bonus, dex.bonus, grip.bonus, rng, { grappler: grip.up, str: str.up, dex: dex.up });

@@ -133,6 +133,8 @@ export interface Inflicts extends Hampers {
   repeat?: 'start' | 'end';
   /** §201: Fear only asks again from behind cover that breaks sight. */
   repeatOutOfSight?: true;
+  /** §255: or asks again at disadvantage while whoever did it is in sight. */
+  repeatInSight?: true;
   /** What failing that later save costs. */
   hurts?: { dice: string; type: string; perSlot?: string };
   /** It takes this many passes or failures to settle, rather than one pass. */
