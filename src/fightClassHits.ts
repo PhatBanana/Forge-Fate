@@ -12,7 +12,7 @@ import type { SpellHold } from './engine/spellEffects';
 import type { Strike } from './engine/strikes';
 import { afflict, now } from './fightAfflictions';
 import { landDamage } from './fightDamage';
-import { defencesOf, hpNowIn, sizeOf } from './fightFacts';
+import { conditionsOf, defencesOf, hpNowIn, sizeOf, sourcesOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { combatantName } from './hitPoints';
@@ -44,7 +44,13 @@ export function sharpened(view: FightView, attacker: Combatant | undefined, targ
     const hampered = elsewhere('Between').some((c) => near(c, target, 10)) ? 'Between'
       : elsewhere('Pinned').some((c) => encounter.afflictions?.some((a) => a.on === attacker.id && a.by === c.id && a.rooted)) ? 'Pinned'
       : undefined;
-    return hampered ? strikes.map((s) => ({ hampered, ...s })) : strikes;
+    // §258: a bugbear's morningstar on somebody it is holding.
+    const holds = conditionsOf(view, target).includes('grappled') && sourcesOf(view, target).grappled === attacker.id;
+    if (!hampered && !(holds && strikes.some((s) => s.grip))) return strikes;
+    return strikes.map((s) => ({
+      ...(hampered ? { hampered } : {}), ...(s.grip && holds ? { favoured: 'its grip' } : {}), ...s,
+      ...(s.grip?.dice && holds ? { damage: s.damage.map((d, i) => (i ? d : { ...d, dice: s.grip!.dice! })) } : {}),
+    }));
   }
   let out = strikes;
   const mine = (name: string) => answers(view, attacker, target.id, 'quarry', name);

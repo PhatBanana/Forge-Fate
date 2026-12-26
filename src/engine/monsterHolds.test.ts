@@ -9,7 +9,8 @@ import text2024 from '../data/srd/srd-2024-text.json';
 import type { Ruleset } from '../types';
 import { chargeOf } from './charge';
 import { riderOf, saveRiderOf, sureHoldOf } from './monsterHolds';
-import { breathsOf } from './saveAttack';
+import { breathsOf, legendarySaveOf, saveAttackOf } from './saveAttack';
+import { gripOf, wantsOf } from './wants';
 import { asSwing } from './swallow';
 import type { Rider } from './spellEffects';
 
@@ -29,6 +30,13 @@ const readOf = (ability: MonsterAbility): Rider | null => {
   return sure ? { hold: sure } : saveRiderOf(ability);
 };
 
+const needsOf = (m: Monster, ability: MonsterAbility): boolean => {
+  if (ability.toHit !== undefined) return !!(wantsOf(ability.desc ?? '') || gripOf(m, ability.desc ?? ''));
+  const effect = saveAttackOf(ability)?.effect
+    ?? ((m.legendary ?? []).includes(ability) ? legendarySaveOf(ability, m.actions)?.effect : undefined);
+  return effect?.kind === 'save' && !!(effect.wants || effect.inflicts?.jolts);
+};
+
 const abilities = EDITIONS.flatMap((ruleset) =>
   bestiary[ruleset].flatMap((m) =>
     [...m.actions, ...(m.bonusActions ?? []), ...(m.legendary ?? []), ...(m.reactions ?? [])]
@@ -42,6 +50,8 @@ const abilities = EDITIONS.flatMap((ruleset) =>
         // §256: what only a run brings is read there.
         charge: chargeOf(m, ability.name)?.prone,
         read: readOf(ability),
+        // §258: what it needs of them first, or an effect that is no condition.
+        needs: needsOf(m, ability),
       })),
   ),
 );
@@ -69,17 +79,22 @@ describe('the conditions read off monster stat blocks', () => {
           const mine = abilities.filter(
             (a) => a.ruleset === ruleset && a.hit === hit && NAMES_A_CONDITION.test(a.ability.desc ?? ''),
           );
-          const read = mine.filter((a) => a.read || a.charge).length;
+          const read = mine.filter((a) => a.read || a.charge || a.needs).length;
           return [`${ruleset} ${hit ? 'attacks' : 'save attacks'}`, { read, left: mine.length - read }];
         }),
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 73, left: 7 },
-      '2014 save attacks': { read: 73, left: 20 },
-      '2024 attacks': { read: 90, left: 6 },
-      '2024 save attacks': { read: 80, left: 20 },
+      '2014 attacks': { read: 78, left: 2 },
+      '2014 save attacks': { read: 84, left: 11 },
+      '2024 attacks': { read: 93, left: 3 },
+      '2024 save attacks': { read: 92, left: 8 },
     });
+  });
+
+  it('names every one still left, so that none slips off the list', () => {
+    const left = abilities.filter((a) => NAMES_A_CONDITION.test(a.ability.desc ?? '') && !a.read && !a.charge && !a.needs);
+    expect(left.map((a) => a.name).sort()).toMatchSnapshot();
   });
 
   it('reads each of them as it did when it was checked by eye', () => {
@@ -132,10 +147,10 @@ describe('the conditions read off monster stat blocks', () => {
 
   it('leaves to the DM what it cannot be sure of', () => {
     for (const name of [
-      '2014 Harpy | Luring Song',
       '2024 Boar | Gore', // only after a charge
       '2024 Sea Hag | Death Glare', // drops them to 0
       '2024 Elephant | Trample', // needs them prone already
+      '2024 Mummy Lord | Whirlwind of Sand',
     ]) {
       expect(named(name).read, name).toBeNull();
     }

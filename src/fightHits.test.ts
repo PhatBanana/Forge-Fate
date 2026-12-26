@@ -349,8 +349,11 @@ describe('a hit point maximum that falls (§238)', () => {
 
   it('reads it off a save as well: a wight in 2024, and a succubus either way', () => {
     const { r } = sturdy('ogre');
+    // §258: a succubus only kisses somebody it has charmed.
+    const entry = r.entries[0];
+    const charmed = updatePlay(r, entry.id, { ...entry.play, conditions: ['charmed'], conditionSources: { charmed: foe(r).id } });
     const kiss = (ability: MonsterAbility, rng: () => number) =>
-      arrive(viewOf(r), r, { by: { name: 'It', id: foe(r).id }, label: ability.name, effect: saveAttackOf(ability)!.effect, spell: false }, ['c0'], rng);
+      arrive(viewOf(charmed), charmed, { by: { name: 'It', id: foe(r).id }, label: ability.name, effect: saveAttackOf(ability)!.effect, spell: false }, ['c0'], rng);
     const wight = newer('Wight', 'Life Drain');
     expect(lost(kiss(wight, LOW))).toBe(3);
     expect(lost(kiss(wight, HIGH))).toBeUndefined();

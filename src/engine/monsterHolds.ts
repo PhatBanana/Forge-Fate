@@ -39,6 +39,7 @@ const UNTIL =
     ' for (?:1|10) minutes?',
     ' for 1 hour',
     ' for 24 hours',
+    ' for 1 day',
     " until the (?:start|end) of the [a-z ]+?'s next turn",
     ' until the end of its next turn',
     ' until the grapple ends',
@@ -602,8 +603,9 @@ const CLAUSES: Clause[] = [
     (_, d) => void (d.onDamage = 'saves'),
   ),
   // Only harm from the vampire's own side asks again, which a hit does not say.
+  // The dryad's is the same.
   skip(
-    "Each time the vampire or the vampire's companions do anything harmful to the target, it can repeat the saving throw, ending the effect on itself on a success\\. Otherwise, the effect lasts 24 hours or until [^.]*\\.",
+    "Each time the (?:vampire or the vampire's companions|dryad or its allies) do anything harmful to the target, it can repeat the saving throw, ending the effect on itself on a success\\. Otherwise, the effect lasts 24 hours or until [^.]*\\.",
   ),
   clause(
     "The charmed target is under the aboleth's control and can't take reactions, and the aboleth and the target can communicate telepathically with each other over any distance\\.",
@@ -612,6 +614,35 @@ const CLAUSES: Clause[] = [
   skip('No more than once every 24 hours, the target can also repeat the saving throw when it is at least 1 mile away from the aboleth\\.'),
   skip('While Charmed, the target acts as an ally to the aboleth and is under its control while within 60 feet of it\\.'),
   skip('In addition, the aboleth and the target can communicate telepathically with each other over any distance\\.'),
+  // §258: how many at a time, and who is let go for the next, is the DM's.
+  skip(
+    "The charmed creature regards the dryad as a trusted friend to be heeded and protected\\. Although the target isn't under the dryad's control, it takes the dryad's requests or actions in the most favorable way it can\\.",
+  ),
+  clause("If a target's saving throw is successful, the target is immune to the dryad's Fey Charm for the next 24 hours\\.", (_, d) =>
+    void (d.once = 'saved')),
+  skip('The dryad can have no more than one humanoid and up to three beasts charmed at a time\\.'),
+  skip("The charmed target obeys the fiend's verbal or telepathic commands\\."),
+  clause('If the target suffers any harm or receives a suicidal command, it can repeat the saving throw, ending the effect on a success\\.', (_, d) =>
+    void (d.onDamage = 'saves')),
+  clause(
+    "If the target successfully saves against the effect, or if the effect on it ends, the target is immune to this fiend's Charm for the next 24 hours\\.",
+    (_, d) => void (d.once = 'over'),
+  ),
+  skip('The fiend can have only one target charmed at a time\\. If it charms another, the effect on the previous target ends\\.'),
+  // A harpy's song. Walking toward her, and keeping it up, are the DM's.
+  clause(
+    'The target has the Charmed condition until the song ends and repeats the save at the end of each of its turns\\. ' +
+      'While Charmed, the target has the Incapacitated condition and ignores the Luring Song of other harpies\\. ' +
+      'If the target is more than 5 feet from the harpy, the target moves on its turn toward the harpy by the most direct route[^.]*\\. ' +
+      "It doesn't avoid Opportunity Attacks; however, before moving into damaging terrain [^.]* takes damage from a source other than the harpy, the target repeats the save\\. " +
+      "Success: The target is immune to this harpy's Luring Song for 24 hours\\.",
+    (_, d) => {
+      add(d, 'charmed');
+      Object.assign(d, { repeat: 'end', onDamage: 'saves', once: 'over' });
+      alsoSays(d, 'walks to the harpy until the song ends');
+      return hang(d, 'incapacitated');
+    },
+  ),
   skip(
     "The charmed target regards the vampire as a trusted friend to be heeded and protected\\. Although the target isn't under the vampire's control, it takes the vampire's requests or actions in the most favorable way it can, and it is a willing target for the vampire's bit attack\\.",
   ),
@@ -759,7 +790,7 @@ function consume(text: string, d: Draft): boolean {
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
-const tidy = (desc: string) => {
+export const tidy = (desc: string) => {
   const text = desc.replace(/’/g, "'").replace(/\s+/g, ' ').replace(/\bft\./g, 'ft').replace(/ \./g, '.').trim();
   return text.endsWith('.') ? text : `${text}.`;
 };
@@ -815,8 +846,8 @@ function targeting(said: string, d: Draft): boolean {
   if (left) d.spares = [(left[1] ?? left[2] ?? left[3]).toLowerCase()];
   else if (/isn't|other than|succeed automatically/i.test(targets)) return false;
   if (/\bhumanoid\b/i.test(targets)) {
-    if (/giant|beast/i.test(targets)) return false;
-    d.only = 'humanoid';
+    // §258: a harpy sings to giants too, and a dryad charms beasts.
+    d.only = /giant/i.test(targets) ? 'humanoid or giant' : /beast/i.test(targets) ? 'humanoid or beast' : 'humanoid';
   }
   const size = new RegExp(`${SIZE} or smaller`).exec(targets)?.[1];
   if (size) d.upTo = size;

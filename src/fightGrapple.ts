@@ -305,6 +305,8 @@ export function pushAway(
   squares: number,
   sight: SightContext,
   rng: Rng,
+  /** §258: hauled in instead, until they are beside it. */
+  pull = false,
 ): { feet: number; drop: number; then: (r: Roster) => Roster; events: Resolution['events'] } | null {
   const encounter = activeEncounter(roster);
   if (!target.at) return null;
@@ -320,8 +322,10 @@ export function pushAway(
   let drop = 0;
   for (let i = 0; i < squares; i += 1) {
     const last = route[route.length - 1];
-    const to = pushedTo(from, last);
+    const away = pushedTo(from, last);
+    const to = pull ? { x: 2 * last.x - away.x, y: 2 * last.y - away.y } : away;
     if (
+      (pull && distanceBetween(from, last) <= 5) ||
       !walkable(sight, to) || !openBetween(shut, last, to) ||
       encounter.combatants.some((c) => c.id !== target.id && c.at && c.at.x === to.x && c.at.y === to.y)
     ) break;

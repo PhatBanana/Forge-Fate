@@ -12,7 +12,7 @@ import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import { combatantName } from './hitPoints';
 import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { drain, landDamage, takenOf } from './fightDamage';
+import { drain, feedOn, landDamage, takenOf } from './fightDamage';
 import {
   afflictFor,
   dropConcentration,
@@ -26,8 +26,11 @@ import {
   sparedBy,
   weakTo,
   isShaken,
+  lacks,
 } from './fightAfflictions';
-import { rollSave, saveOddsFor, shareTaken } from './fightSaves';
+import { failChanceOf, rollSave, saveOddsFor, shareTaken } from './fightSaves';
+import { pushAway } from './fightGrapple';
+import type { Ability } from './types';
 import type { SaveOdds } from './fightSaves';
 import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
@@ -109,7 +112,9 @@ export const oddsAgainst = (
   view: FightView,
   roster: Roster,
   target: Combatant,
-  { effect, spell, coverAt, foe, by }: Pick<Arrival, 'spell' | 'coverAt'> & {
+  { effect, spell, coverAt, foe, by, planning }: Pick<Arrival, 'spell' | 'coverAt'> & {
+    /** §258: weighing it up, so nobody is taken to be willing. */
+    planning?: boolean;
     /** Whose it is, for what they have on the target. */
     by?: string;
     /** Whether they are on the other side from whoever cast it. */
@@ -119,9 +124,12 @@ export const oddsAgainst = (
 ): SaveOdds | string | null => {
   const arrears = spell ? arrearsOn(view, by, target) : undefined;
   const hold = effect.inflicts;
+  // §258: a stomp is for somebody who is already down.
+  const unmet = lacks(view, target, by, effect.wants, planning);
+  if (unmet) return unmet;
   const spared = hold && !effect.rolls.length ? sparedBy(view, target, hold) : null;
   if (spared) return spared;
-  return saveOddsFor(view, roster, target, effect.ability, {
+  const odds = (ability: Ability) => saveOddsFor(view, roster, target, ability, {
     spell,
     ...(by ? { by } : {}),
     ...(hold ? { against: hold.conditions } : {}),
@@ -129,6 +137,10 @@ export const oddsAgainst = (
     ...(weakTo(view, target, hold) ? { down: 'its nature' } : arrears ? { down: arrears } : {}),
     cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
   });
+  const first = odds(effect.ability);
+  const other = effect.or && odds(effect.or);
+  // §258: the target's choice, so they take the likelier one.
+  return first && other && failChanceOf(other, effect.dc) < failChanceOf(first, effect.dc) ? { ...other, as: effect.or } : first;
 };
 
 const say = (roster: Roster, line: string): Roster =>
@@ -233,6 +245,8 @@ export function arrive(
   const side = activeEncounter(roster).combatants.find((c) => c.id === by.id)?.kind;
 
   for (const { id } of targets) {
+    // §258: before anything that would pass over somebody too big to fall.
+    if (hold?.jolts === 'always') out = dropConcentration(out, standing(out, id)!);
     // Read again each time: letting go of the last casting has already changed
     // them, and a target remembered from before would still be paralyzed.
     const target = standing(out, id)!;
@@ -265,7 +279,7 @@ export function arrive(
         continue;
       }
       // §239: nothing to roll for somebody already in its mouth.
-      const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, effect.ability, effect.dc, rng);
+      const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, odds.as ?? effect.ability, effect.dc, rng);
       verdict = effect.noSave ? '' : ` ${save.text},`;
       failed = !save.pass;
       if ('total' in save) total = save.total;
@@ -312,6 +326,17 @@ export function arrive(
       for (const note of through.notes) if (!notes.includes(note)) notes.push(note);
     });
 
+    // §258: no dice for it. They are simply at 0, whatever was propping them up.
+    const now0 = hpNowIn(seen, out, target);
+    const downed = effect.kind === 'save' && effect.downs !== undefined && failed && now0 > 0 && now0 <= effect.downs;
+    if (downed) {
+      const spare = target.kind === 'character' ? out.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0;
+      dealt = now0 + spare;
+      notes.length = 0;
+    }
+    const reeled = effect.kind === 'save' && effect.pull && by.id && asks?.sight && standing(out, by.id)?.at
+      ? pushAway(seen, out, standing(out, by.id)!.at!, target, effect.pull / 5, asks.sight, rng, true) : null;
+
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
     // Everything on one line, so the condition is decided before it is said and
     // put on after the damage: a corpse is not blinded.
@@ -322,19 +347,26 @@ export function arrive(
         ? afflictFor(seen, out, target, { by: by.id, label, dc: effect.dc, spell, hold }, total, rng)
         : null;
     const does = [
-      ...(rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
+      ...(downed ? ['drops to 0 hit points'] : []),
+      ...(effect.kind === 'save' && effect.pull ? [reeled ? `is hauled ${reeled.feet} feet closer` : 'cannot be hauled any closer'] : []),
+      ...(!downed && rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
       // §213: a slowing has landed without any condition to show for it.
       ...(held && (held.landed.length || held.roster !== out) ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
-        ? [failed ? 'fails the save' : 'passes the save'] : rolled.length ? [] : ['unaffected']),
+        ? [failed ? 'fails the save' : 'passes the save'] : rolled.length || downed || (effect.kind === 'save' && effect.pull) ? [] : ['unaffected']),
     ].join(', ');
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
     out = landDamage(view, out, target, dealt, by.id, rng);
+    if (reeled) out = reeled.then(out);
+    if (effect.kind === 'save' && effect.feeds === true && dealt > 0) out = feedOn(out, by.id, dealt, tell);
     const drains = effect.kind === 'save' ? effect.drains : undefined;
     if (drains && (failed || drains.always)) {
       const say = tell && ((line: string) => tell(line, id));
       out = drain(view, out, standing(out, id) ?? target, by.id, takenOf(drains, took), drains, say);
     }
   }
+  // §258: the aboleth's own share is dice, whatever its victims made of it.
+  const share = effect.kind === 'save' && typeof effect.feeds === 'string' ? parseNotation(effect.feeds) : null;
+  if (share) out = feedOn(out, by.id, rollNotation(share, rng).total, tell);
   return out;
 }

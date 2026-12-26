@@ -33,9 +33,7 @@ describe('a save attack read off the stat block', () => {
   });
 
   it('refuses damage that comes later, or only to some', () => {
-    for (const [monster, ability] of [
-      ['Sea Hag', 'Death Glare'], ['Solar', 'Slaying Bow'],
-    ]) {
+    for (const [monster, ability] of [['Solar', 'Slaying Bow']]) {
       const found = now.find((m) => m.name === monster)!;
       const from = [...found.actions, ...(found.bonusActions ?? []), ...(found.legendary ?? [])];
       expect(saveAttackOf(from.find((a) => a.name === ability)!), ability).toBeNull();

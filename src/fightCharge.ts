@@ -1,14 +1,17 @@
 import { appendLog, currentCombatant, isRunning } from './encounter';
-import type { Combatant } from './encounter';
+import type { Combatant, MonsterCombatant, Square } from './encounter';
+import { expectedDamage } from './engine/enemyTurn';
+import type { Spot } from './engine/enemyTurn';
+import type { Strike } from './engine/strikes';
 import { activeEncounter, updateEncounter } from './storage';
 import type { Roster } from './storage';
 import { combatantName } from './hitPoints';
-import { chargeOf, ranAt } from './engine/charge';
+import { chargeOf, chargedDice, ranAt } from './engine/charge';
 import type { Charge } from './engine/charge';
 import type { Rng } from './engine/dice';
 import type { SightContext } from './engine/sight';
 import { sizeRank } from './engine/shove';
-import { conditionsOf, hpNowIn, sizeOf } from './fightFacts';
+import { acOf, conditionsOf, hpNowIn, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { now } from './fightAfflictions';
 import { pushAway } from './fightGrapple';
@@ -31,6 +34,50 @@ export function chargeOn(view: FightView, roster: Roster, by: Combatant | undefi
   const charge = block && chargeOf(block, label);
   if (!charge || !ranAt(by.ran, target.at, charge.feet)) return null;
   return charge.upTo && sizeRank(sizeOf(view, target)) > sizeRank(charge.upTo) ? null : charge;
+}
+
+/**
+ * §258: what a run at somebody adds to the round at the end of it, for "Run
+ * it". `path` is the way the walk would really go, from where it stands to
+ * there, and what it has already run this turn counts. Only the first of the
+ * blows it helps is counted, as only the first hit has the run behind it.
+ */
+export function runWorth(view: FightView, by: MonsterCombatant, path: (to: Square) => Square[] | null) {
+  const block = view.monsterById(by.monsterId);
+  const from = by.at;
+  if (!block || !from || !block.actions.some((a) => chargeOf(block, a.name))) return undefined;
+  const last = by.ran?.at(-1);
+  const before = last && last.x === from.x && last.y === from.y ? by.ran! : [from];
+  const trails = new Map<string, Square[]>();
+  const trailTo = (to: Square) => {
+    const key = `${to.x},${to.y}`;
+    const known = trails.get(key);
+    if (known) return known;
+    const steps = to.x === from.x && to.y === from.y ? [] : path(to) ?? [];
+    const trail = [...before, ...steps.filter((at, i) => i > 0 || at.x !== from.x || at.y !== from.y)];
+    trails.set(key, trail);
+    return trail;
+  };
+  const charges = new Map<string, Charge | null>();
+  const chargeFor = (label: string) => {
+    if (!charges.has(label)) charges.set(label, chargeOf(block, label));
+    return charges.get(label)!;
+  };
+  return (routine: Strike[], foeId: string, { at }: Spot): { worth: number; name: string } | null => {
+    const target = view.encounter.combatants.find((c) => c.id === foeId);
+    if (!target?.at) return null;
+    for (const strike of routine) {
+      const charge = chargeFor(strike.label);
+      if (!charge || (charge.upTo && sizeRank(sizeOf(view, target)) > sizeRank(charge.upTo))) continue;
+      const trail = trailTo(at);
+      const end = trail.at(-1);
+      if (end?.x !== at.x || end.y !== at.y || !ranAt(trail, target.at, charge.feet)) continue;
+      const ac = acOf(view, target) ?? 10;
+      const charged = { ...strike, damage: chargedDice(strike.damage, charge).damage };
+      return { worth: expectedDamage([charged], ac) - expectedDamage([strike], ac), name: charge.name };
+    }
+    return null;
+  };
 }
 
 /** The rest of it, once the blow is in: the save, the fall, and the shove. */

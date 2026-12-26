@@ -36,7 +36,7 @@ import { withRider } from './fightHits';
 import { acOf, conditionsOf, heldBy, hpNowIn, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
-import { dropConcentration, isShaken, landing, now, setHeld, sparedBy } from './fightAfflictions';
+import { dropConcentration, isShaken, lacks, landing, now, setHeld, sparedBy } from './fightAfflictions';
 import { isShielded } from './fightReact';
 import { counters } from './fightCounter';
 import { rebukes } from './fightRebuke';
@@ -181,6 +181,9 @@ const ONE = /Saving Throw: DC \d+, one (?:(\w+) or smaller )?creature (?:the [\w
  * §207: a breath, or a burst of its own, for its action. `spent` counts those
  * still to come back, for the danger wash: they may, before its next turn.
  */
+const longestReach = (block: Monster): number =>
+  Math.max(5, ...block.actions.map((a) => Number(/reach (\d+) (?:ft|feet)/i.exec(a.desc)?.[1] ?? 0)));
+
 function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean, bonus = false): Option[] {
   const block = view.monsterById(caster.monsterId);
   return ((bonus ? block?.bonusActions : block?.actions) ?? []).flatMap((ability) => {
@@ -191,15 +194,18 @@ function burstOptions(view: FightView, caster: MonsterCombatant, spent: boolean,
       const read = saveAttackOf(one);
       const { desc } = one;
       const [, upTo, feet] = (!read?.area && ONE.exec(desc)) || [];
-      if (!read || !(read.area || feet) || BY_HAND.test(desc) || IN_ORDER.test(one.name)) return [];
-      if (!read.effect.rolls.length && !holding(read.effect.inflicts)) return [];
+      const wants = read?.effect.wants;
+      // §258: "one creature grappled by it" has no distance, being in its arms.
+      const reach = feet ?? (wants && !read.area ? /within (\d+) (?:feet|ft)/i.exec(desc.split(/Failure:/)[0])?.[1] ?? longestReach(block!) : undefined);
+      if (!read || !(read.area || reach) || BY_HAND.test(desc) || IN_ORDER.test(one.name)) return [];
+      if (!read.effect.rolls.length && read.effect.downs === undefined && !holding(read.effect.inflicts)) return [];
       // A web waits for nobody to be in reach (§209).
       if (read.effect.inflicts?.web) return [];
       if (/no creature grappled/.test(desc) && heldBy(view, caster)) return [];
       return [{
         ability: ability.name, level: 0, spoken: false,
         casting: { label: one.name, spell: false, ...read },
-        range: Number(feet ?? /\bpoint\b[^.]*?within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1] ?? 0),
+        range: Number(reach ?? /\bpoint\b[^.]*?within (\d+) (?:ft\.|feet)/i.exec(desc)?.[1] ?? 0),
         ...(upTo ? { upTo } : {}),
         ...(left === undefined ? {} : { left }),
         ...(usage?.kind === 'recharge' ? { recharge: ability.usage } : {}),
@@ -282,7 +288,9 @@ export function rechargeAtStart(view: FightView, roster: Roster, id: string, rng
 
 /** How far from where it stands one of those can hurt somebody, for the wash. */
 export const castReach = (view: FightView, caster: MonsterCombatant): number =>
-  Math.max(0, ...optionsFor(view, caster, true).filter(({ casting: { effect } }) => effect.kind !== 'heal' && (effect.kind !== 'save' || !!effect.rolls.length)).map(({ casting: { area }, range }) =>
+  Math.max(0, ...optionsFor(view, caster, true).filter(({ casting: { effect } }) => effect.kind !== 'heal' && (effect.kind !== 'save' || !!effect.rolls.length)
+    // §258: nobody is in danger from a stomp until somebody is down.
+    && (effect.kind !== 'save' || !effect.wants || view.encounter.combatants.some((c) => c.kind === 'character' && !lacks(view, c, caster.id, effect.wants, true)))).map(({ casting: { area }, range }) =>
     area?.self ? area.feet : range + (area?.shape === 'sphere' ? area.feet : area ? area.feet / 2 : 0)));
 
 const average = (rolls: SpellRoll[]): number =>
@@ -334,7 +342,7 @@ function theirRound(view: FightView, target: Combatant, caster: MonsterCombatant
 function holdWorth(view: FightView, target: Combatant, { effect, spell, label }: Casting, caster: MonsterCombatant): number {
   const hold = effect.kind === 'save' ? effect.inflicts : undefined;
   if (effect.kind !== 'save' || !hold || !holding(hold) || isShaken(view, target.id, caster.id, label, hold) || sparedBy(view, target, hold)) return 0;
-  const odds = oddsAgainst(view, view.roster, target, { effect, spell, foe: true, by: caster.id });
+  const odds = oddsAgainst(view, view.roster, target, { effect, spell, foe: true, by: caster.id, planning: true });
   if (!odds || typeof odds === 'string') return 0;
   return turnsHeld(hold, landing(view, target, hold), conditionsOf(view, target), failChanceOf(odds, effect.dc)) * theirRound(view, target, caster);
 }
@@ -346,10 +354,13 @@ function worthOf(view: FightView, target: Combatant, casting: Casting, by: strin
   if (effect.kind === 'sure' && casting.label === 'Magic Missile' && isShielded(view.roster, target)) return 0;
   if (effect.kind === 'sure') return average(effect.rolls) * effect.times;
   if (effect.kind !== 'save' || (!spell && isShaken(view, target.id, by, casting.label, effect.inflicts))) return 0;
-  const odds = oddsAgainst(view, view.roster, target, { effect, spell, foe: true });
+  const odds = oddsAgainst(view, view.roster, target, { effect, spell, foe: true, by, planning: true });
   if (!odds || typeof odds === 'string') return 0;
   const fails = failChanceOf(odds, effect.dc);
   const { evasion } = odds;
+  // §258: a hag's glare is worth all they have left, where they have little enough.
+  const left = effect.downs === undefined ? 0 : hpNowIn(view, view.roster, target);
+  if (left && left <= effect.downs!) return fails * left;
   return average(effect.rolls) * (fails * shareTaken(evasion, false, effect.half) + (1 - fails) * shareTaken(evasion, true, effect.half));
 }
 
@@ -562,6 +573,16 @@ export function bestAlongside(view: FightView, sight: SightContext, caster: Mons
 export const roundsOf = (monster: Monster, oneAttack = false): Strike[][] =>
   routineOptions(monster, oneAttack).map((round) => round.map((strike) => withRider(monster, strike)));
 
+/** §258: whether an attack may be used on them, or will be by the time the
+    round comes to it: a claw that grabs, and then the bite. */
+export const mayStrike = (view: FightView, by: string) => (strike: Strike, foeId: string, before: Strike[]): boolean => {
+  const { wants } = strike;
+  const target = wants && view.encounter.combatants.find((c) => c.id === foeId);
+  if (!target || !lacks(view, target, by, wants, true)) return true;
+  const ready = [...wants.any, ...wants.mine];
+  return before.some((s) => s.inflicts?.hold.conditions.some((id) => ready.includes(id)) && !sparedBy(view, target, s.inflicts.hold));
+};
+
 /** §246: and what the poison of one is worth on somebody it hits. */
 export function biteWorth(view: FightView, target: Combatant, strike: Strike): number {
   const { bites, dc, hold } = strike.inflicts ?? {};
@@ -579,15 +600,18 @@ export function biteWorth(view: FightView, target: Combatant, strike: Strike): n
 export function poisonOf(view: FightView, monster: Monster, party: readonly Combatant[]): { monster: Monster; poison?: Record<string, number> } {
   const poison: Record<string, number> = {};
   if (!party.length) return { monster };
-  const actions = monster.actions.map((action) => {
+  const actions = monster.actions.flatMap((action) => {
     if (action.toHit === undefined || !action.damage?.length) return action;
     const strike = withRider(monster, { label: action.name, toHit: action.toHit, damage: action.damage });
+    // §258: a stomp waits for somebody prone, which nobody can forecast.
+    if (strike.wants && !strike.wants.willing) return [];
     const worth = party.reduce((sum, c) => sum + biteWorth(view, c, strike), 0) / party.length;
     if (!worth) return action;
     poison[action.name] = worth;
     return strike.damage === action.damage ? action : { ...action, damage: strike.damage };
   });
-  return Object.keys(poison).length ? { monster: { ...monster, actions }, poison } : { monster };
+  if (Object.keys(poison).length) return { monster: { ...monster, actions }, poison };
+  return { monster: actions.length < monster.actions.length ? { ...monster, actions } : monster };
 }
 
 /** A breath spent, and what it is. Nobody counters one. */

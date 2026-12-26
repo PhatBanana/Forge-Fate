@@ -148,7 +148,7 @@ export interface Inflicts extends Hampers {
   onDamage?: 'ends' | 'saves' | 'saves with advantage';
   /** Its own clock, where that is not the spell's duration. */
   lasts?: 'your next turn starts' | 'your next turn ends' | '1 minute' | '5 minutes';
-  only?: 'humanoid' | 'beast';
+  only?: 'humanoid' | 'beast' | 'humanoid or giant' | 'humanoid or beast';
   /** Creature types it does nothing to. */
   spares?: string[];
   /** Creature types that save with disadvantage. */
@@ -164,8 +164,9 @@ export interface Inflicts extends Hampers {
   tear?: Tear;
   /** Held to the end of its duration, what it worsened into is there to stay. */
   lasting?: true;
-  /** What it does to a concentrating creature: gone with the failed save, or a Constitution save of its own. */
-  jolts?: 'with the save' | 'con save';
+  /** What it does to a concentrating creature: gone with the failed save, a Constitution
+      save of its own, or gone whatever else happens to them (§258). */
+  jolts?: 'with the save' | 'con save' | 'always';
   /** From this slot up it runs longer than the minute its duration says. */
   longerFrom?: number;
   /** Whoever you are fighting saves with advantage. */

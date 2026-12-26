@@ -19,7 +19,7 @@ import { landRider, withRider } from './fightHits';
 import { chargeOn, landCharge } from './fightCharge';
 import { chargedDice } from './engine/charge';
 import type { Charge } from './engine/charge';
-import { endFleeting, now } from './fightAfflictions';
+import { lacks, endFleeting, now } from './fightAfflictions';
 import { rollSwings, swingsOn } from './fightSwings';
 import { landMastery, openingsFor, without } from './masteryHits';
 import { attacksPerAction } from './engine/features';
@@ -178,11 +178,22 @@ function blowsInto(
   const up = activeEncounter(updated).combatants.find((c) => c.id === who.id);
   const block = up?.kind === 'monster' ? view.monsterById(up.monsterId) : undefined;
   if (block) strikes = strikes.map((s) => withRider(block, s));
+  // §258: a stomp for somebody prone, a bite for somebody in its arms. In a
+  // volley, one that will do by the time it comes to it is left in.
+  const them = activeEncounter(updated).combatants.find((c) => c.id === targetRef.id) ?? targetRef;
+  const [first] = strikes;
+  const unmet = first && lacks(now(view, updated), them, who.id, first.wants);
+  if (unmet) {
+    const line = `${who.name} — ${first.label}: ${combatantName(them, updated)} is ${unmet}.`;
+    opts?.tell?.(`${who.name} has no use of its ${first.label} on ${combatantName(them, updated)}.`);
+    const out = updateEncounter(updated, appendLog(activeEncounter(updated), line));
+    return strikes.length > 1 ? blowsInto(now(view, out), ctx, out, who, strikes.slice(1), targetRef, opts, rng) : out;
+  }
   // §200: one blow at a time where one can put a condition on, so the next meets it.
   // §236: the same for a mastery, as Vex helps the very next roll.
   // §256: and for a charge, which the first hit uses up.
   const charging = (s: Strike) => chargeOn(view, updated, up, activeEncounter(updated).combatants.find((c) => c.id === targetRef.id) ?? targetRef, s.label);
-  if (strikes.length > 1 && strikes.some((s) => s.inflicts || s.mastery || charging(s))) {
+  if (strikes.length > 1 && strikes.some((s) => s.inflicts || s.wants || s.mastery || charging(s))) {
     // The one Attack action is paid for once, however many blows it has.
     const after = opts && { ...opts, spendAction: false };
     return strikes.reduce(

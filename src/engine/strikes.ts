@@ -82,6 +82,10 @@ export interface Strike {
   favoured?: string;
   /** §253: and what gives it disadvantage. */
   hampered?: string;
+  /** §258: the state a stat block says the target has to be in. */
+  wants?: import('./wants').Wants;
+  /** §258: easier on somebody it has hold of, and with other dice where given. */
+  grip?: { dice?: string };
   /** §198: whether this roll uses Strength, for Reckless Attack. */
   strength?: true;
   /** §233: the lowest face that crits, when it is not only a 20. */

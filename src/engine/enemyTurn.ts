@@ -186,6 +186,11 @@ export interface TurnInput {
   alongside?: (spot: Spot) => Alongside[];
   /** §246: what a hit's poison is worth against one of them, saved against and all. */
   bites?: (strike: Strike, foeId: string) => number;
+  /** §258: whether an attack may be used on them, `before` it being what the
+      same round will already have done. */
+  may?: (strike: Strike, foeId: string, before: Strike[]) => boolean;
+  /** §258: what a run at them adds, going to this square to throw this round. */
+  chargeOn?: (routine: Strike[], foeId: string, spot: Spot) => { worth: number; name: string } | null;
   /** §209: somebody it could web from one of these squares, for when there is nobody to hurt. */
   webFrom?: (spots: Spot[]) => CastPlan | null;
   /** §242: dazed. It steps or it acts, so whatever it does it does from here. */
@@ -388,18 +393,20 @@ function decide(input: TurnInput): TurnPlan {
     return cost > 0 ? `Closes ${cost} ft on ${foe.name} and attacks — ${label}` : `${foe.name} is already in reach — ${label}`;
   };
 
-  for (const routine of options) {
-    if (!routine.length) continue;
-    const reach = routineReach(routine);
-    const shoots = routine.some((s) => s.range?.ranged && !s.closeOk);
+  for (const whole of options) {
     for (const foe of foes) {
+      const routine = input.may ? whole.filter((s, i) => input.may!(s, foe.id, whole.slice(0, i))) : whole;
+      if (!routine.length) continue;
+      const reach = routineReach(routine);
+      const shoots = routine.some((s) => s.range?.ranged && !s.closeOk);
       const free = expectedDamage(routine, foe.ac, undefined, bites(foe));
       for (const spot of spots) {
         // Rule 2: an attack has to be affordable without the Dash.
         if (spot.cost > near) continue;
         const gap = feetBetween(spot.at, foe.at!);
         if (gap > reach) continue;
-        const expected = shoots && atElbow(spot.at) ? worthAt(routine, foe, spot.at) : free;
+        const run = input.chargeOn?.(routine, foe.id, spot);
+        const expected = (shoots && atElbow(spot.at) ? worthAt(routine, foe, spot.at) : free) + (run?.worth ?? 0);
 
         const score: Score = [
           expected >= foe.hp ? 1 : 0,
@@ -419,7 +426,7 @@ function decide(input: TurnInput): TurnPlan {
             targetId: foe.id,
             strikes: routine,
             expected,
-            reason: `${said(routine, foe, spot.cost, expected >= foe.hp)}.`,
+            reason: `${said(routine, foe, spot.cost, expected >= foe.hp)}${run ? `, with ${run.name}` : ''}.`,
           },
         };
       }

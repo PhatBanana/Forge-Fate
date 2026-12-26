@@ -96,8 +96,15 @@ export function drain(
     out = say(updatePlay(out, entry.id, play), line);
     tell?.(line);
   }
+  return feeds ? feedOn(out, by, amount, tell) : out;
+}
+
+/** What a monster gets back of the harm it did, up to all it is missing. */
+export function feedOn(roster: Roster, by: string, amount: number, tell?: (line: string) => void): Roster {
+  const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), line));
+  let out = roster;
   const eater = activeEncounter(out).combatants.find((c) => c.id === by);
-  if (!feeds || eater?.kind !== 'monster' || eater.hp <= 0) return out;
+  if (eater?.kind !== 'monster' || eater.hp <= 0) return out;
   const back = Math.min(amount, eater.maxHp - eater.hp);
   if (!back) return out;
   out = updateEncounter(out, damageMonster(activeEncounter(out), by, -back));

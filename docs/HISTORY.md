@@ -13230,3 +13230,46 @@ that Slow takes off. No second reviewer has looked at the changes made after `c7
 
 Gates: `tsc -b` and `oxlint` clean, 4,702 tests, build inside its limits with 6 kB of first paint
 to spare, and `scratchpad/run256.mjs` run again on the fixed build with no console errors.
+
+## 258. Who a monster may use it on
+
+§200 left 53 stat block abilities that name a condition and were not read. Most of them do not
+leave the condition behind. They ask for it: a stomp is for somebody prone, a reel is for somebody
+the roper has hold of. 24 are left, and only 16 of those need anything.
+
+**What a target has to be.** `engine/wants.ts` reads the words that choose the target, in both
+books, and nothing after them. A stomp on somebody standing is refused, and the log says why.
+While the DM is aiming one, nobody still on their feet is offered. Where the book says whose doing
+it has to be, it has to be that monster's: a chuul cannot use another one's grapple. A grapple put
+on by hand has nobody's name on it, so it counts. A vampire may bite anybody willing. The app cannot
+know who is, so the DM is never refused, and "Run it" never counts on it.
+
+**What a grip is worth.** In 2024 a bugbear swings better at somebody it is holding, and a mimic's
+bite goes from 1d8 to 2d8 as well.
+
+**What they do.** Ropers and the 2024 ettercap haul their catch in until it is beside them. A sea
+hag's glare drops somebody to 0, from 20 hit points or fewer in 2024 and from any number in 2014.
+An aboleth gets back what it drained. The tarrasque's footfall breaks everybody's concentration,
+including those too big to be knocked down. A bulette's leap lets each target take whichever of the
+two saves they are likelier to make. The androsphinx's three roars are three rows, and the harpy's
+song, the dryad's charm and the succubus's spare whoever they are not for.
+
+**"Run it"** stomps when somebody is down and gores when nobody is. It counts what a claw will have
+done by the time the bite comes round. It also looks for a charge: it adds what the run is worth to
+the squares that give one, follows the way the walk would really go, and says "with Charge" in its
+reason. The forecast leaves out attacks that need somebody prone, because it cannot tell when
+anybody will be.
+
+**The scenes** in the Field drawer now load when the drawer opens. The battle screen had gone
+1.4 kB over its limit, and this is the same move §238 and §251 made.
+
+Not done. The 16 are on the roadmap by name. The forecast's damage does not count a charge. Four
+things are the DM's to keep: how many creatures one monster may have charmed at a time, a charmed
+creature's walk toward the harpy, what an air elemental's whirlwind does with whoever it flings,
+and the walking and leaping inside an ability. "Run it" does not choose the 2014 charms, the
+roars, or an ability that moves the monster as part of using it. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,720 tests, build inside its limits with 5.7 kB of first
+paint and 1.7 kB of the battle screen to spare, and `scratchpad/run258.mjs` on a phone, a desktop
+and the DM's screen with no console errors.

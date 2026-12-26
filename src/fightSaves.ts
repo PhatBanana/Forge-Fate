@@ -60,6 +60,8 @@ export interface SaveOdds {
    * evading anything - and in 2024 not while incapacitated at all.
    */
   evasion: boolean;
+  /** §258: the save they roll, where they had the choice of two. */
+  as?: Ability;
   /** §249: the d4s of Bless and Bane, rolled with it. */
   swings?: Swing[];
   /** Whose it is, so their dice can be shown (§226). */

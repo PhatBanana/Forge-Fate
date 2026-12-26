@@ -1,0 +1,43 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`who an ability is for > reads every one of them, in both books 1`] = `
+[
+  "2014 Aboleth | Psychic Drain (Costs 2 Actions): {"any":[],"mine":["charmed"]}",
+  "2014 Chuul | Tentacles: {"any":[],"mine":["grappled"]}",
+  "2014 Elephant | Stomp: {"any":["prone"],"mine":[]}",
+  "2014 Elk | Hooves: {"any":["prone"],"mine":[]}",
+  "2014 Giant Elk | Hooves: {"any":["prone"],"mine":[]}",
+  "2014 Mammoth | Stomp: {"any":["prone"],"mine":[]}",
+  "2014 Roper | Reel: {"any":[],"mine":["grappled"]}",
+  "2014 Sea Hag | Death Glare: {"any":["frightened"],"mine":[]}",
+  "2014 Succubus/Incubus | Draining Kiss: {"any":[],"mine":["charmed"],"willing":true}",
+  "2014 Triceratops | Stomp: {"any":["prone"],"mine":[]}",
+  "2014 Vampire, Bat Form | Bite: {"any":["incapacitated","restrained"],"mine":["grappled"],"willing":true}",
+  "2014 Vampire Spawn | Bite: {"any":["incapacitated","restrained"],"mine":["grappled"],"willing":true}",
+  "2014 Vampire, Vampire Form | Bite: {"any":["incapacitated","restrained"],"mine":["grappled"],"willing":true}",
+  "2024 Aboleth | Consume Memories: {"any":[],"mine":["charmed","grappled"]}",
+  "2024 Chuul | Paralyzing Tentacles: {"any":[],"mine":["grappled"]}",
+  "2024 Elephant | Trample: {"any":["prone"],"mine":[]}",
+  "2024 Ettercap | Reel: {"any":[],"mine":["restrained"]}",
+  "2024 Glabrezu | Pummel: {"any":[],"mine":["grappled"]}",
+  "2024 Gorgon | Trample: {"any":["prone"],"mine":[]}",
+  "2024 Kraken | Swallow: {"any":[],"mine":["grappled"]}",
+  "2024 Mammoth | Trample: {"any":["prone"],"mine":[]}",
+  "2024 Otyugh | Tentacle Slam: {"any":[],"mine":["grappled"]}",
+  "2024 Roper | Reel: {"any":[],"mine":["grappled"]}",
+  "2024 Sea Hag | Death Glare: {"any":["frightened"],"mine":[]}",
+  "2024 Succubus | Draining Kiss: {"any":[],"mine":["charmed"]}",
+  "2024 Vampire, Bat Form | Bite: {"any":["grappled","incapacitated","restrained"],"mine":[],"willing":true}",
+  "2024 Vampire Spawn | Bite: {"any":["grappled","incapacitated","restrained"],"mine":[],"willing":true}",
+  "2024 Vampire, Vampire Form | Bite: {"any":["grappled","incapacitated","restrained"],"mine":[],"willing":true}",
+]
+`;
+
+exports[`who an ability is for > reads what a grip does for the attack 1`] = `
+[
+  "2024 Ankheg | Bite: {}",
+  "2024 Bugbear Stalker | Morningstar: {}",
+  "2024 Bugbear Warrior | Light Hammer: {}",
+  "2024 Mimic | Bite: {"dice":"2d8+3"}",
+]
+`;

@@ -205,7 +205,6 @@ describe('the rest', () => {
     const strong = lands('2024', 'Incubus', 'Nightmare', 1, setHp(table('2024', 'Incubus'), 1, 60));
     expect(has(strong, '2024')).not.toContain('unconscious');
     expect(hpNowOf(see(strong, '2024'), who(strong, 1))).toBeLessThan(60);
-    expect(saveAttackOf(abilityOf('2024', 'Sea Hag', 'Death Glare'))).toBeNull();
   });
 
   it.each(['2014', '2024'] as const)('drowns people in a %s water elemental', (e) => {

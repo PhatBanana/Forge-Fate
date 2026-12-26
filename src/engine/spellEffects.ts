@@ -197,6 +197,16 @@ export type SpellEffect =
       /** What failing does besides the damage, which may be none at all. */
       inflicts?: SpellHold;
       drains?: Drain;
+      /** §258: the state they have to be in for it to be used on them at all. */
+      wants?: import('./wants').Wants;
+      /** §258: whoever fails with this many hit points or fewer drops to 0. */
+      downs?: number;
+      /** §258: what the monster gets back: the harm it did, or these dice. */
+      feeds?: true | string;
+      /** §258: feet it hauls them in. */
+      pull?: number;
+      /** §258: another save they may roll in its place. */
+      or?: Ability;
       /** The most creatures it may be pointed at, where the book counts. */
       limit?: number }
   /** It simply lands, `times` times, each at a creature of the caster's choice. */

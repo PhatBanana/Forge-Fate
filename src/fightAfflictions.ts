@@ -11,6 +11,7 @@ import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
+import type { Wants } from './engine/wants';
 import type { Hampers, Harm } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
@@ -124,7 +125,7 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
   if (!hold.conditions.length && hold.harms && defencesOf(view, c).immune?.includes(hold.harms.type)) return `immune to ${hold.harms.type}`;
   if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.within ? (hold.within.cube ? 'engulfed' : 'swallowed') : listed(hold.conditions)}`;
   if (c.kind === 'character') {
-    if (hold.only === 'beast') return 'not a beast';
+    if (hold.only && !hold.only.includes('humanoid')) return `not a ${hold.only}`;
     // Every species in either edition is a humanoid.
     const race = view.buildOf(c.rosterId)?.race;
     const elf = /^elf\b/.test(race?.id ?? '');
@@ -136,7 +137,7 @@ export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string
   const monster = view.monsterById(c.monsterId);
   if (!monster) return null;
   const type = monster.type.toLowerCase();
-  if (hold.only && !type.includes(hold.only)) return `not a ${hold.only}`;
+  if (hold.only && !hold.only.split(' or ').some((one) => type.includes(one))) return `not a ${hold.only}`;
   const spared = hold.spares?.find((t) => `${type} ${monster.subtype ?? ''}`.toLowerCase().includes(t));
   if (spared) return `${spared === 'undead' ? spared : spared === 'elf' ? 'elves' : `${spared}s`} are unaffected`;
   // §200: the 2024 blocks do not say which fiends are demons.
@@ -184,6 +185,27 @@ export function shakeOff(roster: Roster, on: string, by: string, label: string):
 /** Whether they are done with this one for the day, and with its dice too (§207). */
 export const isShaken = (view: FightView, on: string, by: string, label: string, hold: SpellHold | undefined): boolean =>
   !!hold?.once && !!view.encounter.shaken?.includes(shakenKey(on, by, label));
+
+/**
+ * §258: why this one cannot be the target yet, or null when it can. A creature
+ * may always let a vampire or an incubus have its way, so nobody is refused
+ * for that, but `planning` does not count on it.
+ */
+export function lacks(view: FightView, target: Combatant, by: string | undefined, wants: Wants | undefined, planning = false): string | null {
+  if (!wants) return null;
+  const has = conditionsOf(view, target);
+  const down = target.kind === 'character' && hpNowIn(view, view.roster, target) <= 0;
+  const is = (id: string) =>
+    has.includes(id) || (id === 'incapacitated' && (down || has.some((one) => INCAPACITATING.includes(one)))) ||
+    (id === 'prone' && (down || has.includes('unconscious')));
+  if (wants.any.some(is)) return null;
+  const from = sourcesOf(view, target);
+  if (wants.mine.some((id) => has.includes(id) && (!from[id] || from[id] === by))) return null;
+  if (wants.willing && !planning) return null;
+  const holder = by ? find(view.roster, by) : undefined;
+  const mine = wants.mine.length ? `${wants.mine.join(' or ')} by ${holder ? combatantName(holder, view.roster) : 'it'}` : '';
+  return `not ${[wants.any.join(' or '), mine].filter(Boolean).join(', or ')}`;
+}
 
 /** §200: why a monster's condition has nothing to add to what has already happened. */
 export function heldBack(

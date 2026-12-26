@@ -12,6 +12,7 @@ import type { Roster } from './storage';
 import { parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import type { Strike } from './engine/strikes';
+import { gripOf, wantsOf } from './engine/wants';
 import { combatantName } from './hitPoints';
 import { defencesOf, hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -25,8 +26,12 @@ import { rollSave, saveOddsFor } from './fightSaves';
  * reading the blocks is the battle screen's business.
  */
 export function withRider(monster: Monster, strike: Strike): Strike {
-  if (strike.inflicts) return strike;
+  if (strike.inflicts || strike.wants || strike.grip) return strike;
   const ability = monster.actions.find((a) => a.name === strike.label);
+  // §258: who it may be used on, and what its own grip does for it.
+  const wants = ability && wantsOf(ability.desc);
+  const grip = ability && gripOf(monster, ability.desc);
+  if (wants || grip) strike = { ...strike, ...(wants ? { wants } : {}), ...(grip ? { grip } : {}) };
   const inflicts = ability && riderOf(asSwing(monster, ability));
   if (!inflicts) return strike;
   // §230: a few blocks list the poison their save is for among the blow's own dice.

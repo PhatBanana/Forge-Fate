@@ -31,7 +31,6 @@ import { simulate } from '../engine/simulate';
 import { makeRng } from '../engine/dungeon';
 import { planDeployment, squaresBeside } from '../engine/deploy';
 import { addScene, enterScene, leaveScene, removeScene, renameScene, scenesOf } from '../scenes';
-import { ScenesPanel } from './ScenesPanel';
 import type { SceneFrom } from './ScenesPanel';
 import { addWay, placeWay, removeWay, waysHere } from '../ways';
 import { randomSeed } from '../engine/dungeon';
@@ -211,7 +210,7 @@ import { rebukes } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
 import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
-import { bestAlongside, bestBonus, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, poisonOf, rechargeAtStart, roundsOf } from '../fightMonsterCast';
+import { bestAlongside, bestBonus, bestCast, bestWeb, biteWorth, castPlanned, castReach, mayStrike, payMonsterCast, poisonOf, rechargeAtStart, roundsOf } from '../fightMonsterCast';
 import { castingOf, isFinishing, payForCast, plannable, wastedCast } from '../casting';
 import { choicesOf, chosenOf, withChoice } from '../spellChoice';
 import type { Payment } from '../casting';
@@ -258,7 +257,9 @@ import { defencesOf, hpNowOf } from '../fightFacts';
 import { arrive, helps, oddsAgainst } from '../fightSpells';
 import { rollSwings, swingsOn, swingWorth } from '../fightSwings';
 import { landDamage } from '../fightDamage';
-import { dayPasses, dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { runWorth } from '../fightCharge';
+import { withRider } from '../fightHits';
+import { dayPasses, dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, lacks, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
@@ -320,6 +321,8 @@ import { CharacterSheet } from './CharacterSheet';
 const TablePanel = lazy(async () => ({ default: (await import('./TablePanel')).TablePanel }));
 /** §251: the same drawer's other two. */
 const ForecastPanel = lazy(async () => ({ default: (await import('./ForecastPanel')).ForecastPanel }));
+/** §258: and the scenes, for the same reason. */
+const ScenesPanel = lazy(async () => ({ default: (await import('./ScenesPanel')).ScenesPanel }));
 const EncounterLibrary = lazy(async () => ({ default: (await import('./EncounterLibrary')).EncounterLibrary }));
 
 /**
@@ -2376,6 +2379,8 @@ export function TableTab({
       // Which way the fight is, measured by walking rather than by looking.
       approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
       clear: canReach,
+      may: mayStrike(fight, active.id),
+      chargeOn: runWorth(fight, active, (to) => { const way = routeChoice(keyOf(to)); return way && routeTo(way.via, active.at!, to); }),
       // §147: broken, so the same measurement is read the other way round.
       fleeing: active.kind === 'monster' && !!active.broken,
       castFrom: (spots) => castFrom(active, actors, spots),
@@ -2479,6 +2484,8 @@ export function TableTab({
           candidates,
           approach: partyApproach ? (at) => partyApproach.cost.get(keyOf(at)) ?? null : undefined,
           clear: canReach,
+          may: mayStrike(fight, c.id),
+          chargeOn: runWorth(fight, c, (to) => routeTo(mWalk, c.at!, to)),
           // §147: the wash shows a broken monster running, not charging.
           fleeing: c.kind === 'monster' && !!c.broken,
           castFrom: (spots) => castFrom(c, actors, spots),
@@ -3313,11 +3320,15 @@ export function TableTab({
     const attacker = aim.attackerId
       ? encounter.combatants.find((c) => c.id === aim.attackerId)
       : undefined;
+    const block = attacker?.kind === 'monster' ? byId.get(attacker.monsterId) : undefined;
+    const aimed = block ? aim.strikes.map((s) => withRider(block, s)) : [];
     const out = encounter.combatants
       .filter((c) => c.id !== aim.attackerId && !(aim.attackerId && sealedOff(fight, aim.attackerId, c.id)))
       .map((c) => {
         const hp = hpOf(c);
         if (!hp || hp.now === 0) return null;
+        // §258: nor is anybody offered to a stomp who is still on their feet.
+        if (aimed.length && aimed.every((s) => lacks(fight, c, aim.attackerId, s.wants))) return null;
         // A character cannot aim at what the party cannot see. A monster
         // suffers no such veil - the fog is the party's, not the world's.
         if (
@@ -6261,7 +6272,7 @@ export function TableTab({
   );
 
   const scenesPanel = (
-    <ScenesPanel
+    <Suspense fallback={null}><ScenesPanel
       scenes={scenes}
       here={here}
       encounter={encounter}
@@ -6283,7 +6294,7 @@ export function TableTab({
         setTool(drop('way'));
         commit(removeScene(roster, id));
       }}
-    />
+    /></Suspense>
   );
 
   /** What the field is: the ground under the fight, and how it is being looked at. */
@@ -7805,7 +7816,7 @@ export function TableTab({
                 disabled={cost > left || !!cannotAct(selected.conditions)}
                 title={ability.desc}
                 onClick={() => {
-                  const casting = legendarySaveOf(ability);
+                  const casting = legendarySaveOf(ability, selectedMonster.actions);
                   if (casting) armCast(selected, casting);
                   setEncounter(
                     appendLog(
