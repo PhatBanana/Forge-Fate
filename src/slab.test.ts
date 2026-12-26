@@ -152,6 +152,49 @@ describe('a build whose pieces are known', () => {
     expect(map.floors.map((f) => f.lights.map((l) => l.at))).toEqual([[], [{ x: 2, y: 1 }]]);
   });
 
+  describe('what nothing here is (§273)', () => {
+    const known: Catalogue = {
+      ...KNOWN,
+      chair: ['oak chair', '', 0, 0.5, 1, 0.5, 0, 0.5, 0],
+      footstool: ['tiny stool', '', 0, 0.45, 0.2, 0.45, 0, 0.1, 0],
+      cauldron: ['iron cauldron', '', 1, 1, 0.5, 1, 0, 0, 0],
+      taxi: ['old taxi', '', 0, 2, 1.5, 1, 0, 0.75, 0],
+      pots: ['hanging pottery', '', 0, 1, 1, 1, 0, 0.5, 0],
+      tent: ['canvas tent 02', '', 0, 1, 1.5, 1, 0, 0.75, 0],
+      idol: ['wicker idol', '', 0, 1, 1, 1, 0, 0.5, 0],
+      mat: ['reed mat thing', '', 0, 1, 0.1, 1, 0, 0.05, 0],
+      nameless: [' | oddments', '', 0, 1, 1, 1, 0, 0.5, 0],
+    };
+    const on = (...pieces: Piece[]) => build([...spread('floor', 6, 4), ...pieces], known);
+
+    it('becomes the nearest thing that acts the same', () => {
+      const { floors, left } = on(put('chair', 0.5, 0.5, 0.5), put('cauldron', 2, 0, 0.5), put('taxi', 4, 1.5, 0.5));
+      expect(floors[0].terrain).toMatchObject({ '0,3': 'bench', '2,3': 'barrel', '3,2': 'cart', '4,2': 'cart' });
+      // Nobody stands on a cauldron, though it comes as a tile.
+      expect(floors[0].elevation).toEqual({});
+      expect(left).toEqual([]);
+    });
+
+    it('is left out when it is too small to matter, or hangs', () => {
+      const { floors, left } = on(put('footstool', 0.5, 0.5, 0.5), put('pots', 2.5, 0.5, 0.5));
+      expect(floors[0].terrain).toMatchObject({ '0,3': 'floor', '2,3': 'floor' });
+      expect(left).toEqual([]);
+    });
+
+    it('gives way to a real one in the same square, whichever was put down first', () => {
+      const pair = [put('table', 2, 1.5, 0.5), put('chair', 1.5, 1.5, 0.5)];
+      for (const pieces of [pair, [...pair].reverse()]) expect(on(...pieces).floors[0].terrain['1,2']).toBe('table');
+    });
+
+    it('is named when nothing is like it, the most first', () => {
+      const map = on(put('idol', 0.5, 0.5, 0.5), put('tent', 2.5, 0.5, 0.5), put('tent', 4.5, 0.5, 0.5), put('mat', 0.5, 2.5, 0.5), put('nameless', 4.5, 2.5, 0.5));
+      expect(map.left).toEqual([['canvas tent', 2], ['wicker idol', 1], ['something with no name', 1]]);
+      expect(slabSaid(map, 1)).toContain('Nothing here is like these, so they were left out: canvas tent (2), wicker idol, something with no name.');
+      const many = Array.from({ length: 8 }, (_, i): [string, number] => [`thing ${'abcdefgh'[i]}`, 1]);
+      expect(slabSaid({ ...map, left: many }, 1)).toContain('thing f, and 2 more kinds.');
+    });
+  });
+
   it('leaves out a stranger and says so', () => {
     const map = build([...spread('floor', 4, 3), put('mod', 1, 1)]);
     expect(map).toMatchObject({ unknown: 1, guess: false });

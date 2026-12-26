@@ -279,7 +279,8 @@ and it becomes a map: the ground, how high it is, and most walls. Show the app t
 upper floors come too. A big build is shared as several slabs. Add them all, say how many
 squares across, down and up each one goes, and they are laid as one map of up to 128 by 96
 squares. TaleSpire's own models stay in TaleSpire, so the build is drawn with the pieces
-this app has.
+this app has. A chair comes in as a bench and a car as a cart. What nothing here is like is
+left out, and the app says which pieces those were.
 
 It goes the other way too. **Copy this map as a slab** turns the map you have open into a
 slab made of your own TaleSpire pieces, to paste there with Ctrl+V while building. It needs

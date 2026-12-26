@@ -13712,3 +13712,36 @@ rules were broken on purpose, one at a time. Ten were caught at once, three afte
 tightened, and one showed code that could never run, which is gone. In Chrome an inn of two floors
 went out and came back with the same 398 squares, 3 doors, 2 lights and 9 wall and door pieces, and a
 generated dungeon came back with its 309 squares and 16 doors. No console errors.
+
+## 273. Furniture that vanished on the way in
+
+Sean settled what this app is to TaleSpire: a replacement, with things coming from there to here. So
+the first question was what an import still loses. Each of TaleSpire's 1,600 or so props was laid
+alone on a stone floor and read. Of the ones large enough to matter, 682 came in as nothing, and the
+app said nothing about it. Chairs, cauldrons, sinks, cars, ferns and gravestones were all bare floor.
+
+**The nearest thing stands in.** A piece with no likeness here becomes whatever acts the same in
+play: whether it can be climbed over, stops the way, or hides what is behind it. A chair is a bench, a
+cauldron a barrel, a car a cart, a fridge a bookcase, a gravestone rubble. Where a chair is pushed
+under a table and both want one square, the table keeps it. A thing that hangs, or is too small to be
+in anybody's way, is still passed over.
+
+**What is left out is named.** A large piece that nothing here is like is listed in the report with
+how many there were, the most first, up to six kinds.
+
+**A map going out still wants the real thing.** The list of stand-ins is only read on the way in, so
+a bench is not written to TaleSpire as a chair.
+
+**Checked against the real piece list.** Benches went from 10 kinds of prop to 33, tables from 47 to
+87, barrels from 11 to 33, carts from 8 to 23, bushes from 8 to 38 and rubble from 30 to 61. Another
+145 are named as left out. The 827 that still say nothing are small, hung up, or lie flat. In TaleSpire's
+own sample builds every floor has the same squares as before, and one swamp gains 100 squares of ferns.
+
+Not done. Ferns and mushrooms are difficult ground now, as a bush is, which may be more than a DM wants
+in a swamp. The names were read by words, so an odd name gets an odd likeness. Tents, traps, webs and
+gallows are only named. A roof is still dropped. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,912 tests, and the build inside its limits. Ten of the rules were
+broken on purpose, one at a time, and a test caught each. In Chrome an inn with chairs, a cauldron, a
+taxi and two tents showed benches, barrels and a cart in three dimensions, and named the tents. No
+console errors.

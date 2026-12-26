@@ -68,6 +68,28 @@ const PROPS: [RegExp, TerrainKind][] = [
   [/\bboulder|\brocks?\b|\bcrystal|\bicicle|\bstalagmite|\bcliff/, 'rock'],
 ];
 
+/**
+ * §273: what nothing here is, and the nearest thing that acts the same: whether
+ * it can be clambered over, stops the way, or hides what is behind it. Kept
+ * apart from the list above, as a map going back out wants a real bench.
+ */
+const NEAREST: [RegExp, TerrainKind][] = [
+  [/\bfountain/, 'well'],
+  [/\b(re)?fridge|\bv[ae]nding|\biron maiden/, 'bookcase'],
+  [/\bcar\b|\btaxi|\bhauler|\btruck|\bspaceship|\bboat\b|\bengine\b|\bcannon (static|up)|\bcarriage/, 'cart'],
+  [/\bgargoyle|\bgrotesque|\bsnowman 0|\bscarecrow|\bmonument/, 'statue'],
+  [/\bstalactite|\blava chunk tall/, 'rock'],
+  [/chair|\bstool|\bseat(s|ing)?\b|\btoilet|\bbidet|\bswingset/, 'bench'],
+  [/\boven|\bstove|\bsink|\bdishwasher|\bcountertop|\bgrill\b|\bconsole|\bterminal\b(?! pipe)|\bplinth|\bcopymachine|\bcovered furniture|desk|conferencetable|\bdistillery/, 'table'],
+  [/\bcauldron|\bpottery|\burn\b|\bvase|\bbin\b|\bbuckets?\b|\bbaskets?\b|\bsacks?\b|\btank cylinder/, 'barrel'],
+  [/\bsupplies|\bcargo|\bbox(es)?\b|\bbook pile|\bbattery/, 'crates'],
+  [/\bsandbag|\bbarrier|\btank stopper|\bchainfence|\bstockade|\bcrenn?el/, 'fence'],
+  [/\bbones?\b|\bskull pile|\bstraw|\b(log|brick|trash|dirt|treasure) pile|\bmound|\bgravestone|\bstonemoniment|\blava chunk|\bbarnacle/, 'rubble'],
+  [/\bfern|\bcactus|\breed\b|\bjungle plant|\bboxwood|\brose\b|\bseaweed|\bmushroom|\bshroom|\bcorn stalk|\bthorns/, 'bush'],
+];
+/** On a wall or a ceiling, however low it hangs. */
+const ALOFT = /\bhang|\bhung\b|\bmount\b|\bwall\b|\bceiling|\bcuff|\bbanner|\bsign\b/;
+
 const LIGHTS: [RegExp, string][] = [
   [/\bcandle|\bcandelabra|\bchandelier/, 'candle'],
   [/lante?rn\b|\blanten/, 'lantern'],
@@ -77,6 +99,9 @@ const LIGHTS: [RegExp, string][] = [
 ];
 
 const find = <T>(all: [RegExp, T][], words: string): T | undefined => all.find(([is]) => is.test(words))?.[1];
+
+/** The nearest thing here to a piece that is nothing here. */
+const nearestTo = (title: string): TerrainKind | undefined => (ALOFT.test(title) ? undefined : find(NEAREST, title));
 
 /** A piece as a box standing on the plan, turned. */
 interface Box {
@@ -211,6 +236,8 @@ export interface SlabMap {
   floors: SlabFloor[];
   /** Pieces whose asset is not known. */
   unknown: number;
+  /** §273: large pieces on the floor that nothing here is like, by name, the most first. */
+  left: [name: string, count: number][];
   guess: boolean;
 }
 
@@ -379,11 +406,14 @@ function sorted(boxes: Box[]) {
     // Things hung on walls are called wall too, so a prop has to be in that group.
     else if (!tile) (/\| wall\b/.test(title) && thin <= 0.6 && long >= 0.9 && tall >= 1.5 ? uprights : props).push(box);
     // Furniture and trees come as tiles too. Nobody stands on those.
-    else if (tall >= 0.5 && !/\bwall|\bfloor|\bground|\bcliff/.test(title) && (find(PROPS, title) || find(LIGHTS, title) || HUNG.test(title))) props.push(box);
+    else if (tall >= 0.5 && !/\bwall|\bfloor|\bground|\bcliff/.test(title) && (find(PROPS, title) || find(LIGHTS, title) || nearestTo(title) || HUNG.test(title))) props.push(box);
     else if (thin <= 0.6 && tall >= 0.9) {
       if (long >= 0.9 && (WALL.test(title) || (tall >= 1.5 && !HUNG.test(title)))) uprights.push(box);
     } else if (w * d >= 0.45) ground.push(box);
   }
+  // §273: where two share a square the later one is drawn, and a table is worth
+  // more than the chair pushed under it.
+  props.sort((a, b) => Number(!!find(PROPS, a.title)) - Number(!!find(PROPS, b.title)));
   return { ground, uprights, doors, props };
 }
 
@@ -439,6 +469,7 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
   if (guess && levels[0]) closed(levels[0], across, down);
   const flights = levels.map((level, n) => stairsUp(level, levels[n + 1]));
 
+  const strange = new Set<Box>();
   const floors = levels.map((level, n): SlabFloor => {
     /** Does it stand on the floor between these squares, and reach past a waist? */
     const stoodOn = (box: Box, side: string): boolean => {
@@ -487,8 +518,14 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
         const { label, bright, dim } = LIGHT_KINDS.find((kind) => kind.id === lit)!;
         if (lights.length < MOST_LIGHTS && !lights.some((l) => keyOf(l.at) === keyOf(at))) lights.push({ label, at, bright, dim });
       }
-      const kind = find(PROPS, box.title);
-      if (!kind || Math.max(box.w, box.d) < 0.4 || Math.abs(box.bottom - under.top) > 0.6) continue;
+      const [wide, high] = [Math.max(box.w, box.d), box.top - box.bottom];
+      if (wide < 0.4 || Math.abs(box.bottom - under.top) > 0.6) continue;
+      // What only stands in has to be large enough to be in somebody's way.
+      const kind = find(PROPS, box.title) ?? (wide >= 0.45 && high >= 0.4 ? nearestTo(box.title) : undefined);
+      if (!kind) {
+        if (!lit && wide >= 0.8 && high >= 0.5 && !ALOFT.test(box.title) && !HUNG.test(box.title)) strange.add(box);
+        continue;
+      }
       const squares = [at];
       // A tree is its trunk. Anything else is every square it lies over the middle of.
       const reach = kind === 'tree' ? { x: 0, y: 0 } : reachOf(box);
@@ -515,7 +552,12 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
   const shut = floors.findIndex(({ room }) => !room.w);
   if (shut >= 0) floors.splice(shut);
   if (!floors.length) return null;
-  return { ...size, floors, unknown: guess ? 0 : strangers, guess };
+  const left = new Map<string, number>();
+  for (const { title } of strange) {
+    const name = title.split(' | ')[0].replace(/[ \d]+$/, '') || 'something with no name';
+    left.set(name, (left.get(name) ?? 0) + 1);
+  }
+  return { ...size, floors, unknown: guess ? 0 : strangers, left: [...left].sort((a, b) => b[1] - a[1]), guess };
 }
 
 // ------------------------------------------------------------ laying it down
@@ -589,7 +631,7 @@ const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** What came of it, for whoever pasted it. */
 export function slabSaid(map: SlabMap, floors: number): string {
-  const { across, down, guess, unknown } = map;
+  const { across, down, guess, unknown, left } = map;
   const count = (of: (floor: SlabFloor) => number) => map.floors.slice(0, floors).reduce((n, floor) => n + of(floor), 0);
   const squares = some(count((f) => Object.keys(f.terrain).length), 'square');
   const lights = count((f) => f.lights.length);
@@ -602,6 +644,9 @@ export function slabSaid(map: SlabMap, floors: number): string {
       : []),
     ...(map.floors.length > floors ? ['Its upper floors only come in on the last floor of a dungeon.'] : []),
     ...(unknown ? [`${some(unknown, 'piece')} not in your index.json ${unknown === 1 ? 'was' : 'were'} left out.`] : []),
+    ...(left.length
+      ? [`Nothing here is like these, so they were left out: ${left.slice(0, 6).map(([name, n]) => (n > 1 ? `${name} (${n})` : name)).join(', ')}${left.length > 6 ? `, and ${left.length - 6} more kinds` : ''}.`]
+      : []),
     ...(lights ? ['The lights show once the fight has its light set to dark.'] : []),
   ].join(' ');
 }

@@ -19,21 +19,18 @@ Anything claiming a rules fact says where the fact came from. See **Provenance**
 
 ## 1. The virtual tabletop
 
-In the order they should be done. The list was made on 2026-12-24 by searching
-the code for what a tabletop like TaleSpire offers and finding nothing. The order is
-a judgment about what a group would miss first, and nobody has played a session on
-it yet.
+This app replaces TaleSpire. Sean settled that on 2026-12-26: bringing things from there to
+here comes first, and running beside it or inside it is not planned. The order is a judgment
+about what a group would miss first, and nobody has played a session on it yet.
 
 - `[ ]` **A real session, on real phones.** Everything so far has been tested by
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **Running inside TaleSpire**, as one of its Symbiotes. Its documentation (API 0.1, read
-  2026-12-26) lets a web page put dice in the tray and hear the results, and read creatures'
-  places, hit points and the initiative order. It does not let a page move a creature, change its
-  hit points or set the turn, so TaleSpire's board would lead and this app would follow. **L**
-- `[ ]` **Minis from a file**, GLB models in place of the drawn ones. They are big, and
-  every phone would need a copy. **L**
+- `[ ]` **Minis from a file**, GLB models in place of the drawn ones. A slab holds no creatures,
+  so this is how a group brings its own. They are big, and every phone would need a copy. **L**
+- `[ ]` **What a slab still loses.** Tents, traps, webs, gallows and the like have nothing here to
+  become, and are only named. A roof is dropped. §273. **M**
 
 Also absent, and not planned until somebody asks: hex maps, a turn timer, and voice.
 
