@@ -488,7 +488,8 @@ export function CommandMenu({
   const swingsLeft = slot === 'action' ? (play.turn.swings ?? 0) : 0;
   const slotName = slot === 'bonus' ? 'Bonus action' : 'Action';
   const whySpent = (label: string) => {
-    if (label === 'Reckless Attack') return null;
+    // §251: Haste's is there only while it is still to be had.
+    if (label === 'Reckless Attack' || label.startsWith('Haste: ')) return null;
     if (label === 'Move') return movementLeft(play, speed) <= 0 ? 'No movement left' : null;
     if (FREE.has(label) || !play.turn[slotKey] || (SWINGS.has(label) && swingsLeft > 0)) return null;
     if (label === 'Attack' && ctx.attacks.some(isNick)) return null;

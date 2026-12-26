@@ -123,8 +123,6 @@ import type { Point } from '../inkLines';
 import { lineKnown } from '../ink';
 import type { Stroke } from '../ink';
 import type { TableTalkHandle } from './useTableTalk';
-import { ForecastPanel } from './ForecastPanel';
-import { EncounterLibrary } from './EncounterLibrary';
 import type { KeepTableActions } from './KeepTable';
 import { isKnownTo, knownFor, playersView, seenFor, stepsFor, whoSteps } from '../playersView';
 import { mapsWith, packSquares } from '../squares';
@@ -210,6 +208,7 @@ import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
 import { rebukes } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
+import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestAlongside, bestCast, bestWeb, biteWorth, castPlanned, castReach, payMonsterCast, rechargeAtStart, roundsOf } from '../fightMonsterCast';
 import { castingOf, isFinishing, payForCast, wastedCast } from '../casting';
@@ -317,6 +316,9 @@ import { CharacterSheet } from './CharacterSheet';
 
 /** §238: fetched when its drawer opens. The code that draws a QR came with every fight. */
 const TablePanel = lazy(async () => ({ default: (await import('./TablePanel')).TablePanel }));
+/** §251: the same drawer's other two. */
+const ForecastPanel = lazy(async () => ({ default: (await import('./ForecastPanel')).ForecastPanel }));
+const EncounterLibrary = lazy(async () => ({ default: (await import('./EncounterLibrary')).EncounterLibrary }));
 
 /**
  * The DM's screen: who is in the fight, whose turn it is, and what is left of
@@ -3102,6 +3104,11 @@ export function TableTab({
         label: `Steady ${nameOf(one.held)}`,
         hint: one.way === 'spell' ? 'Spare the Dying, and no roll' : one.way === 'kit' ? "The healer's kit, and no roll" : 'An action, and Medicine against DC 10',
         act: () => onChange(steady(fight, roster, c, one)),
+      })),
+      ...hasteOffers(fight, c).map((deed) => ({
+        label: deed.label,
+        hint: 'The action Haste gives, once a turn',
+        act: () => onChange(hasten(fight, c, deed.id, defaultRng)),
       })),
     ];
   };
@@ -8184,7 +8191,7 @@ export function TableTab({
     { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded
        to not echo a panel title it sits above. */
-    { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}{forecastPanel}{libraryPanel}</> },
+    { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
     { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}{debriefPanel}{fallenPanel}{logPanel}</> },
     {
       id: 'journal',

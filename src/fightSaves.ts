@@ -127,6 +127,7 @@ export function saveOddsFor(
   if (hinders) down.push(hinders);
   if (ability === 'str' && ragingAs(view, c)) up.push('Rage');
   if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
+  if (ability === 'dex' && activeEncounter(roster).afflictions?.some((a) => a.on === c.id && a.hasted === true)) up.push('Haste');
   if (ability === 'dex' && conditions.includes('restrained')) down.push('restrained');
   const cursed = badSaveOn(roster, c, ability);
   if (cursed) down.push(cursed);

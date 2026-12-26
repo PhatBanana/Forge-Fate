@@ -12959,3 +12959,34 @@ Haste is still the DM's. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,586 tests, build inside its limits with 9.4 kB of first
 paint to spare, and `scratchpad/run250.mjs` on a phone and a desktop with no console errors.
+
+## 251. Haste
+
+The last of the common spells the DM settled by hand. Haste doubles the target's speed, adds 2 to
+their Armor Class and gives them advantage on Dexterity saves.
+
+**The extra action** shows up once the ordinary one is spent, on the player's screen and the DM's,
+as "Haste: attack", "Haste: Dash", "Haste: Disengage" and "Haste: Hide". It works once a turn. The
+attack is a single swing, whatever Extra Attack says, and a crossbow may fire again with it. Slow's
+limit of one attack a turn still holds.
+
+**When it ends**, for any reason, they are worn out. They cannot move or act until their next turn
+is over. In 2024 that makes them Incapacitated, so reactions and concentration go too. In 2014 they
+keep both, because that text only takes away moving and actions.
+
+**The forecast and the saved fights load with their drawer now.** Haste put the battle screen
+0.9 kB over its limit. Those two panels share the Prep drawer with the table panel, which already
+loaded that way. The battle screen came down from 313.4 kB to 307.6 kB.
+
+The test that reads each spell's text now checks for doubled speed. It also knows that 2024 writes
+"Armor Class" where 2014 writes "AC".
+
+Not done. A hasted monster gets the speed, the Armor Class, the saves and the lost turn, but the DM
+runs its extra action by hand. Using an object with the extra action is not offered. The extra swing
+can be spent on a grapple or a shove, which the rule does not allow. The DM's "Haste: Hide" does not
+check who is watching, and the player's does. A creature immune to being incapacitated loses nothing
+in 2024. Outside a running fight there is no lost turn. A potion of speed does not use any of this,
+and "Run it" never casts Haste. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,607 tests, build inside its limits with 8.8 kB of first
+paint to spare, and `scratchpad/run251.mjs` on a phone and a desktop with no console errors.

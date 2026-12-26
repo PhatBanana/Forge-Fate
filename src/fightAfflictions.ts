@@ -1,5 +1,5 @@
 import { noteDice } from './fightDice';
-import { appendLog, currentCombatant } from './encounter';
+import { appendLog, currentCombatant, isRunning } from './encounter';
 import type { Affliction, Combatant, HeldSpell } from './encounter';
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
@@ -13,7 +13,7 @@ import type { Hampers, Harm } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hasNaturesWard, hpNowIn, ragingAs, sizeOf, sourcesOf } from './fightFacts';
+import { conditionsOf, defencesOf, hasNaturesWard, hpNowIn, ragingAs, rulesetOf, sizeOf, sourcesOf } from './fightFacts';
 import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
@@ -62,6 +62,8 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.oneAttack ? ['one attack a turn'] : []),
   ...(a.fumbles ? ['a spell with gestures fails 1 time in 4'] : []),
   ...(a.delays ? ['a spell of 1 action waits a turn on a d20 of 11 or more'] : []),
+  ...(a.hasted === true ? ['speed doubled', 'advantage on Dexterity saves', 'one more action for an attack, a Dash, a Disengage or a Hide'] : []),
+  ...(a.hasted === 'over' ? ['cannot move or act until their next turn ends'] : []),
   ...(a.d4 ? [`${a.d4 > 0 ? '+' : '−'}1d4 on attack rolls and saves`] : []),
   ...(a.acBonus ? [`+${a.acBonus} AC`] : []),
   ...(a.acBase ? [`AC ${a.acBase} + Dexterity without armor`] : []),
@@ -73,7 +75,7 @@ export const hampersOf = (a: Hampers): string[] => [
 export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
   a.within ? `swallowed${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed'
     : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC`
-      : a.d4 ? (a.d4 > 0 ? 'blessed' : 'baned') : a.lit ? 'outlined in light' : a.acBonus ? 'shielded' : a.acBase ? 'in magical armor' : '';
+      : a.hasted ? (a.hasted === true ? 'hasted' : 'worn out') : a.d4 ? (a.d4 > 0 ? 'blessed' : 'baned') : a.lit ? 'outlined in light' : a.acBonus ? 'shielded' : a.acBase ? 'in magical armor' : '';
 
 const say = (roster: Roster, line: string): Roster =>
   updateEncounter(roster, appendLog(activeEncounter(roster), line));
@@ -267,7 +269,7 @@ export function afflict(
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
     hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays ||
-    hold.d4 || hold.acBonus || hold.acBase || hold.lit;
+    hold.d4 || hold.acBonus || hold.acBase || hold.lit || hold.hasted;
   const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
@@ -336,6 +338,7 @@ export function afflict(
     ...(hold.d4 ? { d4: hold.d4 } : {}),
     ...(hold.acBonus ? { acBonus: hold.acBonus } : {}),
     ...(hold.acBase ? { acBase: hold.acBase } : {}),
+    ...(hold.hasted ? { hasted: hold.hasted } : {}),
     ...(hold.lit ? { lit: true as const } : {}),
     ...(hold.fleeting ? { fleeting: true as const } : {}),
     ...(hold.also ? { also: hold.also } : {}),
@@ -368,8 +371,41 @@ export function ungrip(view: FightView, roster: Roster, c: Combatant): Roster {
   return out;
 }
 
+/** §251: worn out, so there is no action in this turn, and no swing left of one. */
+function spendTurn(roster: Roster, id: string): Roster {
+  const c = find(roster, id);
+  if (c?.kind === 'monster') {
+    return updateEncounter(roster, setMonsterTurnSlot(setMonsterTurnSlot(activeEncounter(roster), id, 'actionSpent'), id, 'bonusActionSpent'));
+  }
+  const entry = c?.kind === 'character' && roster.entries.find((e) => e.id === c.rosterId);
+  if (!entry) return roster;
+  const { turn } = entry.play;
+  return updatePlay(roster, entry.id, { ...entry.play, turn: { ...turn, action: true, bonusAction: true, swings: 0, nicked: true } });
+}
+
+/** §251: Haste leaves, and takes their next turn with it. 2024 calls that
+    incapacitated. 2014 only says they cannot move or act, so a reaction and
+    their concentration are still theirs. */
+function wearOut(view: FightView, roster: Roster, a: Affliction): Roster {
+  const c = find(roster, a.on);
+  const enc = activeEncounter(roster);
+  if (!c || !isRunning(enc) || isDead(view, roster, c) || enc.afflictions?.some((x) => x.on === a.on && x.hasted)) return roster;
+  const old = rulesetOf(view, c) === '2014';
+  const out = afflict(view, roster, c, {
+    by: c.id, label: a.label, dc: 0, spell: true, ...(old ? { noAction: 'both' as const } : {}),
+    hold: { save: a.save.ability, conditions: old ? [] : ['incapacitated'], concentration: false, rooted: true, hasted: 'over', theirs: true },
+  }).roster;
+  const then = say(out, `${combatantName(c, out)} is worn out, and cannot move or act until their next turn ends.`);
+  return currentCombatant(enc)?.id === c.id ? spendTurn(then, c.id) : then;
+}
+
 /** It ends: off come the conditions, unless another spell is holding them on. */
 export function end(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
+  const out = lift(view, roster, a, why);
+  return a.hasted === true ? wearOut(view, out, a) : out;
+}
+
+function lift(view: FightView, roster: Roster, a: Affliction, why: string): Roster {
   const rest = afflictionsIn(roster).filter((x) => x.id !== a.id);
   let out = withAfflictions(roster, rest);
   if (a.once) out = shakeOff(out, a.on, a.by, a.label);
@@ -548,6 +584,7 @@ export function turnEdge(
   sight?: SightContext,
 ): Roster {
   let out = heldAtEdge(roster, id, edge);
+  if (edge === 'start' && afflictionsIn(out).some((a) => a.on === id && a.hasted === 'over')) out = spendTurn(out, id);
   const enc = activeEncounter(out);
   if (edge === 'start' && enc.zones?.some((z) => z.condition?.by === id && z.rounds !== undefined)) {
     const zones = enc.zones.flatMap((z) =>

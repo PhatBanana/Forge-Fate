@@ -438,7 +438,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks ||
         a.slower || a.sapped || a.exposed || a.oneKind || a.oneThing || a.oneAttack || a.fumbles || a.delays ||
-        a.d4 || a.acBonus || a.acBase || a.lit) &&
+        a.d4 || a.acBonus || a.acBase || a.lit || a.hasted) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.d4 === undefined || a.d4 === 1 || a.d4 === -1) &&
       [a.acPenalty, a.dexPenalty, a.slower, a.acBonus, a.acBase].every((x) => x === undefined || Number.isFinite(x)) &&
@@ -456,6 +456,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       oneOf(a.repeat, ['start', 'end']) &&
       flag(a.repeatOutOfSight) &&
       oneOf(a.noAction, ['action', 'both']) &&
+      (flag(a.hasted) || a.hasted === 'over') &&
       oneOf(a.tear, ['str', 'athletics', 'either']) &&
       oneOf(a.douse, ['anyone', 'prone']) &&
       (a.harms === undefined ||

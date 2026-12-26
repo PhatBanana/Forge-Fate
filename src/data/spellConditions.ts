@@ -88,6 +88,8 @@ export interface Hampers {
   lit?: true;
   /** §249: it ends once they attack or cast. */
   fleeting?: true;
+  /** §251: Haste is on them, or it has just left them and they cannot move or act. */
+  hasted?: true | 'over';
   /** Limits nothing here enforces, in words the table can read out. */
   also?: string;
 }
@@ -190,6 +192,7 @@ const BOTH: Record<string, Inflicts> = {
   'faerie-fire': { save: 'dex', conditions: [], lit: true },
   'shield-of-faith': { save: 'wis', boon: true, conditions: [], acBonus: 2 },
   'mage-armor': { save: 'wis', boon: true, conditions: [], acBase: 13 },
+  haste: { save: 'wis', boon: true, conditions: [], acBonus: 2, hasted: true },
   invisibility: { save: 'wis', boon: true, conditions: ['invisible'], fleeting: true, morePerSlot: true },
   'greater-invisibility': { save: 'wis', boon: true, conditions: ['invisible'] },
 };

@@ -103,6 +103,8 @@ export const DEEDS = [
   // §244: this app's own classes. Two that name somebody, and two on a hit already made.
   'reckoning', 'quarry', 'psi', 'psi-crit',
   'move-mark',
+  // §251: the extra action Haste gives.
+  'haste-attack', 'haste-dash', 'haste-disengage', 'haste-hide',
   // §208: out of a web, vines or tentacles.
   'tear',
   // §209: somebody's web, cut for one swing.

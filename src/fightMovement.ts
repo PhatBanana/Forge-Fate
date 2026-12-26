@@ -87,10 +87,12 @@ export function speedOf(view: FightView, c: Combatant): number {
   const slowed = view.encounter.afflictions?.some((a) => a.on === c.id && a.halfSpeed);
   const walking = slowed && !exhaustionEffect(exhaustionOf(view, c), rulesetOf(view, c)).speedHalved
     ? Math.floor(tired / 2) : tired;
+  // §251: twice as fast, on whatever the rest has left them.
+  const hurried = view.encounter.afflictions?.some((a) => a.on === c.id && a.hasted === true) ? walking * 2 : walking;
   // Hauling somebody costs half your pace, unless they are two or more
   // sizes smaller, in which case they weigh nothing worth counting.
   const dragging = heldBy(view, c);
-  const pace = dragging ? dragSpeed(walking, sizeOf(view, c), sizeOf(view, dragging)) : walking;
+  const pace = dragging ? dragSpeed(hurried, sizeOf(view, c), sizeOf(view, dragging)) : hurried;
   // §242: dazed, and the one thing they get was not a step.
   if (view.encounter.afflictions?.some((a) => a.on === c.id && a.oneThing) && usedIt(view, c)) return 0;
   // §236: Slow's ten feet, once however many weapons say it.

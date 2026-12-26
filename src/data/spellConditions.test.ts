@@ -111,18 +111,20 @@ describe('the conditions spells cause, against both SRDs', () => {
       const d4 = /subtracts? (a d4|the number rolled|1d4)|must roll a d4 and subtract/.test(prose) ? -1
         : /adds? (the number rolled|1d4)|roll a d4 and add/.test(prose) ? 1 : undefined;
       if (row.d4 !== d4) return `d4: ${row.d4}, not ${d4}`;
-      const [, bonus] = /\+(\d) bonus to ac/.exec(prose) ?? [];
+      const [, bonus] = /\+(\d) bonus to (?:ac|armor class)/.exec(prose) ?? [];
       if (row.acBonus !== (bonus ? Number(bonus) : undefined)) return `ac bonus: ${row.acBonus}`;
       const [, base] = /base ac becomes (\d+)/.exec(prose) ?? [];
       if (row.acBase !== (base ? Number(base) : undefined)) return `base ac: ${row.acBase}`;
+      if (!!row.hasted !== /speed is doubled.*wave of lethargy/.test(prose)) return 'hasted';
       if (!!row.lit !== /outlined in/.test(prose)) return 'lit';
       return !!row.fleeting !== /spell ends (early immediately after the target makes an attack|for a target that attacks)/.test(prose) && 'fleeting';
     })).toEqual([]);
   });
 
   it('claims the smaller print only where the text has it', () => {
-    expect(wrong(({ row, prose }) => {
-      if (!!row.rooted !== /incapacitated( condition)? and (has )?a speed of 0/.test(prose)) return 'rooted';
+    expect(wrong(({ name, row, prose }) => {
+      // Haste's comes when the spell goes, and `wearOut` lays it.
+      if ((!!row.rooted || name === 'haste (2024)') !== /incapacitated( condition)? and (has )?a speed of 0/.test(prose)) return 'rooted';
       if (!!row.brittle !== /targeted by another spell/.test(prose)) return 'brittle';
       if (!!row.lasting !== /for the entire possible duration/.test(prose)) return 'lasting';
       const jolts = /concentration is broken\. when/.test(prose)

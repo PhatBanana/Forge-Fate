@@ -24,6 +24,10 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   smite: 'takes a pact slot',
   'smite-prone': 'takes a pact slot',
   drain: 'takes a Hit Die',
+  'haste-attack': 'takes the action Haste gives',
+  'haste-dash': 'takes the action Haste gives',
+  'haste-disengage': 'takes the action Haste gives',
+  'haste-hide': 'takes the action Haste gives',
   ...SMITE_COST,
 };
 /** §244: a quarry is free once the last one is dead, and the bonus action until then. */

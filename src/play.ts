@@ -124,6 +124,8 @@ export interface TurnState {
   horded?: string;
   /** §236: the extra swing two light weapons give has been made this turn. */
   nicked?: true;
+  /** §251: the extra action Haste gives has been used this turn. */
+  hasted?: true;
   drained?: string;
   fed?: string;
 }

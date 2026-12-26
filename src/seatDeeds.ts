@@ -27,6 +27,7 @@ import { innateLabel, innateSorcery, startInnate } from './innateSorcery';
 import { isKnownTo } from './playersView';
 import { doPact, pactOffers } from './pactHit';
 import { divineSmite, smiteOffers } from './divineSmite';
+import { HASTE, hasteOffers, hasten } from './haste';
 import { doMastery, masteryOffers } from './mastery';
 import { callable, callOffers, callOn } from './fightCalls';
 import { doPsi, psiOffers } from './psionicHit';
@@ -76,6 +77,7 @@ const LABELS: Record<Deed, string> = {
   psi: 'Psionic Strike',
   'psi-crit': 'Make it a critical',
   'move-mark': 'Move the mark',
+  ...HASTE,
   tear: 'Break free',
   cut: 'Cut a web',
   burn: 'Blast a web',
@@ -182,11 +184,15 @@ export function deedsFor(
   offer('dash');
   offer('disengage');
   offer('dodge');
-  if (me.at && me.hidden === undefined && (left.action || quick.has('hide'))) {
+  const hasty = hasteOffers(view, me);
+  const slink = hasty.find((one) => one.id === 'haste-hide');
+  if (me.at && me.hidden === undefined && (left.action || quick.has('hide') || slink)) {
     const eyes = watcher(view, field, me);
+    if (eyes && slink) hasty.splice(hasty.indexOf(slink), 1);
     if (eyes) blocked.push({ label: LABELS.hide, why: `${combatantName(eyes, view.roster)} can see you` });
     else offer('hide');
   }
+  deeds.push(...hasty);
   offer('help', {
     targets: view.encounter.combatants
       .filter(
@@ -310,6 +316,11 @@ export function doDeed(
         : left === undefined ? 'cuts through' : left < cut.web.web.hp ? 'cuts into' : 'swings and does nothing to';
       return { roster: out, lines: [`${name} ${did} the ${cut.web.label}${whose}.`] };
     }
+    case 'haste-attack':
+    case 'haste-dash':
+    case 'haste-disengage':
+    case 'haste-hide':
+      return said(hasten(view, me, id, rng));
     case 'hide':
       return said(change(rollHide(view, view.roster, me, false, rng), (play) => setTurnSlot(play, slot, true)));
     case 'dash':
