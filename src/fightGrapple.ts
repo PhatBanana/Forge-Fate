@@ -26,7 +26,7 @@ import type { SightContext } from './engine/sight';
 import { elevationAt } from './terrain';
 import { combatantName } from './hitPoints';
 import { conditionsOf, exhaustionOf, grapplerOf, heldBy, ragingAs, rulesetOf, saveBonusFor, sizeOf, skillFor } from './fightFacts';
-import { end, listed } from './fightAfflictions';
+import { end, listed, stateOf } from './fightAfflictions';
 import { marksOn } from './fightMarks';
 import type { Ability } from './types';
 import { exhaustionEffect } from './engine/exhaustion';
@@ -476,7 +476,7 @@ export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng
   const updated = total >= dc
     ? end(view, roster, snare, `broke free, ${check}`)
     : updateEncounter(roster, appendLog(
-      activeEncounter(roster), `${combatantName(c, roster)} strains against ${snare.label} — ${check}: still ${listed(snare.conditions)}.`,
+      activeEncounter(roster), `${combatantName(c, roster)} strains against ${snare.label} — ${check}: still ${snare.attached ? stateOf(snare) : listed(snare.conditions)}.`,
     ));
   if (c.kind === 'monster') {
     return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));

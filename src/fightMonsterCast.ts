@@ -37,7 +37,7 @@ import { withRider } from './fightHits';
 import { acOf, conditionsOf, heldBy, hpNowIn, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { silencedAt } from './fightSight';
-import { dropConcentration, isShaken, lacks, landing, now, setHeld, sparedBy } from './fightAfflictions';
+import { dropConcentration, isShaken, lacks, landing, now, refusal, setHeld, sparedBy } from './fightAfflictions';
 import { isShielded } from './fightReact';
 import { counters } from './fightCounter';
 import { rebukes } from './fightRebuke';
@@ -595,9 +595,9 @@ const grabbing = (view: FightView, target: Combatant, wants: Wants, before: read
 /** §258: whether an attack may be used on them, or will be by the time the
     round comes to it: a claw that grabs, and then the bite. */
 export const mayStrike = (view: FightView, by: string) => (strike: Strike, foeId: string, before: Strike[]): boolean => {
-  const { wants } = strike;
-  const target = wants && view.encounter.combatants.find((c) => c.id === foeId);
-  return !target || !lacks(view, target, by, wants, true) || grabbing(view, target, wants, before).length > 0;
+  const { wants, inflicts } = strike;
+  const target = (wants || inflicts?.hold.attached || inflicts?.hold.alone) && view.encounter.combatants.find((c) => c.id === foeId);
+  return !target || !refusal(view, target, by, strike, true) || (!!wants && grabbing(view, target, wants, before).length > 0);
 };
 
 /** §246: and what the poison of one is worth on somebody it hits. */

@@ -257,7 +257,7 @@ import { rollSwings, swingsOn, swingWorth } from '../fightSwings';
 import { landDamage } from '../fightDamage';
 import { runWorth } from '../fightCharge';
 import { withRider } from '../fightHits';
-import { dayPasses, dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, lacks, listed, now, oneAttackOn, rageEdge, settleAfflictions, stateOf, turnEdge } from '../fightAfflictions';
+import { dayPasses, dazed, dropConcentration, end as endAffliction, fightOver, hampersOf, lacks, listed, now, oneAttackOn, rageEdge, refusal, settleAfflictions, stateOf, staysOn, turnEdge } from '../fightAfflictions';
 import type { ArrivingEffect, Casting } from '../fightSpells';
 import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
@@ -2363,6 +2363,7 @@ export function TableTab({
     if (!monster || !walk) return null;
 
     const actors = battleActors();
+    const rounds = roundsOf(monster, oneAttackOn(fight, active.id));
 
     const candidates: Square[] = [];
     // §258: nor will it plan a walk that being frightened refuses it.
@@ -2375,9 +2376,10 @@ export function TableTab({
     return planTurn({
       self: actors.find((a) => a.id === active.id)!,
       actors,
-      options: roundsOf(monster, oneAttackOn(fight, active.id)),
+      options: rounds,
       oneThing: dazed(fight, active.id),
-      budget: walkBudget,
+      // §262: it has somebody, and walking off would let them go.
+      budget: staysOn(fight, active.id, rounds.flat()) ? { base: 0, dash: 0 } : walkBudget,
       // The caller's own pricing, hazards and all: a plan can never route
       // through a wall of fire that the DM's own click would have gone round.
       priceOf: (at) => routeChoice(keyOf(at))?.cost ?? null,
@@ -2455,7 +2457,8 @@ export function TableTab({
       const monster = byId.get(c.monsterId);
       if (!monster) continue;
 
-      const speed = speedOf(c);
+      const rounds = roundsOf(monster, oneAttackOn(fight, c.id));
+      const speed = staysOn(fight, c.id, rounds.flat()) ? 0 : speedOf(c);
       const budget = { base: speed, dash: dazed(fight, c.id) ? speed : speed * 2 };
       const mWalk = walkMap(sightContext, c.at, budget.dash, { ...overlays, slowed: slowedBy(encounter.zones, c.id) }, walkerOf(c));
       const taken = new Set(
@@ -2484,7 +2487,7 @@ export function TableTab({
         const plan = planTurn({
           self: actors.find((a) => a.id === c.id)!,
           actors,
-          options: roundsOf(monster, oneAttackOn(fight, c.id)),
+          options: rounds,
           oneThing: dazed(fight, c.id),
           budget,
           priceOf: (at) => mWalk.cost.get(keyOf(at)) ?? null,
@@ -2809,7 +2812,7 @@ export function TableTab({
     let empowered = false;
     const who = { name: tool.attacker, id: tool.attackerId };
     // §258: nobody it may be used on, so the log says why and nothing is spent.
-    if (ridden(who.id, now).every((s) => lacks(fight, target, who.id, s.wants))) {
+    if (ridden(who.id, now).every((s) => refusal(fight, target, who.id, s))) {
       onChange(strikesInto(roster, who, now, target));
       return;
     }
@@ -3350,7 +3353,7 @@ export function TableTab({
         const hp = hpOf(c);
         if (!hp || hp.now === 0) return null;
         // §258: nor is anybody offered to a stomp who is still on their feet.
-        if (aimed.length && aimed.every((s) => lacks(fight, c, aim.attackerId, s.wants))) return null;
+        if (aimed.length && aimed.every((s) => refusal(fight, c, aim.attackerId, s))) return null;
         // A character cannot aim at what the party cannot see. A monster
         // suffers no such veil - the fog is the party's, not the world's.
         if (

@@ -1,6 +1,6 @@
 import { noteDice } from './fightDice';
-import { appendLog, currentCombatant, isRunning } from './encounter';
-import type { Affliction, Combatant, HeldSpell, TallyEntry } from './encounter';
+import { appendLog, currentCombatant, distanceBetween, isRunning, placeCombatant } from './encounter';
+import type { Affliction, Combatant, HeldSpell, Square, TallyEntry } from './encounter';
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -9,6 +9,7 @@ import { resourcesOf } from './sheet';
 import { easeMax, resourceLeft, restoreResource, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
 import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
+import type { Strike } from './engine/strikes';
 import { applyDefences } from './engine/defences';
 import type { SpellHold } from './engine/spellEffects';
 import type { Wants } from './engine/wants';
@@ -76,7 +77,8 @@ export const hampersOf = (a: Hampers): string[] => [
   ...(a.also ? [a.also] : []),
 ];
 /** §210: what to call it, when it is no condition anybody has a name for. */
-export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within'>): string =>
+export const stateOf = (a: Hampers & Pick<Affliction, 'conditions' | 'douse' | 'needs' | 'noHeal' | 'within' | 'attached'>): string =>
+  a.attached ? ['clung to', ...a.conditions].join(', ') :
   a.within ? `${a.within.cube ? 'engulfed' : 'swallowed'}${a.conditions.length ? `, ${listed(a.conditions)}` : ''}` : a.conditions.length ? listed(a.conditions) : a.needs ? listed(a.needs) : a.douse ? 'burning' : a.noHeal || a.badSaves || a.badChecks ? 'cursed' : a.daily ? 'diseased'
     : a.halfSpeed || a.slower ? 'slowed' : a.sapped ? 'sapped' : a.exposed ? 'vexed' : a.oneThing ? 'dazed' : a.noReactions ? 'unable to react' : a.acPenalty ? `at −${a.acPenalty} AC`
       : a.hasted ? (a.hasted === true ? 'hasted' : 'worn out') : a.d4 ? (a.d4 > 0 ? 'blessed' : 'baned') : a.lit ? 'outlined in light' : a.acBonus ? 'shielded' : a.acBase ? 'in magical armor' : '';
@@ -123,7 +125,9 @@ function setCondition(view: FightView, roster: Roster, c: Combatant, id: string,
 export function sparedBy(view: FightView, c: Combatant, hold: SpellHold): string | null {
   // §210: nothing to be immune to but the harm itself.
   if (!hold.conditions.length && hold.harms && defencesOf(view, c).immune?.includes(hold.harms.type)) return `immune to ${hold.harms.type}`;
-  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.within ? (hold.within.cube ? 'engulfed' : 'swallowed') : listed(hold.conditions)}`;
+  if (hold.upTo && sizeRank(sizeOf(view, c)) > sizeRank(hold.upTo)) return `too big to be ${hold.attached ? 'clung to' : hold.within ? (hold.within.cube ? 'engulfed' : 'swallowed') : listed(hold.conditions)}`;
+  // §262: it holds on to what cannot be blinded all the same.
+  if (hold.attached) return null;
   if (c.kind === 'character') {
     if (hold.only && !hold.only.includes('humanoid')) return `not a ${hold.only}`;
     // Every species in either edition is a humanoid.
@@ -213,6 +217,28 @@ export function lacks(view: FightView, target: Combatant, by: string | undefined
   return `not ${[wants.any.join(' or '), mine].filter(Boolean).join(', or ')}`;
 }
 
+/** §262: whoever this monster is attached to. */
+export const clingsTo = (view: Pick<FightView, 'encounter'>, by: string): string | undefined =>
+  view.encounter.afflictions?.find((a) => a.attached && a.by === by)?.on;
+
+const grips = (view: FightView, by: string): boolean =>
+  view.encounter.combatants.some((c) => conditionsOf(view, c).includes('grappled') && sourcesOf(view, c).grappled === by);
+
+/** §262: whether it stays where it is, having somebody it will not let go of. */
+export const staysOn = (view: FightView, by: string, strikes: readonly Strike[]): boolean =>
+  clingsTo(view, by) !== undefined || (strikes.some((s) => s.inflicts?.hold.alone) && grips(view, by));
+
+/** §262: why this strike cannot be aimed at them: what it wants of them
+    (`lacks`), or that whoever swings has its arms full. */
+export function refusal(view: FightView, target: Combatant, by: string | undefined, strike: Strike, planning = false): string | null {
+  const unmet = lacks(view, target, by, strike.wants, planning);
+  const hold = strike.inflicts?.hold;
+  if (unmet || !by || !hold) return unmet;
+  const on = hold.attached && clingsTo(view, by);
+  if (on && on !== target.id) return 'not who it is attached to';
+  return hold.alone && grips(view, by) ? 'out of reach of it while it is smothering somebody' : null;
+}
+
 /** §200: why a monster's condition has nothing to add to what has already happened. */
 export function heldBack(
   view: FightView,
@@ -226,6 +252,7 @@ export function heldBack(
   // the arrow itself wakes them, so what it carries is asked for again.
   const deeper = hold.badly && (hold.badly.onDamage === 'ends' || !hold.badly.conditions.every((id) => has.includes(id)));
   if (own && !deeper) return `already ${stateOf(own)}`;
+  if (hold.attached) return (clingsTo(view, by) ?? c.id) === c.id ? null : 'not who it is attached to';
   // Whoever lit it, it is one fire.
   if (hold.douse && view.encounter.afflictions?.some((a) => a.on === c.id && a.douse)) return 'already burning';
   if (hold.conditions.length && hold.conditions.every((id) => id === 'prone' && has.includes(id))) return 'already prone';
@@ -306,8 +333,8 @@ export function afflict(
   const landed = landing(view, target, hold);
   const goesOn = hold.harms || hold.noHeal || hold.halfSpeed || hold.acPenalty || hold.dexPenalty || hold.noReactions ||
     hold.badSaves || hold.badChecks || hold.slower || hold.sapped || hold.exposed || hold.oneKind || hold.oneThing || hold.oneAttack || hold.fumbles || hold.delays ||
-    hold.d4 || hold.acBonus || hold.acBase || hold.lit || hold.hasted || hold.daily;
-  const onlyRider = !hold.conditions.length && (hold.rooted || noAction || goesOn);
+    hold.d4 || hold.acBonus || hold.acBase || hold.lit || hold.hasted || hold.daily || hold.attached;
+  const onlyRider = hold.attached || (!hold.conditions.length && (hold.rooted || noAction || goesOn));
   if (!landed.length && !onlyRider) return { roster, landed };
   const had = conditionsOf(now(view, roster), target);
   let out = applyConditions(view, roster, target, landed, by);
@@ -319,7 +346,7 @@ export function afflict(
   const mine = landed.filter((id) => id !== 'prone' && (!had.includes(id) || spells.includes(id) || (hold.gripped && id === 'grappled')));
   // A timed rider can still apply when the condition was already present.
   if (!mine.length && !onlyRider && !noAction && !goesOn) return { roster: out, landed };
-  const needs = hangsOn ?? (goesOn && !mine.length ? landed.filter((id) => id !== 'prone') : []);
+  const needs = hangsOn ?? (goesOn && !hold.attached && !mine.length ? landed.filter((id) => id !== 'prone') : []);
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
@@ -393,6 +420,7 @@ export function afflict(
     ...(hold.day ? { day: true as const } : {}),
     ...(hold.holder ? { holder: hold.holder } : {}),
     ...(hold.leans && landed.includes(hold.leans.on) ? { leans: hold.leans } : {}),
+    ...(hold.attached ? { attached: true as const } : {}),
   };
   out = updateEncounter(out, { ...enc, nextSeq: enc.nextSeq + 1 });
   // §249: nobody concentrates on Mage Armor, so a second one takes the first one's place here.
@@ -553,6 +581,10 @@ function lift(view: FightView, roster: Roster, a: Affliction, why: string): Rost
     if (!a.within.cube) out = applyConditions(view, out, c, landing(now(view, out), c, { conditions: ['prone'] }), a.by);
     const holder = find(out, a.by);
     return say(out, `${name} is out of ${holder ? combatantName(holder, out) : 'it'}${a.within.cube ? '' : ', prone'} — ${why}.`);
+  }
+  if (a.attached) {
+    const holder = find(out, a.by);
+    return say(out, `${holder ? combatantName(holder, out) : a.label} is off ${name}${off.length ? `, who is no longer ${listed(off)}` : ''} — ${why}.`);
   }
   if (a.needs && !a.conditions.length) return say(out, `${a.label} lets go of ${name}, still ${listed(a.needs)} — ${why}.`);
   if (!a.conditions.length && stateOf(a)) return say(out, `${name} is no longer ${stateOf(a)} — ${a.label}, ${why}.`);
@@ -939,6 +971,15 @@ export const dazed = (view: FightView, id: string): boolean =>
 export const oneAttackOn = (view: FightView, id: string): boolean =>
   !!view.encounter.afflictions?.some((a) => a.on === id && a.oneAttack);
 
+/** §262: a free square next to them, as near as can be to the way they came. */
+function besideOf(roster: Roster, at: Square, from: Square): Square {
+  const taken = activeEncounter(roster).combatants.flatMap((c) => (c.at ? [`${c.at.x},${c.at.y}`] : []));
+  const off = (s: Square) => Math.hypot(s.x - from.x, s.y - from.y);
+  return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => ({ x: at.x + dx, y: at.y + dy })))
+    .filter((s) => s.x >= 0 && s.y >= 0 && !taken.includes(`${s.x},${s.y}`))
+    .sort((a, b) => off(a) - off(b))[0] ?? at;
+}
+
 /** After any write: what the change has ended. */
 export function settleAfflictions(view: FightView, before: Roster, after: Roster, rng: Rng): Roster {
   const old = new Set(afflictionsIn(before).map((a) => a.id));
@@ -967,6 +1008,17 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
       }
       if (a.holder === 'acts' && conditionsOf(now(view, out), holder).some((x) => INCAPACITATING.includes(x))) {
         out = end(view, out, a, `${combatantName(holder, out)} cannot keep it up`);
+        continue;
+      }
+    }
+    if (a.attached) {
+      const holder = find(out, a.by)!;
+      const from = find(before, a.on)?.at;
+      if (c.at && holder.at && distanceBetween(c.at, holder.at) > 5) {
+        // Whoever moved says which it was: carried along, or letting go.
+        if (from && (from.x !== c.at.x || from.y !== c.at.y)) {
+          out = updateEncounter(out, placeCombatant(activeEncounter(out), holder.id, besideOf(out, c.at, from)));
+        } else out = end(view, out, a, 'it lets go');
         continue;
       }
     }

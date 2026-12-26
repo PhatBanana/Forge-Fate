@@ -13349,3 +13349,36 @@ to run, and ignores size limits. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,752 tests, and the build inside its limits. No browser run:
 the only new thing on screen is one more line in a list of notes.
+
+## 262. What clings to somebody
+
+Five stat block abilities put a monster on top of somebody and leave it there: the cloaker's bite
+and the darkmantle's crush in both editions, and the 2024 rug of smothering. The fight now reads all
+five.
+
+**Holding on.** A bite that lands attaches the cloaker to its target. If it had advantage, it is over
+their head and they are blinded. From then on it has advantage against them. It cannot bite anybody
+else, though its tail still can. It moves when they move, onto a free square beside them, and "Run
+it" no longer walks it away. The refusals say why in words, such as "too big to be clung to" and
+"not who it is attached to".
+
+**Getting it off.** The victim's phone says on their turn that it is clinging to them and offers the
+check to pull it off. It also comes off when it dies, or when the DM moves it away.
+
+**Hurting both.** Damage to a cloaker or a rug that has hold of somebody is split. Half goes to it
+and half to them, in the same write and the same undo, with one line in the log giving both numbers.
+The 2014 rug had the same rule in its Damage Transfer and the fight had never applied it. It does
+now.
+
+**The 2024 rug** wraps somebody up in place of doing damage. The fight does that whenever it can, and
+rolls the ordinary damage when it can't.
+
+Not done. The free square it follows to is picked without looking at walls. Letting go is not charged
+the 5 feet it costs. A friend cannot pull it off with a button, so the DM ends it. Hit points the DM
+types in by hand are not shared, and the victim's half ignores their resistances. Suffocating is a
+note, not a count of rounds. Ten other abilities that name a condition stay with the DM, and the
+roadmap lists them. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,776 tests, and the build inside its limits. In a real browser a
+cloaker bit somebody and held on, their phone said so on their turn, and their own sword hurt them
+both. The 2024 forms, the darkmantle and the rugs were only run in tests.

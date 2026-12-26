@@ -14,9 +14,10 @@ import type { Rng } from './engine/dice';
 import type { Strike } from './engine/strikes';
 import { gripOf, wantsOf } from './engine/wants';
 import { combatantName } from './hitPoints';
-import { defencesOf, hpNowIn } from './fightFacts';
+import { defencesOf, hpNowIn, sizeOf } from './fightFacts';
+import { sizeRank } from './engine/shove';
 import type { FightView } from './fightFacts';
-import { afflict, afflictFor, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
+import { afflict, afflictFor, clingsTo, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
 
 /**
@@ -78,6 +79,8 @@ export function landRider(
   took: Record<string, number> = {},
   /** §255: whether this blow is what took them to 0. */
   felled = false,
+  /** §262: whether it was rolled at advantage. */
+  keen = false,
 ): Roster {
   const seen = now(view, roster);
   const target = activeEncounter(roster).combatants.find((c) => c.id === targetId);
@@ -87,7 +90,13 @@ export function landRider(
   if (rider?.drains?.feeds && target?.kind === 'monster' && target.hp <= 0) return drain(view, roster, target, by, drained!, rider.drains, tell);
   // A corpse is not paralyzed.
   if (!rider || !target || (target.kind === 'monster' && hpNowIn(seen, roster, target) <= 0)) return roster;
-  const { hold, dc, bites } = rider;
+  const { dc, bites } = rider;
+  let { hold } = rider;
+  if (hold.attached && clingsTo(seen, by) === targetId) return roster;
+  const more = keen && hold.favoured;
+  if (more && !(more.upTo && sizeRank(sizeOf(seen, target)) > sizeRank(more.upTo))) {
+    hold = { ...hold, conditions: [...hold.conditions, ...more.conditions], also: more.also ?? hold.also };
+  }
   const { label } = strike;
   const spell = !!strike.spell;
   const name = combatantName(target, roster);

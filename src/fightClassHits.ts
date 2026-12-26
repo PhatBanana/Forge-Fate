@@ -10,7 +10,7 @@ import { sizeRank } from './engine/shove';
 import type { Cover } from './engine/sight';
 import type { SpellHold } from './engine/spellEffects';
 import type { Strike } from './engine/strikes';
-import { afflict, now } from './fightAfflictions';
+import { afflict, clingsTo, now } from './fightAfflictions';
 import { landDamage } from './fightDamage';
 import { conditionsOf, defencesOf, hpNowIn, sizeOf, sourcesOf } from './fightFacts';
 import type { FightView } from './fightFacts';
@@ -46,9 +46,11 @@ export function sharpened(view: FightView, attacker: Combatant | undefined, targ
       : undefined;
     // §258: a bugbear's morningstar on somebody it is holding.
     const holds = conditionsOf(view, target).includes('grappled') && sourcesOf(view, target).grappled === attacker.id;
-    if (!hampered && !(holds && strikes.some((s) => s.grip))) return strikes;
+    // §262: and a cloaker's bite on whoever it is wrapped round.
+    const clings = clingsTo(view, attacker.id) === target.id;
+    if (!hampered && !(holds && strikes.some((s) => s.grip)) && !(clings && strikes.some((s) => s.inflicts?.hold.attached))) return strikes;
     return strikes.map((s) => ({
-      ...(hampered ? { hampered } : {}), ...(s.grip && holds ? { favoured: 'its grip' } : {}), ...s,
+      ...(hampered ? { hampered } : {}), ...(s.grip && holds ? { favoured: 'its grip' } : clings && s.inflicts?.hold.attached ? { favoured: 'holding on' } : {}), ...s,
       ...(s.grip?.dice && holds ? { damage: s.damage.map((d, i) => (i ? d : { ...d, dice: s.grip!.dice! })) } : {}),
     }));
   }

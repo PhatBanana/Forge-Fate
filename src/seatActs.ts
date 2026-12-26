@@ -244,7 +244,10 @@ export function turnFor(view: FightView, field: Field): SeatTurn | null {
   const crowded = crowding(view, field, me).some((c) => isKnownTo(c, field.visible));
   // §213: what no condition on their card will tell them.
   const blocked: { label: string; why: string }[] = (view.encounter.afflictions ?? [])
-    .flatMap((a) => (a.on === me.id && hampersOf(a).length ? [{ label: a.label, why: hampersOf(a).join(', ') }] : []));
+    .flatMap((a) => {
+      const why = [...(a.attached ? ['it is clinging to you'] : []), ...hampersOf(a)];
+      return a.on === me.id && why.length ? [{ label: a.label, why: why.join(', ') }] : [];
+    });
   const silenced = me.at ? silencedAt(view.encounter, me.at) : undefined;
   for (const spell of listed.values()) {
     const option = spellOption(view, field, me, ctx, play, spell, crowded);

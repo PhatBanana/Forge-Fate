@@ -10,8 +10,8 @@ import type { Rng } from './engine/dice';
 import { hasFeature } from './callFacts';
 import { resourcesOf } from './sheet';
 import { combatantName } from './hitPoints';
-import { hpNowIn, maxHpOf, ragingAs } from './fightFacts';
-import { dropConcentration } from './fightAfflictions';
+import { conditionsOf, hpNowIn, maxHpOf, ragingAs, sourcesOf } from './fightFacts';
+import { clingsTo, dropConcentration, now } from './fightAfflictions';
 import { rollConcentration, rollSave, saveOddsFor } from './fightSaves';
 import type { FightView } from './fightFacts';
 
@@ -148,6 +148,36 @@ export function shakeMonster(view: FightView, roster: Roster, id: string, dealt:
   return held ? out : dropConcentration(out, c);
 }
 
+const SHARES = /halves the damage it takes|takes only half the damage dealt/;
+
+/** §262: who takes part of a blow for a monster that is wrapped round them. */
+export interface Share { victim: Combatant; own: number; theirs: number }
+
+/**
+ * §262: a cloaker or a rug with hold of somebody takes half of what hits it,
+ * and they take the rest. 2014 shares it out to the last point. 2024 rounds the
+ * half down and gives the same number to both. Null when it does not come up.
+ */
+export function sharing(view: FightView, roster: Roster, target: Combatant, dealt: number): Share | null {
+  const block = target.kind === 'monster' && dealt > 0 ? view.monsterById(target.monsterId) : undefined;
+  const said = block && [...block.traits, ...block.actions].find((x) => SHARES.test(x.desc ?? ''))?.desc;
+  if (!said) return null;
+  const seen = now(view, roster);
+  const on = clingsTo(seen, target.id);
+  const victim = seen.encounter.combatants.find((c) =>
+    c.id === on || (conditionsOf(seen, c).includes('grappled') && sourcesOf(seen, c).grappled === target.id));
+  const own = Math.floor(dealt / 2);
+  return victim ? { victim, own, theirs: said.includes('same amount') ? own : dealt - own } : null;
+}
+
+/** §262: their part of it. No defences, as it is damage already taken. */
+export function landShare(view: FightView, roster: Roster, target: Combatant, share: Share, rng: Rng, tell?: (line: string) => void): Roster {
+  const [it, them] = [target, share.victim].map((c) => combatantName(c, roster));
+  const line = `${it} shares the damage with ${them}: ${share.own} to it, ${share.theirs} to them.`;
+  tell?.(`${it} shares the damage with ${them}, who takes ${share.theirs}.`);
+  return takeDamage(view, updateEncounter(roster, appendLog(activeEncounter(roster), line)), share.victim, share.theirs, undefined, rng);
+}
+
 /**
  * §166: damage that has already been decided, landing on somebody.
  *
@@ -167,6 +197,13 @@ export function landDamage(
   by: string | undefined,
   rng: Rng,
 ): Roster {
+  const share = sharing(view, roster, target, dealt);
+  if (!share) return takeDamage(view, roster, target, dealt, by, rng);
+  return landShare(view, takeDamage(view, roster, target, share.own, by, rng), target, share, rng);
+}
+
+/** The same once it is settled whose it is. */
+function takeDamage(view: FightView, roster: Roster, target: Combatant, dealt: number, by: string | undefined, rng: Rng): Roster {
   if (dealt <= 0) return roster;
   // §132: off the roster this write is building, so a creature already hurt
   // earlier in the same write is hit against what it has left.

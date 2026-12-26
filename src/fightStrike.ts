@@ -12,14 +12,14 @@ import { sustained } from './psionicHit';
 import type { TurnState } from './play';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { rollConcentration } from './fightSaves';
-import { relentless, shakeMonster } from './fightDamage';
+import { landShare, relentless, shakeMonster, sharing } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { landPair, landRider, withRider } from './fightHits';
 import { chargeOn, landCharge } from './fightCharge';
 import { chargedDice } from './engine/charge';
 import type { Charge } from './engine/charge';
-import { lacks, endFleeting, now } from './fightAfflictions';
+import { endFleeting, heldBack, now, refusal, sparedBy } from './fightAfflictions';
 import { rollSwings, swingsOn } from './fightSwings';
 import { landMastery, openingsFor, without } from './masteryHits';
 import { attacksPerAction } from './engine/features';
@@ -201,7 +201,7 @@ function blowsInto(
   // volley, one that will do by the time it comes to it is left in.
   const them = activeEncounter(updated).combatants.find((c) => c.id === targetRef.id) ?? targetRef;
   const [first] = strikes;
-  const unmet = first && lacks(now(view, updated), them, who.id, first.wants);
+  const unmet = first && refusal(now(view, updated), them, who.id, first);
   if (unmet) {
     const line = `${who.name} — ${first.label}: ${combatantName(them, updated)} is ${unmet}.`;
     opts?.tell?.(`${who.name} has no use of its ${first.label} on ${combatantName(them, updated)}.`);
@@ -425,7 +425,7 @@ function blowsInto(
   let anyCrit = false;
   let hits = 0;
   // §200: the blows that landed and bring something with them.
-  const riders: { strike: Strike; took: Record<string, number> }[] = [];
+  const riders: { strike: Strike; took: Record<string, number>; keen?: boolean }[] = [];
   // §236: and a mastered weapon's hit, with what it dealt. Never two in a volley.
   let mastered: { strike: Strike; dealt: number } | undefined;
   // §185: a hit with the pact weapon, for Lifedrinker now and a smite after.
@@ -577,7 +577,11 @@ function blowsInto(
     const ran = hit ? charging(strike) : null;
     if (ran) charge = ran;
     const behind = ran && chargedDice(strike.damage, ran);
-    const damage = (behind?.damage ?? strike.damage).map((part) => ({ ...part }));
+    // §262: a rug wraps them up in place of hurting them, wherever it can.
+    const wraps = hit && who.id && strike.inflicts?.hold.instead ? { by: who.id, label: strike.label, hold: strike.inflicts.hold } : null;
+    const sees = wraps && now(view, updated);
+    const wrapped = !!wraps && !!sees && !sparedBy(sees, target, wraps.hold) && !heldBack(sees, target, wraps);
+    const damage = wrapped ? [] : (behind?.damage ?? strike.damage).map((part) => ({ ...part }));
     if (markedPart) {
       const same = damage.find((part) => part.type === markedPart);
       if (same) same.dice += '+1d6';
@@ -685,7 +689,7 @@ function blowsInto(
     totalDamage += dealt;
     if (hit) struck += 1;
     if (hit) (swung.landed ??= []).push(strike.label);
-    if (hit && strike.inflicts) riders.push({ strike, took });
+    if (hit && strike.inflicts && (!wraps || wrapped)) riders.push({ strike, took, keen: odds.mode === 'advantage' });
     if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
     if (crit && dealt > 0) anyCrit = true;
@@ -701,6 +705,8 @@ function blowsInto(
 
   // Damage into whichever store owns it; the log onto the fight; the
   // score onto the tally - kill marked when this blow is what dropped them.
+  const share = sharing(view, updated, target, totalDamage);
+  if (share) totalDamage = share.own;
   const hpBefore = hpNowIn(view, updated, target);
   const grit = relentless(view, updated, target, totalDamage, rng);
   if (target.kind === 'monster' && totalDamage > 0) {
@@ -846,8 +852,9 @@ function blowsInto(
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
   if (who.id) {
-    for (const { strike, took } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0);
+    for (const { strike, took, keen } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0, keen);
   }
+  if (share) next = landShare(view, next, target, share, rng, opts?.tell);
   if (charge && attacker) next = landCharge(view, next, target.id, attacker, charge, ctx.sight, rng, opts?.tell);
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
@@ -914,7 +921,7 @@ export function opportunitySwing(
 ): Strike[] {
   if (c.kind === 'monster') {
     const monster = view.monsterById(c.monsterId);
-    return monster ? opportunityStrike(monster, (s) => !target || !lacks(view, target, c.id, withRider(monster, s).wants, true)) : [];
+    return monster ? opportunityStrike(monster, (s) => !target || !refusal(view, target, c.id, withRider(monster, s), true)) : [];
   }
   const melee = strikesForCharacter(c).flatMap((s) => asMelee(s) ?? []);
   return melee.length ? [melee[0]] : [];

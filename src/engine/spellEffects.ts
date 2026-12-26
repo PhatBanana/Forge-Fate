@@ -146,6 +146,14 @@ export interface SpellHold extends Inflicts {
   holder?: 'lives' | 'acts';
   /** §258: these only while they are `on`: paralyzed while frightened. */
   leans?: { on: string; ids: string[] };
+  /** §262: the monster clings to them, with or without a condition to show for it. */
+  attached?: true;
+  /** §262: what it also does if the monster had advantage on the roll. */
+  favoured?: { conditions: string[]; upTo?: string; also?: string };
+  /** §262: done in place of the damage, and not as well as it. */
+  instead?: true;
+  /** §262: not used on anybody while it has hold of somebody. */
+  alone?: true;
 }
 
 /**

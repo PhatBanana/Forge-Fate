@@ -86,9 +86,9 @@ describe('the conditions read off monster stat blocks', () => {
       ),
     );
     expect(counted).toEqual({
-      '2014 attacks': { read: 78, left: 2 },
+      '2014 attacks': { read: 80, left: 0 },
       '2014 save attacks': { read: 85, left: 10 },
-      '2024 attacks': { read: 93, left: 3 },
+      '2024 attacks': { read: 96, left: 0 },
       '2024 save attacks': { read: 92, left: 8 },
     });
   });

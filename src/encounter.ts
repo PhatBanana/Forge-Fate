@@ -251,6 +251,8 @@ export interface Affliction extends Hampers {
   day?: true;
   holder?: 'lives' | 'acts';
   leans?: { on: string; ids: string[] };
+  /** §262: whoever did this is clinging to them, and goes where they go. */
+  attached?: true;
 }
 
 export interface EncounterState {
@@ -449,7 +451,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       present.has(a.on) &&
       ((!!(a.rooted || a.noAction || a.harms || a.noHeal || a.halfSpeed || a.acPenalty || a.dexPenalty || a.noReactions || a.badSaves || a.badChecks ||
         a.slower || a.sapped || a.exposed || a.oneKind || a.oneThing || a.oneAttack || a.fumbles || a.delays ||
-        a.d4 || a.acBonus || a.acBase || a.lit || a.hasted || a.daily) &&
+        a.d4 || a.acBonus || a.acBase || a.lit || a.hasted || a.daily || a.attached) &&
         Array.isArray(a.conditions) && !a.conditions.length) || conditions(a.conditions)) &&
       (a.d4 === undefined || a.d4 === 1 || a.d4 === -1) &&
       [a.acPenalty, a.dexPenalty, a.slower, a.acBonus, a.acBase].every((x) => x === undefined || Number.isFinite(x)) &&
@@ -465,7 +467,7 @@ export function hydrateAfflictions(parsed: unknown, present: Set<string>): Affli
       Number.isFinite(a.fails) &&
       (a.need === undefined || Number.isFinite(a.need)) &&
       oneOf(a.repeat, ['start', 'end']) &&
-      [a.repeatOutOfSight, a.repeatInSight, a.sticky].every(flag) &&
+      [a.repeatOutOfSight, a.repeatInSight, a.sticky, a.attached].every(flag) &&
       oneOf(a.noAction, ['action', 'both']) &&
       (flag(a.hasted) || a.hasted === 'over') &&
       oneOf(a.tear, ['str', 'athletics', 'either']) &&

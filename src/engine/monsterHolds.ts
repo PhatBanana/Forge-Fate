@@ -188,6 +188,51 @@ const CLAUSES: Clause[] = [
   // Before the size clause below, which would take the front off it.
   skip('If the target is Large or smaller, the devil moves the target up to 30 feet straight toward itself\\.'),
 
+  // ---- §262: what clings to somebody, or smothers them
+  clause(`(?:and )?if the target is (?:a )?${SIZE} or smaller(?: creature)?, the cloaker attaches to it\\.`, (m, d) =>
+    void Object.assign(d, { attached: true, upTo: m[1], holds: 1, holder: 'lives' })),
+  clause('and the darkmantle attaches to the target\\.', (_, d) => void Object.assign(d, { attached: true, holds: 1, holder: 'lives' })),
+  clause(
+    "If the cloaker has advantage against the target, the cloaker attaches to the target's head, and the target is blinded and unable to breathe while the cloaker is attached\\.",
+    (_, d) => void (d.favoured = { conditions: ['blinded'], also: 'cannot breathe' }),
+  ),
+  clause(
+    `If the target is (?:a )?${SIZE} or smaller(?: creature)? and the darkmantle ha(?:s|d) advantage on the attack roll, it (?:attaches by engulfing the target's head, and the target is also blinded and unable to breathe|covers the target, which has the Blinded condition and is suffocating) while the darkmantle is attached in this way\\.`,
+    (m, d) => void (d.favoured = { conditions: ['blinded'], upTo: m[1], also: 'cannot breathe' }),
+  ),
+  clause("While the cloaker is attached, the target has the (Blinded) condition, and the cloaker can't make Attach attacks against other targets\\.", (m, d) =>
+    add(d, m[1])),
+  clause('A creature(?:, including the target,)? can (?:take its action to )?detach the [a-z]+ by (?:succeeding on|making a successful) (?:a )?DC (\\d+) Strength check(?: as an action)?\\.', (m, d) =>
+    void Object.assign(d, { tear: 'str', tearDc: Number(m[1]) })),
+  clause(
+    '(?:The target or a creature within 5 feet of it|A creature) can take an action to try to detach the [a-z]+(?: from itself)?, doing so (?:by succeeding on|with) a (?:successful )?DC (\\d+) Strength \\(Athletics\\) check\\.',
+    (m, d) => void Object.assign(d, { tear: 'athletics', tearDc: Number(m[1]) }),
+  ),
+  // Said here and done elsewhere: whom it may attack, how well, what it does
+  // with the damage and how it travels all follow from being attached.
+  skip('While attached, the cloaker can make this attack only against the target and has advantage on the attack roll\\.'),
+  skip('While attached to (?:the|a) target, the darkmantle can attack (?:no other creature except|only) the target but has advantage on its attack rolls\\.'),
+  skip("(?:The darkmantle's|Its) speed (?:also )?becomes 0, it can't benefit from any bonus to its speed, and it moves with the target\\."),
+  skip('In addition, the cloaker halves the damage it takes \\(round down\\), and the target takes the same amount of damage\\.'),
+  skip('(?:On its turn, )?the [a-z]+ can detach itself (?:from the target )?by (?:using|spending) 5 feet of (?:its )?movement\\.'),
+  clause('the rug can give it the (Grappled) condition \\(escape DC (\\d+)\\) instead of dealing damage\\.', (m, d) => {
+    add(d, m[1]);
+    Object.assign(d, { escape: Number(m[2]), instead: true });
+  }),
+  clause(
+    `Until the grapple ends, the target has the (Blinded and Restrained) conditions, is suffocating, and takes ${DAMAGE} at the start of each of its turns\\.`,
+    (m, d) => {
+      goesOn(m, d);
+      alsoSays(d, 'cannot breathe');
+      return hang(d, m[1]);
+    },
+  ),
+  clause('The rug can smother only one creature at a time\\.', (_, d) => void (d.holds = 1)),
+  clause(
+    "While grappling the target, the rug can't take this action, the rug halves the damage it takes \\(round down\\), and the target takes the same amount of damage\\.",
+    (_, d) => void (d.alone = true),
+  ),
+
   // ---- who it applies to
   clause(`If the target is a ${SIZE} or smaller creature, `, (m, d) => void (d.upTo = m[1])),
   clause(`If the target is ${SIZE} or smaller, `, (m, d) => void (d.upTo = m[1])),
@@ -790,7 +835,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack || !!d.daily;
+  d.conditions.length > 0 || !!d.attached || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack || !!d.daily;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {
