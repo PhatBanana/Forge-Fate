@@ -361,7 +361,8 @@ export function arrive(
     const falls = target.kind === 'monster' && (downed || now0 <= dealt);
     // §264: a corpse lies where it dropped.
     const away = effect.kind === 'save' && failed && !falls && effect.push && by.id && asks?.sight && standing(out, by.id)?.at
-      ? pushAway(seen, out, standing(out, by.id)!.at!, target, effect.push / 5, asks.sight, rng) : null;
+      ? pushAway(seen, out, standing(out, by.id)!.at!, target, effect.push / 5, asks.sight, rng, effect.toward) : null;
+    const toward = effect.kind === 'save' && effect.toward;
 
     const aside = notes.length ? ` (${notes.join('; ')})` : '';
     // Everything on one line, so the condition is decided before it is said and
@@ -375,7 +376,7 @@ export function arrive(
       ...(downed ? [now0 > 0 ? 'drops to 0 hit points' : 'is already at 0 hit points'] : []),
       ...(effect.kind === 'save' && effect.pull ? [reeled ? `is hauled ${reeled.feet} feet closer` : 'cannot be hauled any closer'] : []),
       ...(!downed && rolled.length && !(spent && held) ? [dealt > 0 ? `takes ${dealt}` : 'no damage'] : []),
-      ...(away ? [`is pushed back ${away.feet} feet${away.drop > 0 ? `, off a ${away.drop} ft drop` : ''}`] : []),
+      ...(away ? [`is ${toward ? `pulled ${away.feet} feet closer` : `pushed back ${away.feet} feet`}${away.drop > 0 ? `, off a ${away.drop} ft drop` : ''}`] : []),
       // §213: a slowing has landed without any condition to show for it.
       ...(held && (held.landed.length || held.roster !== out) ? [landedAs(hold!, held.landed)] : effect.kind === 'save' && effect.rollOnly
         ? [failed ? 'fails the save' : 'passes the save'] : rolled.length || downed || away || (effect.kind === 'save' && effect.pull) ? [] : ['unaffected']),

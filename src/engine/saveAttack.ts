@@ -156,6 +156,8 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
   const atOnce = !!damage?.length && (!!hold?.frail || !!few || AT_ONCE.some((pattern) => pattern.test(desc)));
   // §264: what a failed save does to where they are standing.
   const back = Number(/(?:Failure:|On a failed save,)[^.]*? pushed (?:up to )?(\d+) (?:feet|ft) (?:straight )?away from the /i.exec(tidy(desc))?.[1] ?? 0);
+  // §265: a chain devil's chain.
+  const [, reeled] = /moves the target up to (\d+) feet straight toward itself/i.exec(desc) ?? [];
   if (!atOnce && !hold && downs === undefined && !back) return null;
 
   // §254: whoever the cube went over, and they are where it stopped or beside it.
@@ -176,7 +178,7 @@ export function saveAttackOf(ability: MonsterAbility): SaveAttack | null {
       rolls: atOnce ? damage : [],
       many,
       ...(hold ? { inflicts: hold } : {}),
-      ...(back ? { push: back } : {}),
+      ...(back ? { push: back } : reeled ? { push: Number(reeled), toward: true as const } : {}),
       ...(drains && atOnce ? { drains } : {}),
       ...(wants ? { wants } : {}),
       ...(downs === undefined ? {} : { downs }),

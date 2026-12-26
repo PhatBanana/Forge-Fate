@@ -19,6 +19,8 @@ import { sizeRank } from './engine/shove';
 import type { FightView } from './fightFacts';
 import { afflict, afflictFor, clingsTo, heldBack, landedAs, listed, now, shakeOff, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
+import { pushAway } from './fightGrapple';
+import type { SightContext } from './engine/sight';
 
 /**
  * §200: a stat block's strike with the condition its own words give it.
@@ -81,6 +83,8 @@ export function landRider(
   felled = false,
   /** §262: whether it was rolled at advantage. */
   keen = false,
+  /** §265: the ground, for a hit that moves them over it. */
+  sight?: SightContext,
 ): Roster {
   const seen = now(view, roster);
   const target = activeEncounter(roster).combatants.find((c) => c.id === targetId);
@@ -106,17 +110,30 @@ export function landRider(
   const empty = holdsNothing(hold);
   // Nothing was taken, so there is nothing to save against.
   if (drained === 0 && empty) return roster;
-  const no = sparedBy(seen, target, hold) ?? (spell ? null : heldBack(seen, target, { by, label, hold }));
+  // §265: too big for it is too big for all of it. On the floor already, or not
+  // to be knocked there, and it still puts them somewhere else.
+  const big = rider.moves && hold.upTo && sizeRank(sizeOf(seen, target)) > sizeRank(hold.upTo);
+  const moves = big ? undefined : rider.moves;
+  const no = big ? `too big to be ${rider.moves!.pull ? 'pulled' : 'pushed'}` : sparedBy(seen, target, hold) ?? (spell ? null : heldBack(seen, target, { by, label, hold }));
   // §239: a kraken's ordinary bite has nothing to say about somebody it is not
   // holding. A Swallow aimed at them does.
   if (no && hold.gripped && (strike.label !== 'Swallow' || no.startsWith('not grappled'))) {
     return strike.label === 'Swallow' ? say(roster, `${name} — ${no}, so not swallowed.`) : roster;
   }
   // §230: what cannot be poisoned can still be hurt by the poison, so it still saves.
-  if (no && !bites) {
+  if (no && !bites && !moves) {
     tell?.(`${name} is unaffected.`);
     return say(roster, `${name} — ${no}.`);
   }
+  const shift = (to: Roster): Roster => {
+    const from = moves && activeEncounter(to).combatants.find((c) => c.id === by)?.at;
+    const them = activeEncounter(to).combatants.find((c) => c.id === targetId);
+    const put = from && sight && them ? pushAway(now(view, to), to, from, them, moves.feet / 5, sight, rng, moves.pull) : null;
+    if (!put) return to;
+    const went = `${moves?.pull ? `pulled ${put.feet} feet closer` : `pushed back ${put.feet} feet`}${put.drop > 0 ? `, off a ${put.drop} ft drop` : ''}`;
+    tell?.(`${name} is ${went}.`);
+    return put.then(say(to, `${name} is ${went}.`));
+  };
   let out = roster;
   let verdict = '';
   let total: number | null = null;
@@ -149,9 +166,16 @@ export function landRider(
       out = say(out, `${name} — ${save.text} against ${label}.`);
       out = drain(view, out, target, by, drained, rider.drains!, tell);
     }
+    if (moves) {
+      tell?.(`${name} fails the save against ${label}.`);
+      out = shift(say(out, `${name} — ${save.text} against ${label}.`));
+    }
     if (empty) return out;
     if (no) return say(out, `${name} — ${no}.`);
-    if (!share) verdict = ` ${save.text},`;
+    if (!share && !moves) verdict = ` ${save.text},`;
+  } else if (moves) {
+    out = shift(out);
+    if (no) return say(out, `${name} — ${no}.`);
   }
   if (drained && dc === undefined) out = drain(view, out, target, by, drained, rider.drains!, tell);
   if (empty) return out;

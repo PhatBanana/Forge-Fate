@@ -855,7 +855,7 @@ function blowsInto(
     next = updatePlay(next, helped.id, { ...helped.play, turn });
   }
   if (who.id) {
-    for (const { strike, took, keen } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0, keen);
+    for (const { strike, took, keen } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0, keen, ctx.sight);
   }
   if (share) next = landShare(view, next, target, share, rng, opts?.tell);
   if (charge && attacker) next = landCharge(view, next, target.id, attacker, charge, ctx.sight, rng, opts?.tell);

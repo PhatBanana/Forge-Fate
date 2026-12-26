@@ -19,7 +19,7 @@ import { webOf } from './webs';
  * them, and the stat block still says them.
  */
 
-type Draft = Omit<SpellHold, 'save' | 'concentration'> & { concentration?: true; save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains']; fells?: true };
+type Draft = Omit<SpellHold, 'save' | 'concentration'> & { concentration?: true; save?: Ability; dc?: number; bites?: Rider['bites']; drains?: Rider['drains']; fells?: true; moves?: Rider['moves'] };
 /** Returning false refuses the whole ability. */
 type Clause = [RegExp, (m: RegExpExecArray, d: Draft) => boolean | void];
 
@@ -245,7 +245,13 @@ const CLAUSES: Clause[] = [
   skip('it is subjected to the following effect\\.'),
   skip('it must make the following saving throw\\.'),
   clause(`${ABILITY} Saving Throw: DC (\\d+)\\.`, (m, d) => save(d, m[2], m[1])),
-  skip('the [a-z]+ pulls the target up to \\d+ feet straight toward itself, and '),
+  // §265: where a hit puts them. "The shambling mound pulls the target 5 feet".
+  clause('the [a-z ]+? (pushe|pull)s the target (?:up to )?(\\d+) feet straight (?:toward|away from) itself(?:\\.|, and )', (m, d) =>
+    void (d.moves = { feet: Number(m[2]), ...(/pull/i.test(m[1]) ? { pull: true as const } : {}) })),
+  clause(
+    '(?:and )?the target is pushed up to (\\d+) feet straight away from the [a-z]+ and has Disadvantage on the next attack roll it makes before the end of its next turn\\.',
+    (m, d) => void Object.assign(d, { moves: { feet: Number(m[1]) }, sapped: true, theirs: true }),
+  ),
 
   // ---- two stages
   clause(
@@ -299,8 +305,11 @@ const CLAUSES: Clause[] = [
     },
   ),
   clause(
-    '(?:and )?the target is pushed up to \\d+ feet straight away from the [a-z]+ and has the (prone) condition\\.',
-    (m, d) => add(d, m[1]),
+    '(?:and )?the target is pushed up to (\\d+) feet straight away from the [a-z]+ and has the (prone) condition\\.',
+    (m, d) => {
+      d.moves = { feet: Number(m[1]) };
+      add(d, m[2]);
+    },
   ),
   clause(
     '(?:and )?(?:the target|the creature|it) is grappled \\(escape DC (\\d+)\\)' +
@@ -317,10 +326,13 @@ const CLAUSES: Clause[] = [
   clause(
     '(?:and )?(?:the target|it|the creature) must (?:succeed on|make) a DC (\\d+) ' +
       `${ABILITY} saving throw(?: against this magic)? or (?:take \\d+ \\([^)]*\\) [a-z]+ damage and )?` +
-      `(?:(?:be|become) (?:magically )?${LIST}(?: by the [a-z]+)?${UNTIL}|be knocked (prone)|be pushed up to \\d+ feet away from the [a-z ]+? and knocked (prone))\\.`,
+      `(?:(?:be|become) (?:magically )?${LIST}(?: by the [a-z]+)?${UNTIL}|be knocked (prone)|be pushed up to (\\d+) feet away from the [a-z ]+? and knocked (prone)|be pulled up to (\\d+) feet toward the [a-z ]+?)\\.`,
     (m, d) => {
       save(d, m[1], m[2]);
-      add(d, m[3] ?? m[5] ?? m[6]);
+      const id = m[3] ?? m[5] ?? m[7];
+      if (id) add(d, id);
+      if (m[6]) d.moves = { feet: Number(m[6]) };
+      if (m[8]) d.moves = { feet: Number(m[8]), pull: true };
       lasting(d, m[4]);
       const [, dice, type] = /or take \d+ \(([^)]*)\) ([a-z]+) damage and/i.exec(m[0]) ?? [];
       if (dice) bite(d, dice, type, false);
@@ -835,7 +847,7 @@ const CLAUSES: Clause[] = [
 
 /** Whether it does anything besides damage. */
 const brings = (d: Draft): boolean =>
-  d.conditions.length > 0 || !!d.attached || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack || !!d.daily;
+  d.conditions.length > 0 || !!d.attached || !!d.harms || !!d.within || !!d.noHeal || !!d.halfSpeed || !!d.acPenalty || !!d.noReactions || !!d.badSaves || !!d.badChecks || !!d.oneKind || !!d.oneThing || !!d.oneAttack || !!d.daily || !!d.sapped;
 
 /** Every last word accounted for, or nothing. */
 function consume(text: string, d: Draft): boolean {
@@ -846,7 +858,7 @@ function consume(text: string, d: Draft): boolean {
     if (!hit || hit[1](found!, d) === false) return false;
     rest = rest.slice(found![0].length).trim();
   }
-  return !!d.bites || !!d.drains || !!d.fells || brings(d);
+  return !!d.bites || !!d.drains || !!d.fells || !!d.moves || brings(d);
 }
 
 /** One spelling of the punctuation, and no full stops that are not sentences. */
@@ -855,18 +867,19 @@ export const tidy = (desc: string) => {
   return text.endsWith('.') ? text : `${text}.`;
 };
 
-const asRider = ({ save: ability, dc, bites, drains, fells, concentration, ...rest }: Draft): Rider => ({
+const asRider = ({ save: ability, dc, bites, drains, fells, moves, concentration, ...rest }: Draft): Rider => ({
   // Where nothing is rolled the ability is never asked for.
   hold: { ...rest, save: ability ?? 'con', concentration: !!concentration },
   ...(dc === undefined ? {} : { dc }),
   ...(bites ? { bites } : {}),
   ...(drains ? { drains } : {}),
   ...(fells ? { fells } : {}),
+  ...(moves ? { moves } : {}),
 });
 
-/** Whether a hold is nothing but the save that came with it. */
+/** Whether a hold is nothing but the save that came with it, and who it is for. */
 export const holdsNothing = (hold: SpellHold): boolean =>
-  !hold.conditions.length && !Object.keys(hold).some((k) => !['conditions', 'save', 'concentration'].includes(k));
+  !hold.conditions.length && !Object.keys(hold).some((k) => !['conditions', 'save', 'concentration', 'upTo'].includes(k));
 
 /** What hitting with this also does, or null when it is nothing this can be sure of. */
 export function riderOf(ability: MonsterAbility): Rider | null {

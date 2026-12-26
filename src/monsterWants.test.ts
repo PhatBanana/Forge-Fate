@@ -423,3 +423,84 @@ describe('a failed save that knocks them back', () => {
     expect(log(after)).not.toMatch(/pushed back/);
   });
 });
+
+/** §265: "the target is pushed up to 10 feet away" on an ordinary hit. */
+describe('a hit that moves them', () => {
+  const low = () => 0;
+  const high = () => 0.9;
+  /** 0.9 is a 19 and hits; then the d20 of the save, after the damage dice. */
+  const hitThen = (rest: number) => { let i = 0; return () => (i++ ? rest : 0.9); };
+  const hit = (e: Ruleset, who: string, label: string, from: Square, rng: () => number, first = (r: Roster) => r) => {
+    const r = first(table(e, who, [from]));
+    return strikesInto(view(r, e), ctx, r, { name: 'It', id: at(r, 0).id }, [strike(e, who, label)], at(r, 1), undefined, rng);
+  };
+  const cond = (r: Roster, e: Ruleset) => conditionsOf(view(r, e), at(r, 1));
+
+  it('pushes away and pulls in, and misses move nobody', () => {
+    const back = hit('2024', 'Tough Boss', 'Warhammer', { x: 4, y: 8 }, high);
+    expect(at(back, 1).at).toEqual({ x: 6, y: 8 });
+    expect(log(back)).toMatch(/is pushed back 10 feet\./);
+    const closer = hit('2024', 'Merrow', 'Harpoon', { x: 7, y: 8 }, high);
+    expect(at(closer, 1).at).toEqual({ x: 4, y: 8 });
+    expect(log(closer)).toMatch(/is pulled 15 feet closer\./);
+    expect(at(hit('2024', 'Tough Boss', 'Warhammer', { x: 4, y: 8 }, low), 1).at).toEqual({ x: 4, y: 8 });
+  });
+
+  it('pulls no nearer than beside it', () => {
+    expect(at(hit('2024', 'Merrow', 'Harpoon', { x: 5, y: 8 }, high), 1).at).toEqual({ x: 4, y: 8 });
+  });
+
+  it('leaves whoever is too big where they are, and on their feet', () => {
+    const big = (r: Roster) => {
+      const enc = addMonster(activeEncounter(r), block('2024', 'Adult Red Dragon'), { rng: () => 0.5 });
+      return updateEncounter(r, placeCombatant(enc, enc.combatants.at(-1)!.id, { x: 8, y: 8 }));
+    };
+    const r = big(table('2024', 'Balor', [{ x: 4, y: 4 }]));
+    const dragon = at(r, 2);
+    const go = (who: string, label: string) => strikesInto(view(r, '2024'), ctx, r, { name: 'It', id: at(r, 0).id }, [strike('2024', who, label)], dragon, undefined, high);
+    const hooves = go('Satyr', 'Hooves');
+    expect(at(hooves, 2).at).toEqual({ x: 8, y: 8 });
+    expect(log(hooves)).toMatch(/too big to be pushed/);
+  });
+
+  it('pulls and fells with a flame whip, and still pulls somebody already down', () => {
+    const from = { x: 9, y: 8 };
+    const felled = hit('2024', 'Balor', 'Flame Whip', from, high);
+    expect(at(felled, 1).at).toEqual({ x: 4, y: 8 });
+    expect(cond(felled, '2024')).toEqual(['prone']);
+    const again = hit('2024', 'Balor', 'Flame Whip', from, high, (r) => put(r, ['prone']));
+    expect(at(again, 1).at).toEqual({ x: 4, y: 8 });
+    expect(cond(again, '2024')).toEqual(['prone']);
+  });
+
+  it('asks a save first where the older book does', () => {
+    const from = { x: 9, y: 8 };
+    const failed = hit('2014', 'Balor', 'Whip', from, hitThen(0));
+    expect(at(failed, 1).at).toEqual({ x: 4, y: 8 });
+    expect(log(failed)).toMatch(/STR save -?\d+ vs DC 20: FAIL/);
+    // The swing, its five damage dice at their lowest, and then a natural 20.
+    let i = 0;
+    const kept = hit('2014', 'Balor', 'Whip', from, () => { i += 1; return i === 1 ? 0.9 : i <= 6 ? 0 : 0.999; });
+    expect(log(kept)).toMatch(/STR save \d+ vs DC 20: pass/);
+    expect(at(kept, 1).at).toEqual(from);
+    const tail = hit('2014', 'Dragon Turtle', 'Tail', { x: 4, y: 8 }, hitThen(0));
+    expect(at(tail, 1).at!.x).toBe(6);
+    expect(cond(tail, '2014')).toEqual(['prone']);
+  });
+
+  it('spoils the next swing of whoever a fire giant’s hammer finds', () => {
+    const r = hit('2024', 'Fire Giant', 'Hammer Throw', { x: 8, y: 8 }, high);
+    expect(at(r, 1).at).toEqual({ x: 11, y: 8 });
+    expect(activeEncounter(r).afflictions).toMatchObject([{ on: at(r, 1).id, sapped: true }]);
+  });
+
+  it('drags whoever fails against a chain', () => {
+    const read = saveAttackOf(named('2014', 'Chain Devil', 'Chain')) ?? saveAttackOf(named('2024', 'Chain Devil', 'Conjure Infernal Chain'));
+    expect(read!.effect).toMatchObject({ push: 30, toward: true });
+    const r = table('2024', 'Chain Devil', [{ x: 10, y: 8 }]);
+    const go = (rng: () => number) => arrive(view(r, '2024'), r, { by: { name: 'It', id: at(r, 0).id }, label: 'Chain', effect: read!.effect, spell: false, asks: ctx } as never, [at(r, 1).id], rng);
+    expect(at(go(low), 1).at).toEqual({ x: 4, y: 8 });
+    expect(log(go(low))).toMatch(/is pulled 30 feet closer/);
+    expect(at(go(() => 0.999), 1).at).toEqual({ x: 10, y: 8 });
+  });
+});

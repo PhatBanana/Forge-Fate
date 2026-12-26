@@ -66,7 +66,7 @@ const named = (name: string) => {
 /** One read on one line, so that a change to any of them shows in a diff. */
 const line = ({ name, read }: { name: string; read: Rider | null }) => {
   const { conditions, concentration: _, save, ...held } = read!.hold;
-  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}), ...(read!.drains ? { drains: read!.drains } : {}), ...(read!.fells ? { fells: true } : {}) };
+  const rest = { ...held, ...(read!.bites ? { bites: read!.bites } : {}), ...(read!.drains ? { drains: read!.drains } : {}), ...(read!.fells ? { fells: true } : {}), ...(read!.moves ? { moves: read!.moves } : {}) };
   const said = read!.dc === undefined ? 'no save' : `DC ${read!.dc} ${save}`;
   const more = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
   return `${name}: ${conditions.join('+')}, ${said}${more}`;

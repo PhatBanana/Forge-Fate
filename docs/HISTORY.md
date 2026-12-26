@@ -13441,3 +13441,29 @@ with the DM. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,799 tests, and the build inside its limits. In a real browser a
 bronze wyrmling's breath threw somebody back 30 feet, and "Run it" had a 2024 golem cast Slow and then
 swing twice.
+
+## 265. A hit that moves whoever it lands on
+
+**What was missing.** §264 taught a failed save to push. A plain hit still did not, so a Tough Boss's
+warhammer, a satyr's hooves, a merrow's harpoon and both balors' whips did their damage and left the
+rest to the DM. They move people now, as far as there is floor and nobody in the way, and a push off
+a ledge is a fall. The 2014 dragon turtle's tail pushes as well as knocking down.
+
+**Pulling.** Nothing in the bestiary could pull before this. A pull stops beside whoever is doing
+it. The 2014 balor asks for a Strength save first and the 2024 one does not. The 2024 chain devil's
+chain pulls on a failed save, 30 feet.
+
+**Too big, or already down.** "If the target is a Large or smaller creature" holds for the whole
+sentence, so somebody bigger is neither moved nor knocked down. Being prone already, or immune to it,
+only stops the falling over. They are still dragged in.
+
+**The fire giant's Hammer Throw** pushes 15 feet and spoils the target's next attack, the way the
+Sap mastery does.
+
+Not done. The 2014 merrow's harpoon is a contest of Strength and stays with the DM. "Up to" is always
+the whole distance. If the first swing of an attack pushes somebody out of reach, the swings after it
+are still rolled. "Run it" gives a push or a pull no value of its own. No second reviewer has looked
+at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,806 tests, and the build inside its limits. Nothing on the
+screen changed, so no browser run.

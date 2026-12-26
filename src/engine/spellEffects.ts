@@ -181,6 +181,9 @@ export interface Rider {
   drains?: Drain;
   /** §255: the same of the blow itself, and no save for it. */
   fells?: true;
+  /** §265: how far it knocks them back, or hauls them in. The hold's `upTo` is
+      for this too, and so is the save. */
+  moves?: { feet: number; pull?: true };
 }
 
 /**
@@ -223,6 +226,8 @@ export type SpellEffect =
       pull?: number;
       /** §264: feet it knocks back whoever fails. */
       push?: number;
+      /** §265: toward whoever did it instead. */
+      toward?: true;
       /** §258: another save they may roll in its place. */
       or?: Ability;
       /** §258: only on those who can hear it. */
