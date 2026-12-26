@@ -16,6 +16,9 @@ import { relentless, shakeMonster } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
 import { drainInto } from './pactHit';
 import { landRider, withRider } from './fightHits';
+import { chargeOn, landCharge } from './fightCharge';
+import { chargedDice } from './engine/charge';
+import type { Charge } from './engine/charge';
 import { endFleeting, now } from './fightAfflictions';
 import { rollSwings, swingsOn } from './fightSwings';
 import { landMastery, openingsFor, without } from './masteryHits';
@@ -177,7 +180,9 @@ function blowsInto(
   if (block) strikes = strikes.map((s) => withRider(block, s));
   // §200: one blow at a time where one can put a condition on, so the next meets it.
   // §236: the same for a mastery, as Vex helps the very next roll.
-  if (strikes.length > 1 && strikes.some((s) => s.inflicts || s.mastery)) {
+  // §256: and for a charge, which the first hit uses up.
+  const charging = (s: Strike) => chargeOn(view, updated, up, activeEncounter(updated).combatants.find((c) => c.id === targetRef.id) ?? targetRef, s.label);
+  if (strikes.length > 1 && strikes.some((s) => s.inflicts || s.mastery || charging(s))) {
     // The one Attack action is paid for once, however many blows it has.
     const after = opts && { ...opts, spendAction: false };
     return strikes.reduce(
@@ -295,6 +300,7 @@ function blowsInto(
   const shields = defencesAgainst(now(view, updated), attacker, target);
   let struck = 0;
   let reckoned = false;
+  let charge: Charge | undefined;
   const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
   const targetHas = new Set([...conditionsOf(view, target), ...(felled ? ['unconscious', 'prone'] : [])]);
   const attackerHas = new Set(attacker ? conditionsOf(view, attacker) : []);
@@ -536,7 +542,10 @@ function blowsInto(
     const felt: string[] = [];
     const markType = mark?.spell === 'Hex' ? 'necrotic' : oldHunter ? strike.damage[0]?.type : 'force';
     const markedPart = hit && marked && (!oldHunter || !strike.spell) && markType;
-    const damage = strike.damage.map((part) => ({ ...part }));
+    const ran = hit ? charging(strike) : null;
+    if (ran) charge = ran;
+    const behind = ran && chargedDice(strike.damage, ran);
+    const damage = (behind?.damage ?? strike.damage).map((part) => ({ ...part }));
     if (markedPart) {
       const same = damage.find((part) => part.type === markedPart);
       if (same) same.dice += '+1d6';
@@ -547,6 +556,7 @@ function blowsInto(
       halves them with the rest of their type.
     */
     const added = new Map<number, string[]>();
+    if (ran && behind && behind.at >= 0) added.set(behind.at, [ran.extra ? `${ran.name} ${ran.extra.dice}` : ran.name]);
     for (const once of hit ? strike.onceATurn ?? [] : []) {
       // §244: "the first time you hit it", so each one they have named has its own.
       const key = once.call ? `${once.name}:${target.id}` : once.name;
@@ -805,6 +815,7 @@ function blowsInto(
   if (who.id) {
     for (const { strike, took } of riders) next = landRider(view, next, target.id, who.id, strike, rng, opts?.tell, took, hpBefore > 0 && hpNowIn(now(view, next), next, target) <= 0);
   }
+  if (charge && attacker) next = landCharge(view, next, target.id, attacker, charge, ctx.sight, rng, opts?.tell);
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
   if (attacker) next = landCall(view, next, attacker, target.id, { struck, reckoned }, rng, opts?.tell);

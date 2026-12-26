@@ -138,6 +138,8 @@ export interface MonsterCombatant {
   held?: HeldSpell;
   /** Feet of movement spent this turn. Reset when its turn begins. */
   moved?: number;
+  /** §256: the squares it walked this turn, in order. For whatever hits harder at a run. */
+  ran?: Square[];
   /** §197: turn slots on the DM's side of the fight. */
   actionSpent?: boolean;
   bonusActionSpent?: boolean;
@@ -858,6 +860,7 @@ export function startEncounter(encounter: EncounterState): EncounterState {
         ? {
             ...c,
             moved: 0,
+            ran: undefined,
             actionSpent: undefined,
             bonusActionSpent: undefined,
             reactionSpent: undefined,
@@ -890,6 +893,7 @@ export function refreshMonster(encounter: EncounterState, began: Combatant | nul
             ...c,
             legendarySpent: 0,
             moved: 0,
+            ran: undefined,
             actionSpent: undefined,
             bonusActionSpent: undefined,
             reactionSpent: undefined,

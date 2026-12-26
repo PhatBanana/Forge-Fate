@@ -7,6 +7,7 @@ import m2024 from '../data/srd/srd-2024-monsters.json';
 import text2014 from '../data/srd/srd-2014-text.json';
 import text2024 from '../data/srd/srd-2024-text.json';
 import type { Ruleset } from '../types';
+import { chargeOf } from './charge';
 import { riderOf, saveRiderOf, sureHoldOf } from './monsterHolds';
 import { breathsOf } from './saveAttack';
 import { asSwing } from './swallow';
@@ -38,6 +39,8 @@ const abilities = EDITIONS.flatMap((ruleset) =>
         name: `${ruleset} ${m.name} | ${ability.name}`,
         ability,
         hit: ability.toHit !== undefined,
+        // §256: what only a run brings is read there.
+        charge: chargeOf(m, ability.name)?.prone,
         read: readOf(ability),
       })),
   ),
@@ -66,7 +69,7 @@ describe('the conditions read off monster stat blocks', () => {
           const mine = abilities.filter(
             (a) => a.ruleset === ruleset && a.hit === hit && NAMES_A_CONDITION.test(a.ability.desc ?? ''),
           );
-          const read = mine.filter((a) => a.read).length;
+          const read = mine.filter((a) => a.read || a.charge).length;
           return [`${ruleset} ${hit ? 'attacks' : 'save attacks'}`, { read, left: mine.length - read }];
         }),
       ),
@@ -74,7 +77,7 @@ describe('the conditions read off monster stat blocks', () => {
     expect(counted).toEqual({
       '2014 attacks': { read: 73, left: 7 },
       '2014 save attacks': { read: 73, left: 20 },
-      '2024 attacks': { read: 73, left: 23 },
+      '2024 attacks': { read: 90, left: 6 },
       '2024 save attacks': { read: 80, left: 20 },
     });
   });

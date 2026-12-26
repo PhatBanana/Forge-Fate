@@ -238,6 +238,27 @@ describe('§214: a warlock who answers back', () => {
     expect(aim()).toBeNull();
   });
 
+  it('§256: remembers the squares a monster ran', async () => {
+    const t = table(start([{ id: 'brown-bear', at: { x: 9, y: 2 } }], 'them'));
+    await ready();
+    const map = document.querySelector('.dmap') as SVGSVGElement;
+    const move = within(document.querySelector('.rail-monster .cmd-menu') as HTMLElement).queryByRole('button', { name: /^Move/ });
+    if (move) fireEvent.click(move);
+    fireEvent.keyDown(window, { key: '0' });
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 270, right: 360, bottom: 270, x: 0, y: 0 }) as DOMRect;
+    fireEvent.pointerDown(map, { clientX: 45, clientY: 25 });
+    await vi.waitFor(() => expect(t.foe().at).toEqual({ x: 4, y: 2 }));
+    expect(t.foe()).toMatchObject({ kind: 'monster', ran: [{ x: 9, y: 2 }, {}, {}, {}, {}, { x: 4, y: 2 }] });
+  });
+
+  it('§256: charges when "Run it" does the running', async () => {
+    const t = table(start([{ id: 'boar', at: { x: 9, y: 2 } }], 'them'));
+    await ready();
+    vi.spyOn(Math, 'random').mockReturnValue(0.94);
+    fireEvent.click(screen.getByRole('button', { name: /^Run it/ }));
+    await vi.waitFor(() => expect(t.log()).toMatch(/Charge 1d6/));
+  });
+
   it('starts the next fight without what the last one left running', async () => {
     const t = table(start([{ id: 'goblin', at: { x: 9, y: 2 } }], 'us', (r) => {
       const enc = activeEncounter(r);

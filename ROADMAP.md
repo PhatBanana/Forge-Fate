@@ -43,8 +43,9 @@ playing. The section named in each says why it was left.
 - `[ ]` **The last of the reactions**: asking between the blows of a volley instead of
   after it, Hellish Rebuke against an aura or a burn as a turn starts or ends, and the 2024
   stat block reactions §247 lists. **M**. §247.
-- `[ ]` **The 70 stat block abilities** that name a condition and are not read. Mostly
-  charges, and what a monster does to somebody already prone. **M**. §200, §255.
+- `[ ]` **The 53 stat block abilities** that name a condition and are not read. Among them
+  what a monster does to somebody already prone. "Run it" and the forecast do not look for
+  a charge either. **M**. §200, §255, §256.
 - `[ ]` **What else this app's own classes do**: the features of theirs that need a choice, a
   push or a second swing, the Adept's disciplines, and all of the Marshal's. §253 lists them.
   **M**. §244, §253.

@@ -13153,3 +13153,40 @@ aboleth's. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,672 tests, build inside its limits with 7.1 kB of first
 paint to spare, and `scratchpad/run255.mjs` on a phone, a desktop and the DM's screen with no
 console errors.
+
+## 256. Charges
+
+A boar that runs 20 feet at somebody hits harder and knocks them down. The app read all of that
+out and did none of it, because nothing remembered how a monster had come to stand where it was.
+
+**The run.** Every walk on a monster's turn now adds its squares to a list that is emptied when
+its next turn starts. A hit asks whether the end of that list was a straight run of the right
+length at whoever was hit. A token dragged by hand or shoved off its last square has not run.
+Neither has one swinging on somebody else's turn. Nothing of the list goes to a phone.
+
+**What it brings.** The extra dice join the blow's own dice of that type, so a critical hit
+doubles them and a resistance halves them, and the log says "Charge 1d6" beside the number. In
+2014 the target then makes a Strength save or falls prone, and a minotaur sends them back 10 feet
+as well. In 2024 nobody saves, and the page says how big a target it works on. A 2024 goat and
+giant seahorse roll bigger dice in place of their own. All 25 attacks with a charge in the 2014
+book and all 19 in the 2024 one are read, each checked against its words.
+
+**One run, one charge.** The first hit uses the run up and a miss does not. Where a lion or an
+elephant may make another attack at somebody it has knocked down, the log says so and leaves the
+attack to the DM.
+
+**Straight, on squares.** The path finder often takes its diagonals first, so its walks are
+seldom straight lines. The rule here is that every step brought the monster one square nearer
+and that it ended within a square of the line it set out on.
+
+Not done. Without a map there is no run and so no charge. "Run it" gets the charge if its walk
+makes one, but does not look for one, so a minotaur still picks its axe. The
+forecast does not count charges. A bend around a pillar can pass for straight. A minotaur always
+sends them the whole 10 feet, where the page says up to 10. The 2024 trample that needs somebody
+on the ground, the centaur trooper's Trampling Charge and the bulette's Deadly Leap are still
+read out. 53 of the stat block abilities §200 counted are left. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,691 tests, build inside its limits with 6.6 kB of first
+paint to spare, and `scratchpad/run256.mjs` on a phone, a desktop and the DM's screen with no
+console errors.

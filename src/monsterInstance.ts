@@ -1,5 +1,5 @@
 import { parseUsage, type MonsterAbility } from './data/monsters';
-import { isRunning, type EncounterState, type MonsterCombatant } from './encounter';
+import { isRunning, type EncounterState, type MonsterCombatant, type Square } from './encounter';
 
 /**
  * §126: what happens to one monster during a fight.
@@ -196,6 +196,28 @@ export function spendMonsterMovement(
   };
 }
 
+/** §256: the squares it has just walked, on the end of what it walked before.
+    Moved by hand in between, and it starts afresh. */
+export function recordRun(encounter: EncounterState, id: string, from: Square, route: readonly Square[]): EncounterState {
+  const steps = route.filter((at, i) => i > 0 || at.x !== from.x || at.y !== from.y);
+  if (!steps.length) return encounter;
+  return {
+    ...encounter,
+    combatants: encounter.combatants.map((c) => {
+      if (c.id !== id || c.kind !== 'monster') return c;
+      const last = c.ran?.at(-1);
+      const before = last && last.x === from.x && last.y === from.y ? c.ran! : [from];
+      return { ...c, ran: [...before, ...steps] };
+    }),
+  };
+}
+
+/** §256: the run is over, whatever it was good for. */
+export const endRun = (encounter: EncounterState, id: string): EncounterState => ({
+  ...encounter,
+  combatants: encounter.combatants.map((c) => (c.id === id && c.kind === 'monster' && c.ran ? { ...c, ran: undefined } : c)),
+});
+
 export type MonsterTurnSlot = 'actionSpent' | 'bonusActionSpent';
 
 export function setMonsterTurnSlot(
@@ -231,6 +253,7 @@ export function hydrateMonsterTurn(c: MonsterCombatant): MonsterCombatant {
     ...c,
     actionSpent: c.actionSpent === true || undefined,
     bonusActionSpent: c.bonusActionSpent === true || undefined,
+    ran: Array.isArray(c.ran) && c.ran.every((at) => Number.isFinite(at?.x) && Number.isFinite(at?.y)) ? c.ran : undefined,
   };
 }
 

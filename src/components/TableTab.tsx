@@ -72,6 +72,7 @@ import {
   setMonsterRecharge,
   setSurprised,
   spendLegendary,
+  recordRun,
   spendMonsterMovement,
   spendMonsterReaction,
   setMonsterStance,
@@ -1591,7 +1592,8 @@ export function TableTab({
         the combatant itself, reset when its turn comes round again.
       */
       if (needsDash) enc = setMonsterTurnSlot(enc, self.id, 'actionSpent');
-      next = updateEncounter(updated, spendMonsterMovement(enc, self.id, cost));
+      // §256: and where it ran, for whatever hits harder at a run.
+      next = updateEncounter(updated, recordRun(spendMonsterMovement(enc, self.id, cost), self.id, self.at, route));
     }
 
     // §201: dragged in is still in.
