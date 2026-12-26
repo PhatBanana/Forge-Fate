@@ -13606,3 +13606,39 @@ rules were broken on purpose, one at a time. Thirteen were caught at once and th
 were tightened. In Chrome, over the relay, a wolf could not bite a 2014 druid. A 2024 druid put the
 trees down from a phone and moved them 20 feet, and the DM did the same from the desk, where an ogre
 then swung into half cover. No console errors.
+
+## 270. A djinni's whirlwind, and a dretch's cloud
+
+Until now a monster could only put down ground that was a spell. These three are not spells, and the
+DM ran them by hand.
+
+**The whirlwind takes people with it.** The DM puts it down from the djinni's own menu and the djinni
+starts to concentrate. Whoever it goes up on makes a Strength save or is restrained. "Move the
+Whirlwind" then walks it one square at a time. Anybody it rolls over saves too, and whoever it holds
+keeps their place inside it. If that square is taken or is a wall, they get the nearest free one. It
+does not go through walls.
+
+**The editions differ.**
+
+- In 2014 it is 5 feet around a point, DC 18, and moves 60 feet for an action. It ends when the djinni
+  can no longer see any of it. Anybody can spend an action and a DC 18 Strength check to pull
+  themselves or somebody else out, to the nearest space outside. A player has that on their phone as
+  "Pull somebody free".
+- In 2024 it is 20 feet, DC 17, and moves 20 feet at the start of the djinni's turn for no action. It
+  deals 6d6 thunder at the start of each held creature's turn, and they save again at the end of it.
+
+**The 2014 dretch's Fetid Cloud.** It poisons nobody when it appears. Whoever starts a turn in it saves
+or is poisoned until the start of their next turn, with an action or a bonus action but not both, and
+no reactions. The 2024 cloud is one save on the spot and already worked.
+
+Not done. Run it neither makes a whirlwind nor moves one. The 2014 text gives no reach for pulling a friend out, and
+5 feet is assumed. Both texts speak of a creature that enters, and being there when it goes up is
+taken as entering. People it carries do not touch webs or fire on the way. How tall it is, the thin
+fog of the cloud, the wind that clears it, and a djinni that cannot see for the dark are left to the
+DM. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,884 tests, and the build inside its limits. Fourteen of the
+rules were broken on purpose, one at a time. Twelve were caught at once and two after tests were
+added. In Chrome, over the relay, a djinni in each edition caught a fighter and carried them as far
+as its rule allows and not 5 feet further, a friend on a phone pulled them out, and a dretch's cloud
+poisoned nobody until a turn began in it. No console errors.

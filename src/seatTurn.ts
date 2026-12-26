@@ -117,6 +117,7 @@ export const DEEDS = [
   // §232: the same web, with a cantrip.
   'burn',
   // §210: a fire, theirs or a neighbour's.
+  'pull-free',
   'douse',
   // §231: somebody dying, kept from it.
   'steady',

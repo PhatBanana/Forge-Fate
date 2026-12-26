@@ -28,6 +28,15 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
+- `[ ]` **TaleSpire builds that come as several slabs.** Big builds are shared in parts, because
+  one slab stops at 30 kB. Each part takes the place of the last one today. They need a way to be
+  laid side by side. **S** §222.
+- `[ ]` **A map back out to TaleSpire**, as a slab to paste there. It needs a table of which of the
+  reader's own pieces to use for each kind of ground, wall, door and prop. **M** §222.
+- `[ ]` **Running inside TaleSpire**, as one of its Symbiotes. Its documentation (API 0.1, read
+  2026-12-26) lets a web page put dice in the tray and hear the results, and read creatures'
+  places, hit points and the initiative order. It does not let a page move a creature, change its
+  hit points or set the turn, so TaleSpire's board would lead and this app would follow. **L**
 - `[ ]` **Minis from a file**, GLB models in place of the drawn ones. They are big, and
   every phone would need a copy. **L**
 
@@ -43,17 +52,12 @@ playing. The section named in each says why it was left.
 - `[!]` **The last of the stat block reactions**, left to the DM: a goblin boss swapping places, a
   chain devil's mask, a rust monster's antennae, a shield guardian's ward, a giant octopus's ink
   and the few others §247 lists. §247, §263.
-- `[!]` **The last 10 stat block abilities** that name a condition and are not read. The DM
-  runs these whole: ghosts possessing, chain devils unnerving, a dretch's cloud, the 2014
-  kraken's fling, the 2024 roc's drop and the 2024 mummy lord's sand. The dretch's cloud can
-  go in with the two djinn, which have their own line below. §200, §258, §261, §262.
+- `[!]` **The last 9 stat block abilities** that name a condition and are not read. The DM
+  runs these whole: ghosts possessing, chain devils unnerving, the 2014 kraken's fling, the 2024
+  roc's drop and the 2024 mummy lord's sand. §200, §258, §261, §262, §270.
 - `[!]` **The rest of what this app's own classes do**, left to the DM: orders given on somebody
   else's turn, companions, teleports, and the powers that are about talk or knowledge. §266 to §268
   did the ones that change a roll. §253, §268.
-- `[ ]` **A djinni's whirlwind**, which moves with whoever it has caught. The two editions
-  move it, hurt with it and let people out of it in different ways, and nothing yet lets a
-  monster put down ground that is not a spell. **M**, and it was down as S until somebody read
-  the code. §210, §254, §257.
 - `[!]` **Lair actions.** No licensed source carries them, so building them would mean
   making the content up, and Sean decided on 2026-12-26 not to: people want the book's own,
   not an imitation. §42.

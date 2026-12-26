@@ -17,7 +17,7 @@ import { dropZone } from './fightZones';
 import { combatantName } from './hitPoints';
 import { conditionsOf, defencesOf, hpNowIn, swallowerOf } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { afflict, dropConcentration, listed, now, settleSpellZones, sparedBy } from './fightAfflictions';
+import { afflict, concentrateOn, dropConcentration, listed, now, settleSpellZones, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { landDamage } from './fightDamage';
 import { setTurnSlot } from './play';
@@ -47,6 +47,8 @@ function conditionBite(
   if (!source || !rule?.triggers.includes(when)) return roster;
   const c = enc.combatants.find((x) => x.id === id);
   if (!c || hpNowIn(view, roster, c) <= 0 || swallowerOf({ encounter: enc }, id)) return roster;
+  // §270: any creature but the djinni.
+  if (rule.moves && source.by === id) return roster;
   if (when === 'enter' && rule.ownTurn && isRunning(enc) && currentCombatant(enc)?.id !== id) return roster;
 
   const turn = isRunning(enc) ? turnKeyOf(enc) : undefined;
@@ -57,7 +59,7 @@ function conditionBite(
   // §212: held by another casting they still stand in is held by this spell.
   const mine = enc.zones?.filter((z) => z.id === zone.id || (sameSpell(z, zone) && !!c.at && inZone(z, c.at)));
   const held = enc.afflictions?.some((a) => a.on === id && mine?.some((z) => z.id === a.zone?.id));
-  if (rule.id === 'web' && held) return roster;
+  if ((rule.id === 'web' || rule.moves) && held) return roster;
   let out = turn ? updateEncounter(roster, {
     ...enc,
     zones: enc.zones?.map((z) => z.id === zone.id ? {
@@ -66,7 +68,13 @@ function conditionBite(
     } : z),
   }) : roster;
   const live = now(view, out);
-  const hold = { save: rule.ability, conditions: rule.conditions, concentration: false, ...(rule.tear ? { tear: rule.tear } : {}) };
+  const fetid = rule.id === 'fetid-cloud';
+  const spell = !rule.natural;
+  const hold = {
+    save: rule.ability, conditions: rule.conditions, concentration: false, ...(rule.tear ? { tear: rule.tear } : {}),
+    ...(rule.harms ? { harms: rule.harms } : {}), ...(rule.repeat ? { repeat: rule.repeat } : {}),
+    ...(fetid ? { oneKind: true as const, noReactions: true as const, theirs: 'start' as const } : {}),
+  };
   const text = `${combatantName(c, out)} ${HOW[when]} ${zone.label}`;
   const cloud = rule.id === 'stinking-cloud';
   const sleet = rule.id === 'sleet-storm';
@@ -78,7 +86,7 @@ function conditionBite(
 
   const alreadyCaught = tentacles && old && when === 'start' && held;
   const against = cloud ? ['poisoned'] : rule.conditions;
-  const odds = saveOddsFor(live, out, c, rule.ability, { spell: true, against });
+  const odds = saveOddsFor(live, out, c, rule.ability, { spell, against });
   const save = !alreadyCaught && odds ? rollSave(odds, rule.ability, source.dc, rng) : undefined;
   const failed = save !== undefined && !save.pass;
   const notes: string[] = [];
@@ -95,8 +103,8 @@ function conditionBite(
   // A second failure hurts again; the one hold is enough.
   if (failed && !held && hpNowIn(now(view, out), out, survivor) > 0) {
     const held = afflict(now(view, out), out, survivor, {
-      by: source.by, label: zone.label, dc: source.dc, spell: true, hold,
-      ...(rule.id === 'web' || tentacles ? { zone: { id: zone.id, ...(rule.id === 'web' ? { whileInside: true as const } : {}) } } : {}),
+      by: source.by, label: zone.label, dc: source.dc, spell, hold,
+      ...(rule.id === 'web' || tentacles || rule.moves ? { zone: { id: zone.id, ...(!tentacles ? { whileInside: true as const } : {}) } } : {}),
       ...(cloud ? { noAction: old ? 'action' as const : 'both' as const, untilTurnEnd: true as const } : {}),
     });
     out = held.roster;
@@ -133,18 +141,25 @@ export function placeSpellZone(
   const zone: Zone = {
     id: `z${enc.nextSeq}`, label, ...placed, shape: rule.shape, feet: rule.feet,
     rounds: rule.rounds, tint: (enc.zones?.length ?? 0) % 4,
-    effect: { difficult: rule.difficult, spell: true, ...(rule.surface ? { surface: rule.surface } : {}) },
-    condition: { id: rule.id, ruleset: rule.ruleset, by, dc },
+    effect: { difficult: rule.difficult, ...(rule.natural ? {} : { spell: true }), ...(rule.surface ? { surface: rule.surface } : {}) },
+    condition: { id: rule.id, ruleset: rule.ruleset, by, dc, ...(rule.moves && isRunning(enc) ? { moved: turnKeyOf(enc) } : {}) },
   };
   const zones = enc.zones?.filter((z) => z.condition?.by !== by || !zoneConditionOf(z.condition.id, z.condition.ruleset)?.concentration);
   const cleared = rule.concentration && zones?.length !== enc.zones?.length
     ? updateEncounter(roster, { ...enc, zones }) : roster;
-  let out = dropZone(now(view, cleared), cleared, zone, rng);
-  const opening = `${label} spreads across the ground.`;
+  // §270: a spell's caster has begun already. A monster's own starts here.
+  const begun = rule.natural && rule.concentration ? concentrateOn(cleared, by, label) : cleared;
+  let out = dropZone(now(view, begun), begun, zone, rng);
+  const opening = rule.moves ? `${label} rises, ${rule.feet} ft around a point.` : `${label} spreads across the ground.`;
   tell?.(opening);
   out = say(out, opening);
   return caught.reduce((r, id) => settleSpellZones(view, conditionBite(view, r, id, zone, 'place', rng, tell)), out);
 }
+
+/** §270: ground that moved onto somebody. Nobody is let go here for being
+    outside it, since whoever it holds has not been carried along yet. */
+export const sweepOver = (view: FightView, roster: Roster, id: string, zone: Zone, rng: Rng): Roster =>
+  conditionBite(view, roster, id, zone, 'place', rng);
 
 export function spellZoneEdge(
   view: FightView, roster: Roster, id: string, when: 'start' | 'end', rng = defaultRng,

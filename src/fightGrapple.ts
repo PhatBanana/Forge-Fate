@@ -455,9 +455,10 @@ function bareCheck(view: FightView, c: Combatant, ability: 'str' | 'dex'): { bon
  *
  * Spent on the try, as the grapple's is. Whoever is still standing in a web
  * when their next turn starts saves against it again, so the way out is to walk.
+ * §270: `held` is a friend they are pulling out of one.
  */
-export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng = defaultRng): Roster {
-  const snare = snareOn(view, c);
+export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng = defaultRng, held: Combatant = c): Roster {
+  const snare = snareOn(view, held);
   if (!snare) return roster;
   const athletics = snare.tear === 'athletics';
   const str = athletics ? skillFor(view, c, 'athletics', 'str') : bareCheck(view, c, 'str');
@@ -474,9 +475,9 @@ export function tearFree(view: FightView, roster: Roster, c: Combatant, rng: Rng
   const { dc } = snare.save;
   const check = `${athletics ? 'Athletics' : nimble ? 'Dexterity' : 'Strength'} ${total} vs DC ${dc}${mode === 'normal' ? '' : ` (${mode})`}`;
   const updated = total >= dc
-    ? end(view, roster, snare, `broke free, ${check}`)
+    ? end(view, roster, snare, held.id === c.id ? `broke free, ${check}` : `pulled out by ${combatantName(c, roster)}, ${check}`)
     : updateEncounter(roster, appendLog(
-      activeEncounter(roster), `${combatantName(c, roster)} strains against ${snare.label} — ${check}: still ${snare.attached ? stateOf(snare) : listed(snare.conditions)}.`,
+      activeEncounter(roster), `${combatantName(c, roster)} strains against ${snare.label} — ${check}: ${held.id === c.id ? '' : `${combatantName(held, roster)} is `}still ${snare.attached ? stateOf(snare) : listed(snare.conditions)}.`,
     ));
   if (c.kind === 'monster') {
     return updateEncounter(updated, setMonsterTurnSlot(activeEncounter(updated), c.id, 'actionSpent'));

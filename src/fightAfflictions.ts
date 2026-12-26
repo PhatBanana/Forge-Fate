@@ -289,6 +289,18 @@ export function weakTo(view: FightView, c: Combatant, hold: SpellHold | undefine
   return !!type && !!hold?.weak?.some((t) => type.includes(t));
 }
 
+/** §258: a monster's own ability can be concentrated on, as a harpy's song is.
+    A spell's caster has begun already, by the time it lands. */
+export function concentrateOn(roster: Roster, id: string, label: string): Roster {
+  const caster = find(roster, id);
+  if (caster?.kind !== 'monster' || caster.concentratingOn === label) return roster;
+  const out = caster.concentratingOn ? dropConcentration(roster, caster) : roster;
+  const enc = activeEncounter(out);
+  return updateEncounter(out, {
+    ...enc, combatants: enc.combatants.map((c) => (c.id === id && c.kind === 'monster' ? { ...c, concentratingOn: label } : c)),
+  });
+}
+
 /** Whatever they were concentrating on, gone and said so. */
 export function dropConcentration(roster: Roster, c: Combatant): Roster {
   if (c.kind === 'monster') {
@@ -350,7 +362,9 @@ export function afflict(
 
   const enc = activeEncounter(out);
   const casterUp = currentCombatant(enc)?.id === by;
-  const clock = hold.theirs
+  const clock = hold.theirs === 'start'
+    ? { at: 'start' as const, left: 1, theirs: true as const }
+    : hold.theirs
     ? { at: 'end' as const, left: currentCombatant(enc)?.id === target.id ? 2 : 1, theirs: true as const }
     : hold.lasts === 'your next turn starts'
       ? { at: 'start' as const, left: 1 }

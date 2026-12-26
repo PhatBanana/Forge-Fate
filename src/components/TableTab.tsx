@@ -181,7 +181,6 @@ import {
   douse,
   firesBy,
   snareOn,
-  tearFree,
 } from '../fightGrapple';
 import type { FightEvent } from '../fightEvents';
 import {
@@ -201,6 +200,7 @@ import { Unanswered } from '../fightReact';
 import { counters } from '../fightCounter';
 import { rebukes, rebukesAtEdge } from '../fightRebuke';
 import { burnsFor, cutsFor, cutWeb, webNote } from '../fightWebs';
+import { loseSight, pullsFor, tearOut, whirlwindFor } from '../fightWhirlwind';
 import { hasten, hasteOffers } from '../haste';
 import { steadiesFor, steady } from '../fightSteady';
 import { bestAlongside, bestBonus, bestCast, bestWeb, biteWorth, castPlanned, castReach, mayStrike, payMonsterCast, poisonOf, rechargeAtStart, roundsOf } from '../fightMonsterCast';
@@ -1058,7 +1058,8 @@ export function TableTab({
   // more, a sleeper who was just hit - ends in the same step.
   const settled = (next: Roster) => {
     const moved = guardiansOnPlacement(fight, roster, next, defaultRng, strikeContext);
-    return settleMarks(fight, settleGuardians(fight, settleAfflictions(fight, roster, moved, defaultRng)));
+    const seen = loseSight(fight, moved, sightContext);
+    return settleMarks(fight, settleGuardians(fight, settleAfflictions(fight, roster, seen, defaultRng)));
   };
   const onChange = (next: Roster) => {
     if (next !== roster) commit(settled(next));
@@ -2788,7 +2789,7 @@ export function TableTab({
     if (there && able()) castIt();
     if (there && first && able()) swing();
 
-    if (enemyPlan.tear) updated = tearFree(fight, updated, active);
+    if (enemyPlan.tear) updated = tearOut(fight, updated, active, active, defaultRng, sightContext);
     else if (!enemyPlan.move && !enemyPlan.strikes.length && !enemyPlan.cast && !enemyPlan.extra) {
       updated = updateEncounter(
         updated,
@@ -2928,6 +2929,9 @@ export function TableTab({
     }
     const caster = encounter.combatants.find((c) => c.id === tool.casterId);
     if (area.from && distanceBetween(area.from.at, at) > area.from.feet) return;
+    // §270: it goes there across the floor, and not through a wall.
+    const { effect } = tool.casting;
+    if (area.from && 'lays' in effect && effect.lays === 'move-whirlwind' && !clearLine(sightContext, area.from.at, at)) return;
     if (area.empty && (!caster || noStep(fight, strikeContext, caster, at))) return;
     const aimed = ZONE_SHAPES.find((s) => s.shape === area.shape)?.aimed;
     if (aimed && (!tool.from || (tool.placed && !area.self))) {
@@ -3146,14 +3150,21 @@ export function TableTab({
   /** §208: the way out of a web, on their own turn, for either menu. */
   const snareFor = (c: Combatant) => {
     const held = !isRunning(encounter) || c.id === active?.id ? snareOn(fight, c) : undefined;
-    return held && { label: held.label, act: () => onChange(tearFree(fight, roster, c)) };
+    return held && { label: held.label, act: () => onChange(tearOut(fight, roster, c, c, defaultRng, sightContext)) };
   };
 
   /** §209: the webs they could take a blade to, their own or a friend's, and
       §210: the fires they could put out, and §231: whoever they could keep from dying. */
   const freesFor = (c: Combatant) => {
     if (isRunning(encounter) && c.id !== active?.id) return [];
+    const whirlwind = whirlwindFor(fight, c);
     return [
+      ...(whirlwind ? [{ ...whirlwind, act: () => armCast(c, whirlwind.casting) }] : []),
+      ...pullsFor(fight, c).map(({ held, snare }) => ({
+        label: `Pull ${nameOf(held)} out of the ${snare.label}`,
+        hint: `An action, and Strength against DC ${snare.save.dc}`,
+        act: () => onChange(tearOut(fight, roster, c, held, defaultRng, sightContext)),
+      })),
       ...cutsFor(fight, c, strikeContext).cuts.map((cut) => ({
           label: cut.held.id === c.id ? `Cut the ${cut.web.label}` : `Cut ${nameOf(cut.held)} out of the ${cut.web.label}`,
           hint: 'One swing at the web itself, with whatever does most to it',
@@ -5203,7 +5214,7 @@ export function TableTab({
                 : 'lands'
             }`
         : tool.casting.effect.kind === 'zone'
-          ? `Place ${tool.casting.label} — Esc cancels`
+          ? `${'lays' in tool.casting.effect && tool.casting.effect.lays === 'move-whirlwind' ? 'Move' : 'Place'} ${tool.casting.label} — Esc cancels`
         : castLimit === 1
           ? `Pick who ${tool.casting.label} lands on — Esc cancels`
           : tool.casting.guardians ? `Choose creatures to spare, then cast ${tool.casting.label}`
@@ -5773,7 +5784,7 @@ export function TableTab({
             ))}
             {tool.casting.effect.kind === 'zone' && tool.placed && (
               <button type="button" className="btn btn-sm btn-primary" onClick={() => landCast(tool.chosen)}>
-                Place {tool.casting.label}
+                {'lays' in tool.casting.effect && tool.casting.effect.lays === 'move-whirlwind' ? 'Move' : 'Place'} {tool.casting.label}
               </button>
             )}
             {!!tool.casting.sculpt && !!tool.placed && tool.chosen.length > 0 && (

@@ -106,7 +106,7 @@ export interface SpellHold extends Inflicts {
   rounds?: number;
   // §200: what stat blocks say and no spell's row does.
   /** Its clock is the sufferer's next turn, not the caster's. */
-  theirs?: true;
+  theirs?: true | 'start';
   /** A grapple's DC to get out of, and how many it can hold like this at once. */
   escape?: number;
   holds?: number;

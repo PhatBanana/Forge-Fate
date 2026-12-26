@@ -16,6 +16,7 @@ import type { FightView } from './fightFacts';
 import { drain, dropToZero, feedOn, landDamage, takenOf } from './fightDamage';
 import {
   afflictFor,
+  concentrateOn,
   dropConcentration,
   endFleeting,
   heldBack,
@@ -67,7 +68,7 @@ export type ArrivingEffect = Exclude<SpellEffect, { kind: 'strikes' }>
 
 export type ZoneCasting = { kind: 'zone'; rule: import('./data/zoneConditions').ZoneCondition; dc: number }
   /** §250: ones that ask for no save. `fightLays.ts` puts them down. */
-  | { kind: 'zone'; lays: 'darkness' | 'silence' | 'step' | 'sanctuary' | 'move-sanctuary'; feet: number };
+  | { kind: 'zone'; lays: 'darkness' | 'silence' | 'step' | 'sanctuary' | 'move-sanctuary' | 'move-whirlwind'; feet: number };
 
 /** §249: whether it is for your own side: healing, or something good to have on you. */
 export const helps = (effect: Casting['effect']): boolean =>
@@ -187,18 +188,6 @@ export function knows(view: FightView, roster: Roster, target: Combatant, caster
   if (conditionsOf(live, target).includes('blinded')) return false;
   if (!sight || !litAt || !caster.at || !target.at) return true;
   return canSeeFrom(live, sight, target)(caster.id) && lightSees(live, target, caster.at, litAt);
-}
-
-/** §258: a monster's own ability can be concentrated on, as a harpy's song is.
-    A spell's caster has begun already, by the time it lands. */
-function concentrateOn(roster: Roster, id: string, label: string): Roster {
-  const caster = activeEncounter(roster).combatants.find((c) => c.id === id);
-  if (caster?.kind !== 'monster' || caster.concentratingOn === label) return roster;
-  const out = caster.concentratingOn ? dropConcentration(roster, caster) : roster;
-  const enc = activeEncounter(out);
-  return updateEncounter(out, {
-    ...enc, combatants: enc.combatants.map((c) => (c.id === id && c.kind === 'monster' ? { ...c, concentratingOn: label } : c)),
-  });
 }
 
 export function arrive(

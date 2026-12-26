@@ -15,6 +15,7 @@ import { lightSees } from './fightSight';
 import { crossSpellZones, placeSpellZone } from './fightSpellZones';
 import type { ZoneCasting } from './fightSpells';
 import type { StrikeContext } from './fightStrike';
+import { moveWhirlwind } from './fightWhirlwind';
 import { biteZone, dropZone } from './fightZones';
 import { combatantName } from './hitPoints';
 import { activeEncounter, updateEncounter } from './storage';
@@ -86,6 +87,7 @@ export function layCast(
     if (me?.kind !== 'character' || !field) return roster;
     return doClass(view, { ...field, visible: null }, me, effect.lays, undefined, rng, placed.at)?.roster ?? roster;
   }
+  if (effect.lays === 'move-whirlwind') return moveWhirlwind(view, roster, by, placed.at, rng, field?.sight);
   if (effect.lays === 'step') return step(view, roster, by, label, placed.at, rng, field);
 
   // A second casting takes the first one's place.

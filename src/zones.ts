@@ -158,6 +158,8 @@ export interface ZoneConditionSource {
   dc: number;
   /** §201: Shared by entry and the turn edge when the spell says once. */
   seen?: { turn: string; targets: string[] };
+  /** §270: the turn it last moved on, for one that moves once a turn. */
+  moved?: string;
 }
 
 export interface Zone {
@@ -593,8 +595,8 @@ function hydrateEffect(parsed: unknown): ZoneEffect | undefined {
 function hydrateCondition(raw: ZoneConditionSource | undefined): ZoneConditionSource | undefined {
   if (!raw || (raw.ruleset !== '2014' && raw.ruleset !== '2024') || typeof raw.by !== 'string' ||
       !Number.isFinite(raw.dc) || !zoneConditionOf(raw.id, raw.ruleset)) return undefined;
-  const seen = raw.seen;
-  return { id: raw.id, ruleset: raw.ruleset, by: raw.by, dc: raw.dc,
+  const { seen, moved } = raw;
+  return { id: raw.id, ruleset: raw.ruleset, by: raw.by, dc: raw.dc, ...(typeof moved === 'string' ? { moved } : {}),
     ...(typeof seen?.turn === 'string' && Array.isArray(seen.targets) && seen.targets.every((id) => typeof id === 'string')
       ? { seen } : {}) };
 }

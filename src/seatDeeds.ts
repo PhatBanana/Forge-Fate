@@ -20,7 +20,8 @@ import { lightSees } from './fightSight';
 import { mayTarget } from './fightStrike';
 import type { StrikeContext } from './fightStrike';
 import type { FightEvent } from './fightEvents';
-import { douse, escapeGrapple, firesBy, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom, tearFree } from './fightGrapple';
+import { douse, escapeGrapple, firesBy, releaseGrapple, resolveGrab, rollHide, snareOn, standUpFrom } from './fightGrapple';
+import { pullsFor, tearOut } from './fightWhirlwind';
 import { steadiesFor, steady } from './fightSteady';
 import { burnsFor, cutsFor, cutWeb } from './fightWebs';
 import { combatantName } from './hitPoints';
@@ -93,6 +94,7 @@ const LABELS: Record<Deed, string> = {
   'move-mark': 'Move the mark',
   ...HASTE,
   tear: 'Break free',
+  'pull-free': 'Pull somebody free',
   cut: 'Cut a web',
   burn: 'Blast a web',
   douse: 'Put out the fire',
@@ -156,6 +158,8 @@ export function deedsFor(
   if (left.action && grapplerOf(view, me)) deeds.push({ id: 'escape', label: LABELS.escape });
   const snare = left.action && snareOn(view, me);
   if (snare) deeds.push({ id: 'tear', label: `${LABELS.tear} of ${snare.label}` });
+  const pulls = left.action ? pullsFor(view, me) : [];
+  if (pulls.length) deeds.push({ id: 'pull-free', label: LABELS['pull-free'], targets: pulls.map(({ held }) => held.id) });
   const fires = left.action ? firesBy(view, me) : [];
   if (fires.length) deeds.push({ id: 'douse', label: LABELS.douse, targets: fires.map(({ held }) => held.id) });
   const dying = left.action ? steadiesFor(view, me, field.sight) : [];
@@ -313,10 +317,17 @@ export function doDeed(
       // The log has the number to beat in it.
       return { roster: out, lines: [`${name} ${free ? 'breaks free' : 'cannot break the hold'}.`] };
     }
+    case 'pull-free': {
+      const found = pullsFor(view, me).find(({ held }) => held.id === target?.id);
+      if (!found) return { why: 'You cannot reach them from here.' };
+      const out = tearOut(view, view.roster, me, found.held, rng, field.sight);
+      const free = !activeEncounter(out).afflictions?.some((a) => a.id === found.snare.id);
+      return { roster: out, lines: [`${name} ${free ? 'pulls' : 'cannot pull'} ${combatantName(found.held, view.roster)} out of ${found.snare.label}.`] };
+    }
     case 'tear': {
       const snare = snareOn(view, me);
       if (!snare) return { why: 'You cannot do that now.' };
-      const out = tearFree(view, view.roster, me, rng);
+      const out = tearOut(view, view.roster, me, me, rng, field.sight);
       const free = !activeEncounter(out).afflictions?.some((a) => a.id === snare.id);
       return { roster: out, lines: [`${name} ${free ? 'breaks free of' : 'cannot break free of'} ${snare.label}.`] };
     }

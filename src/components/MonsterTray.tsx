@@ -14,6 +14,7 @@ import { asSwing } from '../engine/swallow';
 import type { Casting } from '../fightSpells';
 import { casterOf } from '../monsterSpells';
 import type { MonsterSpell } from '../monsterSpells';
+import { zoneAbilityOf } from '../zoneAbility';
 import type { Ruleset } from '../types';
 
 /**
@@ -100,7 +101,7 @@ export function MonsterCommandMenu({
   /** §208: what holds it that an action could tear it out of. */
   snare?: { label: string; act: () => void };
   /** §209: webs in reach that could be cut, and since §210 fires put out. */
-  frees?: { label: string; hint: string; act: () => void }[];
+  frees?: { label: string; hint: string; act: () => void; free?: true }[];
   /** Offered only while it is holding somebody: letting go is free. */
   onReleaseGrapple?: () => void;
   /**
@@ -161,8 +162,10 @@ export function MonsterCommandMenu({
               : ''
           }`
         : `${combatant.label} uses ${ability.name}`;
-    const eruption = onCast ? saveAttackOf(ability) : null;
-    if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
+    const ground = onCast ? zoneAbilityOf(ability) : null;
+    const eruption = onCast && !ground ? saveAttackOf(ability) : null;
+    if (ground) onCast?.(ground);
+    else if (eruption) onCast?.({ label: ability.name, spell: false, ...eruption });
     onUse(whole, note, slotFor(whole));
   };
 
@@ -293,7 +296,7 @@ export function MonsterCommandMenu({
             )}
           {snare &&
             item(`Break free of ${snare.label}`, snare.act, 'A check against the DC it gives. The action is spent either way')}
-          {frees?.map(({ label, act, hint }) => item(label, act, hint))}
+          {frees?.map(({ label, act, hint, free }) => item(label, act, hint, undefined, free ? null : 'actionSpent'))}
           {onReleaseGrapple &&
             item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
           {onStance &&
