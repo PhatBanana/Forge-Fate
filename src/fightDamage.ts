@@ -3,10 +3,12 @@ import type { Combatant } from './encounter';
 import { damageMonster, lowerMonsterMax, setDormant } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { damage, hpNow, loseMax, maxNow } from './play';
+import { damage, hpNow, loseMax, maxNow, resourceLeft, spendResource } from './play';
 import type { Drain } from './engine/spellEffects';
 import type { PlayState } from './play';
 import type { Rng } from './engine/dice';
+import { hasFeature } from './callFacts';
+import { resourcesOf } from './sheet';
 import { combatantName } from './hitPoints';
 import { hpNowIn, maxHpOf, ragingAs } from './fightFacts';
 import { dropConcentration } from './fightAfflictions';
@@ -30,7 +32,7 @@ export function relentless(
 ): { stands: boolean; play: PlayState; line: string } | null {
   const now = { ...view, roster };
   const ctx = ragingAs(now, target);
-  if (!ctx || target.kind !== 'character' || !ctx.features.some((f) => f.name === 'Relentless Rage')) return null;
+  if (!ctx || target.kind !== 'character' || !ctx.features.some((f) => f.name === 'Relentless Rage')) return writtenOff(now, target, dealt);
   const { play } = roster.entries.find((e) => e.id === target.rosterId)!;
   const max = ctx.hp.total;
   const most = maxNow(play, max);
@@ -47,6 +49,22 @@ export function relentless(
     stands: save.pass,
     play: save.pass ? { ...down, currentHp: back, rage: play.rage, exhaustion: play.exhaustion } : down,
     line: `${combatantName(target, roster)} — Relentless Rage, ${save.text}${save.pass ? `, still up on ${back}` : ''}.`,
+  };
+}
+
+/** §253: a Reckoner of 18th's Written Off, for as long as there is a Reckoning to spend. */
+function writtenOff(view: FightView, target: Combatant, dealt: number): { stands: boolean; play: PlayState; line: string } | null {
+  if (target.kind !== 'character' || !hasFeature(view, target, 'Written Off')) return null;
+  const ctx = view.buildOf(target.rosterId)!;
+  const { play } = view.roster.entries.find((e) => e.id === target.rosterId)!;
+  const pool = resourcesOf(ctx).find((r) => r.resource.id === 'reckonings');
+  const max = ctx.hp.total;
+  const over = dealt - play.tempHp - hpNow(play, max);
+  if (!pool || resourceLeft(play, pool.key, pool.max) <= 0 || over < 0 || over >= maxNow(play, max) || hpNow(play, max) === 0) return null;
+  return {
+    stands: true,
+    play: { ...spendResource(damage(play, dealt, max), pool.key, pool.max), currentHp: 1 },
+    line: `${combatantName(target, view.roster)} — Written Off: a Reckoning spent, still up on 1.`,
   };
 }
 

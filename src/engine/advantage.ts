@@ -108,6 +108,8 @@ export interface Exchange {
   /** §233: a shot past its normal range, and one with somebody hostile beside the shooter. */
   far?: boolean;
   crowded?: boolean;
+  /** §253: what of the target's, or of somebody after the attacker, spoils this swing. */
+  hampered?: string;
   /** §236: a Vex from this attacker is on the target, and a Sap is on the attacker. */
   vexed?: boolean;
   /** §249: the target is outlined by Faerie Fire, which helps whoever can see it. */
@@ -196,6 +198,7 @@ export function circumstances(exchange: Exchange): Circumstance[] {
     out.push({ label: 'target is dodging', gives: 'disadvantage' });
   }
   if (exchange.far) out.push({ label: 'long range', gives: 'disadvantage' });
+  if (exchange.hampered) out.push({ label: exchange.hampered, gives: 'disadvantage' });
   if (exchange.crowded) out.push({ label: 'an enemy within 5 feet', gives: 'disadvantage' });
   if (has(attacker, 'prone')) out.push({ label: 'attacking from the floor', gives: 'disadvantage' });
   if (has(attacker, 'restrained')) out.push({ label: 'attacker is restrained', gives: 'disadvantage' });

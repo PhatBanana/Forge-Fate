@@ -5,7 +5,9 @@ import type { Combatant, Square } from './encounter';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import { speedOf } from './fightMovement';
-import { callDice, hasCalled } from './fightCalls';
+import { answers, hasCalled } from './callFacts';
+import { callDice } from './fightCalls';
+import { defencesAgainst, landCall, sharpened, sheltered } from './fightClassHits';
 import { sustained } from './psionicHit';
 import type { TurnState } from './play';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
@@ -42,7 +44,6 @@ import {
   acPenaltyOn,
   baseAcOf,
   conditionsOf,
-  defencesOf,
   exhaustionOf,
   isLit,
   rulesetOf,
@@ -211,10 +212,10 @@ function blowsInto(
   // high ground ride the same parenthesis - noted, never applied.
   const attacker = who.id ? enc.combatants.find((c) => c.id === who.id) : undefined;
   const attackerAt = attacker?.at;
-  const cover: Cover =
+  const cover: Cover = sheltered(now(view, updated), attacker, target,
     attackerAt && target.at
       ? lineOfSight(ctx.sight, attackerAt, target.at).cover
-      : 'none';
+      : 'none');
   /*
     The ground both of them are standing on. A paladin's aura raises the
     target's AC; standing somewhere that steadies your hand raises the
@@ -289,12 +290,17 @@ function blowsInto(
 
   // §233: how far off they are, and what being invisible is worth from there.
   const feet = attackerAt && target.at ? distanceBetween(attackerAt, target.at) : undefined;
-  strikes = strikes.map((s) => fromHere(s, feet));
+  // §253: and what their own class makes of the swing, or of the one being swung at.
+  strikes = sharpened(now(view, updated), attacker, target, strikes.map((s) => fromHere(s, feet)));
+  const shields = defencesAgainst(now(view, updated), attacker, target);
+  let struck = 0;
+  let reckoned = false;
   const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
   const targetHas = new Set([...conditionsOf(view, target), ...(felled ? ['unconscious', 'prone'] : [])]);
   const attackerHas = new Set(attacker ? conditionsOf(view, attacker) : []);
   const lit = isLit(now(view, updated), target.id);
-  if (lit || (attacker && sensesPast(view, attacker, target.at))) targetHas.delete('invisible');
+  const tallied = answers(now(view, updated), attacker, target.id, 'reckoning', 'The Long Account');
+  if (lit || tallied || (attacker && sensesPast(view, attacker, target.at))) targetHas.delete('invisible');
   if ((attacker && isLit(now(view, updated), attacker.id)) || sensesPast(view, target, attackerAt)) attackerHas.delete('invisible');
   const helpless = ['paralyzed', 'unconscious'].some((id) => targetHas.has(id));
   const crowded = !!attacker && strikes.some((s) => isShot(s, feet)) && crowding(now(view, updated), ctx, attacker).length > 0;
@@ -434,6 +440,7 @@ function blowsInto(
       vexed: openings.vexed && i === 0,
       sapped: openings.sapped && i === 0,
       favoured: strike.favoured,
+      hampered: strike.hampered,
       reckless: reckless && strike.strength,
       far: feet !== undefined && isFar(strike, feet),
       crowded: crowded && !melee && !strike.closeOk,
@@ -505,7 +512,7 @@ function blowsInto(
       const grazed = mastery?.kind === 'graze' && mastery.mod > 0 && !down && strike.damage[0];
       if (grazed) {
         const { type } = grazed;
-        const { dealt, notes } = applyDefences(mastery.mod, { type: type.toLowerCase(), magical: strike.magical }, defencesOf(view, target));
+        const { dealt, notes } = applyDefences(mastery.mod, { type: type.toLowerCase(), magical: strike.magical }, shields);
         totalDamage += dealt;
         if (dealt > 0) hits += 1;
         for (const note of notes) rulingNotes.add(note);
@@ -557,12 +564,13 @@ function blowsInto(
         if (withdraw) slips = true;
         else riders.push({ strike: { label: name, toHit: strike.toHit, damage: [], inflicts }, took: {} });
       }
-      const worth = (type: string) => applyDefences(100, { type, magical: true }, defencesOf(view, target)).dealt;
+      const worth = (type: string) => applyDefences(100, { type, magical: true }, shields).dealt;
       const type = once.types?.reduce((best, one) => (worth(one) > worth(best) ? one : best)) ?? strike.damage[0]?.type;
       if (!type) continue;
       let at = damage.findIndex((part) => part.type === type);
       if (at < 0) at = damage.push({ dice, type }) - 1;
       else if (!dice.startsWith('0')) damage[at].dice += `+${dice}`;
+      if (once.call === 'reckoning' && worth(type) > 0) reckoned = true;
       added.set(at, [...(added.get(at) ?? []), [`${once.name} ${dice}`, ...traded.map((t) => t.name)].join(' + ')]);
     }
     for (const [index, part] of damage.entries()) {
@@ -594,7 +602,7 @@ function blowsInto(
       const through = applyDefences(
         rolled.total,
         { type: part.type.toLowerCase(), magical: strike.magical, spell: strike.spell },
-        defencesOf(view, target),
+        shields,
       );
       dealt += through.dealt;
       took[part.type] = (took[part.type] ?? 0) + through.dealt;
@@ -633,6 +641,7 @@ function blowsInto(
       }
     }
     totalDamage += dealt;
+    if (hit) struck += 1;
     if (hit && strike.inflicts) riders.push({ strike, took });
     if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
@@ -798,6 +807,7 @@ function blowsInto(
   }
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
+  if (attacker) next = landCall(view, next, attacker, target.id, { struck, reckoned }, rng, opts?.tell);
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   if (attacker && hpBefore > 0 && totalDamage > 0) next = sustained(view, next, attacker, target.id);

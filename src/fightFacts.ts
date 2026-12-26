@@ -254,12 +254,18 @@ export function hasNaturesWard(view: FightView, c: Combatant): boolean {
 /** What they resist, ignore or take double from. */
 export function defencesOf(view: FightView, c: Combatant): Defences {
   if (c.kind !== 'monster') {
-    const rage = ragingAs(view, c) ? RAGE_RESISTS : {};
     const ctx = view.buildOf(c.rosterId);
+    // §253: a Reckoner of Ash's Cinder Step, and a Poisoner's Immune.
+    const has = (name: string) => ctx?.features.some((f) => f.name === name);
+    const rage: Defences = {
+      ...(ragingAs(view, c) ? RAGE_RESISTS : {}),
+      ...(has('Immune') ? { immune: ['poison'] } : {}),
+    };
+    if (has('Cinder Step')) rage.resist = [...(rage.resist ?? []), 'fire'];
     if (!ctx || landDruidLevel(ctx.slices, ctx.build.ruleset) < 10) return rage;
     if (ctx.build.ruleset === '2014') return { ...rage, immune: ['poison'] };
     const land = land2024Of(playOf(view, c.rosterId)?.landCircle);
-    return { resist: [...(rage.resist ?? []), LAND_RESISTANCE[land]] };
+    return { ...rage, resist: [...(rage.resist ?? []), LAND_RESISTANCE[land]] };
   }
   const monster = view.monsterById(c.monsterId);
   return monster

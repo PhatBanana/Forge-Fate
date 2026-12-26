@@ -328,6 +328,11 @@ before the swing to trip, poison, daze, blind or knock out, or to slip away. A R
 a reckoning and a Harrier names a quarry from the turn bar, and the first hit on that creature
 each turn carries the die. An Adept is offered Psionic Strike after a hit.
 
+**What a name brings with it.** A Reckoner's ledger stops a called creature healing, slows it,
+burns it or answers its hits. A Harrier's discipline pins the quarry, poisons it, slows it, or
+gives friends beside them half cover from it. These need no button. They happen on the hit, the
+save or the step that earns them, and the log names them.
+
 **A spell held up.** A caster under a 2014 Slow rolls a d20 for a spell of 1 action. On 11 or
 more they have to finish it with their next turn's action, or it is lost.
 

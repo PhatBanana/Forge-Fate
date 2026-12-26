@@ -4,7 +4,9 @@ import type { Affliction, Combatant, HeldSpell } from './encounter';
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
+import { hasFeature } from './callFacts';
+import { resourcesOf } from './sheet';
+import { resourceLeft, restoreResource, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
 import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
 import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
@@ -13,7 +15,7 @@ import type { Hampers, Harm } from './data/spellConditions';
 import { CONDITIONS_BY_ID, INCAPACITATING } from './data/conditions';
 import { sizeRank } from './engine/shove';
 import { combatantName } from './hitPoints';
-import { conditionsOf, defencesOf, hasNaturesWard, hpNowIn, ragingAs, rulesetOf, sizeOf, sourcesOf } from './fightFacts';
+import { conditionsOf, defencesOf, hasNaturesWard, hpIn, hpNowIn, ragingAs, rulesetOf, sizeOf, sourcesOf } from './fightFacts';
 import { isMindless, rageAfterTurn } from './rage';
 import type { FightView } from './fightFacts';
 import { landDamage } from './fightDamage';
@@ -160,7 +162,7 @@ export function landing(view: FightView, c: Combatant, hold: Pick<SpellHold, 'co
       immune.add('charmed');
       immune.add('frightened');
     }
-    if (hasNaturesWard(view, c)) immune.add('poisoned');
+    if (hasNaturesWard(view, c) || hasFeature(view, c, 'Immune')) immune.add('poisoned');
     if (hold.together && immune.has(hold.conditions[0])) return [];
     return hold.conditions.filter((id) => !immune.has(id));
   }
@@ -467,6 +469,24 @@ export const fightOver = (view: FightView, roster: Roster): Roster =>
     .filter((a) => a.clock && a.clock.left <= 10 && !a.concentration && !a.lasting)
     .reduce((out, a) => end(view, out, a, 'the fight is over'), roster));
 
+/** §253: a Poisoner of 7th's, on somebody below half. */
+function deepens(view: FightView, roster: Roster, a: Affliction, c: Combatant): boolean {
+  const by = a.label === 'Coat the Blade' && find(roster, a.by);
+  const hp = by && hasFeature(view, by, 'Deepening') && hpIn(now(view, roster), roster, c);
+  return !!hp && hp.now * 2 < hp.max;
+}
+
+/** §253: an Adept of 18th with no psi dice at all has half of them back as their turn starts. */
+function bottomless(view: FightView, roster: Roster, id: string): Roster {
+  const c = find(roster, id);
+  if (c?.kind !== 'character' || !hasFeature(view, c, 'Bottomless') || hpNowIn(view, roster, c) <= 0) return roster;
+  const play = roster.entries.find((e) => e.id === c.rosterId)?.play;
+  const pool = resourcesOf(view.buildOf(c.rosterId)!).find((r) => r.resource.id === 'psi-dice');
+  if (!play || !pool || resourceLeft(play, pool.key, pool.max) > 0) return roster;
+  const back = Math.ceil(pool.max / 2);
+  return say(updatePlay(roster, c.rosterId, restoreResource(play, pool.key, back)), `${combatantName(c, roster)} — Bottomless: ${back} psi dice back.`);
+}
+
 /** Another save against it, and whatever that settles. */
 function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, advantage = false): Roster {
   const c = find(roster, a.on);
@@ -476,6 +496,8 @@ function saveAgain(view: FightView, roster: Roster, a: Affliction, rng: Rng, adv
       spell: a.save.spell,
       against: a.conditions,
       ...(advantage ? { up: 'just hurt' } : {}),
+      ...(deepens(view, roster, a, c) ? { down: 'Deepening' } : {}),
+      by: a.by,
     });
   if (!c || !odds) return roster;
   const save = rollSave(odds, a.save.ability, a.save.dc, rng);
@@ -584,6 +606,7 @@ export function turnEdge(
   sight?: SightContext,
 ): Roster {
   let out = heldAtEdge(roster, id, edge);
+  if (edge === 'start') out = bottomless(view, out, id);
   if (edge === 'start' && afflictionsIn(out).some((a) => a.on === id && a.hasted === 'over')) out = spendTurn(out, id);
   const enc = activeEncounter(out);
   if (edge === 'start' && enc.zones?.some((z) => z.condition?.by === id && z.rounds !== undefined)) {

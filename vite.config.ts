@@ -100,8 +100,9 @@ export default defineConfig({
           // §231: and the kits go with the one panel that offers them.
           if (/\/src\/data\/(startingEquipment\.|srd\/srd-starting-equipment)/.test(id)) return undefined;
           // §239: reading a stat block's sentences is a job of its own, and only a
-          // fight does it. Apart, so `TableTab`'s budget watches the screen.
-          if (/\/src\/engine\/(monsterHolds|saveAttack|swallow)\./.test(id)) return 'statBlocks';
+          // fight does it. Apart, so `TableTab`'s budget watches the screen. §253: and
+          // so are the beasts a Druid turns into, which is mostly a list.
+          if (/\/src\/engine\/(monsterHolds|saveAttack|swallow|beasts)\./.test(id)) return 'statBlocks';
           // What that reads with is already in the first download. Left unnamed,
           // it would be folded in above and pull the whole of it forward.
           if (/\/src\/engine\/strikes\./.test(id)) return 'data';

@@ -263,6 +263,7 @@ import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
 import { layCast, noStep } from '../fightLays';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
+import { cornered, slippery } from '../callFacts';
 import { callable, callOffers, callOn } from '../fightCalls';
 import { doPsi, psiOffers } from '../psionicHit';
 import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
@@ -1334,7 +1335,7 @@ export function TableTab({
   */
   const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square, from = self.at!) =>
     provokedBy(
-      { id: self.id, at: from, disengaged: isDisengaged(fight, self) },
+      { id: self.id, at: from, disengaged: isDisengaged(fight, self) && !cornered(fight, self) },
       to,
       reactorsTo(enc, self),
       seesComing(enc, self, from),
@@ -1461,7 +1462,9 @@ export function TableTab({
     for (const taker of swingersLeft(encNow, self, to, from)) {
       const swinger = activeEncounter(afterReactions).combatants.find((c) => c.id === taker.id);
       if (!swinger || !mayStillReact(afterReactions, swinger)) continue;
-      const strikes = opportunitySwing(swinger);
+      // §253: a Harrier on the run is a hard thing to hit.
+      const hampered = slippery(fight, self, swinger.id);
+      const strikes = opportunitySwing(swinger).map((s) => (hampered ? { ...s, hampered } : s));
       if (!strikes.length) continue;
       const said = asked?.answers.get(swinger.id);
       if (said === false) {

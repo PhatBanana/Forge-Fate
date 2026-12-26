@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest';
+import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
+import type { MonsterCombatant } from './encounter';
+import { dungeonFrom } from './engine/dungeon';
+import { cornered, slippery } from './callFacts';
+import { defencesAgainst, sheltered } from './fightClassHits';
+import { afflict, turnEdge } from './fightAfflictions';
+import { landDamage } from './fightDamage';
+import { defencesOf } from './fightFacts';
+import { speedOf } from './fightMovement';
+import { saveOddsFor } from './fightSaves';
+import { strikesInto } from './fightStrike';
+import { loadHouseRules } from './houseRules';
+import type { PlayState } from './play';
+import { takeAct, turnFor } from './seatActs';
+import type { Deed } from './seatTurn';
+import { sheetOf } from './sheet';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
+import type { Roster } from './storage';
+import { buildOf, rosterOf } from './test/factories';
+import { fixtureMonster, viewOf } from './test/fight';
+import type { ClassId } from './types';
+
+/** §253: what a Reckoner and a Harrier do besides the die. */
+const field = {
+  visible: null,
+  sight: {
+    dungeon: dungeonFrom('x', 'small', 0, { rooms: [{ id: 1, x: 1, y: 1, w: 34, h: 25 }], corridors: [], doors: [], traps: [] }),
+    terrain: {}, elevation: {},
+  },
+  houseRules: loadHouseRules(),
+  litAt: () => 'bright' as const,
+};
+/** One character at 5,5 whose turn it is, and three ogres with 300 hit points around them. */
+function table(classId: ClassId, level: number, subclassId?: string, play: Partial<PlayState> = {}): Roster {
+  const build = buildOf({
+    name: 'Vex', classes: [{ classId, level, subclassId }],
+    baseScores: { str: 16, dex: 14, con: 14, int: 14, wis: 14, cha: 14 },
+    weapons: { mainHandId: 'longsword', magicBonus: {} },
+  });
+  let enc = addCharacter(emptyEncounter(), 'c0', { initiative: 50 });
+  for (let i = 0; i < 3; i++) enc = addMonster(enc, fixtureMonster('ogre'), { rng: () => 0.5 });
+  const at = [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 4, y: 5 }, { x: 5, y: 6 }];
+  enc.combatants.forEach((c, i) => { enc = placeCombatant(enc, c.id, at[i]); });
+  enc = nextTurn(enc).encounter;
+  enc = { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, hp: 300, maxHp: 300 } : c)) };
+  const roster = updateEncounter(rosterOf(build), enc);
+  return updatePlay(roster, 'c0', { ...roster.entries[0].play, ...play });
+}
+const viewAt = (r: Roster) => viewOf(r, r.entries[0].build.ruleset);
+const foes = (r: Roster) => activeEncounter(r).combatants.filter((c): c is MonsterCombatant => c.kind === 'monster');
+const me = (r: Roster) => activeEncounter(r).combatants.find((c) => c.kind === 'character')!;
+const lost = (r: Roster, n = 0) => 300 - foes(r)[n].hp;
+const left = (r: Roster, id: string) =>
+  sheetOf(viewAt(r).buildOf('c0')!, r.entries[0].play).resources.find((x) => x.held.resource.id === id)!.left;
+const deed = (r: Roster, id: Deed) => turnFor(viewAt(r), field)!.deeds.find((d) => d.id === id);
+const act = (r: Roster, what: Parameters<typeof takeAct>[2]['act'], roll = 0.5) => {
+  const out = takeAct(viewAt(r), field, { rosterId: 'c0', act: what }, () => roll);
+  if ('why' in out) throw new Error(out.why);
+  return out;
+};
+const call = (r: Roster, id: 'reckoning' | 'quarry', n = 0) =>
+  act(r, { type: 'deed', deed: id, target: foes(r)[n].id, ...(deed(r, id)?.bonus ? { bonus: true as const } : {}) }).roster;
+/** The action and its swings are handed back, so a test can go on hitting. */
+const fresh = (r: Roster) =>
+  updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, action: false, swings: undefined } });
+const hit = (r: Roster, n = 0, roll = 0.5) => act(fresh(r), { type: 'attack', attackId: '0', target: foes(r)[n].id }, roll).roster;
+const setHp = (r: Roster, hp: number, n = 0) =>
+  updateEncounter(r, { ...activeEncounter(r), combatants: activeEncounter(r).combatants.map((c) => (c.id === foes(r)[n].id ? { ...c, hp } as typeof c : c)) });
+
+const nextRound = (r: Roster) => {
+  let enc = activeEncounter(r);
+  for (let i = 0; i < 4; i++) enc = nextTurn(enc).encounter;
+  return updateEncounter(r, enc);
+};
+type Rules = '2014' | '2024';
+const as2014 = (r: Roster): Roster => ({ ...r, entries: r.entries.map((e) => ({ ...e, build: { ...e.build, ruleset: '2014' as Rules } })) });
+const old = (...args: Parameters<typeof table>) => as2014(table(...args));
+const log = (r: Roster) => activeEncounter(r).log!.map((l) => l.text).join('\n');
+const on = (r: Roster, n = 0) => (activeEncounter(r).afflictions ?? []).filter((a) => a.on === foes(r)[n].id);
+const edge = (r: Roster, id: string, when: 'start' | 'end', roll = 0.5) => turnEdge(viewAt(r), r, id, when, () => roll);
+/** One plain swing, from anybody at anybody: 10 to hit over the armour, for a flat 20. */
+const swing = (r: Roster, by: string, at: string, more = {}, roll = 0.5) =>
+  strikesInto(viewAt(r), field, r, { name: 'It', id: by },
+    [{ label: 'Club', toHit: 30, damage: [{ dice: '20', type: 'bludgeoning' }], ...more }],
+    activeEncounter(r).combatants.find((c) => c.id === at)!, undefined, () => roll);
+const hpOf = (r: Roster) => r.entries[0].play.currentHp;
+const odds = (r: Roster, ...ask: Parameters<typeof saveOddsFor> extends [unknown, unknown, ...infer Rest] ? Rest : never) =>
+  saveOddsFor(viewAt(r), r, ...ask)!;
+
+/** On a 0.5 a d6 is 4, a d8 is 5, and a d20 is 11. */
+describe('what a Reckoning leaves behind', () => {
+  it('stops them healing until the next turn ends, on the hit with the die in it', () => {
+    const once = hit(call(table('reckoner', 3, 'ledger-of-blood'), 'reckoning'));
+    expect(on(once)).toMatchObject([{ label: 'Red Ink', noHeal: true }]);
+    expect(on(hit(table('reckoner', 3, 'ledger-of-blood')))).toEqual([]);
+    expect(on(hit(call(table('reckoner', 3, 'ledger-of-oaths'), 'reckoning')))).toEqual([]);
+  });
+
+  it('burns them once more as their next turn starts, in 2014', () => {
+    const lit = hit(call(old('reckoner', 3, 'ledger-of-ash'), 'reckoning'));
+    const id = foes(lit)[0].id;
+    const burnt = edge(lit, id, 'start');
+    expect(lost(burnt)).toBe(lost(lit) + 2);
+    expect(on(edge(burnt, id, 'end'))).toEqual([]);
+    expect(defencesOf(viewAt(lit), me(lit)).resist).toContain('fire');
+  });
+
+  it('slows them by 10 feet for as long as it is called', () => {
+    const start = table('reckoner', 3, 'ledger-of-hours');
+    const called = call(start, 'reckoning');
+    expect(speedOf(viewAt(called), foes(called)[0])).toBe(speedOf(viewAt(start), foes(start)[0]) - 10);
+    expect(speedOf(viewAt(called), foes(called)[1])).toBe(speedOf(viewAt(start), foes(start)[1]));
+  });
+
+  it('answers a hit with necrotic damage, and only from whoever was called', () => {
+    const called = call(table('reckoner', 10, 'ledger-of-blood'), 'reckoning');
+    expect(lost(swing(called, foes(called)[0].id, me(called).id))).toBe(2);
+    expect(lost(swing(called, foes(called)[1].id, me(called).id), 1)).toBe(0);
+  });
+
+  it('pays in full for a creature they drop themselves, and nothing for a friend', () => {
+    const hurt = setHp(call(table('reckoner', 14, 'ledger-of-blood', { currentHp: 10 }), 'reckoning'), 1);
+    expect(hpOf(hit(hurt))).toBe(38);
+    expect(hpOf(swing(hurt, foes(hurt)[1].id, foes(hurt)[0].id))).toBe(10);
+  });
+
+  it('halves steel from a called creature while a Reckoning is left', () => {
+    const called = call(old('reckoner', 10, 'ledger-of-iron'), 'reckoning');
+    const max = viewAt(called).buildOf('c0')!.hp.total;
+    const after = (r: Roster, n: number) => max - hpOf(swing(r, foes(r)[n].id, me(r).id))!;
+    expect(after(called, 0)).toBe(10);
+    expect(after(called, 1)).toBe(20);
+    const pool = sheetOf(viewAt(called).buildOf('c0')!, called.entries[0].play).resources.find((x) => x.held.resource.id === 'reckonings')!;
+    const out = updatePlay(called, 'c0', { ...called.entries[0].play, resourcesSpent: { [pool.held.key]: pool.held.max } });
+    expect(after(out, 0)).toBe(20);
+  });
+
+  it('writes off a blow that would drop them, but not one that kills outright', () => {
+    const low = table('reckoner', 18, undefined, { currentHp: 5 });
+    const stood = swing(low, foes(low)[0].id, me(low).id);
+    expect(hpOf(stood)).toBe(1);
+    expect(left(stood, 'reckonings')).toBe(left(low, 'reckonings') - 1);
+    expect(hpOf(landDamage(viewAt(low), low, me(low), 20, undefined, () => 0.5))).toBe(1);
+    expect(hpOf(swing(low, foes(low)[0].id, me(low).id, { damage: [{ dice: '900', type: 'fire' }] }))).toBe(0);
+    expect(hpOf(swing(table('reckoner', 17, undefined, { currentHp: 5 }), foes(low)[0].id, me(low).id))).toBe(0);
+  });
+});
+
+describe('what a quarry has to put up with', () => {
+  it('loses its speed to a Snare Shot it fails to save against', () => {
+    const start = call(table('harrier', 3, 'discipline-of-the-net'), 'quarry');
+    const snared = swing(start, me(start).id, foes(start)[0].id, {}, 0.1);
+    expect(on(snared)).toMatchObject([{ label: 'Snare Shot', rooted: true }]);
+    expect(speedOf(viewAt(snared), foes(snared)[0])).toBe(0);
+    expect(on(swing(start, me(start).id, foes(start)[0].id, {}, 0.95))).toEqual([]);
+    expect(on(edge(snared, foes(snared)[0].id, 'end'))).toEqual([]);
+  });
+
+  it('is poisoned until it saves, one creature at a time before 11th', () => {
+    const at = (level: number) => call(old('harrier', level, 'discipline-of-the-poisoner'), 'quarry');
+    const coated = hit(at(3));
+    expect(on(coated)).toMatchObject([{ label: 'Coat the Blade', harms: { type: 'poison' }, repeat: 'start' }]);
+    const id = foes(coated)[0].id;
+    const again = edge(coated, id, 'start', 0.1);
+    expect(lost(again)).toBeGreaterThan(lost(coated));
+    expect(on(again)).toHaveLength(1);
+    expect(on(edge(again, id, 'start', 0.95))).toEqual([]);
+    // Naming another takes a new turn's bonus action.
+    const second = (r: Roster) => {
+      const next = updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, bonusAction: false } });
+      return hit(call(next, 'quarry', 1), 1);
+    };
+    expect([on(second(coated), 0).length, on(second(coated), 1).length]).toEqual([0, 1]);
+    const both = second(hit(at(11)));
+    expect([on(both, 0).length, on(both, 1).length]).toEqual([1, 1]);
+  });
+
+  it('saves worse against that below half, from 7th', () => {
+    const low = (level: number) => {
+      const r = setHp(hit(call(old('harrier', level, 'discipline-of-the-poisoner'), 'quarry')), 100);
+      return log(edge(r, foes(r)[0].id, 'start'));
+    };
+    expect(low(7)).toContain('disadvantage: Deepening');
+    expect(low(6)).not.toContain('Deepening');
+  });
+
+  it('swings badly at anybody beside a Warden but the Warden', () => {
+    const r = call(table('harrier', 11, 'discipline-of-the-warden'), 'quarry');
+    expect(log(swing(r, foes(r)[0].id, foes(r)[1].id))).toContain('Between');
+    expect(log(swing(r, foes(r)[0].id, me(r).id))).not.toContain('Between');
+    expect(log(swing(r, foes(r)[2].id, foes(r)[1].id))).not.toContain('Between');
+  });
+
+  it('is slowed by a Siege weapon when it is large', () => {
+    const r = hit(call(old('harrier', 3, 'discipline-of-the-siege'), 'quarry'));
+    expect(on(r)).toMatchObject([{ label: 'Hamstring', halfSpeed: true }]);
+  });
+
+  it('has half cover to shoot through at anybody beside a Warden', () => {
+    const start = call(table('harrier', 3, 'discipline-of-the-warden'), 'quarry');
+    const enc = addCharacter(activeEncounter(start), 'c1', { initiative: 1 });
+    const friend = enc.combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!;
+    const at = (x: number) => {
+      const r = updateEncounter(start, placeCombatant(enc, friend.id, { x, y: 5 }));
+      const it = activeEncounter(r).combatants.find((c) => c.id === friend.id)!;
+      return [0, 1].map((n) => sheltered(viewAt(r), foes(r)[n], it, 'none'));
+    };
+    expect(at(7)).toEqual(['half', 'none']);
+    expect(at(8)).toEqual(['none', 'none']);
+    expect(sheltered(viewAt(start), foes(start)[0], me(start), 'none')).toBe('none');
+  });
+
+  it('has its hide opened by a Siege Harrier of 11th, but not what is proof against fire', () => {
+    const r = call(old('harrier', 11, 'discipline-of-the-siege'), 'quarry');
+    const view = viewAt(r);
+    const tough = { ...view, monsterById: (id: string) => {
+      const m = view.monsterById(id);
+      return m && { ...m, resist: ['fire', 'bludgeoning, piercing, and slashing from nonmagical attacks'] };
+    } } as typeof view;
+    expect(defencesAgainst(tough, me(r), foes(r)[0]).resist).toEqual(['fire']);
+    expect(defencesAgainst(tough, me(r), foes(r)[1]).resist).toHaveLength(2);
+  });
+
+  it('gets no good of cover, and a shot from somebody standing still crits on 19', () => {
+    const steady = call(table('harrier', 7, 'discipline-of-the-long-shot'), 'quarry');
+    // 0.9 is a 19.
+    expect(log(swing(steady, me(steady).id, foes(steady)[0].id, {}, 0.9))).toContain('CRIT');
+    const walked = updatePlay(steady, 'c0', { ...steady.entries[0].play, turn: { ...steady.entries[0].play.turn, moved: 5 } });
+    expect(log(swing(walked, me(walked).id, foes(walked)[0].id, {}, 0.9))).not.toContain('CRIT');
+  });
+
+  it('cannot slip away, and does not save well against being knocked over', () => {
+    const r = call(table('harrier', 15), 'quarry');
+    expect([cornered(viewAt(r), foes(r)[0]), cornered(viewAt(r), foes(r)[1])]).toEqual([true, false]);
+    expect(odds(r, foes(r)[0], 'str', { spell: false, against: ['prone'] }).mode).toBe('disadvantage');
+    expect(odds(r, foes(r)[0], 'str', { spell: false, against: ['poisoned'] }).mode).toBe('normal');
+    expect(odds(r, foes(r)[1], 'str', { spell: false, against: ['prone'] }).mode).toBe('normal');
+  });
+
+  it('is frightened by a Sworn Hunter naming it, until the save is made', () => {
+    const start = table('harrier', 20);
+    const name = (roll: number) => act(start, { type: 'deed', deed: 'quarry', target: foes(start)[0].id, bonus: true }, roll).roster;
+    expect(on(name(0.1))).toMatchObject([{ label: 'Sworn Hunter', conditions: ['frightened'] }]);
+    expect(on(name(0.98))).toEqual([]);
+  });
+});
+
+describe('what the classes do for themselves', () => {
+  it('swings with advantage at whoever has not gone yet', () => {
+    const r = table('harrier', 3, 'discipline-of-the-quiet-mile');
+    expect(log(hit(r))).toContain('From Nowhere');
+    expect(log(hit(nextRound(r)))).not.toContain('From Nowhere');
+  });
+
+  it('makes a poor target walking off', () => {
+    const r = call(table('harrier', 7), 'quarry');
+    expect(slippery(viewAt(r), me(r), foes(r)[1].id)).toBe('Run Them Down');
+    expect(slippery(viewAt(r), me(r), foes(r)[0].id)).toBeUndefined();
+    const storm = old('harrier', 11, 'discipline-of-the-storm-runner');
+    expect(slippery(viewAt(storm), me(storm), foes(storm)[0].id)).toBe('No Grip');
+    expect(log(swing(r, foes(r)[1].id, me(r).id, { hampered: 'Run Them Down' }))).toContain('Run Them Down');
+  });
+
+  it('adds Wisdom to saves against the quarry alone, in 2014', () => {
+    const r = call(old('harrier', 7, 'discipline-of-the-cold-trail'), 'quarry');
+    const bonus = (by?: string) => odds(r, me(r), 'dex', { spell: false, ...(by ? { by } : {}) }).bonus;
+    expect(bonus(foes(r)[0].id)).toBe(bonus() + 2);
+    expect(bonus(foes(r)[1].id)).toBe(bonus());
+  });
+
+  it('takes no poison, and is not poisoned either, as a Poisoner', () => {
+    const r = old('harrier', 3, 'discipline-of-the-poisoner');
+    expect(defencesOf(viewAt(r), me(r)).immune).toEqual(['poison']);
+    const out = afflict(viewAt(r), r, me(r), {
+      by: foes(r)[0].id, label: 'Venom', dc: 10, spell: false, hold: { conditions: ['poisoned'], save: 'con', concentration: false },
+    }).roster;
+    expect(activeEncounter(out).afflictions ?? []).toEqual([]);
+  });
+
+  it('gives an Adept of 18th half the psi dice back with none left, and not before', () => {
+    const r = table('adept', 18);
+    const { held, left: all } = sheetOf(viewAt(r).buildOf('c0')!, r.entries[0].play).resources.find((x) => x.held.resource.id === 'psi-dice')!;
+    const spent = (n: number) => updatePlay(r, 'c0', { ...r.entries[0].play, resourcesSpent: { [held.key]: n } });
+    expect(left(edge(spent(all), me(r).id, 'start'), 'psi-dice')).toBe(Math.ceil(all / 2));
+    expect(left(edge(spent(all - 1), me(r).id, 'start'), 'psi-dice')).toBe(1);
+  });
+});

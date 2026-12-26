@@ -1,7 +1,8 @@
 import type { Called } from './called';
+import type { EncounterState } from './encounter';
 import { hpNowIn } from './fightFacts';
 import type { FightView } from './fightFacts';
-import { restoreResource } from './play';
+import { heal, restoreResource } from './play';
 import { resourcesOf } from './sheet';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -30,6 +31,14 @@ export function settleCalls(view: FightView, roster: Roster): Roster {
     // Somebody taken off the board has not dropped.
     if (target && play && pool && ctx.features.some((f) => f.name === 'Collect')) {
       out = updatePlay(out, by.rosterId, restoreResource(play, pool.key));
+    }
+    // §253: "when you drop", so not when a friend does.
+    const kills = (e: EncounterState) => e.tally?.[by.id]?.kills ?? 0;
+    const mine = target && kills(encounter) > kills(view.encounter);
+    const entry = out.entries.find((e) => e.id === by.rosterId);
+    if (mine && entry && ctx?.features.some((f) => f.name === 'Paid in Full') && hpNowIn(view, out, by) > 0) {
+      const level = ctx.slices.find((s) => s.klass.id === 'reckoner')?.entry.level ?? 0;
+      out = updatePlay(out, by.rosterId, heal(entry.play, 2 * level, ctx.hp.total));
     }
     return [];
   });

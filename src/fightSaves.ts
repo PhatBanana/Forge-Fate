@@ -1,3 +1,4 @@
+import { answers, namersOf } from './callFacts';
 import { noteDice } from './fightDice';
 import type { Combatant } from './encounter';
 import { activeEncounter } from './storage';
@@ -42,6 +43,8 @@ export interface SaveAsk {
   /** Something about this one casting that tilts it, named for the log. */
   up?: string;
   down?: string;
+  /** §253: whose doing it is, for whoever is ready for them. */
+  by?: string;
 }
 
 export interface SaveOdds {
@@ -101,7 +104,7 @@ export function saveOddsFor(
   roster: Roster,
   c: Combatant,
   ability: Ability,
-  { spell, cover = 'none', against = [], up: helps, down: hinders }: SaveAsk,
+  { spell, cover = 'none', against = [], up: helps, down: hinders, by }: SaveAsk,
 ): SaveOdds | null {
   const base = saveBonusFor(view, c, ability);
   if (base === null) return null;
@@ -125,6 +128,10 @@ export function saveOddsFor(
   if (steady) up.push(steady);
   if (helps) up.push(helps);
   if (hinders) down.push(hinders);
+  if (against.some((id) => ['frightened', 'restrained', 'prone'].includes(id)) && namersOf(view, c.id, 'quarry', 'Exhaust the Prey').length) {
+    down.push('Exhaust the Prey');
+  }
+  const ready = by && answers(view, c, by, 'quarry', 'Anticipate') && c.kind === 'character' ? view.buildOf(c.rosterId)!.mods.wis : 0;
   if (ability === 'str' && ragingAs(view, c)) up.push('Rage');
   if (ability === 'dex' && stanceOf(view, c) === 'dodge' && !helpless) up.push('dodging');
   if (ability === 'dex' && activeEncounter(roster).afflictions?.some((a) => a.on === c.id && a.hasted === true)) up.push('Haste');
@@ -142,7 +149,7 @@ export function saveOddsFor(
     who: c.id,
     ...(swings.length && !fails ? { swings } : {}),
     bonus:
-      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered,
+      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered + ready,
     mode,
     fails,
     notes: fails
@@ -150,6 +157,7 @@ export function saveOddsFor(
       : [
           ...(up.length ? [`advantage: ${up.join(', ')}`] : []),
           ...(down.length ? [`disadvantage: ${down.join(', ')}`] : []),
+          ...(ready ? [`Anticipate ${ready > 0 ? '+' : ''}${ready}`] : []),
           ...(sheltered ? [`${cover} cover +${sheltered}`] : []),
         ],
     evasion:

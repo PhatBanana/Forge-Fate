@@ -104,7 +104,7 @@ export function landRider(
   let verdict = '';
   if (dc !== undefined) {
     const against = bites?.type === 'poison' && !hold.conditions.includes('poisoned') ? [...hold.conditions, 'poisoned'] : hold.conditions;
-    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against });
+    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against, by });
     if (!odds) return roster;
     const save = rollSave(odds, hold.save, dc, rng);
     const share = bites ? (save.pass ? (bites.half ? 0.5 : 0) : 1) : 0;

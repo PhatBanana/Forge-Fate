@@ -80,6 +80,8 @@ export interface Strike {
   spell?: boolean;
   /** §182: what gives the roll advantage, when it is the attack's own doing. */
   favoured?: string;
+  /** §253: and what gives it disadvantage. */
+  hampered?: string;
   /** §198: whether this roll uses Strength, for Reckless Attack. */
   strength?: true;
   /** §233: the lowest face that crits, when it is not only a 20. */

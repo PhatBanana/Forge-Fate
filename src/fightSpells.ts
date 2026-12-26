@@ -123,6 +123,7 @@ export const oddsAgainst = (
   if (spared) return spared;
   return saveOddsFor(view, roster, target, effect.ability, {
     spell,
+    ...(by ? { by } : {}),
     ...(hold ? { against: hold.conditions } : {}),
     ...(hold?.wary && foe ? { up: 'fighting you' } : {}),
     ...(weakTo(view, target, hold) ? { down: 'its nature' } : arrears ? { down: arrears } : {}),

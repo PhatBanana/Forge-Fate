@@ -1,3 +1,4 @@
+import { namersOf } from './callFacts';
 import { exhaustionEffect, speedAfterExhaustion } from './engine/exhaustion';
 import { speedUnderConditions } from './engine/advantage';
 import { movementFor, standUpCost } from './engine/movement';
@@ -97,7 +98,9 @@ export function speedOf(view: FightView, c: Combatant): number {
   if (view.encounter.afflictions?.some((a) => a.on === c.id && a.oneThing) && usedIt(view, c)) return 0;
   // §236: Slow's ten feet, once however many weapons say it.
   const slower = Math.max(0, ...(view.encounter.afflictions ?? []).map((a) => (a.on === c.id ? a.slower ?? 0 : 0)));
-  return Math.max(0, pace - slower);
+  // §253: and somebody has called an hour on them.
+  const overdue = namersOf(view, c.id, 'reckoning', 'Overdue').length ? 10 : 0;
+  return Math.max(0, pace - slower - overdue);
 }
 
 /** An action or a bonus action gone, and not one foot walked. */

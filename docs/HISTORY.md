@@ -13027,3 +13027,52 @@ condition does. No second reviewer has looked at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,618 tests, build inside its limits with 8.8 kB of first
 paint to spare, and `scratchpad/run252.mjs` on a phone and a desktop with no console errors.
+
+## 253. What naming somebody does
+
+§244 gave the Reckoner and the Harrier their dice and left the rest of what they do to be read
+out. Much of it is not a choice. It follows from having named somebody, so the app now does it
+and says so in the log.
+
+**A Reckoner's ledger.** Blood's Red Ink stops a creature healing after a hit with the Reckoning
+die in it, until the Reckoner's next turn ends. Blood Answers deals necrotic damage to a called
+creature for each hit on the Reckoner. Paid in Full heals the Reckoner when they drop a called
+creature themselves, and not when a friend does. The Ledger of Hours takes 10 feet of speed.
+In 2014, Ash burns the target once more as its next turn starts and resists fire, and Iron
+resists steel from a called creature while a Reckoning is left. From 18th level a Reckoner who
+would drop spends a Reckoning and stays up on 1.
+
+**A Harrier's quarry.** It cannot Disengage its way out from 11th level and gets no good of
+half or three-quarters cover from 13th. From 15th it saves with disadvantage against being frightened, restrained or knocked prone. A
+Harrier walking off is a poor target for everybody except the quarry. At 20th level naming a
+quarry can frighten it.
+
+**A Harrier's discipline.** The Net pins the quarry where it stands, and a pinned quarry swings
+badly at anybody else. The Poisoner's blade poisons one creature at a time, or two from 11th.
+The Siege slows large ones and gets through a hide that resists steel. The Long Shot crits on 19
+from somebody who has not moved. The Quiet Mile has advantage in the first round on whoever has
+not gone yet. A Warden gives friends within 10 feet half cover from the quarry, and later makes
+it swing at them with disadvantage. In 2014, the Cold Trail adds Wisdom to saves against the
+quarry. A Storm Runner is a poor target for any opportunity attack.
+
+**One of the Adept's.** An Adept of 18th level who starts a turn with no psi dice gets half back.
+
+**Two files, for the first load.** Who has named whom is in `callFacts.ts`, which speeds and
+saves can ask without loading the sight rules. The map's chunk went over its budget, so the
+wild shape forms moved in with the stat blocks they are made from.
+
+§244's list put some names under the wrong class. Passing Strike, Coat the Blade and Same
+Target are the Harrier's, and Bottomless is the Adept's.
+
+Not done. For the Reckoner: Called In, Nothing Is Free, Debt Collector, and the half of The Long
+Account about hiding. For the Harrier: Catch, Requisition, Reel, Passing Strike, Same Target,
+Flank, Interpose, Turn It Back, Tangled, Fell the Giant and Wear Them Down, along with Run Them
+Down on difficult ground, Cornered on a flyer, and No Grip against a grapple. For the Adept, the
+disciplines a psi die pays for. For the Marshal, everything. Written Off says "may", and the app
+does it without asking. The hit chance under the crosshair and "Run it" count none of this.
+Anticipate is not added to a save against a breath or anything else that covers an area. No
+second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,640 tests, build inside its limits with 7.6 kB of first
+paint to spare, and `scratchpad/run253.mjs` on a phone, a desktop and the DM's screen with no
+console errors.

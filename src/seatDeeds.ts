@@ -245,7 +245,7 @@ export function doDeed(
     }
     case 'reckoning':
     case 'quarry': {
-      const out = target && callOn(view, me, id, target.id);
+      const out = target && callOn(view, me, id, target.id, rng);
       return out ? said(out) : { why: 'You cannot do that now.' };
     }
     case 'psi':

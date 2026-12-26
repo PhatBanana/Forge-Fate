@@ -1,5 +1,11 @@
 import { appendLog, currentCombatant, isRunning, sortCombatants } from './encounter';
-import type { Combatant, EncounterState } from './encounter';
+import type { Combatant } from './encounter';
+import { hasCalled, hasFeature } from './callFacts';
+import { defaultRng } from './engine/dice';
+import type { Rng } from './engine/dice';
+import type { SpellHold } from './engine/spellEffects';
+import { afflict, now, sparedBy } from './fightAfflictions';
+import { rollSave, saveOddsFor } from './fightSaves';
 import { cannotAct } from './engine/advantage';
 import { callLimit, grown } from './engine/forgeDice';
 import type { CallKind, Grow } from './engine/forgeDice';
@@ -32,9 +38,6 @@ export interface CallCommand extends Omit<CallOffer, 'held'> {
   targets: { id: string; name: string }[];
   act: (id: string) => void;
 }
-
-export const hasCalled = (encounter: EncounterState, by: string, on: string, kind: CallKind): boolean =>
-  !!encounter.called?.some((c) => c.by === by && c.on === on && c.kind === kind && !c.dropped);
 
 const playIn = (roster: Roster, rosterId: string) => roster.entries.find((e) => e.id === rosterId)?.play;
 
@@ -70,7 +73,7 @@ export const callable = (view: FightView, { sight, litAt }: Pick<StrikeContext, 
     (!me.at || !c.at || (clearLine(sight, me.at, c.at) && lightSees(view, me, c.at, litAt))));
 
 /** Name them. One too many lets the oldest go. */
-export function callOn(view: FightView, me: Combatant, kind: CallKind, on: string): Roster | null {
+export function callOn(view: FightView, me: Combatant, kind: CallKind, on: string, rng: Rng = defaultRng): Roster | null {
   const offer = callOffers(view, me).find((one) => one.kind === kind);
   const target = view.encounter.combatants.find((c) => c.id === on);
   if (!offer || me.kind !== 'character' || !target || on === me.id || offer.held.includes(on)) return null;
@@ -89,13 +92,29 @@ export function callOn(view: FightView, me: Combatant, kind: CallKind, on: strin
   const gone = [...mine.slice(0, Math.max(0, mine.length + 1 - callLimit(ctx, kind))), ...(spent ? [spent] : [])];
   const name = combatantName(target, view.roster);
   const line = kind === 'reckoning' ? `calls a reckoning on ${name}` : `names ${name} as their quarry`;
-  return updateEncounter(
+  const named = updateEncounter(
     updatePlay(view.roster, me.rosterId, paid),
     appendLog(
       { ...view.encounter, called: [...all.filter((c) => !gone.includes(c)), { by: me.id, on, kind }] },
       `${combatantName(me, view.roster)} ${line}.`,
     ),
   );
+  const dc = ctx.spellcasting.sources.find((s) => s.classId === 'harrier')?.saveDc;
+  return kind === 'quarry' && dc && hasFeature(view, me, 'Sworn Hunter') ? dread(view, named, me, target, dc, rng) : named;
+}
+
+/** §253: a Harrier of 20th's Sworn Hunter. */
+function dread(view: FightView, roster: Roster, me: Combatant, target: Combatant, dc: number, rng: Rng): Roster {
+  const seen = now(view, roster);
+  const hold: SpellHold = { conditions: ['frightened'], save: 'wis', concentration: false, lasts: 'your next turn ends' };
+  const say = (out: Roster, line: string) => updateEncounter(out, appendLog(activeEncounter(out), `${combatantName(target, roster)} — ${line}`));
+  const spared = sparedBy(seen, target, hold);
+  if (spared) return say(roster, `${spared}.`);
+  const odds = saveOddsFor(seen, roster, target, 'wis', { spell: false, against: hold.conditions, by: me.id });
+  if (!odds) return roster;
+  const save = rollSave(odds, 'wis', dc, rng);
+  const out = say(roster, `${save.text} against Sworn Hunter.`);
+  return save.pass ? out : afflict(now(view, out), out, target, { by: me.id, label: 'Sworn Hunter', dc, spell: false, hold }).roster;
 }
 
 /** The dice a hit on this one adds, with what makes them more. */
