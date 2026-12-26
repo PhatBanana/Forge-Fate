@@ -24,6 +24,11 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
 });
 
+it('§271: the narrow workshop rule comes after the one it has to beat', () => {
+  const rules = [...css.matchAll(/^( *)\.dgn-stage \.map-stage \{\s+(?:\/\*[\s\S]*?\*\/\s*)?position: (\w+)/gm)];
+  expect(rules.map(([, indent, position]) => [indent.length, position])).toEqual([[0, 'absolute'], [2, 'relative']]);
+});
+
 describe('which theme is on', () => {
   it('follows the system when nobody has chosen', () => {
     systemPrefers(true);

@@ -163,6 +163,35 @@ function boxesOf(pieces: Piece[], catalogue: Catalogue) {
 
 // ----------------------------------------------------------- the whole build
 
+/**
+ * §271: one slab of a build that came as several. TaleSpire keeps no note of
+ * where a slab stood, so whoever pastes it says: how many squares across and
+ * down from the corner of the whole, and how many up.
+ */
+export interface SlabPart {
+  pieces: Piece[];
+  x: number;
+  y: number;
+  up: number;
+}
+
+/** What the pieces are, by the reader's own index, or by guessing at all of them. */
+function knownBy(pieces: Piece[], known: Catalogue) {
+  // A few strangers are from a mod. Mostly strangers is the wrong file, or none.
+  const strangers = pieces.filter((p) => !known[p.id]).length;
+  const guess = strangers * 2 > pieces.length;
+  return { strangers, guess, catalogue: guess ? guessed(pieces) : known };
+}
+
+/** How many squares each slab takes up, when they are read together. */
+export function sizesOf(slabs: Piece[][], known: Catalogue): { across: number; down: number }[] {
+  const { catalogue } = knownBy(slabs.flat(), known);
+  return slabs.map((pieces) => {
+    const { boxes, across, down } = boxesOf(pieces, catalogue);
+    return boxes.length ? { across, down } : { across: 0, down: 0 };
+  });
+}
+
 export interface SlabFloor {
   terrain: TerrainMap;
   /** Whole steps from the height most of the floor is at. */
@@ -359,11 +388,26 @@ function sorted(boxes: Box[]) {
 }
 
 /** What the pieces make, floor by floor. Null when there is nowhere to stand. */
-export function buildOf(pieces: Piece[], known: Catalogue): SlabMap | null {
-  // A few strangers are from a mod. Mostly strangers is the wrong file, or none.
-  const strangers = pieces.filter((p) => !known[p.id]).length;
-  const guess = strangers * 2 > pieces.length;
-  const { boxes, ...size } = boxesOf(pieces, guess ? guessed(pieces) : known);
+export const buildOf = (pieces: Piece[], known: Catalogue): SlabMap | null =>
+  joined([{ pieces, x: 0, y: 0, up: 0 }], known);
+
+/**
+ * §271: the same, of several slabs. They are put together before anything is
+ * worked out, so a wall along a seam has floor on both sides of it and stays,
+ * and the parts share one ground height.
+ */
+export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
+  const { strangers, guess, catalogue } = knownBy(parts.flatMap((part) => part.pieces), known);
+  const boxes: Box[] = [];
+  const size = { across: 0, down: 0 };
+  for (const { pieces, x, y, up } of parts) {
+    const plan = boxesOf(pieces, catalogue);
+    for (const box of plan.boxes) {
+      boxes.push({ ...box, x: box.x + x, y: box.y + y, bottom: box.bottom + up, top: box.top + up });
+    }
+    size.across = Math.max(size.across, plan.across + x);
+    size.down = Math.max(size.down, plan.down + y);
+  }
   if (!boxes.length) return null;
   const [across, down] = [Math.min(LARGEST.width, size.across), Math.min(LARGEST.height, size.down)];
   const { ground, uprights, doors, props } = sorted(boxes);

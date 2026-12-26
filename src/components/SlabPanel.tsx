@@ -1,16 +1,29 @@
 import { useRef, useState } from 'react';
-import type { SlabMap } from '../slab';
+import type { SlabMap, SlabPart } from '../slab';
 
 /**
  * §222: a TaleSpire build, pasted in.
  *
  * `onLay` puts it on the floor that was open when the button was pressed, and
  * answers how many of its floors went in.
+ *
+ * §271: a build too big for one slab is shared as several. They are listed
+ * here, each is told where it goes, and they are laid as one build. The list
+ * stays afterwards, so a part in the wrong place is one Undo and one number.
  */
+type Part = SlabPart & { across: number; down: number };
+
+/** Slabs pasted together. The text of every one starts with the same four letters. */
+const apart = (text: string): string[] =>
+  text.split(/(?<![\w+/=])(?=H4sI)/).filter((one) => /[^\s`]/.test(one));
+
+const PLACE = [['x', 'Across'], ['y', 'Down'], ['up', 'Up']] as const;
+
 export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMap, floor: number) => Promise<number> }) {
   const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [parts, setParts] = useState<Part[]>([]);
   const chooser = useRef<HTMLInputElement>(null);
 
   const during = async (work: () => Promise<string>) => {
@@ -24,20 +37,60 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
     }
   };
 
+  /** What is listed, and what is pasted after it. Or what is wrong with that. */
+  const withPasted = async (): Promise<Part[] | string> => {
+    const [{ sizesOf }, { loadCatalogue, readSlab }] = await Promise.all([import('../slab'), import('../slabText')]);
+    if (/^\s*talespire:\/\//i.test(text)) {
+      return 'That is a link to a board, and only TaleSpire can open one. Open it there, copy the build as a slab, and paste that.';
+    }
+    const read = await Promise.all(apart(text).map(readSlab));
+    const bad = read.indexOf(null);
+    if (bad >= 0) {
+      return `${read.length > 1 ? `Slab ${bad + 1} of those` : 'That'} is not a TaleSpire slab. Copy the whole text, from the first letter to the last.`;
+    }
+    const fresh = read as Exclude<(typeof read)[number], null>[];
+    const sizes = sizesOf([...parts.map((part) => part.pieces), ...fresh], loadCatalogue());
+    // An index.json chosen since the first of them can change what they measure.
+    const all = parts.map((part, i) => ({ ...part, ...sizes[i] }));
+    fresh.forEach((pieces, i) => {
+      const last = all.at(-1);
+      all.push({ pieces, ...sizes[parts.length + i], x: last ? last.x + last.across : 0, y: last?.y ?? 0, up: last?.up ?? 0 });
+    });
+    return all;
+  };
+
+  const addPart = () =>
+    during(async () => {
+      const all = await withPasted();
+      if (typeof all === 'string') return all;
+      setParts(all);
+      setText('');
+      return 'Paste the next part, or say where each one goes and bring them in.';
+    });
+
   const bringIn = () =>
     during(async () => {
-      if (/^\s*talespire:\/\//i.test(text)) {
-        return 'That is a link to a board, and only TaleSpire can open one. Open it there, copy the build as a slab, and paste that.';
-      }
-      const [{ buildOf, slabSaid }, { loadCatalogue, readSlab }] = await Promise.all([import('../slab'), import('../slabText')]);
-      const pieces = await readSlab(text);
-      if (!pieces) return 'That is not a TaleSpire slab. Copy the whole text, from the first letter to the last.';
-      const map = buildOf(pieces, loadCatalogue());
-      if (!map) return 'There is no floor to stand on in that slab.';
+      const all = await withPasted();
+      if (typeof all === 'string') return all;
+      const [{ joined, slabSaid }, { loadCatalogue }] = await Promise.all([import('../slab'), import('../slabText')]);
+      const map = joined(all, loadCatalogue());
+      if (!map) return `There is no floor to stand on in ${all.length > 1 ? 'those slabs' : 'that slab'}.`;
       const floors = await onLay(map, floor);
       setText('');
-      return slabSaid(map, floors);
+      if (all.length === 1) {
+        setParts([]);
+        return slabSaid(map, floors);
+      }
+      setParts(all);
+      return `${slabSaid(map, floors)} If a part is in the wrong place, press Undo, change its numbers and bring them in again.`;
     });
+
+  const move = (at: number, by: Partial<Part>) =>
+    setParts((all) => all.map((part, i) => (i === at ? { ...part, ...by } : part)));
+  const whole = {
+    across: Math.max(1, ...parts.map((part) => part.x + part.across)),
+    down: Math.max(1, ...parts.map((part) => part.y + part.down)),
+  };
 
   const learn = (files: File[]) =>
     during(async () => {
@@ -52,6 +105,9 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
     <section className="dgn-panel">
       <h2>TaleSpire slab</h2>
       <p className="dgn-note">Paste a slab somebody shared. It takes the place of what is on this floor. Undo brings that back.</p>
+      <p className="dgn-note">
+        A big build is shared as several slabs. Add them one by one, or paste them all together with a new line between.
+      </p>
       <p className="dgn-note">
         People share them on{' '}
         <a href="https://talestavern.com" target="_blank" rel="noreferrer">
@@ -68,8 +124,55 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <button className="btn btn-sm dgn-wide" disabled={busy || !text.trim()} onClick={() => void bringIn()}>
-        Bring it in
+      {parts.length > 0 && (
+        <>
+          <svg
+            className="dgn-parts"
+            role="img"
+            aria-label={`${parts.length} parts, ${whole.across} by ${whole.down} squares in all`}
+            viewBox={`-1 -1 ${whole.across + 2} ${whole.down + 2}`}
+          >
+            {parts.map((part, i) => (
+              <g key={i}>
+                <rect x={part.x} y={part.y} width={part.across} height={part.down} />
+                <text x={part.x + part.across / 2} y={part.y + part.down / 2} fontSize={Math.max(whole.across, whole.down) / 10}>
+                  {i + 1}
+                </text>
+              </g>
+            ))}
+          </svg>
+          <ol className="dgn-part-list">
+            {parts.map((part, i) => (
+              <li key={i}>
+                <span>
+                  Part {i + 1}, {part.across} by {part.down}
+                </span>
+                {PLACE.map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="number"
+                      min={0}
+                      step={key === 'up' ? 0.5 : 1}
+                      aria-label={`Part ${i + 1}, squares ${label.toLowerCase()}`}
+                      value={part[key]}
+                      onChange={(e) => move(i, { [key]: Math.max(0, key === 'up' ? Number(e.target.value) : Math.round(Number(e.target.value))) })}
+                    />
+                  </label>
+                ))}
+                <button className="btn btn-sm" aria-label={`Take out part ${i + 1}`} onClick={() => setParts((all) => all.filter((_, n) => n !== i))}>
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      <button className="btn btn-sm dgn-wide" disabled={busy || !(text.trim() || parts.length)} onClick={() => void bringIn()}>
+        {parts.length ? 'Bring them in' : 'Bring it in'}
+      </button>
+      <button className="btn btn-sm dgn-wide" disabled={busy || !text.trim()} onClick={() => void addPart()}>
+        Add as one part of a bigger build
       </button>
       <details>
         <summary>Doors, furniture and upper floors</summary>

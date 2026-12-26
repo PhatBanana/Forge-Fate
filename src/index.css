@@ -5776,6 +5776,48 @@ input.pcard-amount {
   word-break: break-all;
 }
 
+/* §271: where the parts of a big build lie. */
+.dgn-parts {
+  width: 100%;
+  max-height: 160px;
+}
+
+.dgn-parts rect {
+  fill: rgba(242, 237, 226, 0.12);
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+}
+
+.dgn-parts text {
+  fill: currentColor;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.dgn-part-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+}
+
+.dgn-part-list li {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 4px 6px;
+  align-items: end;
+}
+
+.dgn-part-list li > span {
+  grid-column: 1 / -1;
+}
+
+.dgn-part-list input {
+  width: 100%;
+}
+
 .dgn-panel details {
   font-size: 12px;
 }
@@ -5855,37 +5897,6 @@ input.pcard-amount {
   display: flex;
   gap: 5px;
   margin-top: 2px;
-}
-
-/*
-  Narrow windows: the columns stop reserving and the panels go under the map
-  as ordinary blocks. Two 150px columns and a map between them is three
-  unusable things on a tablet in portrait.
-*/
-@media (max-width: 900px) {
-  .dgn-stage {
-    --hud-left: 0px;
-    --hud-right: 0px;
-    --hud-bottom: 0px;
-    position: static;
-    overflow-y: auto;
-    height: 100%;
-  }
-
-  .dgn-stage .map-stage {
-    position: relative;
-    inset: auto;
-    height: 52vh;
-  }
-
-  .dgn-rail,
-  .dgn-side {
-    position: static;
-    width: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    margin: 10px;
-  }
 }
 
 /* ------------------------------------------------------------ the battle HUD */
@@ -7850,6 +7861,47 @@ input.pcard-amount {
   /* A size container, so the drawing below can compare the rectangle's two
      axes and fit itself to the smaller one. */
   container-type: size;
+}
+
+/*
+  Narrow windows: the columns stop reserving and the panels go under the map
+  as ordinary blocks. Two 150px columns and a map between them is three
+  unusable things on a tablet in portrait.
+
+  §271: it has to come after the full-height .map-stage rule above. It stood
+  before that one, lost to it, and the map lay over the brushes.
+*/
+@media (max-width: 900px) {
+  .dgn-stage {
+    --hud-left: 0px;
+    --hud-right: 0px;
+    --hud-bottom: 0px;
+    position: static;
+    overflow-y: auto;
+    height: 100%;
+  }
+
+  .dgn-stage .map-stage {
+    position: relative;
+    inset: auto;
+    height: 52vh;
+  }
+
+  .dgn-rail,
+  .dgn-side {
+    position: static;
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 10px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .dgn-side > .dgn-panel {
+    flex: 1 1 300px;
+    min-width: 0;
+  }
 }
 
 /*

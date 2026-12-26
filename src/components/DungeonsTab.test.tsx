@@ -504,6 +504,41 @@ describe('a TaleSpire slab (§222)', () => {
     expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
   });
 
+  it('§271: puts the parts of a bigger build side by side, or where they are told', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    const box = screen.getByLabelText('TaleSpire slab text');
+    fireEvent.change(box, { target: { value: await slab() } });
+    await user.click(screen.getByRole('button', { name: 'Add as one part of a bigger build' }));
+    expect(await screen.findByText('Part 1, 6 by 4')).toBeInTheDocument();
+    expect(box).toHaveValue('');
+    // Two more at once, with a new line between them.
+    fireEvent.change(box, { target: { value: `${await slab()}\n\n${await slab()}` } });
+    await user.click(screen.getByRole('button', { name: 'Add as one part of a bigger build' }));
+    expect(await screen.findByRole('img', { name: '3 parts, 18 by 4 squares in all' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Part 3, squares across'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Part 3, squares down'), { target: { value: '4' } });
+    expect(screen.getByRole('img', { name: '3 parts, 12 by 8 squares in all' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bring them in' }));
+    expect(await screen.findByText(/Brought in 72 squares of ground.*wrong place, press Undo/)).toBeInTheDocument();
+    // One step back for all of them, and the list is still there to be put right.
+    await user.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Take out part 3' }));
+    await user.click(screen.getByRole('button', { name: 'Bring them in' }));
+    expect(await screen.findByText(/Brought in 48 squares of ground/)).toBeInTheDocument();
+  });
+
+  it('§271: says which of several is not a slab, and adds none', async () => {
+    const user = userEvent.setup();
+    render(<DungeonsTab ruleset="2014" />);
+    const good = await slab();
+    fireEvent.change(screen.getByLabelText('TaleSpire slab text'), { target: { value: `${good}\n${good.slice(0, 40)}` } });
+    await user.click(screen.getByRole('button', { name: 'Bring it in' }));
+    expect(await screen.findByText(/^Slab 2 of those is not a TaleSpire slab/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
+  });
+
   it('§223: says what a board link is', async () => {
     const user = userEvent.setup();
     render(<DungeonsTab ruleset="2014" />);

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DungeonMapFields } from './dungeons';
 import { STOREY } from './engine/storeys';
-import { buildOf, floorsFor, laySlab, slabSaid } from './slab';
+import { buildOf, floorsFor, joined, laySlab, sizesOf, slabSaid } from './slab';
 import type { SlabMap } from './slab';
 import { addCatalogue, guessed, loadCatalogue, readIndex, readSlab } from './slabText';
 import type { Catalogue, Piece } from './slabText';
@@ -183,6 +183,42 @@ describe('a build whose pieces are not known', () => {
     const { terrain } = map.floors[0];
     expect(Object.keys(terrain).length).toBeGreaterThanOrEqual(25);
     for (const key of Object.keys(terrain)) expect(key.split(',').map(Number).every((n) => n >= 0 && n < 6)).toBe(true);
+  });
+});
+
+describe('a build in several slabs (§271)', () => {
+  const part = (pieces: Piece[], x = 0, y = 0, up = 0) => ({ pieces, x, y, up });
+  const four = spread('floor', 4, 4);
+
+  it('puts each where it is told, counted from the top left', () => {
+    const map = joined([part(four), part(spread('grass', 2, 1, 0, 2), 4, 2)], KNOWN)!;
+    expect(map).toMatchObject({ across: 8, down: 4 });
+    expect(map.floors[0].terrain).toMatchObject({ '3,3': 'floor', '4,2': 'grass', '7,3': 'grass' });
+    expect(map.floors[0].terrain['4,1']).toBeUndefined();
+    // The last of them does not have to be the one that reaches furthest.
+    expect(joined([part(four, 4, 4), part(four)], KNOWN)).toMatchObject({ across: 8, down: 8 });
+  });
+
+  it('keeps a wall on the seam, which either slab alone would lose', () => {
+    const walled = [...four, ...[0, 1, 2, 3].map((z) => put('wall', 3.5, z, 0.5, 6))];
+    expect(build(walled).floors[0].walls).toEqual([]);
+    expect(joined([part(walled), part(four, 4)], KNOWN)!.floors[0].walls).toEqual([{ x: 4, y: 0, w: 0, h: 4 }]);
+  });
+
+  it('raises a part, on the ground height they share', () => {
+    const map = joined([part(four), part(spread('floor', 2, 2), 4, 0, 2)], KNOWN)!;
+    expect(map.floors[0].elevation).toEqual({ '4,0': 2, '5,0': 2, '4,1': 2, '5,1': 2 });
+  });
+
+  it('measures them, and guesses at them all together', () => {
+    expect(sizesOf([four, spread('grass', 3, 1, 0, 2), []], KNOWN)).toEqual([
+      { across: 4, down: 4 },
+      { across: 6, down: 2 },
+      { across: 0, down: 0 },
+    ]);
+    // One stranger among known pieces is left out. A slab of nothing else is still not guessed at.
+    expect(sizesOf([four, [put('mod', 0, 0)]], KNOWN)[1]).toEqual({ across: 0, down: 0 });
+    expect(joined([part(four), part([put('mod', 0, 0)], 4)], KNOWN)).toMatchObject({ across: 4, unknown: 1, guess: false });
   });
 });
 

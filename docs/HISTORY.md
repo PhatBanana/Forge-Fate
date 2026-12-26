@@ -13642,3 +13642,36 @@ rules were broken on purpose, one at a time. Twelve were caught at once and two 
 added. In Chrome, over the relay, a djinni in each edition caught a fighter and carried them as far
 as its rule allows and not 5 feet further, a friend on a phone pulled them out, and a dretch's cloud
 poisoned nobody until a turn began in it. No console errors.
+
+## 271. TaleSpire builds that come as several slabs
+
+A slab stops at 30 kB, so people share a big build as several. Each one used to take the place of the
+last. Now "Add as one part of a bigger build" puts a slab on a list, or several pasted together with a
+new line between them. A slab does not say where it stood, so each part has three numbers: squares
+across, down and up. A new part starts where the last one ends. A small sketch shows how they lie.
+"Bring them in" lays them all in one step, and the list stays, so a part in the wrong place is one
+Undo and one number.
+
+**They are joined before anything is worked out.** Laying them one after another would have been less
+work, but a slab alone drops a wall that stands where its floor ends. Every wall on a seam would have
+gone. Joined, it has floor on both sides and stays, and the parts share one ground height.
+
+**Checked against real slabs.** Four of TaleSpire's own sample slabs were cut in two, each half was
+written as a slab from its own corner, and the halves were put back together. Of seven cuts, five
+gave the same map as the whole. In the other two, 4 entries of 1,288 and 1 of 1,749 differ. All but
+one are props that share a square, where the last one read wins. The other is a stair landing.
+
+**The workshop on an upright tablet.** The probe's picture showed the map lying over the brushes and
+the panels in any window 900 pixels wide or less. The rule that stacks them came before the one it had
+to beat, so it had never won. It comes after now, and the panels no longer run off the right edge.
+
+Not done. Nothing works out where a part goes. Tiles cut by the edge of a part make it a square wider
+than its share, so parts can need to overlap by one. The list is gone when the workshop is closed.
+No shared build in several slabs was at hand, only the cut samples. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,891 tests, and the build inside its limits. Eight of the rules
+were broken on purpose, one at a time. Five were caught at once. One showed a check that did nothing,
+which is gone, and two were caught after a test was added. In Chrome an inn cut down its inside wall
+came back with every wall and door where the whole had it, one Undo took it away, and at 800 pixels
+wide nothing lies over anything. No console errors.
