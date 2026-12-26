@@ -47,6 +47,7 @@ import {
   acBonusOn,
   acPenaltyOn,
   baseAcOf,
+  shieldwallOf,
   conditionsOf,
   exhaustionOf,
   isLit,
@@ -266,7 +267,8 @@ function blowsInto(
   // §213: slowed, or choking on a dragon's breath, they are easier to hit.
   const penalty = acPenaltyOn(now(view, updated), target.id);
   const warded = acBonusOn(now(view, updated), target.id);
-  let effectiveAc = targetAc + targetGround.ac + (wasShielded ? SHIELD_AC : 0) + warded - penalty;
+  const wall = shieldwallOf(now(view, updated), target);
+  let effectiveAc = targetAc + targetGround.ac + (wasShielded ? SHIELD_AC : 0) + warded + wall - penalty;
   /*
     High ground, applied only if the table said so. The steps come from the
     one function that decides who is uphill; whether they are worth anything
@@ -410,6 +412,7 @@ function blowsInto(
     targetGround.ac ? `+${targetGround.ac} AC from the ground` : '',
     wasShielded ? `Shield +${SHIELD_AC}` : '',
     warded ? `+${warded} AC from a spell` : '',
+    wall ? `Shieldwall +${wall}` : '',
     penalty ? `−${penalty} AC` : '',
     attackerGround.toHit ? `+${attackerGround.toHit} to hit from the ground` : '',
     ...targetGround.notes,

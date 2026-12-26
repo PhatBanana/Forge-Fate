@@ -13467,3 +13467,35 @@ at this section.
 
 Gates: `tsc -b` and `oxlint` clean, 4,806 tests, and the build inside its limits. Nothing on the
 screen changed, so no browser run.
+
+## 266. What our own classes do without being asked
+
+§253 listed what this app's own four classes still left to the DM. These are the ones that need no
+button. They are always on, or they follow from where somebody is standing.
+
+**Marshal.** Shieldwall gives the Marshal and whoever is within 5 feet +1 AC, or +2 from 10th level.
+Presence adds Charisma to a save against being frightened. Battlefield Sense and First Word add to
+initiative when the fight rolls it, and the log names them. Cut the Head Off makes a 19 a critical
+hit on anybody with more hit points than the Marshal. Two Marshals side by side give the better of
+their bonuses, not both.
+
+**Harrier.** The ground within 15 feet of a Tangled Harrier is difficult for their quarry, and the
+monsters' planner knows it. Passing Strike adds its die after a run of 20 feet at the quarry, so the
+app now remembers the squares a character has walked this turn. Wear Them Down stops a quarry
+regaining hit points while it can see the Harrier.
+
+**Adept.** Shielded Mind gives advantage against being charmed or frightened, and Unmoved gives it
+against being moved, knocked prone or restrained. Held Together gives resistance to psychic and force
+damage and leaves the Adept on 1 hit point after a blow that would have dropped them. All of that
+needs a psi die left and spends none.
+
+**The battle screen had run out of room**, so the debrief and the roll of the fallen are now fetched
+when the After drawer opens.
+
+Not done. Anything with a button or a reaction is still to come. Requisition and Debt Collector stay
+with the DM. A phone that rolls its own initiative does not add the Marshal's bonus, and a number
+typed in stays as typed. A DM who raises a worn-down quarry's hit points by hand is refused, as with
+any other effect that stops healing. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,816 tests, and the build inside its limits. Thirteen of the
+rules were broken on purpose, one at a time, and a test caught each. No browser run.

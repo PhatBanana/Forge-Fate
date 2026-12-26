@@ -13,6 +13,7 @@ import { emptyPlay, movementLeft } from './play';
 import { conditionsOf, exhaustionOf, heldBy, hpNowOf, hpOf, rulesetOf, sizeOf } from './fightFacts';
 import type { FightView } from './fightFacts';
 import type { Combatant } from './encounter';
+import { keyOf } from './terrain';
 import { guardsAgainst } from './guardianGround';
 
 /**
@@ -176,6 +177,15 @@ export const zoneOverlays = (zones: Zone[] | undefined): ZoneOverlays => ({
   slowedFor: (id) => slowedBy(zones, id),
 });
 
+/** §266: the ground as this one finds it. Everything near a Harrier with Tangled is hard going for their quarry. */
+export function tangled(view: FightView, c: Combatant, ground: Set<string>): Set<string> {
+  const near = namersOf(view, c.id, 'quarry', 'Tangled').flatMap((h) => (h.at ? [h.at] : []));
+  if (!near.length) return ground;
+  const out = new Set(ground);
+  for (const { x, y } of near) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) out.add(keyOf({ x: x + dx, y: y + dy }));
+  return out;
+}
+
 /**
  * One walk serves three masters: the wash, the click's price and the
  * ruler - so it runs the whole map uncapped, and the budget is applied
@@ -197,7 +207,7 @@ function walkFor(
     sight,
     c.at,
     Infinity,
-    { blocked: overlays.blocked, difficult: overlays.difficultFor(sideOf(c.kind)), slowed: overlays.slowedFor(c.id) },
+    { blocked: overlays.blocked, difficult: tangled(view, c, overlays.difficultFor(sideOf(c.kind))), slowed: overlays.slowedFor(c.id) },
     walkerOf(view, c),
   );
 }
@@ -223,7 +233,7 @@ function safeWalkFor(
     Infinity,
     {
       blocked: overlays.blocked,
-      difficult: overlays.difficultFor(sideOf(c.kind)),
+      difficult: tangled(view, c, overlays.difficultFor(sideOf(c.kind))),
       slowed: overlays.slowedFor(c.id),
       avoid: overlays.hazard,
     },

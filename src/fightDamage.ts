@@ -10,7 +10,7 @@ import type { Rng } from './engine/dice';
 import { hasFeature } from './callFacts';
 import { resourcesOf } from './sheet';
 import { combatantName } from './hitPoints';
-import { conditionsOf, hpNowIn, maxHpOf, ragingAs, sourcesOf } from './fightFacts';
+import { conditionsOf, hpNowIn, maxHpOf, psiLeft, ragingAs, sourcesOf } from './fightFacts';
 import { clingsTo, dropConcentration, now } from './fightAfflictions';
 import { rollConcentration, rollSave, saveOddsFor } from './fightSaves';
 import type { FightView } from './fightFacts';
@@ -32,7 +32,7 @@ export function relentless(
 ): { stands: boolean; play: PlayState; line: string } | null {
   const now = { ...view, roster };
   const ctx = ragingAs(now, target);
-  if (!ctx || target.kind !== 'character' || !ctx.features.some((f) => f.name === 'Relentless Rage')) return writtenOff(now, target, dealt);
+  if (!ctx || target.kind !== 'character' || !ctx.features.some((f) => f.name === 'Relentless Rage')) return heldTogether(now, target, dealt) ?? writtenOff(now, target, dealt);
   const { play } = roster.entries.find((e) => e.id === target.rosterId)!;
   const max = ctx.hp.total;
   const most = maxNow(play, max);
@@ -65,6 +65,22 @@ function writtenOff(view: FightView, target: Combatant, dealt: number): { stands
     stands: true,
     play: { ...spendResource(damage(play, dealt, max), pool.key, pool.max), currentHp: 1 },
     line: `${combatantName(target, view.roster)} — Written Off: a Reckoning spent, still up on 1.`,
+  };
+}
+
+/** §266: a Still Mind of 11th, from anywhere above 1 hit point, while there is a psi die left. It spends none. */
+function heldTogether(view: FightView, target: Combatant, dealt: number): { stands: boolean; play: PlayState; line: string } | null {
+  if (target.kind !== 'character' || !hasFeature(view, target, 'Held Together')) return null;
+  const ctx = view.buildOf(target.rosterId)!;
+  const { play } = view.roster.entries.find((e) => e.id === target.rosterId)!;
+  const max = ctx.hp.total;
+  const up = hpNow(play, max);
+  const over = dealt - play.tempHp - up;
+  if (up <= 1 || over < 0 || over >= maxNow(play, max) || !psiLeft(ctx, play)) return null;
+  return {
+    stands: true,
+    play: { ...damage(play, dealt, max), currentHp: 1 },
+    line: `${combatantName(target, view.roster)} — Held Together: still up on 1.`,
   };
 }
 

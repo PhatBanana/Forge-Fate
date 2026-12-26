@@ -7,6 +7,7 @@ import type { SpellHold } from './engine/spellEffects';
 import { afflict, now, sparedBy } from './fightAfflictions';
 import { rollSave, saveOddsFor } from './fightSaves';
 import { cannotAct } from './engine/advantage';
+import { ranAt } from './engine/charge';
 import { callLimit, grown } from './engine/forgeDice';
 import type { CallKind, Grow } from './engine/forgeDice';
 import { sizeRank } from './engine/shove';
@@ -129,6 +130,9 @@ export function callDice(view: FightView, roster: Roster, me: Combatant, target:
       case 'debt': return !!own && own.now * 2 < own.max;
       case 'large': return sizeRank(sizeOf(view, target)) >= sizeRank('Large');
       case 'bloodied': return !!theirs && (theirs.now - already) * 2 < theirs.max;
+      case 'passing':
+        return me.kind === 'character' && !!target.at && currentCombatant(encounter)?.id === me.id &&
+          ranAt(roster.entries.find((e) => e.id === me.rosterId)?.play.turn.ran ?? [], target.at, 20);
       // Their own first turn, and the quarry's still to come.
       case 'first':
         return encounter.round === 1 && currentCombatant(encounter)?.id === me.id && order.indexOf(target.id) > order.indexOf(me.id);

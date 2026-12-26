@@ -115,6 +115,8 @@ export interface TurnState {
   onceUsed?: Record<string, string>;
   /** §242: feet a Withdraw has given them that nobody may swing at. Theirs until the next swing. */
   withdraw?: number;
+  /** §266: the squares walked this turn, for whatever hits harder after a run. */
+  ran?: { x: number; y: number }[];
   /** §236: the last hit with a weapon whose mastery asks for a choice, gone once
       it has been made, and the turn Cleave's and Nick's one swing was used on. */
   masteryHit?: { on: string; id: string; how: 'push' | 'topple' | 'cleave'; dc: number; weapon: string };
@@ -357,6 +359,15 @@ export function moveBy(play: PlayState, feet: number, speed: number): PlayState 
   const moved = clamp(play.turn.moved + feet - slip, 0, movementBudget(play, speed));
   if (moved === play.turn.moved && !slip) return play;
   return { ...play, turn: { ...play.turn, moved, ...(slip ? { withdraw: play.turn.withdraw! - slip || undefined } : {}) } };
+}
+
+/** §266: the way they went, as `recordRun` keeps a monster's. Set down somewhere else, it starts again. */
+export function runBy(play: PlayState, from: { x: number; y: number }, route: readonly { x: number; y: number }[]): PlayState {
+  const steps = route.filter((at, i) => i > 0 || at.x !== from.x || at.y !== from.y);
+  if (!steps.length) return play;
+  const last = play.turn.ran?.at(-1);
+  const before = last && last.x === from.x && last.y === from.y ? play.turn.ran! : [from];
+  return { ...play, turn: { ...play.turn, ran: [...before, ...steps] } };
 }
 
 /**

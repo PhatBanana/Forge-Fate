@@ -55,7 +55,6 @@ import {
   setInitiative,
   sortCombatants,
   placeCombatant,
-  ENVIRONMENT,
   appendLog,
   delayTurn,
   distanceBetween,
@@ -131,7 +130,6 @@ import { onStorey } from '../mapStorey';
 import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
 import { FloorPicker } from './FloorPicker';
 import type { PlayersView, StepAsk } from '../playersView';
-import { FallenPanel } from './FallenPanel';
 import type { SaveCall, SaveResult } from './GroupSaves';
 import type { CheckCall } from '../checkCall';
 import { applyHitPoints, combatantName, hitPointsOf } from '../hitPoints';
@@ -170,6 +168,7 @@ import {
   standUpCostFor as moveStandUpCostFor,
   walkPlanFor as moveWalkPlanFor,
   walkerOf as moveWalkerOf,
+  tangled,
 } from '../fightMovement';
 import type { WalkPlan } from '../fightMovement';
 import {
@@ -219,7 +218,7 @@ import { PlanComposer } from './PlanComposer';
 import { forecast } from '../engine/forecast';
 import { picksOf, sneakGone, tradesOf, withTrades } from '../cunningPick';
 import { toggled } from '../cunningToggle';
-import { dash, emptyTurn, hpNow, maySwing, moveBy,  awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll, isStable } from '../play';
+import { dash, emptyTurn, hpNow, maySwing, moveBy, runBy, awardXp, longRest, newTurn,  setStance, setTurnSlot, shortRest, startOfEncounter, tickConditions,   applyDeathSaveRoll, isStable } from '../play';
 import { noteDice, signDice, takeDice } from '../fightDice';
 import type { Noted } from '../fightDice';
 import { NAME_LIMIT } from '../tableTalk';
@@ -264,7 +263,7 @@ import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
 import { layCast, noStep } from '../fightLays';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
-import { cornered, slippery } from '../callFacts';
+import { cornered, initiativeAid, slippery } from '../callFacts';
 import { callable, callOffers, callOn } from '../fightCalls';
 import { doPsi, psiOffers } from '../psionicHit';
 import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
@@ -325,6 +324,9 @@ const ScenesPanel = lazy(async () => ({ default: (await import('./ScenesPanel'))
 /** §258: the Areas drawer's two forms, likewise. */
 const GroupSaves = lazy(async () => ({ default: (await import('./GroupSaves')).GroupSaves }));
 const AskTheTable = lazy(async () => ({ default: (await import('./AskTheTable')).AskTheTable }));
+/** §266: the After drawer's two tables. */
+const FallenPanel = lazy(async () => ({ default: (await import('./FallenPanel')).FallenPanel }));
+const Debrief = lazy(async () => ({ default: (await import('./Debrief')).Debrief }));
 const EncounterLibrary = lazy(async () => ({ default: (await import('./EncounterLibrary')).EncounterLibrary }));
 
 /**
@@ -1590,7 +1592,7 @@ export function TableTab({
       next = updateEncounter(updated, enc);
       let play = entry.play;
       if (needsDash) play = setTurnSlot(dash(play), 'action', true);
-      play = moveBy(play, cost, speedOf(self));
+      play = runBy(moveBy(play, cost, speedOf(self)), self.at, route);
       next = updatePlay(next, entry.id, play);
     } else {
       /*
@@ -2464,7 +2466,7 @@ export function TableTab({
       const rounds = roundsOf(monster, oneAttackOn(fight, c.id));
       const speed = staysOn(fight, c.id, rounds.flat()) ? 0 : speedOf(c);
       const budget = { base: speed, dash: dazed(fight, c.id) ? speed : speed * 2 };
-      const mWalk = walkMap(sightContext, c.at, budget.dash, { ...overlays, slowed: slowedBy(encounter.zones, c.id) }, walkerOf(c));
+      const mWalk = walkMap(sightContext, c.at, budget.dash, { ...overlays, difficult: tangled(fight, c, overlays.difficult), slowed: slowedBy(encounter.zones, c.id) }, walkerOf(c));
       const taken = new Set(
         encounter.combatants.filter((o) => o.id !== c.id && o.at).map((o) => keyOf(o.at!)),
       );
@@ -4555,9 +4557,10 @@ export function TableTab({
 
   /** A character's initiative, rolled here for a table that wants that. */
   const rollFor = (combatant: Combatant) => {
+    const aid = initiativeAid(fight, combatant);
     const mod =
       combatant.kind === 'character'
-        ? derived.get(combatant.rosterId)?.ctx.mods.dex ?? 0
+        ? (derived.get(combatant.rosterId)?.ctx.mods.dex ?? 0) + aid.bonus
         : 0;
     // §152: 2024's whole cost of being surprised lands here - disadvantage
     // on this one roll. The DM's checkbox in the order is what arms it.
@@ -4565,7 +4568,8 @@ export function TableTab({
       combatant.surprised && rulesetOf(combatant) === '2024' ? 'disadvantage' : 'normal';
     const d20 = rollD20(mod, mode, defaultRng);
     noteDice(combatant.id, 'initiative', d20);
-    setEncounter(setInitiative(encounter, combatant.id, d20.total));
+    const next = setInitiative(encounter, combatant.id, d20.total);
+    setEncounter(aid.bonus ? appendLog(next, `${nameOf(combatant)} — initiative ${d20.total} (${aid.from.join(', ')}).`) : next);
   };
 
   const selectedEntry =
@@ -5465,88 +5469,20 @@ export function TableTab({
     suffered, MVP first. Printable on purpose: it is the recap you read to
     the table.
   */
-  const debriefPanel = (() => {
-    if (isRunning(encounter) || !encounter.tally) return null;
-    const rows = encounter.combatants
-      .map((c) => ({ id: c.id, name: nameOf(c), kind: c.kind, ...(encounter.tally![c.id] ?? {
-        dealt: 0, taken: 0, kills: 0, drops: 0,
-      }) }))
-      .filter((r) => r.dealt || r.taken || r.kills || r.drops)
-      .sort((a, b) => b.dealt - a.dealt);
-    /*
-      §133: the room's own damage, which has no combatant to hang off and so
-      would otherwise be tallied and never seen. It sits at the bottom rather
-      than in the ranking, and it is never the MVP - "the dungeon did the most
-      damage" is true more often than a table would like, and is not the
-      compliment that line is for.
-    */
-    const environment = encounter.tally![ENVIRONMENT];
-    const mvp = rows[0];
-    if (!rows.length && !environment) return null;
-    return (
-      <Panel
-        title="The debrief"
-        subtitle={
-          !mvp
-            ? 'Nobody swung; the room did the damage.'
-            : encounter.endedAfter
-              ? `${encounter.endedAfter} round${encounter.endedAfter === 1 ? '' : 's'}. MVP: ${mvp.name} — ${mvp.dealt} damage${mvp.kills ? `, ${mvp.kills} down` : ''}.`
-              : `MVP: ${mvp.name} — ${mvp.dealt} damage.`
-        }
-      >
-        {/* §89: how the mission went, above who hit hardest - X-COM's own
-            ordering, because the objective is what the fight was for. */}
-        {encounter.objective && (
-          <p className="hint" style={{ marginTop: 0 }}>
-            ⚑{' '}
-            {chronicleLine(
-              encounter.objective,
-              objectiveFacts,
-              objectiveWard ? nameOf(objectiveWard) : undefined,
-            )}
-          </p>
-        )}
-        {/* §90: the run, said whole where the fight is settled. */}
-        {encounter.delve && (
-          <p className="hint" style={{ marginTop: 0 }}>
-            ⛏ {delveLine(encounter.delve, delveProgress(delveRooms))}
-          </p>
-        )}
-        <table className="debrief">
-          <thead>
-            <tr>
-              <th>Who</th>
-              <th>Dealt</th>
-              <th>Took</th>
-              <th>Downed</th>
-              <th>Dropped</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className={row.kind === 'monster' ? 'is-monster' : ''}>
-                <td>{row.name}</td>
-                <td>{row.dealt}</td>
-                <td>{row.taken}</td>
-                <td>{row.kills || ''}</td>
-                <td>{row.drops || ''}</td>
-              </tr>
-            ))}
-            {environment && (
-              <tr className="is-environment">
-                <td>The room</td>
-                <td>{environment.dealt}</td>
-                <td>{environment.taken || ''}</td>
-                <td>{environment.kills || ''}</td>
-                <td>{environment.drops || ''}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {payout}
-      </Panel>
-    );
-  })();
+  const debriefPanel = isRunning(encounter) || !encounter.tally ? null : (
+    <Debrief
+      encounter={encounter}
+      nameOf={nameOf}
+      lines={[
+        ...(encounter.objective
+          ? [`⚑ ${chronicleLine(encounter.objective, objectiveFacts, objectiveWard ? nameOf(objectiveWard) : undefined)}`]
+          : []),
+        ...(encounter.delve ? [`⛏ ${delveLine(encounter.delve, delveProgress(delveRooms))}`] : []),
+      ]}
+    >
+      {payout}
+    </Debrief>
+  );
 
   const logPanel = (
     <>
@@ -8285,7 +8221,7 @@ export function TableTab({
     /* §80: hints are visible text in the open drawer now, so each is worded
        to not echo a panel title it sits above. */
     { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
-    { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}{debriefPanel}{fallenPanel}{logPanel}</> },
+    { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}<Suspense fallback={null}>{debriefPanel}{fallenPanel}</Suspense>{logPanel}</> },
     {
       id: 'journal',
       label: 'Journal',

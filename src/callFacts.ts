@@ -1,3 +1,4 @@
+import { distanceBetween } from './encounter';
 import type { Combatant, EncounterState } from './encounter';
 import type { CallKind } from './engine/forgeDice';
 import { conditionsOf, hpNowOf } from './fightFacts';
@@ -29,6 +30,29 @@ export const namersOf = (view: FightView, on: string, kind: CallKind, name: stri
     ? view.encounter.combatants.filter((c) => answers(view, c, on, kind, name) && hpNowOf(view, c) > 0 &&
         !conditionsOf(view, c).includes('unconscious'))
     : [];
+
+/** §266: the other characters this near who are awake and have the feature. */
+export const besides = (view: FightView, c: Combatant, feature: string, feet: number) =>
+  view.encounter.combatants.filter((o): o is Combatant & { kind: 'character' } =>
+    o.kind === 'character' && o.id !== c.id && hasFeature(view, o, feature) && !!o.at && !!c.at && distanceBetween(o.at, c.at) <= feet &&
+    hpNowOf(view, o) > 0 && !conditionsOf(view, o).includes('unconscious'));
+
+/** §266: a Cold Trail of 11th's quarry mends nothing while it can see them. */
+export const wornDown = (view: FightView, c: Combatant): boolean =>
+  !!view.encounter.called?.length && !conditionsOf(view, c).includes('blinded') &&
+  namersOf(view, c.id, 'quarry', 'Wear Them Down').some((h) => h.hidden === undefined && !conditionsOf(view, h).includes('invisible'));
+
+/** §266: what a Marshal adds to initiative, theirs and their neighbours', and the features by name. */
+export function initiativeAid(view: FightView, c: Combatant): { bonus: number; from: string[] } {
+  if (c.kind !== 'character') return { bonus: 0, from: [] };
+  const best = (feature: string, own: boolean, worth: (cha: number) => number) => Math.max(0,
+    ...[...(own && hasFeature(view, c, feature) ? [c] : []), ...besides(view, c, feature, 30)].map((m) => worth(view.buildOf(m.rosterId)!.mods.cha)));
+  const all = [
+    ['Battlefield Sense', best('Battlefield Sense', true, (cha) => cha)],
+    ['First Word', best('First Word', false, (cha) => Math.ceil(cha / 2))],
+  ] as const;
+  return { bonus: all.reduce((n, [, x]) => n + x, 0), from: all.filter(([, x]) => x > 0).map(([name, x]) => `${name} +${x}`) };
+}
 
 /** A quarry with a Harrier of 11th after it cannot slip away, whatever it did with its action. */
 export const cornered = (view: FightView, c: Combatant): boolean => namersOf(view, c.id, 'quarry', 'Cornered').length > 0;

@@ -1,3 +1,4 @@
+import { wornDown } from './callFacts';
 import { noteDice } from './fightDice';
 import { ENVIRONMENT, appendLog } from './encounter';
 import { damageMonster } from './monsterInstance';
@@ -133,7 +134,8 @@ export function healFromZone(
   if (!hp || hp.now <= 0 || hp.now >= hp.max) return roster;
   // §210: asked here, since the same write may have just hurt them, and a
   // before and after of the whole turn would not see the healing in it.
-  const curse = encNow.afflictions?.find((a) => a.on === c.id && a.noHeal);
+  const curse = encNow.afflictions?.find((a) => a.on === c.id && a.noHeal) ??
+    (wornDown({ ...view, roster, encounter: encNow }, c) ? { label: 'Wear Them Down' } : undefined);
   if (curse) return updateEncounter(roster, appendLog(encNow, `${combatantName(c, roster)} regains nothing — ${curse.label}.`));
   const back = rollNotation(parsed, rng);
   noteDice(undefined, 'healing ground', back);

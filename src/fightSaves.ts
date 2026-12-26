@@ -1,4 +1,4 @@
-import { answers, namersOf } from './callFacts';
+import { answers, besides, hasFeature, namersOf } from './callFacts';
 import { noteDice } from './fightDice';
 import type { Combatant } from './encounter';
 import { activeEncounter } from './storage';
@@ -128,6 +128,13 @@ export function saveOddsFor(
   if (cunning && !physical && ability !== 'con' && (spell || cunning.startsWith('Gnomish'))) up.push(cunning);
   const steady = steadyAgainst(traits, against);
   if (steady) up.push(steady);
+  // §266.
+  const scared = against.includes('frightened');
+  if ((scared || against.includes('charmed')) && hasFeature(view, c, 'Shielded Mind')) up.push('Shielded Mind');
+  if (against.some((id) => ['moved', 'prone', 'restrained'].includes(id)) && hasFeature(view, c, 'Unmoved')) up.push('Unmoved');
+  // Of two Marshals, the better one. It does not add up.
+  const presence = scared && c.kind === 'character' && !conditions.includes('blinded')
+    ? Math.max(0, ...besides(view, c, 'Presence', 30).map((m) => view.buildOf(m.rosterId)!.mods.cha)) : 0;
   if (helps) up.push(helps);
   if (hinders) down.push(hinders);
   if (against.some((id) => ['frightened', 'restrained', 'prone'].includes(id)) && namersOf(view, c.id, 'quarry', 'Exhaust the Prey').length) {
@@ -151,7 +158,7 @@ export function saveOddsFor(
     who: c.id,
     ...(swings.length && !fails ? { swings } : {}),
     bonus:
-      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered + ready,
+      base + grantsUnder(activeEncounter(roster).zones, c.at, sideOf(c.kind)).saves - tired.d20Penalty + sheltered + ready + presence,
     mode,
     fails,
     notes: fails
@@ -160,6 +167,7 @@ export function saveOddsFor(
           ...(up.length ? [`advantage: ${up.join(', ')}`] : []),
           ...(down.length ? [`disadvantage: ${down.join(', ')}`] : []),
           ...(ready ? [`Anticipate ${ready > 0 ? '+' : ''}${ready}`] : []),
+          ...(presence ? [`Presence +${presence}`] : []),
           ...(sheltered ? [`${cover} cover +${sheltered}`] : []),
         ],
     evasion:

@@ -139,7 +139,7 @@ export function landRider(
   let total: number | null = null;
   if (dc !== undefined) {
     const against = bites?.type === 'poison' && !hold.conditions.includes('poisoned') ? [...hold.conditions, 'poisoned'] : hold.conditions;
-    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against, by });
+    const odds = saveOddsFor(seen, roster, target, hold.save, { spell, against: moves ? [...against, 'moved'] : against, by });
     if (!odds) return roster;
     const save = rollSave(odds, hold.save, dc, rng);
     total = save.total;

@@ -11,7 +11,7 @@ import type { OnceATurn } from './strikes';
 
 export type CallKind = 'reckoning' | 'quarry';
 /** What makes the die bigger: one more, or twice as many. */
-export type Grow = 'debt' | 'large' | 'bloodied' | 'first';
+export type Grow = 'debt' | 'large' | 'bloodied' | 'first' | 'passing';
 
 type Who = Pick<BuildContext, 'slices' | 'features'>;
 
@@ -48,13 +48,13 @@ export function calledDice(who: Who): OnceATurn[] {
   };
   add('reckoning', 'reckoner', 'Reckoning', [['Running a Debt', 'debt']],
     has(who, 'Red Ink') ? ['necrotic'] : has(who, 'Kindling') ? ['fire'] : undefined);
-  add('quarry', 'harrier', 'Quarry', [['Bring It Down', 'large'], ['First Shot', 'first'], ['The End Of It', 'bloodied']]);
+  add('quarry', 'harrier', 'Quarry', [['Bring It Down', 'large'], ['First Shot', 'first'], ['The End Of It', 'bloodied'], ['Passing Strike', 'passing']]);
   return out;
 }
 
-/** One more die for each of the first two, and then twice as many for each of the others. */
+/** One more die for each that adds one, and then twice as many for each that doubles. */
 export function grown(dice: string, now: readonly Grow[]): string {
   const [count, die] = dice.split('d').map(Number);
-  const more = now.filter((g) => g === 'debt' || g === 'large').length;
+  const more = now.filter((g) => g === 'debt' || g === 'large' || g === 'passing').length;
   return `${(count + more) * 2 ** (now.length - more)}d${die}`;
 }

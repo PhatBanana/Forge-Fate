@@ -2,6 +2,7 @@ import { LAND_RESISTANCE, land2024Of, landDruidLevel } from './data/landSpells';
 import { GRAPPLED } from './engine/grapple';
 import { monsterMod } from './data/monsters';
 import type { Monster } from './data/monsters';
+import { distanceBetween } from './encounter';
 import type { Combatant, EncounterState } from './encounter';
 import type { Roster } from './storage';
 import { saveBonusOf } from './engine/character';
@@ -12,6 +13,9 @@ import type { MaxHpOf } from './hitPoints';
 import type { Ruleset } from './types';
 import { RAGE_RESISTS, isRaging } from './rage';
 import { primalModifier } from './engine/proficiency';
+import { resourceLeft } from './play';
+import type { PlayState } from './play';
+import { resourcesOf } from './sheet';
 
 /**
  * §110: what is true of one combatant right now.
@@ -235,8 +239,33 @@ export const baseAcOf = (view: FightView, c: Combatant): number | undefined => {
 export const acOf = (view: FightView, c: Combatant): number | undefined => {
   const ac = baseAcOf(view, c);
   const shield = c.kind === 'monster' ? c.shield : playOf(view, c.rosterId)?.turn.shield;
-  return ac === undefined ? undefined : ac + (shield ? 5 : 0) + acBonusOn(view, c.id) - acPenaltyOn(view, c.id);
+  return ac === undefined ? undefined : ac + (shield ? 5 : 0) + acBonusOn(view, c.id) - acPenaltyOn(view, c.id) + shieldwallOf(view, c);
 };
+
+/**
+ * §266: a Marshal's Shieldwall, for the Marshal and for whoever is beside them.
+ * Two Marshals side by side have the better of the two and not both.
+ */
+export function shieldwallOf(view: FightView, c: Combatant): number {
+  if (c.kind !== 'character' || !c.at) return 0;
+  const worth = (o: Combatant) => {
+    const ctx = o.kind === 'character' ? view.buildOf(o.rosterId) : undefined;
+    if (!ctx?.features.some((f) => f.name === 'Shieldwall')) return 0;
+    return (ctx.slices.find((s) => s.klass.id === 'marshal')?.entry.level ?? 0) >= 10 ? 2 : 1;
+  };
+  const own = worth(c);
+  return view.encounter.combatants.reduce((best, o) => {
+    if (o.kind !== 'character' || o.id === c.id || !o.at || distanceBetween(o.at, c.at!) > 5) return best;
+    const now = Math.max(own, worth(o));
+    return now > best && hpNowOf(view, o) > 0 ? now : best;
+  }, 0);
+}
+
+/** §266: whether an Adept has a psi die left. */
+export function psiLeft(ctx: BuildContext, play: PlayState | undefined): boolean {
+  const pool = play && resourcesOf(ctx).find((r) => r.resource.id === 'psi-dice');
+  return !!pool && resourceLeft(play, pool.key, pool.max) > 0;
+}
 
 /** Whether their one reaction is already gone. */
 export const reactionSpentOf = (view: FightView, c: Combatant): boolean =>
@@ -262,6 +291,8 @@ export function defencesOf(view: FightView, c: Combatant): Defences {
       ...(has('Immune') ? { immune: ['poison'] } : {}),
     };
     if (has('Cinder Step')) rage.resist = [...(rage.resist ?? []), 'fire'];
+    // §266: only while there is a psi die left.
+    if (ctx && has('Held Together') && psiLeft(ctx, playOf(view, c.rosterId))) rage.resist = [...(rage.resist ?? []), 'psychic', 'force'];
     if (!ctx || landDruidLevel(ctx.slices, ctx.build.ruleset) < 10) return rage;
     if (ctx.build.ruleset === '2014') return { ...rage, immune: ['poison'] };
     const land = land2024Of(playOf(view, c.rosterId)?.landCircle);

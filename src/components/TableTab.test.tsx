@@ -2273,7 +2273,7 @@ describe('the pointer’s loop', () => {
     await open(user, 'Order');
     await user.click(screen.getByRole('button', { name: /end the fight/i }));
     await open(user, 'After');
-    const debrief = screen.getByText('The debrief').closest('.panel') as HTMLElement;
+    const debrief = (await screen.findByText('The debrief')).closest('.panel') as HTMLElement;
     expect(debrief).toBeTruthy();
     const goblinRow = within(debrief).getByText('Goblin').closest('tr')!;
     const cells = [...goblinRow.querySelectorAll('td')].map((td) => td.textContent);
@@ -2305,7 +2305,7 @@ describe('the pointer’s loop', () => {
 
     // A goblin is 50 XP, split between the two characters in the fight.
     await open(user, 'After');
-    const award = screen.getByRole('button', { name: /Award 25 XP each/ });
+    const award = await screen.findByRole('button', { name: /Award 25 XP each/ });
     await user.click(award);
     expect(view.roster.entries.map((e) => e.play.xp)).toEqual([25, 25]);
     expect(view.encounter.log?.some((l) => /earns 25 XP each/.test(l.text))).toBe(true);
@@ -2339,7 +2339,7 @@ describe('the pointer’s loop', () => {
     await open(user, 'Order');
     await user.click(screen.getByRole('button', { name: /end the fight/i }));
     await open(user, 'After');
-    await user.click(screen.getByRole('button', { name: /Award 25 XP each/ }));
+    await user.click(await screen.findByRole('button', { name: /Award 25 XP each/ }));
 
     const [chapter] = activeCampaign(loadCampaigns())!.chronicle;
     expect(chapter.defeated).toBe('Goblin');
@@ -2375,7 +2375,7 @@ describe('the pointer’s loop', () => {
     await open(user, 'Order');
     await user.click(screen.getByRole('button', { name: /end the fight/i }));
     await open(user, 'After');
-    const debrief = screen.getByText('The debrief').closest('.panel') as HTMLElement;
+    const debrief = (await screen.findByText('The debrief')).closest('.panel') as HTMLElement;
     await user.click(within(debrief).getByRole('button', { name: /Long rest/ }));
 
     // Every character, not just the selected one - the whole point.
@@ -5447,7 +5447,7 @@ describe('the delve (§90)', () => {
     await rowDamage(user, 'Goblin', 7);
     await user.click(screen.getByRole('button', { name: /end the fight/i }));
     await open(user, 'After');
-    expect(screen.getByText(/The Sunken Vault — 1 of 2 rooms cleared/)).toBeInTheDocument();
+    expect(await screen.findByText(/The Sunken Vault — 1 of 2 rooms cleared/)).toBeInTheDocument();
 
     // Paying out files the run into the campaign's chronicle, §30's door.
     await user.click(screen.getByRole('button', { name: /award .* xp each/i }));
@@ -5490,7 +5490,7 @@ describe('laying to rest (§91)', () => {
     const name = await downTheFighter(user, view);
 
     await open(user, 'After');
-    expect(screen.getByText('The fallen')).toBeInTheDocument();
+    expect(await screen.findByText('The fallen')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: `Lay ${name} to rest` }));
 
     expect(loadCampaigns().campaigns[0].fallen?.map((m) => m.name)).toEqual([name]);
@@ -5511,7 +5511,7 @@ describe('laying to rest (§91)', () => {
     for (let hit = 0; hit < 3; hit += 1) await rowDamage(user, name, 1);
 
     await open(user, 'After');
-    expect(screen.getByText(/dead by the dice/)).toBeInTheDocument();
+    expect(await screen.findByText(/dead by the dice/)).toBeInTheDocument();
     // Noticing is not ruling: the roll is still empty until the DM presses.
     expect(loadCampaigns().campaigns[0].fallen).toBeUndefined();
   });
@@ -5521,6 +5521,8 @@ describe('laying to rest (§91)', () => {
     const view = setup(party());
     await downTheFighter(user, view);
     await open(user, 'After');
+    // Fetched with the drawer, and a chunk still on its way would pass this too.
+    await import('./FallenPanel').then(() => new Promise((done) => setTimeout(done)));
     expect(screen.queryByText('The fallen')).toBeNull();
   });
 });

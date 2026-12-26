@@ -47,9 +47,9 @@ playing. The section named in each says why it was left.
   runs these whole: ghosts possessing, chain devils unnerving, a dretch's cloud, the 2014
   kraken's fling, the 2024 roc's drop and the 2024 mummy lord's sand. The dretch's cloud can
   go in with the two djinn, which have their own line below. §200, §258, §261, §262.
-- `[ ]` **What else this app's own classes do**: the features of theirs that need a choice, a
-  push or a second swing, the Adept's disciplines, and all of the Marshal's. §253 lists them.
-  **M**. §244, §253.
+- `[ ]` **What else this app's own classes do**: the features of theirs that need a button, a
+  push, a second swing or a reaction. §266 did the ones that need none of those. **M**. §244,
+  §253, §266.
 - `[ ]` **A djinni's whirlwind**, which moves with whoever it has caught. The two editions
   move it, hurt with it and let people out of it in different ways, and nothing yet lets a
   monster put down ground that is not a spell. **M**, and it was down as S until somebody read

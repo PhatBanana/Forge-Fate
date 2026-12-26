@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
 import type { MonsterCombatant } from './encounter';
 import { dungeonFrom } from './engine/dungeon';
-import { cornered, slippery } from './callFacts';
+import { cornered, initiativeAid, slippery } from './callFacts';
 import { defencesAgainst, sheltered } from './fightClassHits';
-import { afflict, turnEdge } from './fightAfflictions';
+import { afflict, settleAfflictions, turnEdge } from './fightAfflictions';
 import { landDamage } from './fightDamage';
-import { defencesOf } from './fightFacts';
-import { speedOf } from './fightMovement';
+import { acOf, defencesOf } from './fightFacts';
+import { speedOf, walkPlanFor } from './fightMovement';
 import { saveOddsFor } from './fightSaves';
 import { strikesInto } from './fightStrike';
+import { healFromZone } from './fightZones';
 import { loadHouseRules } from './houseRules';
+import { runBy } from './play';
 import type { PlayState } from './play';
 import { takeAct, turnFor } from './seatActs';
 import type { Deed } from './seatTurn';
@@ -284,5 +286,135 @@ describe('what the classes do for themselves', () => {
     const spent = (n: number) => updatePlay(r, 'c0', { ...r.entries[0].play, resourcesSpent: { [held.key]: n } });
     expect(left(edge(spent(all), me(r).id, 'start'), 'psi-dice')).toBe(Math.ceil(all / 2));
     expect(left(edge(spent(all - 1), me(r).id, 'start'), 'psi-dice')).toBe(1);
+  });
+});
+
+/** §266: what the feature lists promised and the board did not do. */
+describe('what a feature does without being asked', () => {
+  /** A Fighter with 14 in everything, somewhere on the board, as c1. */
+  const withFriend = (r: Roster, x: number, y: number): Roster => {
+    const build = { ...buildOf({ name: 'Pal', classes: [{ classId: 'fighter', level: 5 }],
+      baseScores: { str: 14, dex: 14, con: 14, int: 14, wis: 14, cha: 14 } }), ruleset: r.entries[0].build.ruleset };
+    const both = { ...r, entries: [...r.entries, { ...rosterOf(build).entries[0], id: 'c1' }] };
+    const enc = addCharacter(activeEncounter(both), 'c1', { initiative: 1 });
+    return updateEncounter(both, placeCombatant(enc, enc.combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.id, { x, y }));
+  };
+  const pal = (r: Roster) => activeEncounter(r).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!;
+  const psiSpent = (r: Roster) => {
+    const { held, left: all } = sheetOf(viewAt(r).buildOf('c0')!, r.entries[0].play).resources.find((x) => x.held.resource.id === 'psi-dice')!;
+    return updatePlay(r, 'c0', { ...r.entries[0].play, resourcesSpent: { [held.key]: all } });
+  };
+
+  it('hardens a Marshal and whoever is beside them, and twice as well from 10th', () => {
+    const at = (level: number, x: number, sub = 'doctrine-of-the-shieldwall') => {
+      const r = withFriend(table('marshal', level, sub), 5, x);
+      const bare = withFriend(table('marshal', level), 5, x);
+      return [me, pal].map((who) => acOf(viewAt(r), who(r))! - acOf(viewAt(bare), who(bare))!);
+    };
+    expect(at(3, 4)).toEqual([1, 1]);
+    expect(at(10, 4)).toEqual([2, 2]);
+    expect(at(10, 3)).toEqual([0, 0]);
+    // It turns a blow that would have landed, and says so.
+    const r = withFriend(table('marshal', 10, 'doctrine-of-the-shieldwall'), 5, 4);
+    const ac = acOf(viewAt(r), pal(r))!;
+    const blow = (toHit: number) => swing(r, foes(r)[0].id, pal(r).id, { toHit });
+    expect(log(blow(ac - 11))).toContain('Shieldwall +2');
+    expect(blow(ac - 11).entries[1].play.currentHp).not.toBeNull();
+    expect(blow(ac - 12).entries[1].play.currentHp).toBeNull();
+  });
+
+  it('puts heart into those who can see a Marshal of 6th', () => {
+    const bonus = (level: number, x = 8, against = ['frightened']) => {
+      const r = withFriend(table('marshal', level), x, 5);
+      return odds(r, pal(r), 'wis', { spell: false, against }).bonus;
+    };
+    const cha = viewAt(table('marshal', 6)).buildOf('c0')!.mods.cha;
+    expect(cha).toBeGreaterThan(0);
+    expect(bonus(6) - bonus(5)).toBe(cha);
+    expect(bonus(6, 12) - bonus(5)).toBe(0);
+    expect(bonus(6, 8, ['poisoned']) - bonus(5)).toBe(0);
+  });
+
+  it('gets a Marshal of 10th and their neighbours moving, and a Vanguard adds half again to the rest', () => {
+    const aid = (level: number, x = 8, sub?: string) => {
+      const r = withFriend(old('marshal', level, sub), x, 5);
+      return [me, pal].map((who) => initiativeAid(viewAt(r), who(r)).bonus);
+    };
+    expect(aid(9)).toEqual([0, 0]);
+    expect(aid(10)).toEqual([2, 2]);
+    expect(aid(10, 12)).toEqual([2, 0]);
+    const first = 'doctrine-of-the-scout-master';
+    expect(aid(7, 8, first)).toEqual([0, 1]);
+    expect(aid(10, 8, first)).toEqual([2, 3]);
+  });
+
+  it('crits on 19 for a Marshal who is hurt worse than what they hit', () => {
+    const r = old('marshal', 7, 'doctrine-of-the-executioner');
+    expect(log(swing(r, me(r).id, foes(r)[0].id, {}, 0.9))).toContain('CRIT');
+    expect(log(swing(setHp(r, 21), me(r).id, foes(r)[0].id, {}, 0.9))).not.toContain('CRIT');
+  });
+
+  it('keeps an Adept of 6th from being charmed or frightened, and a Still Mind on their feet', () => {
+    const mode = (r: Roster, against: string[]) => odds(r, me(r), 'wis', { spell: false, against }).mode;
+    const six = table('adept', 6);
+    expect([mode(six, ['charmed']), mode(six, ['frightened']), mode(six, ['prone'])]).toEqual(['advantage', 'advantage', 'normal']);
+    expect(mode(table('adept', 5), ['charmed'])).toBe('normal');
+    const still = table('adept', 3, 'discipline-of-the-still-mind');
+    expect([mode(still, ['moved']), mode(still, ['prone']), mode(still, ['restrained']), mode(still, ['charmed'])])
+      .toEqual(['advantage', 'advantage', 'advantage', 'normal']);
+  });
+
+  it('holds a Still Mind of 11th together while a psi die is left', () => {
+    const r = table('adept', 11, 'discipline-of-the-still-mind', { currentHp: 10 });
+    expect(defencesOf(viewAt(r), me(r)).resist).toEqual(expect.arrayContaining(['psychic', 'force']));
+    const stood = swing(r, foes(r)[0].id, me(r).id);
+    expect(hpOf(stood)).toBe(1);
+    expect(left(stood, 'psi-dice')).toBe(left(r, 'psi-dice'));
+    // From 1 it does nothing, and nor does it with nothing left to spend.
+    expect(hpOf(swing(stood, foes(r)[0].id, me(r).id))).toBe(0);
+    const out = psiSpent(r);
+    expect(hpOf(swing(out, foes(r)[0].id, me(r).id))).toBe(0);
+    expect(defencesOf(viewAt(out), me(out)).resist ?? []).not.toContain('psychic');
+  });
+
+  it('adds a die to the quarry die after a run of 20 feet straight at it', () => {
+    const start = call(old('harrier', 3, 'discipline-of-the-storm-runner'), 'quarry');
+    const ran = (from: { x: number; y: number }, route: { x: number; y: number }[]) =>
+      updatePlay(start, 'c0', runBy(start.entries[0].play, from, route));
+    const line = (n: number) => Array.from({ length: n }, (_, i) => ({ x: 5, y: 5 - n + 1 + i }));
+    // Down the column onto the ogre at 5,6.
+    const south = foes(start)[2].id;
+    const named = (r: Roster) => updateEncounter(r, { ...activeEncounter(r), called: activeEncounter(r).called!.map((one) => ({ ...one, on: south })) });
+    const plain = lost(hit(named(start), 2), 2);
+    expect(lost(hit(named(ran({ x: 5, y: 1 }, line(4))), 2), 2)).toBeGreaterThan(plain);
+    expect(lost(hit(named(ran({ x: 5, y: 2 }, line(3))), 2), 2)).toBe(plain);
+  });
+
+  it('starts the run again for somebody who was put down elsewhere', () => {
+    const play = runBy(table('harrier', 3).entries[0].play, { x: 1, y: 1 }, [{ x: 1, y: 1 }, { x: 2, y: 1 }]);
+    expect(play.turn.ran).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }]);
+    expect(runBy(play, { x: 2, y: 1 }, [{ x: 3, y: 1 }]).turn.ran).toHaveLength(3);
+    expect(runBy(play, { x: 9, y: 9 }, [{ x: 9, y: 8 }]).turn.ran).toEqual([{ x: 9, y: 9 }, { x: 9, y: 8 }]);
+  });
+
+  it('makes hard going of the ground near a Harrier with Tangled, for their quarry alone', () => {
+    const r = call(table('harrier', 7, 'discipline-of-the-net'), 'quarry');
+    const cost = (n: number) => walkPlanFor(viewAt(r), field.sight, foes(r)[n], undefined).walk!.cost.get('6,4');
+    expect(cost(0)).toBe(10);
+    expect(cost(1)).toBeGreaterThan(0);
+    const free = table('harrier', 7, 'discipline-of-the-net');
+    expect(walkPlanFor(viewAt(free), field.sight, foes(free)[0], undefined).walk!.cost.get('6,4')).toBe(5);
+  });
+
+  it('keeps the quarry of a Cold Trail of 11th from mending', () => {
+    const heals = (level: number, seen = true) => {
+      const named = setHp(call(old('harrier', level, 'discipline-of-the-cold-trail'), 'quarry'), 100);
+      const r = seen ? named : updateEncounter(named, { ...activeEncounter(named), combatants: activeEncounter(named).combatants.map((c) => (c.kind === 'character' ? { ...c, hidden: 20 } : c)) });
+      const by = (more: number) => foes(settleAfflictions(viewAt(r), r, setHp(r, 100 + more), () => 0.5))[0].hp;
+      return [foes(healFromZone(viewAt(r), r, foes(r)[0].id, '5', () => 0.5))[0].hp, by(30), by(-30)];
+    };
+    expect(heals(11)).toEqual([100, 100, 70]);
+    expect(heals(10)).toEqual([105, 130, 70]);
+    expect(heals(11, false)).toEqual([105, 130, 70]);
   });
 });

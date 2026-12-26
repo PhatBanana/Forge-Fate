@@ -60,6 +60,10 @@ export function sharpened(view: FightView, attacker: Combatant | undefined, targ
   const current = currentCombatant(encounter)?.id;
   const steady = mine('Steady') && current === attacker.id && turn?.moved === 0;
   if (steady) out = out.map((s) => ({ ...s, critOn: Math.min(s.critOn ?? 20, 19) }));
+  // §266: a Marshal's, at anything with more left than they have.
+  if (hasFeature(view, attacker, 'Cut the Head Off') && hpNowIn(view, view.roster, target) > hpNowIn(view, view.roster, attacker)) {
+    out = out.map((s) => ({ ...s, critOn: Math.min(s.critOn ?? 20, 19) }));
+  }
   if (steady || mine('No Cover')) out = out.map((s) => ({ ...s, pastCover: true }));
   if (isRunning(encounter) && encounter.round === 1 && hasFeature(view, attacker, 'From Nowhere')) {
     const order = sortCombatants(encounter.combatants).map((c) => c.id);

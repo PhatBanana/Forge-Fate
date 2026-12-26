@@ -4,7 +4,7 @@ import type { Affliction, Combatant, HeldSpell, Square, TallyEntry } from './enc
 import { setConditionSource, setMonsterTurnSlot, toggleMonsterCondition } from './monsterInstance';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
-import { hasFeature } from './callFacts';
+import { hasFeature, wornDown } from './callFacts';
 import { resourcesOf } from './sheet';
 import { easeMax, resourceLeft, restoreResource, setPlayConditionSource, setTurnSlot, toggleCondition } from './play';
 import { expectedTotal, parseNotation, rollNotation } from './engine/dice';
@@ -901,7 +901,7 @@ export function settleSpellZones(view: FightView, roster: Roster): Roster {
 }
 
 /** §210: "can't regain hit points", so what they had is what they have. */
-function unmend(view: FightView, before: Roster, roster: Roster, a: Affliction, c: Combatant): Roster {
+function unmend(view: FightView, before: Roster, roster: Roster, a: Pick<Affliction, 'label'>, c: Combatant): Roster {
   const was = find(before, c.id);
   if (!was) return roster;
   const had = hpNowIn(now(view, before), before, was);
@@ -1066,6 +1066,11 @@ export function settleAfflictions(view: FightView, before: Roster, after: Roster
         }
       }
     }
+  }
+  // §266: nobody put this on them. It is who is looking.
+  for (const id of new Set(activeEncounter(before).called?.map((one) => one.on))) {
+    const c = find(out, id);
+    if (c && wornDown(now(view, before), c)) out = unmend(view, before, out, { label: 'Wear Them Down' }, c);
   }
   // One ending can bring on another - a caster turned to stone lets go - so it
   // is asked again until nothing changes. Only the first pass counts the hits.

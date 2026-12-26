@@ -134,7 +134,7 @@ export const oddsAgainst = (
   const odds = (ability: Ability) => saveOddsFor(view, roster, target, ability, {
     spell,
     ...(by ? { by } : {}),
-    ...(hold ? { against: hold.conditions } : {}),
+    ...(hold || effect.push || effect.pull ? { against: [...(hold?.conditions ?? []), ...(effect.push || effect.pull ? ['moved'] : [])] } : {}),
     ...(hold?.wary && foe ? { up: 'fighting you' } : {}),
     ...(weakTo(view, target, hold) ? { down: 'its nature' } : arrears ? { down: arrears } : {}),
     cover: target.at && coverAt && !effect.ignoresCover ? coverAt(target.at) : 'none',
