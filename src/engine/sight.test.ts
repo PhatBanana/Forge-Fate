@@ -3,7 +3,7 @@ import { COVER_AC, clearLine, lineOfSight, walkable } from './sight';
 import type { SightContext } from './sight';
 import { generateDungeon } from './dungeon';
 import { paint } from '../terrain';
-import type { ElevationMap, TerrainMap } from '../terrain';
+import type { ElevationMap, TerrainKind, TerrainMap } from '../terrain';
 
 /**
  * Sight, worked by hand on small maps.
@@ -112,13 +112,12 @@ describe('the dungeon itself', () => {
     expect(lineOfSight(ctx, centre(a), centre(b)).visible).toBe(false);
   });
 
-  it('opens rock where floor has been painted', () => {
+  it('§272: opens rock where anything but a wall has been painted', () => {
     const corner = { x: dungeon.width - 1, y: dungeon.height - 1 };
-    const painted: SightContext = {
-      ...ctx,
-      terrain: paint({}, corner, 'floor'),
-    };
-    expect(walkable(painted, corner)).toBe(true);
+    const opens = (kind: TerrainKind) => walkable({ ...ctx, terrain: paint({}, corner, kind) }, corner);
+    expect(walkable(ctx, corner)).toBe(false);
+    for (const kind of ['floor', 'planks', 'grass', 'barrel'] as const) expect(opens(kind)).toBe(true);
+    expect(opens('wall')).toBe(false);
   });
 });
 

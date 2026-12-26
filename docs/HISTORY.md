@@ -13675,3 +13675,40 @@ were broken on purpose, one at a time. Five were caught at once. One showed a ch
 which is gone, and two were caught after a test was added. In Chrome an inn cut down its inside wall
 came back with every wall and door where the whole had it, one Undo took it away, and at 800 pixels
 wide nothing lies over anything. No console errors.
+
+## 272. A map back out to TaleSpire
+
+The workshop could read a slab but not write one. Now "Copy this map as a slab" writes the open map
+as one, to paste in TaleSpire while building. The pieces come from the reader's own `index.json`
+files, so it asks for those first. For each kind of ground, wall, door and prop it looks through the
+names and tags for a piece of the right size, and it lists what it found no piece for. Raised ground
+is filled in below, stairs are stacks of stair tiles, and each floor stands on the last. A slab stops
+at 30 kB, so a map too big for one comes as several, each with its own Copy button and its place.
+
+**The rules now open every square that is painted as ground.** Checking a map that had been out and
+back showed it. The board drew planks, grass and the rest as ground, but in play only squares painted
+"Floor" were open. Planks outside a room were solid rock: nobody could walk there or see across. That
+hit most TaleSpire imports, where only the largest oblong becomes a room, and anybody who painted
+planks by hand. Every painted square is open now, except a painted wall. Maps saved earlier are cured
+too, as the rule is read in play and nothing is stored.
+
+**A wall round an upper stairwell stays upstairs.** The slab reader measured it from the top of the
+stairs and put it on the floor below as well. It measures from the square beside the stairs now.
+
+**Checked against the real piece list.** With TaleSpire's own 3,476 pieces, a generated dungeon of
+each size from small to giant fits in one slab and reads back with every door. A giant map with
+every square open takes two. Every kind of ground reads back except an altar, which has no piece that
+fits. Its floor is laid and the panel says what is missing. A piece TaleSpire has withdrawn is not
+used.
+
+Not done. No slab from here has been pasted inside TaleSpire itself, only read back by this app. Each
+floor goes above the last, a cellar too. Doors go out shut. Which way a wall's good side faces is not
+known. The water is a tile TaleSpire names as temporary. A piece list stored before this section does
+not say what is withdrawn until `index.json` is chosen again. Traps and monsters are left out, but
+hidden rooms are in it, so look before sharing one. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,908 tests, and the build inside its limits. Fourteen of the
+rules were broken on purpose, one at a time. Ten were caught at once, three after tests were added or
+tightened, and one showed code that could never run, which is gone. In Chrome an inn of two floors
+went out and came back with the same 398 squares, 3 doors, 2 lights and 9 wall and door pieces, and a
+generated dungeon came back with its 309 squares and 16 doors. No console errors.

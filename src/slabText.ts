@@ -99,6 +99,9 @@ export type Asset = [
 ];
 export type Catalogue = Record<string, Asset>;
 
+/** The tag put on a piece TaleSpire no longer offers. */
+export const WITHDRAWN = 'withdrawn';
+
 const CATALOGUE_KEY = 'dnd-forge:talespire:v1';
 
 /** Sets whose walls are a whole square through. */
@@ -150,8 +153,10 @@ export function readIndex(text: string): Catalogue | null {
       const [x, y, z] = [mid?.x, mid?.y, mid?.z].map((n) => round(n ?? 0));
       if ([w, h, d, x, y, z].every(Number.isFinite)) {
         const sides = tile && sidesOf(title, w, h, d, one.Assets);
+        // §272: a withdrawn piece is still read in old builds, and never put in a new one.
+        const tags = [...(one.IsDeprecated ? [WITHDRAWN] : []), ...(Array.isArray(one.Tags) ? one.Tags : [])];
         out[one.Id.replace(/-/g, '').toLowerCase()] = [
-          title, words(Array.isArray(one.Tags) ? one.Tags : []), tile, w, h, d, x, y, z, ...(sides ? ([sides] as const) : ([] as const)),
+          title, words(tags), tile, w, h, d, x, y, z, ...(sides ? ([sides] as const) : ([] as const)),
         ];
       }
     }

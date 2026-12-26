@@ -281,6 +281,10 @@ squares across, down and up each one goes, and they are laid as one map of up to
 squares. TaleSpire's own models stay in TaleSpire, so the build is drawn with the pieces
 this app has.
 
+It goes the other way too. **Copy this map as a slab** turns the map you have open into a
+slab made of your own TaleSpire pieces, to paste there with Ctrl+V while building. It needs
+the same `index.json` files. Nobody has pasted one into TaleSpire yet, so try a small map first.
+
 **In three dimensions.** Press **3D** and the map is a board: walls, light and
 shadows, a miniature for every class and monster, and a camera you can turn, tilt
 and bring down to the table. Players get it on their own devices too, phones

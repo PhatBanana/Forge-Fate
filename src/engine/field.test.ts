@@ -32,8 +32,8 @@ const plain = (ctx: SightContext) => {
   );
   const used = new Set(rooms.map(storeyOf));
   const sides = shutSides(dungeon);
-  const open = (at: Square) =>
-    onMap(dungeon, at) && (!used.has(storeyOf(at)) || drawn.has(keyOf(at)) || terrain[keyOf(at)] === 'floor');
+  const painted = (at: Square) => !!terrain[keyOf(at)] && terrain[keyOf(at)] !== 'wall';
+  const open = (at: Square) => onMap(dungeon, at) && (!used.has(storeyOf(at)) || drawn.has(keyOf(at)) || painted(at));
   const topOf = (at: Square) => {
     const kind = terrain[keyOf(at)];
     if (!open(at) || kind === 'wall') return Infinity;

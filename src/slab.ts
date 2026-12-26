@@ -8,7 +8,7 @@ import type { DungeonMapFields, FixedLight } from './dungeons';
 import { layPicture } from './mapArt';
 import { sizeFor } from './mapArtTake';
 import { guessed, phaseOf } from './slabText';
-import type { Catalogue, Piece } from './slabText';
+import type { Asset, Catalogue, Piece } from './slabText';
 import { ELEVATION_MAX, ELEVATION_MIN, TERRAIN_BY_KIND, keyOf, squareOf } from './terrain';
 import type { TerrainKind, TerrainMap } from './terrain';
 import { crossed, nearest } from './uvtt';
@@ -387,6 +387,23 @@ function sorted(boxes: Box[]) {
   return { ground, uprights, doors, props };
 }
 
+/**
+ * §272: what one asset would be taken for on its own. The map goes back out by
+ * the same rules it comes in by, so a piece is only ever picked for a job it
+ * would be read as doing. Null for a tile with its own walls, and for one that
+ * is nothing here.
+ */
+export function roleOf(asset: Asset): { as: 'ground' | 'uprights' | 'doors' | 'props'; kind?: TerrainKind; light?: string } | null {
+  const { boxes } = boxesOf([{ id: 'one', x: 0, y: 0, z: 0, turn: 0 }], { one: asset });
+  if (boxes.length !== 1) return null;
+  const all = sorted(boxes);
+  const as = (Object.keys(all) as (keyof typeof all)[]).find((part) => all[part].length);
+  if (!as) return null;
+  if (as === 'ground') return { as, kind: standOn(boxes[0]).kind };
+  const [title] = asset;
+  return as === 'props' ? { as, kind: find(PROPS, title), light: find(LIGHTS, title) } : { as };
+}
+
 /** What the pieces make, floor by floor. Null when there is nowhere to stand. */
 export const buildOf = (pieces: Piece[], known: Catalogue): SlabMap | null =>
   joined([{ pieces, x: 0, y: 0, up: 0 }], known);
@@ -427,7 +444,9 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
     const stoodOn = (box: Box, side: string): boolean => {
       const [a, b] = squaresOfSide(side).map((at) => level.get(keyOf(at)));
       if (!a || !b) return false; // The floor ends here, and an end is a wall already.
-      const foot = Math.max(a.top, b.top);
+      // §272: stairs reach the floor above, and so does a wall round their well.
+      // What stands on this floor is told by the square beside them.
+      const foot = a.kind === 'stairs' && b.kind !== 'stairs' ? b.top : b.kind === 'stairs' && a.kind !== 'stairs' ? a.top : Math.max(a.top, b.top);
       return box.bottom <= foot + 0.6 && box.top >= foot + 0.9;
     };
     const sidesUnder = (box: Box, short = false) => {

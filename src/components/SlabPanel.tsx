@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import type { DungeonMapFields } from '../dungeons';
 import type { SlabMap, SlabPart } from '../slab';
+import type { SlabOut } from '../slabWrite';
 
 /**
  * §222: a TaleSpire build, pasted in.
@@ -10,6 +12,8 @@ import type { SlabMap, SlabPart } from '../slab';
  * §271: a build too big for one slab is shared as several. They are listed
  * here, each is told where it goes, and they are laid as one build. The list
  * stays afterwards, so a part in the wrong place is one Undo and one number.
+ *
+ * §272: and the map the other way, out of `map`, as slabs to paste there.
  */
 type Part = SlabPart & { across: number; down: number };
 
@@ -19,11 +23,20 @@ const apart = (text: string): string[] =>
 
 const PLACE = [['x', 'Across'], ['y', 'Down'], ['up', 'Up']] as const;
 
-export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMap, floor: number) => Promise<number> }) {
+interface Props {
+  map: DungeonMapFields;
+  floor: number;
+  onLay: (map: SlabMap, floor: number) => Promise<number>;
+}
+
+export function SlabPanel({ map: draft, floor, onLay }: Props) {
   const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [parts, setParts] = useState<Part[]>([]);
+  const [sent, setSent] = useState<{ of: DungeonMapFields; slabs: SlabOut[] } | null>(null);
+  // A brush stroke later they are slabs of a map that is no longer there.
+  const made = sent?.of === draft ? sent.slabs : [];
   const chooser = useRef<HTMLInputElement>(null);
 
   const during = async (work: () => Promise<string>) => {
@@ -91,6 +104,29 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
     across: Math.max(1, ...parts.map((part) => part.x + part.across)),
     down: Math.max(1, ...parts.map((part) => part.y + part.down)),
   };
+
+  /** Puts one on the clipboard, or says to do it by hand. */
+  const copy = async (one: SlabOut, name: string): Promise<string> => {
+    try {
+      await navigator.clipboard.writeText(one.text);
+      return `${name} is copied. In TaleSpire, press Ctrl and V while building.`;
+    } catch {
+      return `This browser would not copy it. Select the text of ${name.toLowerCase()} below and copy that.`;
+    }
+  };
+
+  const sendOut = () =>
+    during(async () => {
+      const [{ slabsOf, slabsSaid }, { loadCatalogue }] = await Promise.all([import('../slabWrite'), import('../slabText')]);
+      const known = loadCatalogue();
+      if (!Object.keys(known).length) return "Choose TaleSpire's index.json first, further down. It says which pieces there are to build with.";
+      const out = await slabsOf(draft, known);
+      if (!out?.slabs.length) return 'Those index.json files have no floor to build with. Choose the ones of the other folders too.';
+      const slabs = out.slabs.map((one) => ({ ...one, text: `\`\`\`${one.text}\`\`\`` }));
+      setSent({ of: draft, slabs });
+      const said = slabsSaid(out, draft);
+      return slabs.length === 1 ? `${said} ${await copy(slabs[0], 'The slab')}` : said;
+    });
 
   const learn = (files: File[]) =>
     during(async () => {
@@ -174,6 +210,33 @@ export function SlabPanel({ floor, onLay }: { floor: number; onLay: (map: SlabMa
       <button className="btn btn-sm dgn-wide" disabled={busy || !text.trim()} onClick={() => void addPart()}>
         Add as one part of a bigger build
       </button>
+      <h3>This map in TaleSpire</h3>
+      <p className="dgn-note">
+        Makes a slab of the whole map, every floor of it, out of the pieces in your own TaleSpire. It needs the
+        index.json files below.
+      </p>
+      <button className="btn btn-sm dgn-wide" disabled={busy} onClick={() => void sendOut()}>
+        Copy this map as a slab
+      </button>
+      {made.length > 0 && (
+        <ol className="dgn-part-list" aria-label="Slabs to paste into TaleSpire">
+          {made.map((one, i) => {
+            const name = made.length > 1 ? `Slab ${i + 1}` : 'The slab';
+            return (
+              <li key={i}>
+                <span>
+                  {name}, {one.across} by {one.down} squares
+                  {made.length > 1 && `. Its far left corner goes ${one.x} across, ${one.y} down and ${one.up} up`}
+                </span>
+                <textarea className="dgn-slab" aria-label={`Text of ${name.toLowerCase()}`} rows={1} readOnly value={one.text} onFocus={(e) => e.target.select()} />
+                <button className="btn btn-sm" disabled={busy} aria-label={`Copy ${name.toLowerCase()}`} onClick={() => void during(() => copy(one, name))}>
+                  Copy
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <details>
         <summary>Doors, furniture and upper floors</summary>
         <p className="dgn-note">

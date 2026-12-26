@@ -34,7 +34,7 @@ export interface Field {
   storeys: number;
   /** Each square's text key, for handing answers back. */
   keys: string[];
-  /** Open by the drawing or by painted floor. */
+  /** Open by the drawing, or by anything painted there but a wall. */
   open: Uint8Array;
   /** How high each square's ground is. */
   ground: Float64Array;
@@ -127,7 +127,9 @@ export function fieldOf({ dungeon, terrain, elevation }: SightContext): Field {
     const kind = terrain[key];
     if (i < 0 || !kind) continue;
     const info = TERRAIN_BY_KIND[kind];
-    if (kind === 'floor') open[i] = 1;
+    // §272: planks, grass or a barrel are painted on ground as much as floor is,
+    // and the board has always drawn them so. Only a wall leaves rock as rock.
+    if (kind !== 'wall') open[i] = 1;
     top[i] = kind === 'wall' ? Infinity : info.blocksSight ? 1 : 0;
     foot[i] =
       (info.blocksMovement ? SHUT : 0) |

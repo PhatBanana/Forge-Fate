@@ -28,8 +28,6 @@ it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **A map back out to TaleSpire**, as a slab to paste there. It needs a table of which of the
-  reader's own pieces to use for each kind of ground, wall, door and prop. **M** §222.
 - `[ ]` **Running inside TaleSpire**, as one of its Symbiotes. Its documentation (API 0.1, read
   2026-12-26) lets a web page put dice in the tray and hear the results, and read creatures'
   places, hit points and the initiative order. It does not let a page move a creature, change its

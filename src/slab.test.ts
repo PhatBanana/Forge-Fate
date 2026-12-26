@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DungeonMapFields } from './dungeons';
+import { dungeonFrom } from './engine/dungeon';
+import { walkable } from './engine/sight';
 import { STOREY } from './engine/storeys';
 import { buildOf, floorsFor, joined, laySlab, sizesOf, slabSaid } from './slab';
 import type { SlabMap } from './slab';
 import { addCatalogue, guessed, loadCatalogue, readIndex, readSlab } from './slabText';
 import type { Catalogue, Piece } from './slabText';
-import { slabText } from './slabWrite.fixture';
+import { slabText } from './slabWrite';
+import { squareOf } from './terrain';
 
 it('handles many pieces in a single column without copying each prefix', () => {
   const pieces = Array.from({ length: 30000 }, (_, i) => ({ id: 'stack', x: 0, y: i / 100, z: 0, turn: 0 }));
@@ -232,6 +235,27 @@ describe('laying it down', () => {
     expect(laid.layout!.rooms.map((r) => r.id)).toEqual([1, 2]);
     expect(laid.terrain![`${STOREY + 1},1`]).toBe('floor');
     expect(laid.mapRooms).toBe(0);
+  });
+
+  it('§272: leaves a wall round the stairwell on the floor it stands on', () => {
+    const upper = spread('floor', 4, 4, 2).filter((p) => p.x || p.z);
+    const known: Catalogue = { ...KNOWN, step: ['wood stairs', '', 1, 1, 1, 1, 0, 0, 0] };
+    const steps = [0.5, 1.5].map((y) => put('step', 0, 0, y));
+    const { floors } = build([...spread('floor', 4, 4), ...steps, ...upper, put('wall', 0, 1, 2.5), put('wall', 2, 1, 0.5)], known);
+    expect(floors[0].flights).toEqual([{ x: 0, y: 3 }]);
+    expect(floors[0].walls).toEqual([{ x: 2, y: 3, w: 1, h: 0 }]);
+    expect(floors[1].walls).toEqual([{ x: 0, y: 3, w: 1, h: 0 }]);
+  });
+
+  it('§272: can be walked on all over, whatever shape it is and whatever it is made of', () => {
+    // An L of grass. Only one arm of it fits in an oblong.
+    const laid = laySlab(draft(), build([...spread('grass', 4, 1, 0, 2), ...spread('grass', 1, 4, 0, 2)]), 0);
+    const { mapSeed, mapSize, mapRooms, layout, terrain = {} } = laid;
+    const dungeon = dungeonFrom(mapSeed, mapSize, mapRooms, layout);
+    const squares = Object.keys(terrain).map(squareOf);
+    expect(squares).toHaveLength(28);
+    expect(squares.filter((at) => !walkable({ dungeon, terrain, elevation: {} }, at))).toEqual([]);
+    expect(walkable({ dungeon, terrain, elevation: {} }, { x: 7, y: 0 })).toBe(false);
   });
 
   it('leaves the floors above it alone when there are some', () => {

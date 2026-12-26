@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { slabText } from '../slabWrite.fixture';
+import { readSlab } from '../slabText';
+import { slabText } from '../slabWrite';
 import { DungeonsTab } from './DungeonsTab';
 import { squaresIn } from '../test/squares';
 
@@ -502,6 +503,33 @@ describe('a TaleSpire slab (§222)', () => {
     await user.click(screen.getByRole('button', { name: 'Bring it in' }));
     expect(await screen.findByText(/24 squares on 1 floor, with 1 door and 0 lights\./)).toBeInTheDocument();
     expect(document.querySelectorAll('.dmap-gate')).toHaveLength(1);
+  });
+
+  it('§272: copies the map as a slab, once it knows what there is to build with', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    render(<DungeonsTab ruleset="2014" />);
+    const send = screen.getByRole('button', { name: 'Copy this map as a slab' });
+    await user.click(send);
+    expect(await screen.findByText(/^Choose TaleSpire's index.json first/)).toBeInTheDocument();
+    const file = new File(['x'], 'index.json');
+    file.text = async () => JSON.stringify(index);
+    fireEvent.change(screen.getByLabelText('Choose TaleSpire index files'), { target: { files: [file] } });
+    await screen.findByText(/^2 TaleSpire pieces known/);
+    await user.click(send);
+    expect(await screen.findByText(/^Made a slab of .* nothing that fits for .*walls.* The slab is copied\./)).toBeInTheDocument();
+    const text = writeText.mock.calls[0][0];
+    expect(text).toMatch(/^```H4sI[\w+/=]+```$/);
+    expect((await readSlab(text))!.some((piece) => piece.id === floor)).toBe(true);
+    // It is also there to select, for a browser that will not copy.
+    expect(screen.getByLabelText('Text of the slab')).toHaveValue(text);
+    writeText.mockRejectedValueOnce(new Error('no'));
+    await user.click(screen.getByRole('button', { name: 'Copy the slab' }));
+    expect(await screen.findByText(/^This browser would not copy it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /↶ Undo/ })).toBeDisabled();
+    // Another map, and the slab of the old one is put away.
+    await user.click(screen.getByRole('button', { name: 'Another one' }));
+    expect(screen.queryByLabelText('Text of the slab')).toBeNull();
   });
 
   it('§271: puts the parts of a bigger build side by side, or where they are told', async () => {

@@ -5654,7 +5654,8 @@ input.pcard-amount {
 }
 
 .dgn-rail-title,
-.dgn-panel h2 {
+.dgn-panel h2,
+.dgn-panel h3 {
   margin: 0 0 2px;
   font-family: var(--mono);
   font-size: 11px;
@@ -5812,6 +5813,10 @@ input.pcard-amount {
 
 .dgn-part-list li > span {
   grid-column: 1 / -1;
+}
+
+.dgn-part-list li > textarea {
+  grid-column: 1 / 4;
 }
 
 .dgn-part-list input {

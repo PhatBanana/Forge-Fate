@@ -980,7 +980,7 @@ export function DungeonsTab({
             )}
           </section>
 
-          <SlabPanel floor={storey} onLay={layBuild} />
+          <SlabPanel map={draft} floor={storey} onLay={layBuild} />
 
           <section className="dgn-panel">
             <h2>Denizens</h2>

@@ -77,8 +77,8 @@ export interface SightResult {
 }
 
 /**
- * Open ground on a generated map is room, corridor or painted floor; the rest
- * is rock. A blank grid - no rooms - is all open, because there is nothing
+ * Open ground on a generated map is room, corridor or anything painted there
+ * but a wall; the rest is rock. A blank grid - no rooms - is all open, because there is nothing
  * drawn to be inside of. §178: asked of each storey by itself.
  */
 export function walkable(ctx: SightContext, at: Square): boolean {

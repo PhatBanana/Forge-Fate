@@ -6,7 +6,7 @@ import type { TerrainMap } from '../terrain';
 
 /**
  * Which cells are ground at all. The same rule the top-down map draws by:
- * rooms, corridors and painted floor on a generated map; every square on a
+ * rooms, corridors and whatever is painted on a generated map; every square on a
  * blank one. Painted terrain is ground too - a wall stands somewhere.
  *
  * §148: `known` is the fog's explored set, and passing it is what makes an
