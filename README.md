@@ -274,7 +274,7 @@ DM opens and shuts the doors, and a shut one stops both sight and steps. A playe
 a door opens it from their own device, unless the DM has locked it.
 
 **Starter maps.** Open Lantern Inn, Sunken Vault, or Ashgate Ruins from
-**Dungeons → Starter maps**. Use one in a battle, begin a delve under fog, or
+**Dungeons → Map library**. Use one in a battle, begin a delve under fog, or
 edit it in the workshop and save your own version.
 
 **Custom 3D minis.** Choose a GLB or STL on a monster or character's mini

@@ -10,7 +10,7 @@ import { read, write } from '../persist';
 import type { MapCoreProps } from './mapContract';
 import { WHOLE_MAP, clampCamera, closest, frameOn } from '../engine/camera';
 import type { Camera } from '../engine/camera';
-import { MAP_SIZES } from '../engine/dungeon';
+import { corridorSquares, MAP_SIZES } from '../engine/dungeon';
 import { placeName, squaresOf, storeyOf, STOREY } from '../engine/storeys';
 import { keysOn, onStorey } from '../mapStorey';
 import { FloorPicker } from './FloorPicker';
@@ -44,9 +44,20 @@ const PATIENCE_MS = 5000;
 
 /** Looking at what has been found so far, with a square of margin. A dungeon
     fitted whole to a phone is a postage stamp in a field of dark. */
-function framing(known: Set<string> | null | undefined, width: number, height: number): Camera {
-  if (!known?.size) return WHOLE_MAP;
-  const at = [...known].map((key) => key.split(',').map(Number));
+function framing(
+  known: Set<string> | null | undefined,
+  dungeon: ReturnType<typeof boardDungeon>,
+  storey: number,
+): Camera {
+  const { width, height } = dungeon;
+  const at = known
+    ? [...known].map((key) => key.split(',').map(Number))
+    : [
+        ...dungeon.rooms.flatMap(({ x, y, w, h }) => [{ x, y }, { x: x + w - 1, y: y + h - 1 }]),
+        ...dungeon.corridors.flatMap(corridorSquares),
+      ].filter(({ x }) => storeyOf({ x }) === storey)
+        .map(({ x, y }) => [x - storey * STOREY, y]);
+  if (!at.length) return WHOLE_MAP;
   const [x0, x1] = [Math.min(...at.map((s) => s[0])) - 1, Math.max(...at.map((s) => s[0])) + 2];
   const [y0, y1] = [Math.min(...at.map((s) => s[1])) - 1, Math.max(...at.map((s) => s[1])) + 2];
   return frameOn({ x0: 0, y0: 0, w: width, h: height, most: closest(width) }, [{ x: x0, y: y0 }, { x: x1, y: y1 }]);
@@ -125,10 +136,10 @@ export function SeatBoard({
   const [storeyWanted, setStorey] = useState(stands);
   const storey = Math.min(storeyWanted, storeys - 1);
   const known = (on: number) => party && keysOn(party.explored, on);
-  const [camera, setCamera] = useState(() => framing(known(storey), width, height));
+  const [camera, setCamera] = useState(() => framing(known(storey), dungeon, storey));
   const goStorey = (next: number) => {
     setStorey(next);
-    if (view === 'map') setCamera(framing(known(next), width, height));
+    if (view === 'map') setCamera(framing(known(next), dungeon, next));
   };
   useEffect(() => {
     if (stands !== storey) goStorey(stands);
@@ -233,7 +244,7 @@ export function SeatBoard({
     setView(next);
     write(VIEW_KEY, next);
     // The 3D board has a camera of its own.
-    if (next === 'map') setCamera(framing(known(storey), width, height));
+    if (next === 'map') setCamera(framing(known(storey), dungeon, storey));
   };
 
   const zoomBy = (by: number) => {
@@ -433,7 +444,7 @@ export function SeatBoard({
                 : 'Tap anywhere you have been to walk there.';
 
   return (
-    <Panel title="The map">
+    <Panel title="The map" className="seat-map-panel">
       <div className="seat-board" ref={boardBox}>
         {view === '3d' ? (
           <Board3D {...shown} lens={lens} />
@@ -473,6 +484,10 @@ export function SeatBoard({
           >
             +
           </button>
+          <button type="button" aria-label="Fit the map" onClick={() => {
+            if (view === '3d') lens.current?.fit();
+            else setCamera(framing(known(storey), dungeon, storey));
+          }}>Fit</button>
           {view === '3d' && (
             <button
               type="button"

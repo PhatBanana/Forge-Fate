@@ -1,8 +1,5 @@
 import { Panel } from './shared';
 import type { Tool } from './TableTab';
-import type { Monster } from '../data/monsters';
-import { applyDungeon } from '../dungeons';
-import type { SavedDungeon } from '../dungeons';
 import { appendLog, placeCombatant } from '../encounter';
 import type { Combatant, EncounterState } from '../encounter';
 import { addLight, removeLight, setAmbientLight, toggleLightOut } from '../encounterLights';
@@ -17,7 +14,6 @@ import type { Cover } from '../engine/sight';
 import { placeShort } from '../engine/storeys';
 import { HOUSE_RULE_INFO } from '../houseRules';
 import type { HouseRules } from '../houseRules';
-import type { Say } from '../toast';
 import { WEATHERS } from '../weather';
 
 /**
@@ -30,15 +26,13 @@ export function FieldPanel({
   setEncounter,
   nameOf,
   selected,
-  say,
   tool,
   setTool,
   putDownTools,
   setPlacingLight,
   authored,
   dungeon,
-  dungeonLibrary,
-  byId,
+  openMapPicker,
   deploy,
   ambient,
   houseRules,
@@ -51,7 +45,6 @@ export function FieldPanel({
   setEncounter: (next: EncounterState) => void;
   nameOf: (c: Combatant) => string;
   selected: Combatant | null;
-  say?: Say;
   tool: Tool | null;
   setTool: (next: Tool) => void;
   putDownTools: () => void;
@@ -59,8 +52,7 @@ export function FieldPanel({
   /** What the DM built, secret rooms and all. `dungeon` is what the table sees. */
   authored: Dungeon;
   dungeon: Dungeon;
-  dungeonLibrary: SavedDungeon[];
-  byId: Map<string, Monster>;
+  openMapPicker: () => void;
   deploy: () => void;
   ambient: LightLevel;
   houseRules: HouseRules;
@@ -74,43 +66,9 @@ export function FieldPanel({
   const tokens = encounter.combatants.filter((c) => c.at);
   return (
     <Panel
-      title="The field"
-      subtitle="The ground you are fighting on, and how the table is looking at it."
+      title="Map settings"
     >
-      {/*
-        §75: the panel leads with its verbs - load a place, seat everyone -
-        and the switches follow. The picker is the Dungeons tab's drawer,
-        read-only from here; loading copies the saved map's fields onto the
-        live encounter in one write, and tokens come off, because the rooms
-        they stood in are gone.
-      */}
-      {dungeonLibrary.length > 0 && (
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          <label className="checkbox">
-            <span>Replace this map</span>
-            <select
-              aria-label="Load a saved dungeon"
-              value=""
-              onChange={(e) => {
-                const saved = dungeonLibrary.find((d) => d.id === e.target.value);
-                if (saved) {
-                  setEncounter(applyDungeon(encounter, saved.map, (id) => byId.get(id)));
-                  // Same reason as the deployment: the map changed behind the
-                  // drawer this select is in.
-                  say?.(`Loaded ${saved.name}.`);
-                }
-              }}
-            >
-              <option value="">— saved on the Dungeons screen —</option>
-              {dungeonLibrary.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+      <button type="button" className="btn btn-sm" onClick={openMapPicker}>Choose a map</button>
 
       <p className="muted" style={{ margin: '0 0 8px' }}>
         {dungeon.rooms.length === 0
@@ -118,8 +76,6 @@ export function FieldPanel({
           : layout
             ? `Hand-built · ${dungeon.rooms.length} ${dungeon.rooms.length === 1 ? 'room' : 'rooms'} · each square is 5 ft.`
             : `Seed ${seed} · ${dungeon.rooms.length} rooms · each square is 5 ft.`}
-        {' '}Rooms, corridors and denizens are drawn on the Dungeons screen; this drawer
-        loads what it saves.
       </p>
 
       {/*

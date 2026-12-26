@@ -452,6 +452,10 @@ export default function App() {
   /* §77: a dungeon on its way to the battle screen - set by the Dungeons
      screen's "Use in a battle", consumed once by TableTab, then cleared.
      §90: the same door, marked when it is being entered as a delve. */
+  const [editingMapId, setEditingMapId] = useState<string | null>(null);
+  useEffect(() => {
+    if (tab !== 'dungeons') setEditingMapId(null);
+  }, [tab]);
   const [pendingDungeon, setPendingDungeon] = useState<{ id: string; delve?: boolean } | null>(
     null,
   );
@@ -1514,6 +1518,11 @@ export default function App() {
             pendingDungeonId={pendingDungeon?.id ?? null}
             pendingDelve={pendingDungeon?.delve}
             onPendingDungeonDone={() => setPendingDungeon(null)}
+            onMapDelve={(id) => setPendingDungeon({ id, delve: true })}
+            onMapEdit={(id) => {
+              setEditingMapId(id);
+              setTab('dungeons');
+            }}
             plans={plans}
             onPlansChange={setPlans}
             relay={relay}
@@ -1570,10 +1579,12 @@ export default function App() {
         )}
         {tab === 'dungeons' && (
           <DungeonsTab
+            editMapId={editingMapId}
             ruleset={build.ruleset}
             /* §77: "Use in a battle" - the drawn place goes to the fight in
                one press instead of a four-screen walk through the picker. */
             onBattle={(dungeonId, delve) => {
+              setEditingMapId(null);
               setPendingDungeon({ id: dungeonId, ...(delve ? { delve } : {}) });
               setTab('table');
               /* §83: the clearest case for a toast in the app - the press

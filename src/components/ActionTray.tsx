@@ -532,6 +532,184 @@ export function CommandMenu({
     );
   }
 
+  const otherActions = (
+    <>
+      {slot === 'action' && onStandUp &&
+        item(
+          'Stand up',
+          () => {
+            onStandUp.act();
+            done();
+          },
+          `Off the floor for ${onStandUp.feet} ft. of movement — half your speed, and what a Trip really costs you`,
+        )}
+      {slot === 'bonus' && innate?.cost && !innate.rounds &&
+        item(
+          innateLabel(innate),
+          () => {
+            onAct({
+              play: setTurnSlot(startInnate(ctx, play), 'bonusAction', true),
+              log: 'calls on Innate Sorcery: ten rounds of +1 to their Sorcerer spell DC and advantage on those attacks.',
+            });
+            done();
+          },
+          '+1 to your Sorcerer spell DC and advantage on Sorcerer spell attacks, for ten rounds',
+        )}
+      {slot === 'bonus' && rage && !rage.on && !rage.why &&
+        item(
+          'Rage',
+          () => {
+            onAct({ play: setTurnSlot(startRage(ctx, play), 'bonusAction', true), log: 'flies into a rage.' });
+            done();
+          },
+          'More damage on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, and no spells',
+        )}
+      {slot === 'bonus' && ownTurn && !play.turn.bonusAction && rage && !rage.on && !rage.why && canStartFrenzy(ctx) &&
+        item('Frenzied Rage', () => {
+          onAct({ play: setTurnSlot(startRage(ctx, play, true), 'bonusAction', true), log: 'flies into a frenzy.' });
+          done();
+        }, 'A bonus melee attack on later turns and one level of exhaustion when Rage ends')}
+      {slot === 'action' && ownTurn && canDeclareReckless(ctx, play) &&
+        item('Reckless Attack', () => {
+          onAct({ play: declareReckless(play), log: 'prepares a Reckless Attack.' });
+          done();
+        }, 'Declare before the first attack roll')}
+      {slot === 'bonus' && rage?.slipping &&
+        item(
+          'Keep raging',
+          () => {
+            onAct({ play: setTurnSlot(keepRage(play), 'bonusAction', true), log: 'keeps their rage going.' });
+            done();
+          },
+          'Another round of it, on a turn without an attack',
+        )}
+      {slot === 'action' &&
+        item(
+          'Dash',
+          () => {
+            onAct({ play: setTurnSlot(dash(play), 'action', true), log: 'Dashes.' });
+            done();
+          },
+          "Add your speed to this turn's movement. Cunning Action? Give the action back on the pip and spend the bonus instead.",
+        )}
+      {(consumables.length > 0 || (slot === 'action' && throwables.length > 0 && onAim)) &&
+        item(
+          'Use an item',
+          () => setSub('item'),
+          'The consumables in the pack — and the flasks that throw',
+          consumables.length + (slot === 'action' && onAim ? throwables.length : 0),
+        )}
+      {slot === 'action' && onHide &&
+        item(
+          'Hide',
+          () => {
+            // The owner rolls, hides, logs AND spends the action in one
+            // write - a second write from here would erase the first.
+            onHide();
+            done();
+          },
+          'Roll Stealth for real and vanish from the fog',
+        )}
+      {slot === 'action' && onGrab &&
+        item(
+          'Shove',
+          () => {
+            onGrab('push');
+            done();
+          },
+          'Athletics against their Athletics or Acrobatics — five feet back, and off a ledge if one is behind them',
+        )}
+      {slot === 'action' && onGrab &&
+        item(
+          'Trip',
+          () => {
+            onGrab('prone');
+            done();
+          },
+          'The same contest, spent on putting them on the floor instead',
+        )}
+      {slot === 'action' && onGrab &&
+        item(
+          'Grapple',
+          () => {
+            onGrab('grapple');
+            done();
+          },
+          'The same contest again, spent on holding them: speed 0 until they break free or you let go',
+        )}
+      {slot === 'action' && onEscapeGrapple &&
+        item(
+          'Escape the grapple',
+          () => {
+            // The owner rolls, frees, logs and spends the action in one
+            // write - trying costs the action whether or not it works.
+            onEscapeGrapple();
+            done();
+          },
+          'Your Athletics or Acrobatics, whichever is better, against their Athletics',
+        )}
+      {slot === 'action' && snare &&
+        item(
+          `Break free of ${snare.label}`,
+          () => {
+            snare.act();
+            done();
+          },
+          'A check against the DC it gives. The action is spent either way',
+        )}
+      {slot === 'action' && frees?.map(({ label, act, hint }) =>
+        item(
+          label,
+          () => {
+            act();
+            done();
+          },
+          hint,
+        ))}
+      {onReleaseGrapple &&
+        item(
+          'Let go',
+          () => {
+            onReleaseGrapple();
+            done();
+          },
+          'Release whoever you are holding — free, and takes nothing from the turn',
+        )}
+      {slot === 'action' &&
+        item(
+          'Disengage',
+          () => stance('disengage', 'Disengage'),
+          'Nobody gets an opportunity attack as you leave — recorded, and enforced',
+        )}
+      {slot === 'action' &&
+        item(
+          'Dodge',
+          () => stance('dodge', 'Dodge'),
+          'Attacks against you have disadvantage until your next turn',
+        )}
+      {slot === 'action' && item(
+          'Help',
+          () => (foesBeside.length ? setSub('help') : generic('Help')),
+          'The next attack an ally makes on them has advantage',
+        )}
+      {/*
+        §146: a stance rather than a log line. Ready has offered "the
+        reaction spends when it fires" since the menu existed, and
+        nothing could fire it - `generic` wrote the sentence and
+        recorded nothing. It holds a swing for whoever comes within
+        reach now, which is the trigger the app can actually see.
+      */}
+      {slot === 'action' &&
+        item(
+          'Ready',
+          () => stance('ready', 'Ready'),
+          'Hold an attack for the first enemy who comes within your reach',
+        )}
+      {slot === 'bonus' &&
+        item('Just spend it', () => generic('Bonus'), 'Mark the bonus action used, for anything the menu does not know')}
+    </>
+  );
+
   return (
     <div
       className="cmd-menu"
@@ -584,187 +762,19 @@ export function CommandMenu({
                 },
                 'Walk the lit tiles — movement is its own budget, not the action',
               )}
-            {/* Beside Move, and for the same reason it is: standing up spends
-                feet rather than the action. Offered only when the floor is
-                where they are and the budget covers it. */}
-            {slot === 'action' && onStandUp &&
-              item(
-                'Stand up',
-                () => {
-                  onStandUp.act();
-                  done();
-                },
-                `Off the floor for ${onStandUp.feet} ft. of movement — half your speed, and what a Trip really costs you`,
-              )}
             {attackLines.length > 0 &&
               item('Attack', () => setSub('attack'), 'The weapons in hand', attackLines.length)}
             {spells.length > 0 &&
               item('Cast a spell', () => setSub('cast'), 'Against real slots', spells.length)}
-            {slot === 'bonus' && innate?.cost && !innate.rounds &&
-              item(
-                innateLabel(innate),
-                () => {
-                  onAct({
-                    play: setTurnSlot(startInnate(ctx, play), 'bonusAction', true),
-                    log: 'calls on Innate Sorcery: ten rounds of +1 to their Sorcerer spell DC and advantage on those attacks.',
-                  });
-                  done();
-                },
-                '+1 to your Sorcerer spell DC and advantage on Sorcerer spell attacks, for ten rounds',
-              )}
-            {slot === 'bonus' && rage && !rage.on && !rage.why &&
-              item(
-                'Rage',
-                () => {
-                  onAct({ play: setTurnSlot(startRage(ctx, play), 'bonusAction', true), log: 'flies into a rage.' });
-                  done();
-                },
-                'More damage on Strength hits, half from bludgeoning, piercing and slashing, advantage on Strength checks and saves, and no spells',
-              )}
-            {slot === 'bonus' && ownTurn && !play.turn.bonusAction && rage && !rage.on && !rage.why && canStartFrenzy(ctx) &&
-              item('Frenzied Rage', () => {
-                onAct({ play: setTurnSlot(startRage(ctx, play, true), 'bonusAction', true), log: 'flies into a frenzy.' });
-                done();
-              }, 'A bonus melee attack on later turns and one level of exhaustion when Rage ends')}
-            {slot === 'action' && ownTurn && canDeclareReckless(ctx, play) &&
-              item('Reckless Attack', () => {
-                onAct({ play: declareReckless(play), log: 'prepares a Reckless Attack.' });
-                done();
-              }, 'Declare before the first attack roll')}
-            {slot === 'bonus' && rage?.slipping &&
-              item(
-                'Keep raging',
-                () => {
-                  onAct({ play: setTurnSlot(keepRage(play), 'bonusAction', true), log: 'keeps their rage going.' });
-                  done();
-                },
-                'Another round of it, on a turn without an attack',
-              )}
-            {slot === 'action' &&
-              item(
-                'Dash',
-                () => {
-                  onAct({ play: setTurnSlot(dash(play), 'action', true), log: 'Dashes.' });
-                  done();
-                },
-                "Add your speed to this turn's movement. Cunning Action? Give the action back on the pip and spend the bonus instead.",
-              )}
-            {(consumables.length > 0 || (slot === 'action' && throwables.length > 0 && onAim)) &&
-              item(
-                'Use an item',
-                () => setSub('item'),
-                'The consumables in the pack — and the flasks that throw',
-                consumables.length + (slot === 'action' && onAim ? throwables.length : 0),
-              )}
-            {slot === 'action' && onHide &&
-              item(
-                'Hide',
-                () => {
-                  // The owner rolls, hides, logs AND spends the action in one
-                  // write - a second write from here would erase the first.
-                  onHide();
-                  done();
-                },
-                'Roll Stealth for real and vanish from the fog',
-              )}
-            {slot === 'action' && onGrab &&
-              item(
-                'Shove',
-                () => {
-                  onGrab('push');
-                  done();
-                },
-                'Athletics against their Athletics or Acrobatics — five feet back, and off a ledge if one is behind them',
-              )}
-            {slot === 'action' && onGrab &&
-              item(
-                'Trip',
-                () => {
-                  onGrab('prone');
-                  done();
-                },
-                'The same contest, spent on putting them on the floor instead',
-              )}
-            {slot === 'action' && onGrab &&
-              item(
-                'Grapple',
-                () => {
-                  onGrab('grapple');
-                  done();
-                },
-                'The same contest again, spent on holding them: speed 0 until they break free or you let go',
-              )}
-            {slot === 'action' && onEscapeGrapple &&
-              item(
-                'Escape the grapple',
-                () => {
-                  // The owner rolls, frees, logs and spends the action in one
-                  // write - trying costs the action whether or not it works.
-                  onEscapeGrapple();
-                  done();
-                },
-                'Your Athletics or Acrobatics, whichever is better, against their Athletics',
-              )}
-            {slot === 'action' && snare &&
-              item(
-                `Break free of ${snare.label}`,
-                () => {
-                  snare.act();
-                  done();
-                },
-                'A check against the DC it gives. The action is spent either way',
-              )}
-            {slot === 'action' && frees?.map(({ label, act, hint }) =>
-              item(
-                label,
-                () => {
-                  act();
-                  done();
-                },
-                hint,
-              ))}
-            {onReleaseGrapple &&
-              item(
-                'Let go',
-                () => {
-                  onReleaseGrapple();
-                  done();
-                },
-                'Release whoever you are holding — free, and takes nothing from the turn',
-              )}
-            {slot === 'action' &&
-              item(
-                'Disengage',
-                () => stance('disengage', 'Disengage'),
-                'Nobody gets an opportunity attack as you leave — recorded, and enforced',
-              )}
-            {slot === 'action' &&
-              item(
-                'Dodge',
-                () => stance('dodge', 'Dodge'),
-                'Attacks against you have disadvantage until your next turn',
-              )}
-            {slot === 'action' && item(
-                'Help',
-                () => (foesBeside.length ? setSub('help') : generic('Help')),
-                'The next attack an ally makes on them has advantage',
-              )}
-            {/*
-              §146: a stance rather than a log line. Ready has offered "the
-              reaction spends when it fires" since the menu existed, and
-              nothing could fire it - `generic` wrote the sentence and
-              recorded nothing. It holds a swing for whoever comes within
-              reach now, which is the trigger the app can actually see.
-            */}
-            {slot === 'action' &&
-              item(
-                'Ready',
-                () => stance('ready', 'Ready'),
-                'Hold an attack for the first enemy who comes within your reach',
-              )}
-            {slot === 'bonus' &&
-              item('Just spend it', () => generic('Bonus'), 'Mark the bonus action used, for anything the menu does not know')}
           </div>
+          {standing && slot === 'action' ? (
+            <details className="cmd-more">
+              <summary>More actions</summary>
+              <div className="cmd-grid">{otherActions}</div>
+            </details>
+          ) : (
+            <div className="cmd-grid">{otherActions}</div>
+          )}
           {!standing && (
             <button type="button" className="cmd-back" onClick={onClose}>
               ‹ Close
@@ -816,7 +826,7 @@ export function CommandMenu({
                     done();
                   }}
                 >
-                  vs…
+                  Aim
                 </button>
               )}
             </span>

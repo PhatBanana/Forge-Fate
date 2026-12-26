@@ -84,7 +84,7 @@ function setup(initial: Roster, bestiary: Monster[] = [], ruleset: Ruleset = '20
   call sites keep their old names and this remap keeps them honest, because
   both panels now live behind the one button.
 */
-const DRAWER_OF: Record<string, string> = { Party: 'Fighters', Bestiary: 'Fighters' };
+const DRAWER_OF: Record<string, string> = { Party: 'Fighters', Bestiary: 'Fighters', Field: 'Map', Order: 'Initiative', Prep: 'Encounter' };
 
 const openSync = (label: string) => {
   const bar = document.querySelector('.btl-bar');
@@ -103,7 +103,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>, label: string) => 
   const late = LATE[button.textContent ?? ''];
   if (late) await screen.findByText(late);
 };
-const LATE: Record<string, string> = { Field: 'The field', Areas: 'Made of', Prep: 'The objective' };
+const LATE: Record<string, string> = { Map: 'Map settings', Areas: 'Made of', Encounter: 'The objective' };
 
 /** The bestiary is a dynamic import, so the panel arrives a tick late - and
     now it is behind a button, so this opens the drawer before it waits. */
@@ -189,7 +189,7 @@ describe('putting a fight together', () => {
     setup(party());
 
     await user.keyboard('?');
-    expect(screen.getByRole('dialog', { name: /keyboard shortcuts/i })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: /keyboard shortcuts/i })).toBeInTheDocument();
     expect(screen.getByText('End the turn')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
@@ -761,7 +761,9 @@ describe('the battlefield loads, it does not build', () => {
     await user.click(screen.getByRole('button', { name: /put everyone on the map/i }));
     expect(view.encounter.combatants[0].at).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText(/load a saved dungeon/i), 'd1');
+    await user.click(screen.getByRole('button', { name: 'Choose a map' }));
+    const gallery = await screen.findByRole('dialog', { name: 'Choose a map' });
+    await user.click(within(gallery).getByRole('button', { name: 'Use map: the sunken abbey' }));
 
     expect(view.encounter.mapSeed).toBe('the sunken abbey');
     expect(view.encounter.mapRooms).toBe(4);
@@ -1938,10 +1940,10 @@ describe('the pointer’s loop', () => {
       }),
     );
 
-    // The fighter aims through the standing menu's Attack -> vs…
+    // The fighter aims through the standing menu's Attack -> Aim
     const menu = document.querySelector('.pcard .cmd-menu') as HTMLElement;
     await user.click(within(menu).getByRole('button', { name: /^Attack/ }));
-    await user.click(within(menu).getAllByRole('button', { name: 'vs…' })[0]);
+    await user.click(within(menu).getAllByRole('button', { name: 'Aim' })[0]);
     expect(screen.getByText(/aiming:/i)).toBeInTheDocument();
 
     // A click that slips a square used to MOVE the goblin instead of hitting
@@ -2234,14 +2236,14 @@ describe('the pointer’s loop', () => {
 
     // Attacking from hiding notes the advantage and gives them away.
     await user.click(within(rowFor(name)).getByRole('button', { name: /show .* in the rail/i }));
-    // Through the cockpit's command menu: Action -> Attack -> vs…
+    // Through the cockpit's command menu: Action -> Attack -> Aim
     await user.click(
       within(document.querySelector('.pcard') as HTMLElement).getByRole('button', {
         name: 'Action',
       }),
     );
     await user.click(screen.getByRole('button', { name: /^Attack/ }));
-    await user.click(screen.getAllByRole('button', { name: 'vs…' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Aim' })[0]);
     await user.click(document.querySelector('.hud-target') as HTMLElement);
     expect(fighter().hidden).toBeUndefined();
     expect(view.encounter.log?.some((l) => l.text.includes('revealed'))).toBe(true);
@@ -2450,14 +2452,14 @@ describe('the pointer’s loop', () => {
     await user.click(screen.getByRole('button', { name: /start the fight/i }));
     await user.click(within(rowFor(name)).getByRole('button', { name: /show .* in the rail/i }));
 
-    // Through the cockpit's command menu: Action -> Attack -> vs…
+    // Through the cockpit's command menu: Action -> Attack -> Aim
     await user.click(
       within(document.querySelector('.pcard') as HTMLElement).getByRole('button', {
         name: 'Action',
       }),
     );
     await user.click(screen.getByRole('button', { name: /^Attack/ }));
-    await user.click(screen.getAllByRole('button', { name: 'vs…' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Aim' })[0]);
 
     const chips = document.querySelectorAll('.hud-target');
     expect(chips.length).toBeGreaterThan(0);
@@ -5730,12 +5732,12 @@ describe('one tool in hand', () => {
     return view;
   };
 
-  /** Arm an aim: the cockpit's Attack, then `vs…` beside the weapon. The
-      weapon's own button rolls to hit; `vs…` is what puts a bow in hand. */
+  /** Arm an aim: the cockpit's Attack, then `Aim` beside the weapon. The
+      weapon's own button rolls to hit; `Aim` is what puts a bow in hand. */
   const armAim = async (user: ReturnType<typeof userEvent.setup>) => {
     const menu = document.querySelector('.pcard .cmd-menu') as HTMLElement;
     await user.click(within(menu).getByRole('button', { name: /^Attack/ }));
-    await user.click(screen.getByRole('button', { name: 'vs…' }));
+    await user.click(screen.getByRole('button', { name: 'Aim' }));
   };
 
   /** Arm the walk: the cockpit's Move. */

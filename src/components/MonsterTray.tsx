@@ -258,69 +258,76 @@ export function MonsterCommandMenu({
         </button>
       ))}
       {sub === null && (
-        <div className="cmd-grid">
-          {onMove &&
-            item('Move', () => onMove(), 'Walk the lit tiles — movement is its own budget', undefined, null)}
-          {(strikes.length > 0 || routines.length > 0) &&
-            item(
-              'Attack', () => setSub('attack'), 'The stat block, aimable',
-              strikes.length + routines.length, sharedSlot(attackSlots),
-            )}
-          {(announced.length > 0 || nimble) &&
-            item(
-              'Abilities', () => setSub('abilities'), 'Saves and everything announced',
-              announced.length + Number(nimble), sharedSlot(abilitySlots),
-            )}
-          {onLog &&
-            item('Dash', () => onLog('Dashes.'), "The map's amber tier charges the feet; this says it out loud")}
-          {onHide && item('Hide', () => onHide('actionSpent'), 'Roll the stat block Stealth and vanish from the fog')}
-          {onGrab &&
-            item(
-              'Shove',
-              () => onGrab('push'),
-              'Athletics against their Athletics or Acrobatics — five feet back, and off a ledge if one is behind them',
-            )}
-          {onGrab &&
-            item('Trip', () => onGrab('prone'), 'The same contest, spent on putting them on the floor')}
-          {onGrab &&
-            item(
-              'Grapple',
-              () => onGrab('grapple'),
-              'The same contest again, spent on holding them: speed 0 until they break free or it lets go',
-            )}
-          {onEscapeGrapple &&
-            item(
-              'Escape the grapple',
-              () => onEscapeGrapple(),
-              'Its Athletics or Acrobatics, whichever is better, against the grappler’s Athletics',
-            )}
-          {snare &&
-            item(`Break free of ${snare.label}`, snare.act, 'A check against the DC it gives. The action is spent either way')}
-          {frees?.map(({ label, act, hint, free }) => item(label, act, hint, undefined, free ? null : 'actionSpent'))}
-          {onReleaseGrapple &&
-            item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
-          {onStance &&
-            item(
-              'Disengage',
-              () => onStance('disengage'),
-              'No opportunity attacks this turn — recorded, and the rule is enforced',
-            )}
-          {onStance &&
-            item(
-              'Dodge',
-              () => onStance('dodge'),
-              'Attacks against it have disadvantage until its next turn',
-            )}
-          {/* §146: monsters hold a swing too - an ogre by a door is the
-              commonest readied attack at any table. */}
-          {onStance &&
-            item(
-              'Ready',
-              () => onStance('ready'),
-              'Hold an attack for the first enemy who comes within its reach',
-            )}
-          {onLog && item('Help', () => onLog('takes the Help action.'), 'An ally gets advantage')}
-        </div>
+        <>
+          <div className="cmd-grid">
+            {onMove &&
+              item('Move', () => onMove(), 'Walk the lit tiles — movement is its own budget', undefined, null)}
+            {(strikes.length > 0 || routines.length > 0) &&
+              item(
+                'Attack', () => setSub('attack'), 'The stat block, aimable',
+                strikes.length + routines.length, sharedSlot(attackSlots),
+              )}
+            {(announced.length > 0 || nimble) &&
+              item(
+                'Abilities', () => setSub('abilities'), 'Saves and everything announced',
+                announced.length + Number(nimble), sharedSlot(abilitySlots),
+              )}
+          </div>
+          <details className="cmd-more">
+            <summary>More actions</summary>
+            <div className="cmd-grid">
+              {onLog &&
+                item('Dash', () => onLog('Dashes.'), "The map's amber tier charges the feet; this says it out loud")}
+              {onHide && item('Hide', () => onHide('actionSpent'), 'Roll the stat block Stealth and vanish from the fog')}
+              {onGrab &&
+                item(
+                  'Shove',
+                  () => onGrab('push'),
+                  'Athletics against their Athletics or Acrobatics — five feet back, and off a ledge if one is behind them',
+                )}
+              {onGrab &&
+                item('Trip', () => onGrab('prone'), 'The same contest, spent on putting them on the floor')}
+              {onGrab &&
+                item(
+                  'Grapple',
+                  () => onGrab('grapple'),
+                  'The same contest again, spent on holding them: speed 0 until they break free or it lets go',
+                )}
+              {onEscapeGrapple &&
+                item(
+                  'Escape the grapple',
+                  () => onEscapeGrapple(),
+                  'Its Athletics or Acrobatics, whichever is better, against the grappler’s Athletics',
+                )}
+              {snare &&
+                item(`Break free of ${snare.label}`, snare.act, 'A check against the DC it gives. The action is spent either way')}
+              {frees?.map(({ label, act, hint, free }) => item(label, act, hint, undefined, free ? null : 'actionSpent'))}
+              {onReleaseGrapple &&
+                item('Let go', () => onReleaseGrapple(), 'Release whoever it is holding — free, and costs nothing', undefined, null)}
+              {onStance &&
+                item(
+                  'Disengage',
+                  () => onStance('disengage'),
+                  'No opportunity attacks this turn — recorded, and the rule is enforced',
+                )}
+              {onStance &&
+                item(
+                  'Dodge',
+                  () => onStance('dodge'),
+                  'Attacks against it have disadvantage until its next turn',
+                )}
+              {/* §146: monsters hold a swing too - an ogre by a door is the
+                  commonest readied attack at any table. */}
+              {onStance &&
+                item(
+                  'Ready',
+                  () => onStance('ready'),
+                  'Hold an attack for the first enemy who comes within its reach',
+                )}
+              {onLog && item('Help', () => onLog('takes the Help action.'), 'An ally gets advantage')}
+            </div>
+          </details>
+        </>
       )}
 
       {sub === 'attack' && (

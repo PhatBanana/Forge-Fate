@@ -155,7 +155,7 @@ describe('§242: Withdraw', () => {
     await ready();
     const click = (name: RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
     click(/^Attack/);
-    click(/^vs…/);
+    click(/^Aim/);
     const trade = () => screen.getByRole('button', { name: /^Withdraw/ });
     click(/^Trip −/);
     fireEvent.click(trade());
@@ -272,7 +272,7 @@ describe('§214: a warlock who answers back', () => {
     await ready();
     // The rail reads what a roll would have to beat.
     expect(Number(within(document.querySelector('.pcard-vitals') as HTMLElement).getByText('Armor class').nextSibling!.textContent)).toBe(deriveBuild(fighter()).ac.total - 4);
-    fireEvent.click(within(document.querySelector('.btl-bar') as HTMLElement).getByRole('button', { name: 'Order' }));
+    fireEvent.click(within(document.querySelector('.btl-bar') as HTMLElement).getByRole('button', { name: 'Initiative' }));
     fireEvent.click(await screen.findByRole('button', { name: 'End the fight' }));
     expect(t.enc().afflictions!.map((a) => a.label)).toEqual(['Curse']);
     expect(t.log()).toMatch(/Slowing Breath, the fight is over/);

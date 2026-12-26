@@ -151,7 +151,8 @@ describe('the furniture tools', () => {
     unmount();
 
     render(<DungeonsTab ruleset="2014" />);
-    await user.click(screen.getByRole('button', { name: /open the sunken abbey/i }));
+    await user.click(screen.getByRole('button', { name: /^the sunken abbey/i }));
+    await user.click(screen.getByRole('button', { name: 'Edit original' }));
     expect(document.querySelector('.dmap-room.is-hidden')).toBeTruthy();
     expect(document.querySelector('.dmap-trap')).toBeTruthy();
   });
@@ -197,7 +198,8 @@ describe('the drawer', () => {
     first.unmount();
     render(<DungeonsTab ruleset="2014" />);
     expect(screen.getByText('the kennel, level B2')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /open the kennel/i }));
+    await user.click(screen.getByRole('button', { name: /^the kennel/i }));
+    await user.click(screen.getByRole('button', { name: 'Edit original' }));
     expect((screen.getByLabelText(/map seed/i) as HTMLInputElement).value).toBe('the kennel');
     expect(document.querySelector('.dmap-t-pillar')).toBeTruthy();
 
@@ -207,7 +209,8 @@ describe('the drawer', () => {
     expect(screen.getByText('the kennel, level B2')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /delete the kennel/i }));
     await user.click(screen.getByRole('button', { name: /really delete/i }));
-    expect(screen.getByText(/nothing saved yet/i)).toBeInTheDocument();
+    expect(screen.queryByText('the kennel, level B2')).not.toBeInTheDocument();
+    expect(screen.getByText('Lantern Inn')).toBeInTheDocument();
   });
 
   it('carries "Use in a battle" on a saved row and hands over the id (§77)', async () => {
@@ -223,7 +226,7 @@ describe('the drawer', () => {
     const onBattle = vi.fn();
     render(<DungeonsTab ruleset="2014" onBattle={onBattle} />);
 
-    await user.click(screen.getByRole('button', { name: /use the vault in a battle/i }));
+    await user.click(screen.getByRole('button', { name: 'Use map: the vault' }));
     expect(onBattle).toHaveBeenCalledWith('d9');
   });
 });

@@ -3,6 +3,7 @@ import { ConfirmButton } from './shared';
 import { DungeonMap } from './DungeonMap';
 import { Board3D } from './Board3D';
 import type { SlabMap } from '../slab';
+import { MapGallery } from './MapGallery';
 import { SlabPanel } from './SlabPanel';
 import type { Lens } from './Board3D';
 import { turnSides } from '../engine/edges';
@@ -87,6 +88,7 @@ import { STARTER_DUNGEONS } from '../starterDungeons';
 export function DungeonsTab({
   ruleset,
   onBattle,
+  editMapId,
   say,
 }: {
   /** Whose monsters the stamp offers. A saved denizen resolves either way. */
@@ -98,18 +100,20 @@ export function DungeonsTab({
    * the door.
    */
   onBattle?: (dungeonId: string, delve?: boolean) => void;
+  editMapId?: string | null;
   /** §83/§84: an undo fired from a keystroke has nowhere else to say so. */
   say?: Say;
 }) {
   const [library, setLibrary] = useState(loadDungeons);
   useEffect(() => saveDungeons(library), [library]);
-  const [name, setName] = useState('');
+  const [opening] = useState(() => [...library, ...STARTER_DUNGEONS].find(({ id }) => id === editMapId));
+  const [name, setName] = useState(opening ? opening.name + ' (copy)' : '');
   /* §76: saving used to be silent - the row appears in the list below, but
      the eye is on the button. The label answers for a moment instead, the
      same way "Copy share link" answers with "Link copied". */
   const [justSaved, setJustSaved] = useState(false);
 
-  const [draft, writeDraft] = useState<DungeonMapFields>({
+  const [draft, writeDraft] = useState<DungeonMapFields>(opening?.map ?? {
     mapSeed: DEFAULT_SEED,
     mapSize: 'medium',
     mapRooms: 8,
@@ -1070,34 +1074,7 @@ export function DungeonsTab({
           </section>
 
           <section className="dgn-panel">
-            <h2>Starter maps</h2>
-            <ul className="dgn-list">
-              {STARTER_DUNGEONS.map(({ id, name: title, map }) => (
-                <li key={id}>
-                  <b>{title}</b>
-                  <span className="dgn-row-actions">
-                    <button className="btn btn-sm" onClick={() => {
-                      stepDraft(map);
-                      setName(title);
-                      setStorey(0);
-                      setCamera(WHOLE_MAP);
-                    }}>
-                      Edit {title}
-                    </button>
-                    {onBattle && (
-                      <>
-                        <button className="btn btn-sm btn-primary" aria-label={`Use ${title} in a battle`} onClick={() => onBattle(id)}>Use in a battle</button>
-                        <button className="btn btn-sm" aria-label={`Begin a delve into ${title}`} onClick={() => onBattle(id, true)}>Begin a delve</button>
-                      </>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="dgn-panel">
-            <h2>Saved dungeons</h2>
+            <h2>Map library</h2>
             <p className="dgn-note">
               Named places, kept for the table. The battle screen loads them from its own
               picker.
@@ -1123,73 +1100,32 @@ export function DungeonsTab({
             >
               {justSaved ? 'Saved' : 'Save this map'}
             </button>
-            {library.length === 0 ? (
-              <p className="dgn-note">Nothing saved yet. Build a place and name it.</p>
-            ) : (
-              <ul className="dgn-list">
-                {library.map((saved) => (
-                  <li key={saved.id}>
-                    <b>{saved.name}</b>
-                    <span className="dgn-meta">
-                      {saved.map.layout
-                        ? `hand-built · ${saved.map.layout.rooms.length} rooms · ${saved.map.mapSize}`
-                        : `seed ${saved.map.mapSeed} · ${saved.map.mapSize} · ${saved.map.mapRooms} rooms`}
-                      {saved.map.denizens?.length
-                        ? ` · ${saved.map.denizens.length} ${saved.map.denizens.length === 1 ? 'denizen' : 'denizens'}`
-                        : ''}
-                    </span>
-                    <span className="dgn-row-actions">
-                      <button
-                        className="btn btn-sm"
-                        aria-label={`Open ${saved.name}`}
-                        title="Bring this dungeon back onto the drawing board"
-                        onClick={() => {
-                          setDraft(saved.map);
-                          setName(saved.name);
-                          // A different map is a different board: keep the
-                          // camera honest rather than pointing it at squares
-                          // the new place may not have.
-                          setCamera(WHOLE_MAP);
-                        }}
-                      >
-                        Open
-                      </button>
-                      {onBattle && (
-                        <button
-                          className="btn btn-sm btn-primary"
-                          aria-label={`Use ${saved.name} in a battle`}
-                          title="Open the battle screen with this map loaded"
-                          onClick={() => onBattle(saved.id)}
-                        >
-                          Use in a battle
-                        </button>
-                      )}
-                      {/* §90: the same door, entered as a run - fog down,
-                          the denizens waiting, the party at the entrance,
-                          and the chronicle taking notes. */}
-                      {onBattle && (
-                        <button
-                          className="btn btn-sm"
-                          aria-label={`Begin a delve into ${saved.name}`}
-                          title="Enter under fog of war: rooms wake as they are found, and the run is chronicled"
-                          onClick={() => onBattle(saved.id, true)}
-                        >
-                          Begin a delve
-                        </button>
-                      )}
-                      {/* §76: asked-for, like a character's delete always
-                          was. A saved dungeon can be hours of drawing. */}
-                      <ConfirmButton
-                        label="Delete"
-                        confirmLabel="Really delete"
-                        ariaLabel={`Delete ${saved.name}`}
-                        onConfirm={() => setLibrary(removeDungeon(library, saved.id))}
-                      />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <MapGallery
+              maps={[...library, ...STARTER_DUNGEONS]}
+              onUse={onBattle && ((map, delve) => delve ? onBattle(map.id, true) : onBattle(map.id))}
+              onEdit={({ map, name: title }) => {
+                stepDraft(map);
+                setName(title + ' (copy)');
+                setStorey(0);
+                setCamera(WHOLE_MAP);
+              }}
+              renderManage={(map) => library.some(({ id }) => id === map.id) && (
+                <>
+                  <button className="btn" onClick={() => {
+                    stepDraft(map.map);
+                    setName(map.name);
+                    setStorey(0);
+                    setCamera(WHOLE_MAP);
+                  }}>Edit original</button>
+                  <ConfirmButton
+                    label="Delete"
+                    confirmLabel="Really delete"
+                    ariaLabel={`Delete ${map.name}`}
+                    onConfirm={() => setLibrary(removeDungeon(library, map.id))}
+                  />
+                </>
+              )}
+            />
           </section>
         </aside>
       </div>

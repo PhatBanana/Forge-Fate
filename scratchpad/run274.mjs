@@ -152,6 +152,8 @@ for (const [device, options, theme] of [
   const alert = () => dm.locator('.mon-mini [role=alert]').innerText({ timeout: 3000 }).catch(() => '');
   const give = async (name, file, buffer) => {
     const t = Date.now();
+    const appearance = dm.locator('.token-appearance:visible').first();
+    if ((await appearance.getAttribute('open')) === null) await appearance.locator('summary').click();
     await dm.getByLabel(`Choose a mini for ${name}`).setInputFiles({ name: file, mimeType: 'application/octet-stream', buffer });
     await dm.locator('.mon-mini img').waitFor({ timeout: 60000 }).catch(() => {});
     return Date.now() - t;

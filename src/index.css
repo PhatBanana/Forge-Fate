@@ -8370,7 +8370,7 @@ body:has(.hud-aim-row) .btl-tail {
   white-space: nowrap;
   font-family: var(--mono);
   font-size: 12px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   /*
     Dark glass, not panel colour. §36 put the bar ON the board, and a row of
@@ -11155,11 +11155,6 @@ body:has(.hud-aim-row) .btl-tail {
   border-radius: var(--radius);
 }
 
-/* The list of keys opens from in there and has to cover everything. */
-.btl-right:has(.keys-help) {
-  z-index: 20;
-}
-
 .cmd-item.is-spent,
 .cmd-sub .hud-act.is-spent,
 .rail-plan .hud-advance.is-spent {
@@ -11842,4 +11837,121 @@ body:has(.hud-aim-row) .btl-tail {
     background: none;
     border-left-color: #000;
   }
+}
+/* Keep camera controls at the board edge, clear of initiative and the turn. */
+.btl-map-tools {
+  position: absolute;
+  z-index: 6;
+  top: var(--hud-top);
+  left: 12px;
+  max-width: calc(100% - var(--hud-right) - 24px);
+}
+
+.btl-map-tools:has(.keys-help) { z-index: 20; }
+.btl-map-tools .btl-view { width: fit-content; }
+.btl-stage:not(.is-bare) .map-stage { top: calc(var(--hud-top) + 38px); }
+.turn-vitals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.cmd-more { margin-top: 8px; }
+.cmd-more > summary,
+.token-appearance > summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: var(--text-dim);
+}
+.cmd-more > summary:focus-visible,
+.token-appearance > summary:focus-visible { color: var(--text); }
+
+.map-picker {
+  width: min(760px, calc(100% - 24px));
+  max-height: calc(100dvh - 36px);
+  padding: 18px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.map-picker::backdrop { background: rgba(0, 0, 0, 0.65); }
+.map-picker > header,
+.seat-heading,
+.seat-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.map-picker h2 { margin: 0 0 12px; }
+.map-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  gap: 12px;
+}
+.map-gallery li { min-width: 0; }
+.map-gallery-card {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 6px;
+  margin-bottom: 5px;
+  color: var(--text);
+  text-align: left;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.map-gallery-card:hover,
+.map-gallery-card:focus-visible { border-color: var(--accent); }
+.map-gallery-card small { color: var(--text-dim); }
+.map-gallery canvas,
+.map-detail canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
+.map-detail { display: grid; gap: 10px; justify-items: start; }
+.map-detail canvas { max-width: 460px; }
+.map-detail h3 { margin: 0; }
+.map-gallery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.seat-heading { padding: 6px 0; }
+.seat-heading span { color: var(--text-dim); font-size: 0.9em; }
+.seat-heading .is-up { color: var(--accent); }
+.seat-plans:empty { display: none; }
+.seat-sheet-toggle { display: none; }
+.seat-sheet { display: grid; gap: 12px; }
+
+@media (max-width: 1099px) {
+  .seat-sheet-toggle { display: flex; }
+  .seat-heading { position: sticky; top: 0; z-index: 8; padding: 8px; background: var(--panel); }
+  .seat .seat-map-panel { padding: 8px; }
+  .seat-map-panel > h2 { display: none; }
+  .seat-board {
+    scroll-margin-top: 64px;
+    --seat-map-height: max(175px, calc(100dvh - var(--dock, 0px) - 164px));
+  }
+  .seat-board .board3d { height: min(48dvh, 88vw, 420px, var(--seat-map-height)); }
+  .seat-board .dmap { max-height: min(50dvh, var(--seat-map-height)); }
+  .seat-sheet:not(.is-open) { display: none; }
+  .seat-sheet.is-open {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 19;
+    max-height: 80dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+    border-top: 2px solid var(--accent);
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
+  }
+  .seat-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
+    padding: 10px 0;
+  }
+}
+@media (max-width: 620px) {
+  .btl-stage:not(.is-bare) .map-stage { top: calc(var(--hud-top) + 70px); }
+  .btl-map-tools { left: 8px; max-width: calc(100% - 16px); }
 }

@@ -1,5 +1,5 @@
 import { LAND_RESISTANCE, land2024Of, landDruidLevel, landName } from '../data/landSpells';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from './shared';
 import { PlayCard } from './PlayCard';
 import { SeatBoard } from './SeatBoard';
@@ -152,6 +152,16 @@ export function SeatTab({
      The total is kept so the button becomes a record of what was rolled
      rather than an invitation to roll again: re-rolling a save until it
      passes is not a feature. */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetButton = useRef<HTMLButtonElement>(null);
+  const sheetClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (sheetOpen) sheetClose.current?.focus({ preventScroll: true });
+  }, [sheetOpen]);
+  const closeSheet = () => {
+    setSheetOpen(false);
+    sheetButton.current?.focus({ preventScroll: true });
+  };
   const [rolled, setRolled] = useState<number | null>(null);
   /* §162: the dice panel's choice, its advantage, and the last result -
      up here with the other hooks, for the same early-return reason. */
@@ -363,14 +373,36 @@ export function SeatTab({
       {board?.asks && onAct && (
         <SeatReaction asks={board.asks} told={board.told} rosterId={entry.id} linkUp={linkUp} refusal={refusal} onAct={onAct} />
       )}
-      <Panel title={name} subtitle="Your seat at the table.">
-        <p className={`seat-status${away === 0 ? ' is-up' : ''}`}>{status}</p>
-        {running && encounter.round > 0 && (
-          <p className="hint" style={{ marginTop: 0 }}>
-            Round {encounter.round}.
-          </p>
-        )}
+      <div className="seat-heading">
+        <div><strong>{name}</strong> <span className={away === 0 ? 'is-up' : ''}>{status}</span>
+          {running && encounter.round > 0 && <span> · Round {encounter.round}</span>}
+        </div>
+        <button
+          ref={sheetButton}
+          className="btn btn-sm seat-sheet-toggle"
+          type="button"
+          aria-expanded={sheetOpen}
+          aria-controls="seat-sheet"
+          onClick={() => setSheetOpen((open) => !open)}
+        >{answer?.ask === 'skill' ? 'Open called check' : 'Character sheet'}</button>
+      </div>
+      {board && (
+        <SeatBoard
+          board={board}
+          art={art}
+          tint={tintFor(roster, entry.id)}
+          rosterId={entry.id}
+          combatantId={me?.id}
+          running={running}
+          linkUp={linkUp}
+          onStep={onStep}
+          onAct={onAct}
+          refusal={refusal}
+          talk={talk}
+        />
+      )}
 
+      <Panel className="seat-plans">
         {/* §92's queue, from the chair it was built for - §105's shared
             composer, in the seat's voice. The target list stays this
             screen's own policy (§93, recorded): the fog's memory, a shade
@@ -407,22 +439,6 @@ export function SeatTab({
           </div>
         )}
       </Panel>
-
-      {board && (
-        <SeatBoard
-          board={board}
-          art={art}
-          tint={tintFor(roster, entry.id)}
-          rosterId={entry.id}
-          combatantId={me?.id}
-          running={running}
-          linkUp={linkUp}
-          onStep={onStep}
-          onAct={onAct}
-          refusal={refusal}
-          talk={talk}
-        />
-      )}
 
       {talk && (
         <Panel title="Table talk">
@@ -520,23 +536,6 @@ export function SeatTab({
 
       {/* The sheet's play surface: their own hit points, slots and
           conditions, written to the same roster the battle reads. */}
-      {ctx.build.ruleset === '2024' && landDruidLevel(ctx.slices, '2024') > 0 && (
-        <p className="hint">
-          Circle land: {landName(land2024Of(entry.play.landCircle))}
-          {landDruidLevel(ctx.slices, '2024') >= 10 && (
-            <> · {LAND_RESISTANCE[land2024Of(entry.play.landCircle)]} resistance</>
-          )}
-          . The DM can choose a land when you take a long rest.
-        </p>
-      )}
-      <PlayCard
-        ctx={ctx}
-        play={entry.play}
-        onPlayChange={mark}
-        // §186: in a fight the turn is the DM's to give back.
-        spendOnly={running && !!me}
-      />
-
       {/*
         §142: the sheet itself, which this screen promised in its own
         subtitle and did not have. A player at a table looks things up -
@@ -592,6 +591,35 @@ export function SeatTab({
         </div>
       )}
 
+      <section
+        id="seat-sheet"
+        aria-label="Character sheet"
+        className={`seat-sheet${sheetOpen ? ' is-open' : ''}`}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') closeSheet();
+        }}
+      >
+        <header className="seat-sheet-toggle seat-sheet-head">
+          <strong>{name}</strong>
+          <button ref={sheetClose} className="btn btn-sm" type="button" onClick={closeSheet}>Close sheet</button>
+        </header>
+      {ctx.build.ruleset === '2024' && landDruidLevel(ctx.slices, '2024') > 0 && (
+        <p className="hint">
+          Circle land: {landName(land2024Of(entry.play.landCircle))}
+          {landDruidLevel(ctx.slices, '2024') >= 10 && (
+            <> · {LAND_RESISTANCE[land2024Of(entry.play.landCircle)]} resistance</>
+          )}
+          . The DM can choose a land when you take a long rest.
+        </p>
+      )}
+      <PlayCard
+        ctx={ctx}
+        play={entry.play}
+        onPlayChange={mark}
+        // §186: in a fight the turn is the DM's to give back.
+        spendOnly={running && !!me}
+      />
+
       <ScreenSheet
         ctx={ctx}
         play={entry.play}
@@ -599,6 +627,8 @@ export function SeatTab({
         onPlayChange={mark}
         spendOnly={running && !!me}
       />
+
+      </section>
 
       {relay && wakeLockSupported() && (
         <label className="hint seat-wake">

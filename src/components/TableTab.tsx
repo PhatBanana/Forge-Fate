@@ -233,7 +233,6 @@ import {
 } from '../engine/light';
 import type { LightSource } from '../engine/light';
 import { ConfirmButton, DamageField, Panel } from './shared';
-import { ShortcutsHelp } from './ShortcutsHelp';
 import { MonsterCard } from './MonsterCard';
 import { PopOut } from './PopOut';
 import { HudPanel } from './HudPanel';
@@ -324,6 +323,8 @@ const ScenesPanel = lazy(async () => ({ default: (await import('./ScenesPanel'))
 const GroupSaves = lazy(async () => ({ default: (await import('./GroupSaves')).GroupSaves }));
 const AskTheTable = lazy(async () => ({ default: (await import('./AskTheTable')).AskTheTable }));
 /** §268: the ground, the areas and the objective were written out in here. */
+const BattleKeys = lazy(async () => ({ default: (await import('./BattleKeys')).BattleKeys }));
+const MapPicker = lazy(async () => ({ default: (await import('./MapGallery')).MapPicker }));
 const FieldPanel = lazy(async () => ({ default: (await import('./FieldPanel')).FieldPanel }));
 const AreasPanel = lazy(async () => ({ default: (await import('./AreasPanel')).AreasPanel }));
 const ObjectivePanel = lazy(async () => ({ default: (await import('./ObjectivePanel')).ObjectivePanel }));
@@ -500,6 +501,8 @@ export function TableTab({
   pendingDungeonId,
   pendingDelve,
   onPendingDungeonDone,
+  onMapDelve,
+  onMapEdit,
   plans: plansProp,
   onPlansChange,
   relay,
@@ -564,6 +567,8 @@ export function TableTab({
       place asleep, the party seated at the entrance, the run chronicled. */
   pendingDelve?: boolean;
   onPendingDungeonDone?: () => void;
+  onMapDelve?: (id: string) => void;
+  onMapEdit?: (id: string) => void;
   /** §93: the plan queue, shared with the seat screen when App lifts it.
       Absent, the component keeps its own - §92's single-device shape. */
   plans?: Intent[];
@@ -842,6 +847,8 @@ export function TableTab({
     something a battle screen should remember, and opening on a drawer would
     hide the map on arrival - which is the exact defect §31.3 exists to fix.
   */
+  const [mapPicker, setMapPicker] = useState(false);
+  const openMapPicker = () => { setDrawer(null); setMapPicker(true); };
   const [drawer, setDrawer] = useState<string | null>(null);
   /* §79: the Keys dialog - opened by its button or by `?`. */
   const [keysOpen, setKeysOpen] = useState(false);
@@ -6205,32 +6212,15 @@ export function TableTab({
         {/* §172: beside Keys, so the column is no taller over the board. */}
         <div className="hud-cam-row">
           <div className="seg">
-            <ShortcutsHelp
-              open={keysOpen}
-              onOpen={() => setKeysOpen(true)}
-              onClose={() => setKeysOpen(false)}
-              shortcuts={[
-                { keys: 'Space or N', does: 'End the turn' },
-                // §85: first in the list under Space, because it is the one
-                // that makes the board itself reachable.
-                { keys: 'Arrow keys', does: 'Move the board cursor - the first press summons it' },
-                ...((dungeon.storeys ?? 1) > 1
-                  ? [{ keys: 'PgUp / PgDn', does: 'The next floor, or the one before' }]
-                  : []),
-                { keys: 'Enter', does: 'Act on the cursor - the same as clicking that square' },
-                { keys: 'Esc', does: 'Cancel what is armed - a move, an aim, the cursor, a drawer' },
-                { keys: 'Hold H', does: 'Fade the HUD to see the whole board' },
-                { keys: 'Double-click a token', does: 'Open its sheet or stat block' },
-                { keys: 'Alt+click', does: 'Point at a square for everybody - or press Point, then click or use the arrows and Enter' },
-                { keys: 'Ctrl+Z while drawing', does: 'Rub out your last line' },
-                { keys: 'W A S D', does: 'Pan the camera' },
-                { keys: '+ / −', does: 'Zoom in and out' },
-                  { keys: '0', does: 'Fit the whole map' },
-                  { keys: 'F', does: 'Close in on the fight' },
-                { keys: 'Q / E', does: 'Turn the 3D board' },
-                { keys: '?', does: 'Open this list' },
-              ]}
-            />
+            <button type="button" onClick={openMapPicker}>Choose map</button>
+            <Suspense fallback={<button type="button" onClick={() => setKeysOpen(true)}>Keys</button>}>
+              <BattleKeys
+                open={keysOpen}
+                onOpen={() => setKeysOpen(true)}
+                onClose={() => setKeysOpen(false)}
+                multipleFloors={(dungeon.storeys ?? 1) > 1}
+              />
+            </Suspense>
           </div>
           <div className="seg">
             {talk && (
@@ -6304,8 +6294,8 @@ export function TableTab({
   const fieldPanel = (
     <FieldPanel
       {...{
-        encounter, setEncounter, nameOf, selected, say, tool, setTool, putDownTools, setPlacingLight, authored,
-        dungeon, dungeonLibrary, byId, deploy, ambient, houseRules, setHouseRules, showSight, setShowSight, sightLines,
+        encounter, setEncounter, nameOf, selected, tool, setTool, putDownTools, setPlacingLight, authored,
+        dungeon, openMapPicker, deploy, ambient, houseRules, setHouseRules, showSight, setShowSight, sightLines,
       }}
     />
   );
@@ -6350,6 +6340,18 @@ export function TableTab({
               ? 'Ready when you are.'
               : 'Add combatants to begin.'}
         </b>
+        {isRunning(encounter) && active && (
+          <span className="turn-vitals">
+            {hpOf(active)?.now ?? 0}/{hpOf(active)?.max ?? 0} HP · {moveMovementLeftFor(fight, active)} ft left
+            {selected?.id !== active.id && (
+              <button type="button" className="btn btn-sm" onClick={() => {
+                putDownTools();
+                setSelectedId(active.id);
+                setCockpitShut(false);
+              }}>Show actions</button>
+            )}
+          </span>
+        )}
         {/* §89: the flag. What the fight is for and where that stands, on
             the one strip every eye returns to between turns. */}
         {encounter.objective && objectiveVerdict && (
@@ -6789,7 +6791,9 @@ export function TableTab({
           : [],
       )}
     />
-    <MiniFile key={selectedEntry.id} id={selectedEntry.id} name={nameOf(selected)} />
+    <details className="token-appearance"><summary>Token appearance</summary>
+      <MiniFile key={selectedEntry.id} id={selectedEntry.id} name={nameOf(selected)} />
+    </details>
     </>
   ) : selectedMonster ? (
     <div className="rail-monster">
@@ -7133,8 +7137,10 @@ export function TableTab({
         </div>
       )}
 
-      <MonsterFace key={selectedMonster.id} monster={selectedMonster} />
-      <MiniFile key={`mini-${selectedMonster.id}`} id={selectedMonster.id} name={selectedMonster.name} every />
+      <details className="token-appearance"><summary>Token appearance</summary>
+        <MonsterFace key={selectedMonster.id} monster={selectedMonster} />
+        <MiniFile key={`mini-${selectedMonster.id}`} id={selectedMonster.id} name={selectedMonster.name} every />
+      </details>
       <MonsterCard monster={selectedMonster} />
     </div>
   ) : (
@@ -7245,7 +7251,7 @@ export function TableTab({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (target?.closest?.('dialog[open]') || (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (e.key === 'Escape') {
         // The Keys dialog handles its own Escape and stops propagation;
         // this line only catches a dialog whose focus wandered.
@@ -7531,12 +7537,12 @@ export function TableTab({
   );
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
-    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}<Suspense fallback={null}>{fieldPanel}</Suspense></> },
+    { id: 'field', label: 'Map', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}<Suspense fallback={null}>{fieldPanel}</Suspense></> },
     { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <><Suspense fallback={null}>{zonePanel}{savesPanel}{askPanel}</Suspense></> },
-    { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
+    { id: 'order', label: 'Initiative', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded
        to not echo a panel title it sits above. */
-    { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <><Suspense fallback={null}>{objectivePanel}</Suspense>{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
+    { id: 'plan', label: 'Encounter', hint: 'The objective, the forecast, and the shelf of saved fights', content: <><Suspense fallback={null}>{objectivePanel}</Suspense>{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
     { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}<Suspense fallback={null}>{debriefPanel}{fallenPanel}</Suspense>{logPanel}</> },
     {
       id: 'journal',
@@ -7598,6 +7604,25 @@ export function TableTab({
 
   return (
     <div className="btl">
+      {mapPicker && (
+        <Suspense fallback={null}>
+          <MapPicker
+            maps={dungeonLibrary}
+            onClose={() => setMapPicker(false)}
+            onUse={(map, delve) => {
+              setMapPicker(false);
+              putDownTools();
+              if (delve && onMapDelve) onMapDelve(map.id);
+              else {
+                const next = applyDungeon(encounter, map.map, (id) => byId.get(id));
+                setEncounter(delve ? beginDelve(next, map.name) : next);
+                say?.(`Loaded ${map.name}.`);
+              }
+            }}
+            onEdit={onMapEdit ? (map) => { setMapPicker(false); onMapEdit(map.id); } : undefined}
+          />
+        </Suspense>
+      )}
       <div className={`btl-stage ${hudFaded ? 'is-bare' : ''}`} style={safeArea}>
         {mapStage}
 
@@ -7626,8 +7651,8 @@ export function TableTab({
               <button className="btn btn-sm btn-primary" onClick={() => setDrawer('party')}>
                 Add the fighters
               </button>
-              <button className="btn btn-sm" onClick={() => setDrawer('field')}>
-                Load a dungeon
+              <button className="btn btn-sm" onClick={openMapPicker}>
+                Load a map
               </button>
             </div>
           </div>
@@ -7648,9 +7673,9 @@ export function TableTab({
           Collapsing or dragging the cockpit hands `--hud-right` back to the
           board; see the safe area above.
         */}
+        <div className="btl-map-tools">{viewTools}</div>
         <div className="btl-right">
           <div className="btl-turn">{turnPanel}</div>
-          {viewTools}
           <HudPanel
             id="cockpit"
             title={selectedTitle}
