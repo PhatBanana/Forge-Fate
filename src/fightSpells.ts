@@ -37,6 +37,8 @@ import type { Combatant, Square } from './encounter';
 import type { Cover } from './engine/sight';
 import { landHitPointSpell } from './fightHitPointSpells';
 import { hexes, setMark } from './fightMarks';
+import { secondThought } from './fightCover';
+import type { Saved } from './fightCover';
 import { isShielded, shieldFrom } from './fightReact';
 import type { ReactContext } from './fightReact';
 import type { StrikeContext } from './fightStrike';
@@ -300,10 +302,19 @@ export function arrive(
       }
       caught = true;
       // §239: nothing to roll for somebody already in its mouth.
-      const save = effect.noSave ? { pass: false, text: '' } : rollSave(odds, odds.as ?? effect.ability, effect.dc, rng);
+      let save: Saved = effect.noSave ? { pass: false, text: '' } : rollSave(odds, odds.as ?? effect.ability, effect.dc, rng);
+      // §268: an Adept may have something to say about a save that failed.
+      const helped = effect.noSave || !asks ? null
+        : secondThought(seen, out, target, save, { dc: effect.dc, ability: odds.as ?? effect.ability, label }, asks, rng);
+      if (helped) {
+        save = helped.save;
+        out = say(helped.roster, helped.line);
+        tell?.(helped.plain, id);
+        asks?.reacted?.(helped.plain);
+      }
       verdict = effect.noSave ? '' : ` ${save.text},`;
       failed = !save.pass;
-      if ('total' in save) total = save.total;
+      if (save.total !== undefined) total = save.total;
       if (!failed && hold?.once) out = shakeOff(out, id, by.id, label);
       if (hold?.jolts === 'with the save' && failed) out = dropConcentration(out, target);
       if (hold?.jolts === 'con save' && concentrates(out, target)) {

@@ -65,6 +65,9 @@ describe('a question on the wire', () => {
     // §247: a miss, and something caught.
     const later = ['swung', 'caught'].map((when) => ({ ...good, when, choices: [{ id: 'riposte', label: 'Riposte' }] }));
     expect(readQuestions(later)).toEqual(later);
+    // §268: a friend in trouble, and one that costs no reaction.
+    const aid = { ...good, when: 'aid', with: 'Ogre A swings at Pal', choices: [{ id: 'interpose', label: 'Interpose' }] };
+    expect(readQuestions([aid, { ...aid, choices: undefined }, { ...good, free: true }])).toEqual([aid, { ...good, free: true }]);
   });
 
   it('about a hit, carries what may be done about it and nothing it cannot say', () => {

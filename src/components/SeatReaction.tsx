@@ -94,11 +94,12 @@ export function SeatReaction({
     hurt: [`${who} has hurt you.`, 'Answer with fire?'],
     swung: [`${who} has attacked you.`, 'Hit back?'],
     caught: [`You stopped ${ask.with} dead.`, 'Send it on?'],
+    aid: [`${ask.with}.`, 'Step in?'],
   }[ask.when];
   return (
     <section className="seat-react is-asking" aria-label="Your reaction">
       <p role="alert">
-        <b>{said}</b> {then} {ask.when === 'caught' ? 'Your reaction is already spent.' : 'It takes your reaction.'}
+        <b>{said}</b> {then} {ask.free ? 'It is not your reaction for the round.' : ask.when === 'caught' ? 'Your reaction is already spent.' : 'It takes your reaction.'}
       </p>
       <div className="seat-react-go">
         {ask.choices?.map((choice) => (

@@ -16,6 +16,8 @@ import { conditionsOf, hpNowIn, noReactionYet, reactionSpentOf, rulesetOf } from
 import type { FightView } from './fightFacts';
 import { deflectOf } from './engine/deflect';
 import { silencedAt } from './fightSight';
+import { answers, hasFeature } from './callFacts';
+import { poolLeft, stilled } from './fightCover';
 
 /**
  * §204: what somebody can do about a blow that has just landed on them.
@@ -49,8 +51,9 @@ export interface Blow {
   /** §214: the damage is done, and this is about answering it. */
   hurt?: boolean;
   /** §247: the volley is over and this is about hitting back, or about
-      sending on what they caught, which the reaction has already paid for. */
-  then?: 'swung' | 'caught';
+      sending on what they caught, which the reaction has already paid for.
+      §268: or it is about a friend, and `label` says what happened to them. */
+  then?: 'swung' | 'caught' | 'aid';
 }
 
 /**
@@ -109,6 +112,8 @@ interface Open {
   missile?: boolean;
   /** §211: an attack roll's kinds of damage. */
   types?: string[];
+  /** §268: whoever swung is one a Reckoner of 13th has a reckoning on. */
+  free?: boolean;
 }
 
 const SOLID = ['bludgeoning', 'piercing', 'slashing'];
@@ -134,11 +139,22 @@ const paidWith = (pay: Payment) => (pay.kind === 'pact' ? 'a pact slot' : `level
 function costed(view: FightView, roster: Roster, target: Combatant, want: Open): Costed[] {
   const seen = { ...view, roster, encounter: activeEncounter(roster) };
   const c = seen.encounter.combatants.find((one) => one.id === target.id);
-  if (!c || !mayReact(seen, roster, c)) return [];
-  // Shield has a word in it, on either side of the table.
-  const silenced = !!c.at && silencedAt(seen.encounter, c.at);
+  if (!c) return [];
   const out: Costed[] = [];
   const name = combatantName(c, roster);
+  // §268: it is no reaction, so having spent theirs does not stop it.
+  const once = `${c.id}:Nothing Is Free`;
+  if (want.free && hpNowIn(seen, roster, c) > 0 && !seen.encounter.usedOnce?.includes(once)) {
+    out.push({
+      id: 'nothing-is-free',
+      label: 'Nothing Is Free, once a fight',
+      pay: (r) => updateEncounter(r, { ...activeEncounter(r), usedOnce: [...(activeEncounter(r).usedOnce ?? []), once] }),
+      does: () => ({ less: 'half', line: `${name} uses Nothing Is Free: half damage from this one.`, plain: `${name} uses Nothing Is Free.` }),
+    });
+  }
+  if (!mayReact(seen, roster, c)) return out;
+  // Shield has a word in it, on either side of the table.
+  const silenced = !!c.at && silencedAt(seen.encounter, c.at);
   const shielded = (how: string) => () => ({
     ac: SHIELD_AC,
     lasts: true,
@@ -190,6 +206,15 @@ function costed(view: FightView, roster: Roster, target: Combatant, want: Open):
       label: 'Uncanny Dodge',
       pay: react,
       does: () => ({ less: 'half', line: `${name} uses Uncanny Dodge: half damage from this one.`, plain: `${name} uses Uncanny Dodge.` }),
+    });
+  }
+  const psi = want.types?.length && hasFeature(seen, c, 'Still') ? poolLeft(seen, roster, c, 'psi-dice') : null;
+  if (psi) {
+    out.push({
+      id: 'still',
+      label: `Still, a psi die (${psi.left} left)`,
+      pay: (r) => psi.spend(react(r)),
+      does: (rng) => stilled(name, psi, null, rng),
     });
   }
   const old = rulesetOf(seen, c) === '2014';
@@ -259,6 +284,8 @@ export interface Landed extends Blow {
   /** §211: a spell attack, and the kinds of damage it would do. None, for a web (§209). */
   spell: boolean;
   types: string[];
+  /** §268: the combatant who swung. */
+  from?: string;
 }
 
 export interface Answer {
@@ -268,6 +295,8 @@ export interface Answer {
   lasts?: boolean;
   /** §211: what comes off the whole blow's damage, before resistances. */
   less?: number | 'half';
+  /** §268: nobody caught it, so there is nothing to throw back. */
+  aid?: true;
   /** §247: what it swings if that made the blow miss. */
   back?: string;
   /** For the log, which the DM reads. */
@@ -324,6 +353,8 @@ export function answerTo(
     parried: blow.melee ? turns : undefined,
     missile: !blow.melee && !blow.spell && !!blow.types.length,
     types: blow.types,
+    free: !!blow.from && !!blow.types.length &&
+      answers({ ...view, roster, encounter: activeEncounter(roster) }, target, blow.from, 'reckoning', 'Nothing Is Free'),
   });
   const took = choose(react, target, { by: blow.by, label: blow.label, total: blow.total }, choices);
   return took ? { roster: took.pay(roster), ...took.does(rng) } : null;

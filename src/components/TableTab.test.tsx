@@ -99,7 +99,11 @@ const open = async (user: ReturnType<typeof userEvent.setup>, label: string) => 
   if (!bar) return;
   const button = within(bar as HTMLElement).getByRole('button', { name: DRAWER_OF[label] ?? label });
   if (button.getAttribute('aria-pressed') !== 'true') await user.click(button);
+  // §268: these come when their drawer opens.
+  const late = LATE[button.textContent ?? ''];
+  if (late) await screen.findByText(late);
 };
+const LATE: Record<string, string> = { Field: 'The field', Areas: 'Made of', Prep: 'The objective' };
 
 /** The bestiary is a dynamic import, so the panel arrives a tick late - and
     now it is behind a button, so this opens the drawer before it waits. */

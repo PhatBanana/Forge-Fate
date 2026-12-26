@@ -20,8 +20,9 @@ export interface SeatQuestion {
   /** Whose reaction it is. Every phone is sent it, and one shows it. */
   rosterId: string;
   /** §247: a volley is over, or one of its blows was caught.
+      §268: or something is happening to a friend, and `with` says what.
       §204: a blow has landed, §205's spell is being cast or §214's damage is done, as well as the two that come of a walk. */
-  when: 'leaves' | 'arrives' | 'hit' | 'casts' | 'hurt' | 'swung' | 'caught';
+  when: 'leaves' | 'arrives' | 'hit' | 'casts' | 'hurt' | 'swung' | 'caught' | 'aid';
   /** Absent when it is somebody the party cannot see as it is asked. */
   who?: string;
   /** What they would swing, or what has just hit them. */
@@ -30,6 +31,8 @@ export interface SeatQuestion {
   total?: number;
   /** §204: what they could do about it. */
   choices?: { id: string; label: string }[];
+  /** §268: it is not their reaction for the round. */
+  free?: true;
 }
 
 /** The DM's side of one. */
@@ -85,7 +88,7 @@ export const answersOf = (held: HeldWalk): Map<string, boolean> =>
 
 /** Named field by named field, like the rest of what the players are sent. */
 export const forSeats = (open: SeatQuestion[] | null): SeatQuestion[] =>
-  (open ?? []).map(({ id, rosterId, when, who, with: weapon, total, choices }) => ({
+  (open ?? []).map(({ id, rosterId, when, who, with: weapon, total, choices, free }) => ({
     id,
     rosterId,
     when,
@@ -93,6 +96,7 @@ export const forSeats = (open: SeatQuestion[] | null): SeatQuestion[] =>
     with: weapon,
     ...(total === undefined ? {} : { total }),
     ...(choices ? { choices: choices.map((c) => ({ id: c.id, label: c.label })) } : {}),
+    ...(free ? { free: true as const } : {}),
   }));
 
 const isShort = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
@@ -100,7 +104,7 @@ const isShort = (v: unknown): v is string => typeof v === 'string' && v.length >
 const areChoices = (v: unknown): boolean =>
   Array.isArray(v) && v.length > 0 && v.length <= 6 && v.every((c) => !!c && isShort(c.id) && isShort(c.label));
 
-const CHOOSING: ReadonlySet<unknown> = new Set(['hit', 'casts', 'hurt', 'swung', 'caught']);
+const CHOOSING: ReadonlySet<unknown> = new Set(['hit', 'casts', 'hurt', 'swung', 'caught', 'aid']);
 
 /** Off the wire: read, not believed. */
 export function readQuestions(v: unknown): SeatQuestion[] {

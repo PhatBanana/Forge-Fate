@@ -124,6 +124,8 @@ export interface TurnState {
   /** §243: a Hunter's last swing, for the one Horde Breaker adds, and the turn that was used on. */
   hordeSwing?: { on: string; id: string; weapon: string };
   horded?: string;
+  /** §268: a Long Shot has just dropped their quarry with this, and may shoot on past it. */
+  throughShot?: { on: string; id: string; weapon: string };
   /** §267: hits this turn that something may still be added to, one for each,
       and whoever a reckoning was last called on, for a Catch. */
   nudges?: Nudge[];

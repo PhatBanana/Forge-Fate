@@ -10,7 +10,7 @@ import { callDice } from './fightCalls';
 import { defencesAgainst, landCall, sharpened, sheltered } from './fightClassHits';
 import { sustained } from './psionicHit';
 import type { TurnState } from './play';
-import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { damage, maxNow, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
 import { sayIfSplit } from './fightSplit';
 import { rollConcentration } from './fightSaves';
 import { landShare, relentless, shakeMonster, sharing } from './fightDamage';
@@ -64,6 +64,7 @@ import { canSeeFrom, crowding, lightSees, sensesPast } from './fightSight';
 import { fromHere, isFar, isShot } from './engine/aim';
 import { markOf, settleMarks } from './fightMarks';
 import { rebukes } from './fightRebuke';
+import { coverFor, interpose, nobodyFalls, turnBack } from './fightCover';
 import { mayHitBack, replies } from './fightReply';
 import type { Swung } from './fightReply';
 import { answerTo, duellingAc, isShielded, SHIELD_AC } from './fightReact';
@@ -159,6 +160,7 @@ export function strikesInto(
       const paid = i ? { ...opts, spendAction: false } : opts;
       out = blowsInto(now(view, out), ctx, out, who, [strike], targetRef, { ...paid, swung }, rng);
       out = replies(now(view, out), out, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
+      out = turnBack(view, out, swung.interposed, who.id, ctx, strikesInto, rng, opts?.tell);
       if (swung.declined) declined = { declined: true };
       landed.push(...(swung.landed ?? []));
     }
@@ -170,7 +172,8 @@ export function strikesInto(
   out = landPair(view, out, targetRef.id, who.id, swung.landed ?? [], rng, opts?.tell);
   // §214: once the whole volley is in, as its damage lands in one write.
   const burnt = rebukes(view, updated, out, who.id, ctx, rng, opts?.tell);
-  return replies(view, burnt, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
+  const replied = replies(view, burnt, swung, targetRef.id, who.id, ctx, strikesInto, rng, opts?.tell);
+  return who.id ? turnBack(view, replied, swung.interposed, who.id, ctx, strikesInto, rng, opts?.tell) : replied;
 }
 
 function blowsInto(
@@ -477,7 +480,12 @@ function blowsInto(
     const swinger = i > 0 && fades
       ? { ...exchange.attacker, conditions: exchange.attacker.conditions.filter((id) => id !== 'invisible') }
       : exchange.attacker;
-    const odds = oddsFor({
+    const seen = !!attacker && attacker.hidden === undefined && exchange.targetSeesAttacker !== false &&
+      !exchange.target.conditions.includes('blinded') && !swinger.conditions.includes('invisible');
+    // Nobody spends anything on a blow after the one that dropped them.
+    const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
+      (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
+    const facing: Exchange = {
       ...exchange,
       attacker: swinger,
       helped: !!helper && i === 0,
@@ -488,7 +496,19 @@ function blowsInto(
       reckless: reckless && strike.strength,
       far: feet !== undefined && isFar(strike, feet),
       crowded: crowded && !melee && !strike.closeOk,
-    });
+    };
+    let odds = oddsFor(facing);
+    // §268: before the die is thrown, and only while it would change how.
+    const blocked = down || odds.mode === 'disadvantage' ? null
+      : interpose(view, updated, attacker, target, seen ? who.name : undefined, ctx);
+    if (blocked) {
+      updated = blocked.roster;
+      enc = activeEncounter(updated);
+      odds = oddsFor({ ...facing, hampered: 'Interpose' });
+      lines.push(blocked.line);
+      opts?.tell?.(blocked.plain);
+      ctx.reacted?.(blocked.plain);
+    }
     const ducked = strike.pastCover ? 0 : COVER_AC[cover];
     // §211: a Defensive Duelist's bonus stands against melee attacks only.
     const duel = melee ? duellingAc(view, updated, target) : 0;
@@ -516,17 +536,15 @@ function blowsInto(
     swung.attacked = true;
 
     // §204: before the damage is rolled, which is when the rule asks.
-    const seen = !!attacker && attacker.hidden === undefined && exchange.targetSeesAttacker !== false &&
-      !exchange.target.conditions.includes('blinded') && !swinger.conditions.includes('invisible');
-    // Nobody spends anything on a blow after the one that dropped them.
-    const down = totalDamage > 0 && totalDamage >= hpNowIn(view, updated, target) +
-      (target.kind === 'character' ? updated.entries.find((e) => e.id === target.rosterId)?.play.tempHp ?? 0 : 0);
-    const answer = !hit || down ? null : answerTo(view, updated, target, {
+    const types = strike.damage.map((part) => part.type.toLowerCase());
+    let answer = !hit || down ? null : answerTo(view, updated, target, {
       ...(seen ? { by: who.name } : {}), label: strike.label, total: d20.total, ac, crit: sure, seen, melee,
       // §211: a stat block's own spell attacks say so only in their words.
       spell: !!strike.spell || /Spell Attack/.test(block?.actions.find((a) => a.name === strike.label)?.desc ?? ''),
-      types: strike.damage.map((part) => part.type.toLowerCase()),
+      types, ...(attacker ? { from: attacker.id } : {}),
     }, ctx, rng);
+    // §268: then whoever is standing near them, if they did nothing themselves.
+    if (hit && !down) answer ??= coverFor(view, updated, target, seen ? who.name : undefined, strike.label, types, ctx, rng);
     if (answer) {
       updated = answer.roster;
       enc = activeEncounter(updated);
@@ -541,6 +559,7 @@ function blowsInto(
       tell(answer.plain);
     }
 
+    if (!hit && blocked) swung.interposed = blocked.by;
     if (!hit && melee) {
       swung.missed = true;
       if (answer?.back) swung.parried = answer.back;
@@ -669,7 +688,7 @@ function blowsInto(
       if (added.has(index) && through.dealt > 0) felt[felt.length - 1] += ` (${added.get(index)!.join(', ')})`;
       for (const note of through.notes) rulingNotes.add(note);
     }
-    if (hit && typeof answer?.less === 'number' && before <= answer.less) {
+    if (hit && typeof answer?.less === 'number' && !answer.aid && before <= answer.less) {
       swung.stopped = { label: strike.label, type: strike.damage[0]?.type.toLowerCase() ?? 'bludgeoning', melee };
     }
     if (hit && strike.psionic) {
@@ -716,7 +735,25 @@ function blowsInto(
   const share = sharing(view, updated, target, totalDamage);
   if (share) totalDamage = share.own;
   const hpBefore = hpNowIn(view, updated, target);
-  const grit = relentless(view, updated, target, totalDamage, rng);
+  let grit = relentless(view, updated, target, totalDamage, rng);
+  // §268: Nobody Falls, short of a blow that would have killed them outright.
+  const falling = target.kind === 'character' && !grit?.stands && hpBefore > 0 ? updated.entries.find((e) => e.id === target.rosterId) : undefined;
+  if (falling && target.kind === 'character') {
+    const { play } = falling;
+    const max = maxOf(target.rosterId);
+    const over = totalDamage - hpBefore - play.tempHp;
+    const kept = over >= 0 && over < maxNow(play, max) ? nobodyFalls(view, updated, target, ctx) : null;
+    if (kept) {
+      updated = kept.roster;
+      enc = activeEncounter(updated);
+      grit = { stands: true, play: damage(play, hpBefore + play.tempHp - 1, max), line: grit ? `${grit.line} ${kept.line}` : kept.line };
+      opts?.tell?.(kept.plain);
+      ctx.reacted?.(kept.plain);
+    }
+  }
+  // §268: read here, while the mark on a quarry this drops is still there to read.
+  const dropped = ownTurn && struck > 0 && target.kind === 'monster' && hpBefore > 0 && totalDamage >= hpBefore &&
+    hasCalled(enc, attacker!.id, target.id, 'quarry');
   if (target.kind === 'monster' && totalDamage > 0) {
     enc = damageMonster(enc, target.id, totalDamage);
   }
@@ -756,7 +793,7 @@ function blowsInto(
   let concentrationBroken: string | null = null;
   if (target.kind === 'character' && totalDamage > 0) {
     const entry = updated.entries.find((e) => e.id === target.rosterId);
-    if (entry?.play.concentratingOn && !damage(entry.play, totalDamage, maxOf(target.rosterId)).concentratingOn) {
+    if (entry?.play.concentratingOn && !(grit?.play ?? damage(entry.play, totalDamage, maxOf(target.rosterId))).concentratingOn) {
       // Dropped by the blow, and `damage` lets go of it below.
       enc = appendLog(enc, `${targetName} loses concentration on ${entry.play.concentratingOn}.`);
     } else if (entry?.play.concentratingOn) {
@@ -834,6 +871,12 @@ function blowsInto(
     if (entry && entry.play.turn.horded !== nowUp) {
       next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, hordeSwing: { on: nowUp, id: target.id, weapon: horde } } });
     }
+  }
+  // §268: and a Long Shot's, for one more past the quarry they have just dropped.
+  const through = dropped && strikes.find((s) => s.through && isShot(s, feet))?.through;
+  if (through && attacker?.kind === 'character') {
+    const entry = next.entries.find((e) => e.id === attacker.rosterId);
+    if (entry) next = updatePlay(next, entry.id, { ...entry.play, turn: { ...entry.play.turn, throughShot: { on: nowUp, id: target.id, weapon: through } } });
   }
   // §242: at once, so the feet a Withdraw gave are gone by the next swing.
   if (attacker?.kind === 'character' && strikes.length && (slips || attackerPlay?.turn.withdraw)) {

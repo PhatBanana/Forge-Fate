@@ -748,3 +748,71 @@ describe('§267: what a class does, from the DM’s tray', () => {
     expect(t.goblin().at).toEqual({ x: 4, y: 2 });
   });
 });
+
+/** §268: what a class does about somebody else's trouble. */
+describe('§268: a friend who may step in, and a swing that is not a reaction', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const being = (r: Roster, i: number, classId: ClassId, level: number, subclassId?: string): Roster =>
+    ({ ...r, entries: r.entries.map((e, n) => (n === i ? { ...e, build: { ...e.build, ruleset: '2024', classes: [{ classId, level, subclassId }] } } : e)) });
+  const reckoning = (level: number, turn = {}) => start((r) => {
+    const enc = activeEncounter(r);
+    const [me, , goblin] = enc.combatants;
+    const next = updateEncounter(being(r, 0, 'reckoner', level), { ...enc, called: [{ by: me.id, on: goblin.id, kind: 'reckoning' }] });
+    return updatePlay(next, 'c0', { ...next.entries[0].play, turn: { ...next.entries[0].play.turn, ...turn } });
+  });
+
+  it('asks the friend and not the one who was bitten, and does it as one step', async () => {
+    const t = await table(start((r) => {
+      const enc = activeEncounter(r);
+      return updateEncounter(being(r, 1, 'adept', 3, 'discipline-of-the-still-mind'), placeCombatant(enc, enc.combatants[1].id, { x: 2, y: 6 }));
+    }, FROM, 'wolf'), { seated: ['c0', 'c1'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+    fireEvent.click(await screen.findByRole('button', { name: 'Run it' }));
+    await vi.waitFor(() => expect(t.asks()).toHaveLength(1));
+    const [q] = t.asks();
+    expect(q).toMatchObject({ rosterId: 'c1', when: 'aid', with: 'Wolf hits Basher with Bite', choices: [{ id: 'still' }] });
+    expect(q.free).toBeUndefined();
+    expect(prompt()!.textContent).toMatch(/may step in: Wolf hits Basher with Bite/);
+    expect(t.log()).not.toMatch(/Bite/);
+    expect(await t.act('c1', { type: 'react', question: q.id, take: true, choice: 'still' }, q.id)).toBeUndefined();
+    await vi.waitFor(() => expect(t.log()).toMatch(/uses Still for Basher: \d+ less damage/));
+    expect(t.play(1).turn.reaction).toBe(true);
+    expect(t.play(0).turn.reaction).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.play(1).turn.reaction).toBe(false);
+    expect(t.log()).not.toMatch(/Bite/);
+  });
+
+  it('swings at a called creature that leaves with the reaction already gone, and says so', async () => {
+    const t = await table(reckoning(9, { reaction: true }));
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    t.walk(FAR.x, FAR.y);
+    expect(t.asks()).toMatchObject([{ rosterId: 'c0', when: 'leaves', free: true }]);
+    await t.answer('c0', t.asks()[0].id, true);
+    await vi.waitFor(() => expect(t.goblin().at).toEqual(FAR));
+    expect(t.log()).toMatch(/Called In, and it is not their reaction/);
+    expect(t.goblin().hp).toBeLessThan(90);
+  });
+
+  it('keeps the reaction, and swings at one that disengaged', async () => {
+    const t = await table(reckoning(9), { seated: [] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    t.change((r) => {
+      const enc = activeEncounter(r);
+      return updateEncounter(r, { ...enc, combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, stance: 'disengage' as const } : c)) });
+    });
+    t.walk(FAR.x, FAR.y);
+    expect(t.log()).toMatch(/Called In/);
+    expect(t.play(0).turn.reaction).toBe(false);
+    cleanup();
+
+    const young = await table(reckoning(8, { reaction: true }), { seated: [] });
+    young.walk(FAR.x, FAR.y);
+    expect(young.goblin().at).toEqual(FAR);
+    expect(young.goblin().hp).toBe(90);
+  });
+});

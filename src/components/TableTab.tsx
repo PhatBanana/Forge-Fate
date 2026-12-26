@@ -14,14 +14,11 @@ import { clearLine, lineOfSight, walkable } from '../engine/sight';
 import { canSplit, splitMonster } from '../fightSplit';
 import { routeTo, walkMap } from '../engine/path';
 import {
-  ZONE_PRESETS,
   ZONE_SHAPES,
   bitesOnEndTurn,
-  combatantsIn,
   grantsUnder,
   hazardsCrossed,
   inZone,
-  removeZone,
   sideOf,
   tickZones,
   zoneReaches,
@@ -33,6 +30,7 @@ import { makeRng } from '../engine/dungeon';
 import { planDeployment, squaresBeside } from '../engine/deploy';
 import { addScene, enterScene, leaveScene, removeScene, renameScene, scenesOf } from '../scenes';
 import type { SceneFrom } from './ScenesPanel';
+import type { ZoneForm } from './AreasPanel';
 import { addWay, placeWay, removeWay, waysHere } from '../ways';
 import { randomSeed } from '../engine/dungeon';
 import { applyDungeon, beginDelve, loadDungeons } from '../dungeons';
@@ -40,8 +38,7 @@ import { loadEncounters, loadIntoPlay, saveEncounters } from '../encounters';
 import type { Roster } from '../storage';
 import { activeEncounter, newId, updateEncounter, updatePlay } from '../storage';
 import type { Combatant } from '../encounter';
-import { addLight, removeLight, setAmbientLight, toggleLightOut } from '../encounterLights';
-import { WEATHERS } from '../weather';
+import { addLight } from '../encounterLights';
 import {
   addCharacter,
   addMonster,
@@ -110,10 +107,8 @@ import type { Jotting, SharedEntry } from '../journal';
 import { describeIntent, intentFor, queueIntent, withdrawIntent } from '../seats';
 import type { RelayConfig } from '../sync';
 import type { Intent, Seat } from '../seats';
-import { HOUSE_RULE_INFO, highGroundBonus, loadHouseRules, saveHouseRules } from '../houseRules';
+import { highGroundBonus, loadHouseRules, saveHouseRules } from '../houseRules';
 import type { HouseRules } from '../houseRules';
-import { SURFACE_KINDS } from '../zones';
-import type { SurfaceKind } from '../zones';
 import { deriveBuild } from '../engine/character';
 import type { MapCoreProps } from './mapContract';
 import { TableTalk } from './TableTalk';
@@ -125,9 +120,9 @@ import type { Stroke } from '../ink';
 import type { TableTalkHandle } from './useTableTalk';
 import type { KeepTableActions } from './KeepTable';
 import { isKnownTo, knownFor, playersView, seenFor, stepsFor, whoSteps } from '../playersView';
-import { mapsWith, packSquares } from '../squares';
+import { mapsWith } from '../squares';
 import { onStorey } from '../mapStorey';
-import { nudge, onto, placeName, placeShort, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
+import { nudge, onto, placeName, stairsFrom, storeyOf, STOREY } from '../engine/storeys';
 import { FloorPicker } from './FloorPicker';
 import type { PlayersView, StepAsk } from '../playersView';
 import type { SaveCall, SaveResult } from './GroupSaves';
@@ -235,7 +230,7 @@ import {
   perceptionPenalty,
   seenAs,
 } from '../engine/light';
-import type { LightLevel, LightSource } from '../engine/light';
+import type { LightSource } from '../engine/light';
 import { ConfirmButton, DamageField, Panel } from './shared';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { MonsterCard } from './MonsterCard';
@@ -264,7 +259,7 @@ import { losesActionInZone } from '../fightFacts';
 import { crossSpellZones, spellZoneEdge } from '../fightSpellZones';
 import { layCast, noStep } from '../fightLays';
 import { guardiansAtEdge, guardiansOnPlacement, guardiansOnWalk, placeGuardians, settleGuardians } from '../fightGuardians';
-import { cornered, initiativeAid, slippery } from '../callFacts';
+import { answers as namedBy, cornered, initiativeAid, slippery } from '../callFacts';
 import { callable, callOffers, callOn } from '../fightCalls';
 import { doPsi, psiOffers } from '../psionicHit';
 import { hexes, inMarkRange, marksOn, movingMark, settleMarks } from '../fightMarks';
@@ -283,7 +278,7 @@ import {
   progressLine,
   toggleMark,
 } from '../engine/objective';
-import type { FightFacts, Objective } from '../engine/objective';
+import type { FightFacts } from '../engine/objective';
 import {
   breathTime,
   delveLine,
@@ -310,7 +305,7 @@ import { DEFAULT_SEED, dungeonFrom } from '../engine/dungeon';
 import { artOf } from '../mapArt';
 import { useFaces } from '../faces';
 import { MonsterFace } from './MonsterFace';
-import { revealRoom, secretRooms, seen, springTraps, trapSaid, trapsOn } from '../engine/furniture';
+import { seen, springTraps, trapSaid, trapsOn } from '../engine/furniture';
 import { canRedo, canUndo, emptyHistory, recordStep, redo, undo } from '../undo';
 import type { Say } from '../toast';
 import type { History } from '../undo';
@@ -325,6 +320,10 @@ const ScenesPanel = lazy(async () => ({ default: (await import('./ScenesPanel'))
 /** §258: the Areas drawer's two forms, likewise. */
 const GroupSaves = lazy(async () => ({ default: (await import('./GroupSaves')).GroupSaves }));
 const AskTheTable = lazy(async () => ({ default: (await import('./AskTheTable')).AskTheTable }));
+/** §268: the ground, the areas and the objective were written out in here. */
+const FieldPanel = lazy(async () => ({ default: (await import('./FieldPanel')).FieldPanel }));
+const AreasPanel = lazy(async () => ({ default: (await import('./AreasPanel')).AreasPanel }));
+const ObjectivePanel = lazy(async () => ({ default: (await import('./ObjectivePanel')).ObjectivePanel }));
 /** §266: the After drawer's two tables. */
 const FallenPanel = lazy(async () => ({ default: (await import('./FallenPanel')).FallenPanel }));
 const Debrief = lazy(async () => ({ default: (await import('./Debrief')).Debrief }));
@@ -386,7 +385,7 @@ const missingBlock = (loading: boolean) =>
  * placement held under an aim - unrepresentable. §134 changed the rule
  * rather than the type, so the union is honest now.
  */
-type Tool =
+export type Tool =
   /** A creature is aiming; the next click on a token is the target. */
   | {
       kind: 'aim';
@@ -723,21 +722,8 @@ export function TableTab({
 
   /** Put down whatever is in hand. Every arming site calls this first. */
   const putDownTools = () => setTool(null);
-  const [zoneForm, setZoneForm] = useState({
-    label: '',
-    shape: 'sphere' as ZoneShape,
-    feet: 20,
-    rounds: '',
-    /** Which shelf recipe is loaded; 'custom' is the blank slate. */
-    preset: 'custom',
-    /** The save DC typed for a preset that saves; empty takes its default. */
-    dc: '',
-    /**
-     * What the ground is made of, for a custom area. A preset brings its own;
-     * this is how somebody drawing "Oil slick" gets it to catch fire like the
-     * shelf's grease does. Empty means it reacts to nothing.
-     */
-    surface: '' as SurfaceKind | '',
+  const [zoneForm, setZoneForm] = useState<ZoneForm>({
+    label: '', shape: 'sphere', feet: 20, rounds: '', preset: 'custom', dc: '', surface: '',
   });
 
   // §137: was the aim state; the doc lives on the `Tool` member now.
@@ -1346,13 +1332,21 @@ export function TableTab({
     whoever was holding an attack for it. Outside the walk since §196, so that
     the question a phone is asked and the swing that follows are one rule.
   */
-  const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square, from = self.at!) =>
-    provokedBy(
-      { id: self.id, at: from, disengaged: isDisengaged(fight, self) && !cornered(fight, self) },
+  const swingersLeft = (enc: typeof encounter, self: Combatant, to: Square, from = self.at!) => {
+    const slips = isDisengaged(fight, self) && !cornered(fight, self);
+    return provokedBy(
+      { id: self.id, at: from, disengaged: false },
       to,
-      reactorsTo(enc, self),
+      // §268: a Reckoner's own swing is not the reaction, so having spent that does not matter.
+      reactorsTo(enc, self).map((r) => {
+        const c = enc.combatants.find((one) => one.id === r.id)!;
+        return calledIn(c, self) ? { ...r, reactionSpent: noReactionYet(fight, c) } : r;
+      }),
       seesComing(enc, self, from),
-    );
+    ).filter((r) => !slips || calledIn(enc.combatants.find((one) => one.id === r.id)!, self));
+  };
+  /** §268: Called In, for one who has a reckoning on whoever is leaving. */
+  const calledIn = (c: Combatant, self: Combatant) => namedBy(fight, c, self.id, 'reckoning', 'Called In');
   /** §214: as the write stands. A counter earlier in this same step takes the reaction too. */
   const mayStillReact = (written: Roster, c: Combatant) => {
     const live = now(fight, written);
@@ -1474,7 +1468,8 @@ export function TableTab({
     const from = (slip && route.filter((at) => (choice.via.cost.get(keyOf(at)) ?? Infinity) <= slip).at(-1)) || self.at;
     for (const taker of swingersLeft(encNow, self, to, from)) {
       const swinger = activeEncounter(afterReactions).combatants.find((c) => c.id === taker.id);
-      if (!swinger || !mayStillReact(afterReactions, swinger)) continue;
+      const free = !!swinger && calledIn(swinger, self) && !noReactionYet(now(fight, afterReactions), swinger);
+      if (!swinger || !(free || mayStillReact(afterReactions, swinger))) continue;
       // §253: a Harrier on the run is a hard thing to hit.
       const hampered = slippery(fight, self, swinger.id);
       const strikes = opportunitySwing(swinger, self, afterReactions).map((s) => (hampered ? { ...s, hampered } : s));
@@ -1492,13 +1487,13 @@ export function TableTab({
         afterReactions,
         appendLog(
           activeEncounter(afterReactions),
-          `${nameOf(self)} leaves ${nameOf(swinger)}'s reach — opportunity attack.`,
+          `${nameOf(self)} leaves ${nameOf(swinger)}'s reach — ${free ? 'Called In, and it is not their reaction' : 'opportunity attack'}.`,
         ),
       );
       noteLunge(swinger.id, self.at);
       // §214: spent before the dice, so a rebuke it draws finds it gone.
       afterReactions = strikesInto(
-        spendReactionOf(afterReactions, swinger),
+        free ? afterReactions : spendReactionOf(afterReactions, swinger),
         { name: nameOf(swinger), id: swinger.id },
         strikes,
         self,
@@ -4147,7 +4142,7 @@ export function TableTab({
         const c = encounter.combatants.find((one) => one.id === id);
         const swing = c && opportunitySwing(c)[0];
         if (c?.kind !== 'character' || !swing || !seats.some((s) => s.rosterId === c.rosterId)) return [];
-        return [{ id: newId(), rosterId: c.rosterId, combatantId: id, when, with: swing.label, ...(seen ? { who: nameOf(self) } : {}) }];
+        return [{ id: newId(), rosterId: c.rosterId, combatantId: id, when, with: swing.label, ...(when === 'leaves' && calledIn(c, self) ? { free: true as const } : {}), ...(seen ? { who: nameOf(self) } : {}) }];
       });
     // One the party cannot see is not asked about: the question would tell them.
     const questions = [
@@ -4220,6 +4215,7 @@ export function TableTab({
         question: {
           id: newId(), when: blow.then ?? (blow.hurt ? 'hurt' : blow.level === undefined ? 'hit' : 'casts'), with: blow.label, choices,
           rosterId: target.kind === 'character' ? target.rosterId : '',
+          ...(choices.every((c) => c.id === 'nothing-is-free') ? { free: true as const } : {}),
           ...(blow.by === undefined ? {} : { who: blow.by }),
           ...(blow.total === undefined ? {} : { total: blow.total }),
         },
@@ -5884,6 +5880,8 @@ export function TableTab({
                       ? `has been attacked by ${waiting.question.who ?? 'something'}, and may hit back`
                       : waiting.question.when === 'caught'
                         ? `has stopped ${waiting.question.with} dead, and may send it on`
+                        : waiting.question.when === 'aid'
+                          ? `may step in: ${waiting.question.with}`
                     : `is hit by ${waiting.question.with}${waiting.question.total === undefined ? '' : ` (${waiting.question.total})`}`}
                 .
                 {seatAsk && ' Asked on their phone too.'}
@@ -6286,620 +6284,19 @@ export function TableTab({
     /></Suspense>
   );
 
-  /** What the field is: the ground under the fight, and how it is being looked at. */
   const fieldPanel = (
-    <Panel
-      title="The field"
-      subtitle="The ground you are fighting on, and how the table is looking at it."
-    >
-      {/*
-        §75: the panel leads with its verbs - load a place, seat everyone -
-        and the switches follow. The picker is the Dungeons tab's drawer,
-        read-only from here; loading copies the saved map's fields onto the
-        live encounter in one write, and tokens come off, because the rooms
-        they stood in are gone.
-      */}
-      {dungeonLibrary.length > 0 && (
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          <label className="checkbox">
-            <span>Replace this map</span>
-            <select
-              aria-label="Load a saved dungeon"
-              value=""
-              onChange={(e) => {
-                const saved = dungeonLibrary.find((d) => d.id === e.target.value);
-                if (saved) {
-                  setEncounter(applyDungeon(encounter, saved.map, (id) => byId.get(id)));
-                  // Same reason as the deployment: the map changed behind the
-                  // drawer this select is in.
-                  say?.(`Loaded ${saved.name}.`);
-                }
-              }}
-            >
-              <option value="">— saved on the Dungeons screen —</option>
-              {dungeonLibrary.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
-
-      <p className="muted" style={{ margin: '0 0 8px' }}>
-        {dungeon.rooms.length === 0
-          ? 'A blank grid. Each square is 5 ft.'
-          : layout
-            ? `Hand-built · ${dungeon.rooms.length} ${dungeon.rooms.length === 1 ? 'room' : 'rooms'} · each square is 5 ft.`
-            : `Seed ${seed} · ${dungeon.rooms.length} rooms · each square is 5 ft.`}
-        {' '}Rooms, corridors and denizens are drawn on the Dungeons screen; this drawer
-        loads what it saves.
-      </p>
-
-      {/*
-        §81: the secret rooms, and the DM's hand on the reveal.
-
-        The reveal is deliberately a button rather than something the walk
-        does by itself. A hidden room is found by a search, a spoken
-        description, a lever somebody pulled - none of which this app sees.
-        What it can do is make the moment one click, and then be honest
-        everywhere at once: the floor appears, the pathing allows it, the
-        fog re-derives, both renderers draw it.
-      */}
-      {secretRooms(authored, encounter.revealed).length > 0 && (
-        <div className="btl-secrets">
-          <span className="k">Not yet found</span>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {secretRooms(authored, encounter.revealed).map((room) => (
-              <button
-                key={room.id}
-                className="btn btn-sm"
-                title={`Put room ${room.id} on the map - ${room.w}×${room.h} squares at ${room.x},${room.y}`}
-                onClick={() =>
-                  setEncounter(
-                    appendLog(
-                      revealRoom(encounter, room.id),
-                      `The party finds a hidden room (room ${room.id}).`,
-                    ),
-                  )
-                }
-              >
-                Reveal room {room.id}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-        <button
-          className="btn btn-sm"
-          disabled={!encounter.combatants.length}
-          onClick={deploy}
-        >
-          Put everyone on the map
-        </button>
-        {tokens.length > 0 && (
-          <button
-            className="btn btn-sm"
-            onClick={() =>
-              setEncounter(
-                encounter.combatants.reduce(
-                  (acc, c) => placeCombatant(acc, c.id, undefined),
-                  encounter,
-                ),
-              )
-            }
-          >
-            Take them off
-          </button>
-        )}
-      </div>
-
-
-            {/*
-        The optional rules, where the rule applies. Off is the book: the
-        app's claim is that it plays fifth edition, and a number quietly
-        disagreeing with it would make every other number harder to trust.
-        The log names each one either way, so a fight can be read back and
-        understood whichever way the switch was set.
-      */}
-      <div className="row" style={{ gap: 12, flexWrap: 'wrap', margin: '8px 0' }}>
-        {HOUSE_RULE_INFO.map((rule) => (
-          <label className="checkbox" key={rule.id} title={rule.hint}>
-            <input
-              type="checkbox"
-              checked={houseRules[rule.id]}
-              onChange={(e) => setHouseRules({ ...houseRules, [rule.id]: e.target.checked })}
-            />
-            <span>{rule.label}</span>
-          </label>
-        ))}
-      </div>
-
-      <div className="row" style={{ alignItems: 'center', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
-        <label className="checkbox" style={{ margin: 0 }}>
-          <input
-            type="checkbox"
-            checked={showSight}
-            onChange={(e) => setShowSight(e.target.checked)}
-          />
-          <span>Sight lines from whoever is selected</span>
-        </label>
-        <label className="checkbox" style={{ margin: 0 }}>
-          <input
-            type="checkbox"
-            checked={!!encounter.fog}
-            onChange={(e) => setEncounter({ ...encounter, fog: e.target.checked || undefined })}
-          />
-          <span>Fog of war</span>
-        </label>
-        {encounter.fog && (
-          <label className="checkbox" style={{ margin: 0 }} title="Each phone shows what that character sees and has seen. Off, everybody has the party's map.">
-            <input
-              type="checkbox"
-              checked={!!encounter.apart}
-              onChange={(e) => setEncounter({ ...encounter, apart: e.target.checked || undefined })}
-            />
-            <span>Each player has their own map</span>
-          </label>
-        )}
-        {encounter.fog && encounter.apart && (
-          <button
-            className="btn btn-sm"
-            title="They meet, and tell each other what they found. Everybody gets the party's map."
-            onClick={() => {
-              const all = packSquares(encounter.explored ?? [], dungeon);
-              setEncounter({
-                ...encounter,
-                mapped: Object.fromEntries(
-                  encounter.combatants.flatMap((c) => (c.kind === 'character' ? [[c.rosterId, all]] : [])),
-                ),
-              });
-            }}
-          >
-            They compare maps
-          </button>
-        )}
-      </div>
-
-
-      {/*
-        The lines in words, because a DM narrates: "the archer cannot see
-        Goblin B" is a sentence before it is a dashed line. Cover is a note
-        rather than a modifier - whether that pillar counts is a ruling.
-      */}
-      {showSight && selected?.at && sightLines.length > 0 && (
-        <p className="muted sight-report" style={{ marginTop: 8 }}>
-          <b>{selected ? nameOf(selected) : ''}</b> sees{' '}
-          {sightLines.filter((l) => l.visible).length
-            ? sightLines
-                .filter((l) => l.visible)
-                .map((l) =>
-                  l.cover === 'none'
-                    ? l.name
-                    : `${l.name} (${l.cover} cover, +${COVER_AC[l.cover]} AC)`,
-                )
-                .join(', ')
-            : 'nobody'}
-          {sightLines.some((l) => !l.visible) && (
-            <>
-              {' '}
-              — cannot see{' '}
-              {sightLines
-                .filter((l) => !l.visible)
-                .map((l) => l.name)
-                .join(', ')}
-            </>
-          )}
-          .
-        </p>
-      )}
-      {showSight && !selected?.at && (
-        <p className="muted" style={{ marginTop: 8 }}>
-          Select somebody who is on the map to see their sight lines.
-        </p>
-      )}
-
-      {!!encounter.mapLayout?.gates?.length && (
-        <>
-          <h4 className="panel-sub" style={{ marginTop: 16 }}>Doors</h4>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {([['Open and shut doors', {}], ['Lock doors', { lock: true }]] as const).map(([label, more]) => {
-              const on = tool?.kind === 'door' && !!tool.lock === ('lock' in more);
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  className={`btn btn-sm ${on ? 'btn-primary' : ''}`}
-                  aria-pressed={on}
-                  onClick={() => {
-                    putDownTools();
-                    if (!on) setTool({ kind: 'door', ...more });
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="muted">Players open the unlocked ones themselves, from the square beside.</p>
-        </>
-      )}
-
-      {/*
-        Light, §40. The one control that matters is the first: a dungeon is
-        dark, and that single field is what makes darkvision - a trait the
-        Builder rates and the battle had never once read - change anything.
-      */}
-      <h4 className="panel-sub" style={{ marginTop: 16 }}>Light</h4>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-        <label className="field field-sm" style={{ margin: 0 }}>
-          <span>Where no light reaches</span>
-          <select
-            aria-label="Ambient light"
-            value={ambient}
-            onChange={(e) => setEncounter(setAmbientLight(encounter, e.target.value as LightLevel))}
-          >
-            <option value="bright">Bright — daylight</option>
-            <option value="dim">Dim — dusk, or a lit hall beyond the lamps</option>
-            <option value="dark">Dark — an unlit dungeon</option>
-          </select>
-        </label>
-        <label className="field field-sm" style={{ margin: 0 }} title="Everybody sees it on the 3D board. It changes no rolls.">
-          <span>Weather, on the 3D board</span>
-          <select
-            aria-label="Weather"
-            value={encounter.weather ?? ''}
-            onChange={(e) => setEncounter({ ...encounter, weather: e.target.value || undefined })}
-          >
-            <option value="">None</option>
-            {WEATHERS.map(({ id, label }) => (
-              <option key={id} value={id}>{label}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-        {LIGHT_KINDS.map((kind) => (
-          <button
-            key={kind.id}
-            type="button"
-            className={`btn btn-sm ${tool?.kind === 'light' && tool.lightKind === kind.id ? 'btn-primary' : ''}`}
-            title={kind.hint}
-            aria-pressed={tool?.kind === 'light' && tool.lightKind === kind.id}
-            onClick={() => {
-              const same = tool?.kind === 'light' && tool.lightKind === kind.id;
-              putDownTools();
-              if (!same) setPlacingLight(kind.id);
-            }}
-          >
-            {kind.label}
-          </button>
-        ))}
-      </div>
-      {tool?.kind === 'light' && (
-        <p className="hint" style={{ marginTop: 0 }}>
-          Click the map to put it down — Esc puts it back.
-          {selected && ' Or hand it to whoever is selected, and it walks with them.'}
-        </p>
-      )}
-      {tool?.kind === 'light' && selected && (
-        <div className="row" style={{ gap: 6, marginBottom: 8 }}>
-          <button
-            className="btn btn-sm"
-            onClick={() => {
-              const kind = LIGHT_KINDS.find((k) => k.id === tool.lightKind);
-              setPlacingLight(null);
-              if (!kind) return;
-              setEncounter(
-                appendLog(
-                  addLight(encounter, {
-                    label: kind.label,
-                    carriedBy: selected.id,
-                    bright: kind.bright,
-                    dim: kind.dim,
-                    // Darkness cast on a held object is the way the spell is
-                    // actually used - a pebble in a fist - and dropping this
-                    // would hand somebody a light with no radius at all.
-                    ...(kind.darkness ? { darkness: kind.darkness } : {}),
-                  }),
-                  kind.darkness
-                    ? `${nameOf(selected)} carries the darkness with them.`
-                    : `${nameOf(selected)} lights a ${kind.label.toLowerCase()}.`,
-                ),
-              );
-            }}
-          >
-            Give it to {nameOf(selected)}
-          </button>
-        </div>
-      )}
-
-      {(encounter.lights ?? []).length > 0 && (
-        <ul className="light-list">
-          {(encounter.lights ?? []).map((light) => {
-            const bearer = light.carriedBy
-              ? encounter.combatants.find((c) => c.id === light.carriedBy)
-              : undefined;
-            return (
-              <li key={light.id} className={light.out ? 'is-out' : ''}>
-                <b>{light.label}</b>
-                <span className="muted">
-                  {' '}
-                  {light.darkness ? `${light.darkness} ft sphere` : `${light.bright}/${light.dim} ft`} ·{' '}
-                  {bearer
-                    ? `carried by ${nameOf(bearer)}`
-                    : light.at
-                      ? `at ${placeShort(light.at)}`
-                      : 'nowhere'}
-                  {light.out ? ' · out' : ''}
-                </span>
-                <button
-                  className="btn btn-sm"
-                  onClick={() =>
-                    setEncounter(
-                      appendLog(
-                        toggleLightOut(encounter, light.id),
-                        `The ${light.label.toLowerCase()} is ${light.out ? 'lit again' : 'snuffed'}.`,
-                      ),
-                    )
-                  }
-                >
-                  {light.out ? 'Light it' : 'Snuff'}
-                </button>
-                <button
-                  className="btn btn-sm"
-                  onClick={() => setEncounter(removeLight(encounter, light.id))}
-                  aria-label={`Remove the ${light.label}`}
-                >
-                  ✕
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-    </Panel>
+    <FieldPanel
+      {...{
+        encounter, setEncounter, nameOf, selected, say, tool, setTool, putDownTools, setPlacingLight, authored,
+        dungeon, dungeonLibrary, byId, deploy, ambient, houseRules, setHouseRules, showSight, setShowSight, sightLines,
+      }}
+    />
   );
 
-  /*
-    Spells on the ground. Since §23.1 a zone carries what it DOES - the shelf
-    loads the SRD's standing hazards, and the placed zone bites for real:
-    entry damage, end-of-turn damage, real saves, walls of force nobody walks
-    through. The custom slate still places a drawn-only area for everything
-    richer than the model.
-  */
   const zonePanel = (
-    <Panel
-      title="Areas"
-      subtitle="Spells on the ground. They bite for real — damage, saves, walls nobody walks through."
-    >
-      <div className="zone-kit">
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <label className="field field-sm">
-            <span>Spell</span>
-            <select
-              aria-label="Load a hazard from the shelf"
-              value={zoneForm.preset}
-              onChange={(e) => {
-                const preset = ZONE_PRESETS.find((p) => p.id === e.target.value);
-                if (!preset) return;
-                setZoneForm({
-                  ...zoneForm,
-                  preset: preset.id,
-                  label: preset.id === 'custom' ? '' : preset.label,
-                  shape: preset.shape,
-                  feet: preset.feet,
-                  rounds: preset.rounds ? String(preset.rounds) : '',
-                  dc: preset.effect?.save ? String(preset.effect.save.dc) : '',
-                  surface: preset.effect?.surface ?? '',
-                });
-              }}
-            >
-              {ZONE_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field field-sm" style={{ flex: '1 1 130px' }}>
-            <span>Effect</span>
-            <input
-              type="text"
-              placeholder="Wall of fire"
-              value={zoneForm.label}
-              onChange={(e) => setZoneForm({ ...zoneForm, label: e.target.value })}
-            />
-          </label>
-          {/* What the ground is made of, which is what reacts. A preset
-              fills this in; a custom area is whatever you say it is. */}
-          <label className="field field-sm">
-            <span>Made of</span>
-            <select
-              aria-label="What this area is made of"
-              value={zoneForm.surface}
-              onChange={(e) =>
-                setZoneForm({ ...zoneForm, surface: e.target.value as SurfaceKind | '' })
-              }
-            >
-              <option value="">Nothing that reacts</option>
-              {SURFACE_KINDS.map((s) => (
-                <option key={s.kind} value={s.kind}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field field-sm">
-            <span>Shape</span>
-            <select
-              value={zoneForm.shape}
-              onChange={(e) => {
-                const shape = e.target.value as ZoneShape;
-                const sizes = ZONE_SHAPES.find((s) => s.shape === shape)!.sizes;
-                setZoneForm({
-                  ...zoneForm,
-                  shape,
-                  feet: sizes.includes(zoneForm.feet) ? zoneForm.feet : sizes[1] ?? sizes[0],
-                });
-              }}
-            >
-              {ZONE_SHAPES.map((s) => (
-                <option key={s.shape} value={s.shape}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field field-sm">
-            <span>Size</span>
-            <select
-              aria-label="Size in feet"
-              value={zoneForm.feet}
-              onChange={(e) => setZoneForm({ ...zoneForm, feet: Number(e.target.value) })}
-            >
-              {ZONE_SHAPES.find((s) => s.shape === zoneForm.shape)!.sizes.map((feet) => (
-                <option key={feet} value={feet}>
-                  {feet} ft
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field field-sm">
-            <span>Rounds</span>
-            <input
-              type="number"
-              min={1}
-              className="qty"
-              placeholder="∞"
-              aria-label="Rounds it lasts — empty means until removed"
-              value={zoneForm.rounds}
-              onChange={(e) => setZoneForm({ ...zoneForm, rounds: e.target.value })}
-            />
-          </label>
-          {ZONE_PRESETS.find((p) => p.id === zoneForm.preset)?.effect?.save && (
-            <label className="field field-sm">
-              <span>Save DC</span>
-              <input
-                type="number"
-                min={1}
-                className="qty"
-                aria-label="The save DC this casting uses"
-                value={zoneForm.dc}
-                onChange={(e) => setZoneForm({ ...zoneForm, dc: e.target.value })}
-              />
-            </label>
-          )}
-          <button
-            type="button"
-            className={`btn btn-sm ${tool?.kind === 'zone' ? 'btn-primary' : ''}`}
-            style={{ alignSelf: 'center' }}
-            onClick={() => {
-              if (tool?.kind === 'zone') {
-                setPlacing(null);
-                setAimFrom(null);
-                return;
-              }
-              // The shelf's recipe, with this casting's DC typed over it.
-              const preset = ZONE_PRESETS.find((p) => p.id === zoneForm.preset);
-              const base: ZoneEffect | undefined = preset?.effect
-                ? {
-                    ...preset.effect,
-                    save: preset.effect.save
-                      ? {
-                          ...preset.effect.save,
-                          dc: Math.max(1, Number(zoneForm.dc) || preset.effect.save.dc),
-                        }
-                      : undefined,
-                  }
-                : undefined;
-              /*
-                The chosen material wins over the preset's, so a DM can draw
-                a plain area and declare it oil - and clearing it back to
-                none means the area reacts to nothing, which is the right
-                answer for a drawn-only marker.
-              */
-              const effect: ZoneEffect | undefined = zoneForm.surface
-                ? { ...(base ?? {}), surface: zoneForm.surface }
-                : base && base.surface
-                  ? { ...base, surface: undefined }
-                  : base;
-              putDownTools();
-              setPlacing({
-                label: zoneForm.label,
-                shape: zoneForm.shape,
-                feet: zoneForm.feet,
-                rounds: zoneForm.rounds ? Math.max(1, Number(zoneForm.rounds)) : undefined,
-                effect,
-              });
-            }}
-          >
-            {tool?.kind === 'zone' ? 'Cancel placing' : 'Place on map'}
-          </button>
-        </div>
-        {tool?.kind === 'zone' && (
-          <p className="muted" style={{ margin: '0 0 8px' }}>
-            {ZONE_SHAPES.find((s) => s.shape === tool.shape)?.aimed
-              ? tool.from
-                ? 'Now click the way it points.'
-                : 'Click where it starts, then the way it points.'
-              : 'Click the map to place it.'}
-          </p>
-        )}
-
-        {(encounter.zones ?? []).map((zone) => {
-          const inside = combatantsIn(zone, encounter.combatants);
-          const effect = zone.effect;
-          const does = effect
-            ? [
-                effect.damage
-                  ? `${effect.damage.dice} ${effect.damage.type}${
-                      effect.onEnter && effect.onEndTurn
-                        ? ' on entry and turn end'
-                        : effect.onEnter
-                          ? ' on entry'
-                          : effect.onEndTurn
-                            ? ' at turn end'
-                            : ''
-                    }`
-                  : '',
-                effect.save
-                  ? `${effect.save.ability.toUpperCase()} ${effect.save.dc}${effect.save.half ? ' half' : ''}`
-                  : '',
-                effect.blocks ? 'impassable' : '',
-                effect.difficult ? 'difficult ground' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : '';
-          return (
-            <p key={zone.id} className="zone-row">
-              <button
-                className="btn btn-sm"
-                aria-label={`Remove ${zone.label}`}
-                onClick={() => setEncounter(removeZone(encounter, zone.id))}
-              >
-                Remove
-              </button>{' '}
-              <b>{zone.label}</b> — {zone.shape}, {zone.feet} ft
-              {zone.rounds !== undefined
-                ? `, ${zone.rounds} round${zone.rounds === 1 ? '' : 's'} left`
-                : ''}
-              {does && <span className="src"> · {does}</span>}
-              {inside.length > 0 && (
-                <span className="src"> · inside: {inside.map(nameOf).join(', ')}</span>
-              )}
-            </p>
-          );
-        })}
-      </div>
-
-    </Panel>
+    <AreasPanel
+      {...{ encounter, setEncounter, nameOf, tool, putDownTools, setPlacing, setAimFrom, zoneForm, setZoneForm }}
+    />
   );
 
   /*
@@ -6919,136 +6316,9 @@ export function TableTab({
     this is the button. The pane below it follows the turn (see advance),
     so after End turn this column is the active combatant's cockpit.
   */
-  /*
-    §89: what this fight is for. One objective, three kinds beyond the
-    implicit rout, each a single parameter - X-COM's mission variety without
-    a word of licensed content, because every objective is the DM's own.
-    Authoring writes the encounter through the ordinary path: it saves with
-    a prepped fight, clears with the table, and undoes like everything else.
-  */
-  const objectivePanel = (() => {
-    const objective = encounter.objective;
-    const setObjective = (next: Objective | undefined) => {
-      if (!next || next.kind !== 'reach') setPlacingMark(false);
-      setEncounter({ ...encounter, objective: next });
-    };
-    const kindBtn = (
-      label: string,
-      pressed: boolean,
-      make: () => Objective | undefined,
-      title: string,
-    ) => (
-      <button
-        className={`btn btn-sm ${pressed ? 'btn-primary' : ''}`}
-        aria-pressed={pressed}
-        title={title}
-        onClick={() => setObjective(pressed ? undefined : make())}
-      >
-        {label}
-      </button>
-    );
-    return (
-      <Panel
-        title="The objective"
-        subtitle="What this fight is for. The app notices when it is met; ending the fight stays yours."
-      >
-        <div className="btn-row" role="group" aria-label="Objective">
-          {kindBtn(
-            'Rout',
-            !objective,
-            () => undefined,
-            'The unwritten default: the fight ends when one side is done',
-          )}
-          {kindBtn(
-            'Hold the line',
-            objective?.kind === 'hold',
-            () => ({ kind: 'hold', rounds: 5 }),
-            'Survive a set number of full rounds',
-          )}
-          {kindBtn(
-            'Reach the mark',
-            objective?.kind === 'reach',
-            () => ({ kind: 'reach', squares: [] }),
-            'Get somebody onto squares you paint on the board',
-          )}
-          {kindBtn(
-            'Protect',
-            objective?.kind === 'protect',
-            () => ({
-              kind: 'protect',
-              combatantId:
-                encounter.combatants.find((c) => c.kind === 'character')?.id ??
-                encounter.combatants[0]?.id ??
-                '',
-            }),
-            'A named combatant must still be standing when the dust settles',
-          )}
-        </div>
-
-        {objective?.kind === 'hold' && (
-          <label className="field" style={{ maxWidth: 120 }}>
-            <span>Rounds</span>
-            <input
-              type="number"
-              min={1}
-              max={20}
-              value={objective.rounds}
-              onChange={(e) =>
-                setObjective({
-                  ...objective,
-                  rounds: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
-                })
-              }
-            />
-          </label>
-        )}
-
-        {objective?.kind === 'reach' && (
-          <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              className={`btn btn-sm ${tool?.kind === 'mark' ? 'btn-primary' : ''}`}
-              aria-pressed={tool?.kind === 'mark'}
-              onClick={() => {
-                const was = tool?.kind === 'mark';
-                putDownTools();
-                if (!was) setPlacingMark(true);
-              }}
-            >
-              {tool?.kind === 'mark' ? 'Painting — click squares' : 'Paint the mark'}
-            </button>
-            <span className="muted">
-              {objective.squares.length
-                ? `${objective.squares.length} ${objective.squares.length === 1 ? 'square' : 'squares'} marked`
-                : 'nothing marked yet'}
-            </span>
-          </div>
-        )}
-
-        {objective?.kind === 'protect' && (
-          <label className="field">
-            <span>Who must stand</span>
-            <select
-              value={objective.combatantId}
-              onChange={(e) => setObjective({ ...objective, combatantId: e.target.value })}
-            >
-              {encounter.combatants.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {nameOf(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {objective && (
-          <p className="hint">
-            {describeObjective(objective, objectiveWard ? nameOf(objectiveWard) : undefined)}.
-            {objective.wonAt !== undefined ? ` Met in round ${objective.wonAt}.` : ''}
-          </p>
-        )}
-      </Panel>
-    );
-  })();
+  const objectivePanel = (
+    <ObjectivePanel {...{ encounter, setEncounter, nameOf, objectiveWard, tool, putDownTools, setPlacingMark }} />
+  );
 
   const turnPanel = (
     <div className="turn-panel">
@@ -8237,12 +7507,12 @@ export function TableTab({
   );
   const drawers = [
     { id: 'party', label: 'Fighters', hint: 'The party, the bestiary, and who joins the fight', content: <>{partyPanel}{monstersPanel}</> },
-    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}{fieldPanel}</> },
-    { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <>{zonePanel}<Suspense fallback={null}>{savesPanel}{askPanel}</Suspense></> },
+    { id: 'field', label: 'Field', hint: 'Scenes, the ground, the dungeon, fog, light and weather', content: <>{scenesPanel}<Suspense fallback={null}>{fieldPanel}</Suspense></> },
+    { id: 'areas', label: 'Areas', hint: 'Spells on the ground, the saves they call for, and what to ask the table', content: <><Suspense fallback={null}>{zonePanel}{savesPanel}{askPanel}</Suspense></> },
     { id: 'order', label: 'Order', hint: 'Initiative, hit points, conditions', content: fightPanel },
     /* §80: hints are visible text in the open drawer now, so each is worded
        to not echo a panel title it sits above. */
-    { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <>{objectivePanel}{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
+    { id: 'plan', label: 'Prep', hint: 'The objective, the forecast, and the shelf of saved fights', content: <><Suspense fallback={null}>{objectivePanel}</Suspense>{tablePanel}<Suspense fallback={null}>{forecastPanel}{libraryPanel}</Suspense></> },
     { id: 'after', label: 'After', hint: 'How it went, the payout, and the whole record', content: <>{midFightPanel}<Suspense fallback={null}>{debriefPanel}{fallenPanel}</Suspense>{logPanel}</> },
     {
       id: 'journal',

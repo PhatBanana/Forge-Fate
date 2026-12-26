@@ -43,6 +43,8 @@ export interface Swung {
   missed?: true;
   /** A stat block's own Riposte turned one, and this is what it swings. */
   parried?: string;
+  /** §268: who got in the way of a blow that then missed. */
+  interposed?: string;
   /** §260: asked about an earlier blow of this volley, and let it go. */
   declined?: true;
   /** The last blow they brought down to nothing. */

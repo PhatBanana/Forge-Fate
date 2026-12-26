@@ -9,6 +9,7 @@ import { landDamage } from './fightDamage';
 import { acOf, defencesOf } from './fightFacts';
 import { speedOf, walkPlanFor } from './fightMovement';
 import { saveOddsFor } from './fightSaves';
+import { arrive } from './fightSpells';
 import { strikesInto } from './fightStrike';
 import { healFromZone } from './fightZones';
 import { loadHouseRules } from './houseRules';
@@ -89,6 +90,20 @@ const swing = (r: Roster, by: string, at: string, more = {}, roll = 0.5) =>
 const hpOf = (r: Roster) => r.entries[0].play.currentHp;
 const odds = (r: Roster, ...ask: Parameters<typeof saveOddsFor> extends [unknown, unknown, ...infer Rest] ? Rest : never) =>
   saveOddsFor(viewAt(r), r, ...ask)!;
+
+/** A level 5 Fighter beside them. */
+const withFriend = (r: Roster, x: number, y: number): Roster => {
+  const build = { ...buildOf({ name: 'Pal', classes: [{ classId: 'fighter', level: 5 }],
+    baseScores: { str: 14, dex: 14, con: 14, int: 14, wis: 14, cha: 14 } }), ruleset: r.entries[0].build.ruleset };
+  const both = { ...r, entries: [...r.entries, { ...rosterOf(build).entries[0], id: 'c1' }] };
+  const enc = addCharacter(activeEncounter(both), 'c1', { initiative: 1 });
+  return updateEncounter(both, placeCombatant(enc, enc.combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.id, { x, y }));
+};
+const pal = (r: Roster) => activeEncounter(r).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!;
+const psiSpent = (r: Roster) => {
+  const { held, left: all } = sheetOf(viewAt(r).buildOf('c0')!, r.entries[0].play).resources.find((x) => x.held.resource.id === 'psi-dice')!;
+  return updatePlay(r, 'c0', { ...r.entries[0].play, resourcesSpent: { [held.key]: all } });
+};
 
 /** On a 0.5 a d6 is 4, a d8 is 5, and a d20 is 11. */
 describe('what a Reckoning leaves behind', () => {
@@ -292,19 +307,6 @@ describe('what the classes do for themselves', () => {
 /** §266: what the feature lists promised and the board did not do. */
 describe('what a feature does without being asked', () => {
   /** A Fighter with 14 in everything, somewhere on the board, as c1. */
-  const withFriend = (r: Roster, x: number, y: number): Roster => {
-    const build = { ...buildOf({ name: 'Pal', classes: [{ classId: 'fighter', level: 5 }],
-      baseScores: { str: 14, dex: 14, con: 14, int: 14, wis: 14, cha: 14 } }), ruleset: r.entries[0].build.ruleset };
-    const both = { ...r, entries: [...r.entries, { ...rosterOf(build).entries[0], id: 'c1' }] };
-    const enc = addCharacter(activeEncounter(both), 'c1', { initiative: 1 });
-    return updateEncounter(both, placeCombatant(enc, enc.combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!.id, { x, y }));
-  };
-  const pal = (r: Roster) => activeEncounter(r).combatants.find((c) => c.kind === 'character' && c.rosterId === 'c1')!;
-  const psiSpent = (r: Roster) => {
-    const { held, left: all } = sheetOf(viewAt(r).buildOf('c0')!, r.entries[0].play).resources.find((x) => x.held.resource.id === 'psi-dice')!;
-    return updatePlay(r, 'c0', { ...r.entries[0].play, resourcesSpent: { [held.key]: all } });
-  };
-
   it('hardens a Marshal and whoever is beside them, and twice as well from 10th', () => {
     const at = (level: number, x: number, sub = 'doctrine-of-the-shieldwall') => {
       const r = withFriend(table('marshal', level, sub), 5, x);
@@ -568,5 +570,191 @@ describe('what somebody has to press', () => {
     expect(left(caught, 'reckonings')).toBe(left(start, 'reckonings') - 2);
     expect(deed(caught, 'catch')).toBeUndefined();
     expect(deed(call(spread(old('reckoner', 5, 'ledger-of-ash'), { x: 9, y: 5 }, { x: 11, y: 5 }), 'reckoning'), 'catch')).toBeUndefined();
+  });
+});
+
+/** §268: what a class does about somebody else's turn. */
+describe('what somebody may step in with', () => {
+  /** A swing or a Fireball with somebody to ask: `take` is what they say to, and the rolls go round the last one. */
+  const asking = (take: string[], rolls: number[]) => {
+    const asks: { who: string; label: string; choices: string[] }[] = [];
+    let i = 0;
+    return {
+      asks,
+      rng: () => rolls[Math.min(i++, rolls.length - 1)],
+      react: (target: { id: string }, blow: { label: string }, choices: { id: string }[]) => {
+        asks.push({ who: target.id, label: blow.label, choices: choices.map((c) => c.id) });
+        return choices.find((c) => take.includes(c.id))?.id ?? null;
+      },
+    };
+  };
+  const against = (r: Roster, by: string, at: string, take: string[], { rolls = [0.5], more = {} }: { rolls?: number[]; more?: object } = {}) => {
+    const { asks, rng, react } = asking(take, rolls);
+    const roster = strikesInto(viewAt(r), { ...field, react }, r, { name: 'Ogre A', id: by },
+      [{ label: 'Greatclub', toHit: 30, damage: [{ dice: '20', type: 'bludgeoning' }], range: { reach: 5 }, ...more }],
+      activeEncounter(r).combatants.find((c) => c.id === at)!, undefined, rng);
+    return { roster, asks };
+  };
+  const fire = (r: Roster, at: string, take: string[], rolls: number[], dc = 15) => {
+    const { asks, rng, react } = asking(take, rolls);
+    const roster = arrive(viewAt(r), r, {
+      by: { name: 'Ogre A', id: foes(r)[0].id }, label: 'Fireball', spell: true,
+      effect: { kind: 'save', ability: 'dex', dc, half: true, many: true, rolls: [{ dice: '20', type: 'fire' }] },
+      asks: { react },
+    }, [at], rng);
+    return { roster, asks };
+  };
+  const palHp = (r: Roster) => r.entries[1].play.currentHp;
+  const reaction = (r: Roster) => r.entries[0].play.turn.reaction;
+  const palAt = (r: Roster, hp: number) => updatePlay(r, 'c1', { ...r.entries[1].play, currentHp: hp });
+  const spentAlready = (r: Roster) => updatePlay(r, 'c0', { ...r.entries[0].play, turn: { ...r.entries[0].play.turn, reaction: true } });
+  /** A good die and then a natural 1, which only matters to somebody with disadvantage. */
+  const SPOILED = [0.9, 0.01, 0.9];
+
+  it('puts a Warden in the way of their quarry before the die is thrown', () => {
+    const r = withFriend(call(table('harrier', 3, 'discipline-of-the-warden'), 'quarry'), 5, 4);
+    const [a, b] = foes(r);
+    const { roster, asks } = against(r, a.id, pal(r).id, ['interpose'], { rolls: SPOILED });
+    expect(asks).toEqual([{ who: me(r).id, label: 'Ogre A swings at Pal', choices: ['interpose'] }]);
+    expect(palHp(roster)).toBeNull();
+    expect(reaction(roster)).toBe(true);
+    expect(log(roster)).toMatch(/gets in the way \(Interpose\)/);
+    // It is only a 3rd-level Warden, so nothing goes back at the ogre.
+    expect(lost(roster)).toBe(0);
+    const let_ = against(r, a.id, pal(r).id, [], { rolls: SPOILED });
+    expect(palHp(let_.roster)).toBe(24);
+    expect(reaction(let_.roster)).toBe(false);
+    // Not from one who is not the quarry, nor once the reaction has gone, nor from across the room.
+    expect(against(r, b.id, pal(r).id, ['interpose']).asks).toEqual([]);
+    expect(against(spentAlready(r), a.id, pal(r).id, ['interpose']).asks).toEqual([]);
+    const far = withFriend(call(table('harrier', 3, 'discipline-of-the-warden'), 'quarry'), 5, 3);
+    expect(against(far, a.id, pal(far).id, ['interpose']).asks).toEqual([]);
+  });
+
+  it('is not asked for a blow that has disadvantage already', () => {
+    const r = withFriend(call(table('harrier', 3, 'discipline-of-the-warden'), 'quarry'), 5, 4);
+    const { asks } = against(r, foes(r)[0].id, pal(r).id, ['interpose'], { more: { hampered: 'It' } });
+    expect(asks).toEqual([]);
+  });
+
+  it('turns it back from 7th, when what they stepped into misses', () => {
+    const r = withFriend(call(table('harrier', 7, 'discipline-of-the-warden'), 'quarry'), 5, 4);
+    const id = foes(r)[0].id;
+    const missed = against(r, id, pal(r).id, ['interpose'], { rolls: SPOILED }).roster;
+    expect(lost(missed)).toBeGreaterThan(0);
+    expect(log(missed)).toMatch(/turns it back on Ogre A/);
+    expect(lost(against(r, id, pal(r).id, ['interpose'], { rolls: [0.9] }).roster)).toBe(0);
+    expect(lost(against(r, id, pal(r).id, [], { rolls: [0.01, 0.9] }).roster)).toBe(0);
+  });
+
+  it('softens a blow with a psi die, their own or a friend within 30 feet', () => {
+    const r = withFriend(table('adept', 3, 'discipline-of-the-still-mind'), 5, 11);
+    const id = foes(r)[0].id;
+    const friend = against(r, id, pal(r).id, ['still']);
+    expect(friend.asks).toEqual([{ who: me(r).id, label: 'Ogre A hits Pal with Greatclub', choices: ['still'] }]);
+    expect(palHp(friend.roster)).toBe(44 - (20 - 6));
+    expect(left(friend.roster, 'psi-dice')).toBe(left(r, 'psi-dice') - 1);
+    const max = viewAt(r).buildOf('c0')!.hp.total;
+    const own = against(r, id, me(r).id, ['still']);
+    expect(hpOf(own.roster)).toBe(max - 14);
+    expect(own.asks).toHaveLength(1);
+    expect(reaction(own.roster)).toBe(true);
+    expect(against(psiSpent(r), id, pal(r).id, ['still']).asks).toEqual([]);
+    expect(against(withFriend(table('adept', 3, 'discipline-of-the-still-mind'), 5, 12), id, pal(r).id, ['still']).asks).toEqual([]);
+  });
+
+  it('spends a Command to cover whoever is beside a Marshal', () => {
+    const r = withFriend(table('marshal', 7, 'doctrine-of-the-shieldwall'), 5, 4);
+    const id = foes(r)[0].id;
+    const { roster, asks } = against(r, id, pal(r).id, ['cover-them']);
+    expect(asks.map((a) => a.choices)).toEqual([['cover-them']]);
+    expect(palHp(roster)).toBe(44 - (20 - 9));
+    expect(left(roster, 'commands')).toBe(left(r, 'commands') - 1);
+    expect(against(r, id, me(r).id, ['cover-them']).asks).toEqual([]);
+    const far = withFriend(table('marshal', 7, 'doctrine-of-the-shieldwall'), 5, 3);
+    expect(against(far, id, pal(far).id, ['cover-them']).asks).toEqual([]);
+  });
+
+  it('keeps a friend on 1, but not from what would kill them outright', () => {
+    const r = palAt(withFriend(table('marshal', 15), 5, 9), 10);
+    const id = foes(r)[0].id;
+    const { roster, asks } = against(r, id, pal(r).id, ['nobody-falls']);
+    expect(asks).toEqual([{ who: me(r).id, label: 'Pal is about to drop', choices: ['nobody-falls'] }]);
+    expect(palHp(roster)).toBe(1);
+    expect(left(roster, 'commands')).toBe(left(r, 'commands') - 1);
+    expect(palHp(against(r, id, pal(r).id, []).roster)).toBe(0);
+    expect(against(palAt(r, 30), id, pal(r).id, ['nobody-falls']).asks).toEqual([]);
+    expect(against(r, id, pal(r).id, ['nobody-falls'], { more: { damage: [{ dice: '54', type: 'fire' }] } }).asks).toEqual([]);
+    expect(palHp(against(r, id, pal(r).id, ['nobody-falls'], { more: { damage: [{ dice: '53', type: 'fire' }] } }).roster)).toBe(1);
+  });
+
+  it('leaves the concentration of somebody kept on 1 to a save, not to the floor', () => {
+    let r = palAt(withFriend(table('marshal', 15), 5, 9), 10);
+    r = updatePlay(r, 'c1', { ...r.entries[1].play, concentratingOn: 'bless' });
+    const after = (take: string[]) => against(r, foes(r)[0].id, pal(r).id, take, { rolls: [0.99] }).roster;
+    expect(after(['nobody-falls']).entries[1].play.concentratingOn).toBe('bless');
+    expect(log(after(['nobody-falls']))).not.toMatch(/loses concentration/);
+    expect(after([]).entries[1].play.concentratingOn).toBeFalsy();
+  });
+
+  it('halves one blow a fight from a creature with a reckoning on it, for no reaction', () => {
+    const r = spentAlready(call(table('reckoner', 13), 'reckoning'));
+    const id = foes(r)[0].id;
+    const max = viewAt(r).buildOf('c0')!.hp.total;
+    const once = against(r, id, me(r).id, ['nothing-is-free']);
+    expect(once.asks.map((a) => a.choices)).toEqual([['nothing-is-free']]);
+    expect(hpOf(once.roster)).toBe(max - 10);
+    expect(against(once.roster, id, me(r).id, ['nothing-is-free']).asks).toEqual([]);
+    expect(against(r, foes(r)[1].id, me(r).id, ['nothing-is-free']).asks).toEqual([]);
+    expect(against(spentAlready(call(table('reckoner', 12), 'reckoning')), id, me(r).id, ['nothing-is-free']).asks).toEqual([]);
+  });
+
+  it('adds a psi die to a failed save, and only where the die could make it up', () => {
+    const r = withFriend(table('adept', 7), 5, 11);
+    // Dexterity +2: a 9 is 11, four short of 15.
+    const { roster, asks } = fire(r, pal(r).id, ['second-thought'], [0.42, 0.99], 15);
+    expect(asks).toEqual([{ who: me(r).id, label: 'Pal fails a DEX save against Fireball', choices: ['second-thought'] }]);
+    expect(palHp(roster)).toBe(44 - 10);
+    expect(left(roster, 'psi-dice')).toBe(left(r, 'psi-dice') - 1);
+    expect(log(roster)).toMatch(/PASS \(Second Thought\)/);
+    // Too low a die leaves it failed, and paid for.
+    const short = fire(r, pal(r).id, ['second-thought'], [0.42, 0.01], 15).roster;
+    expect(palHp(short)).toBe(24);
+    expect(reaction(short)).toBe(true);
+    expect(fire(r, pal(r).id, ['second-thought'], [0.42], 25).asks).toEqual([]);
+    expect(fire(r, pal(r).id, ['second-thought'], [0.99], 15).asks).toEqual([]);
+  });
+
+  it('makes a still mind succeed outright, once a fight, for two dice', () => {
+    const r = table('adept', 6, 'discipline-of-the-still-mind');
+    const max = viewAt(r).buildOf('c0')!.hp.total;
+    const { roster, asks } = fire(r, me(r).id, ['nothing-reaches'], [0.01], 30);
+    expect(asks.map((a) => a.choices)).toEqual([['nothing-reaches']]);
+    expect(hpOf(roster)).toBe(max - 10);
+    expect(left(roster, 'psi-dice')).toBe(left(r, 'psi-dice') - 2);
+    const again = updatePlay(roster, 'c0', { ...roster.entries[0].play, turn: { ...roster.entries[0].play.turn, reaction: false } });
+    expect(fire(again, me(r).id, ['nothing-reaches'], [0.01], 30).asks).toEqual([]);
+    // It is for their own saves: a friend's gets the die and no more.
+    const mate = withFriend(table('adept', 7, 'discipline-of-the-still-mind'), 5, 4);
+    expect(fire(mate, pal(mate).id, [], [0.42], 15).asks.map((a) => a.choices)).toEqual([['second-thought']]);
+  });
+
+  it('shoots on through a quarry it drops, at somebody within 10 feet', () => {
+    const long = (level: number, ...foesAt: { x: number; y: number }[]) => {
+      let r = old('harrier', level, 'discipline-of-the-long-shot');
+      r = { ...r, entries: r.entries.map((e) => ({ ...e, build: { ...e.build, weapons: { mainHandId: 'longbow', magicBonus: {} } } })) };
+      foesAt.forEach((at, i) => { r = updateEncounter(r, placeCombatant(activeEncounter(r), foes(r)[i].id, at)); });
+      return setHp(call(r, 'quarry'), 1);
+    };
+    const spots = [{ x: 12, y: 5 }, { x: 14, y: 5 }, { x: 15, y: 5 }];
+    const offers = (r: Roster) => turnFor(viewAt(r), field)!.deeds.find((d) => d.id === 'through');
+    const shot = hit(long(11, ...spots));
+    expect(foes(shot)[0].hp).toBe(0);
+    expect(offers(shot)).toMatchObject({ label: 'Through and Through', targets: [foes(shot)[1].id] });
+    const on_ = act(shot, { type: 'deed', deed: 'through', target: foes(shot)[1].id }).roster;
+    expect(lost(on_, 1)).toBeGreaterThan(0);
+    expect(offers(on_)).toBeUndefined();
+    expect(offers(hit(long(10, ...spots)))).toBeUndefined();
+    expect(offers(hit(setHp(long(11, ...spots), 300)))).toBeUndefined();
   });
 });

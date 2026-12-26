@@ -73,6 +73,7 @@ const LABELS: Record<Deed, string> = {
   topple: 'Topple',
   cleave: 'Cleave',
   horde: 'Horde Breaker',
+  through: 'Through and Through',
   reckoning: 'Call a reckoning',
   quarry: 'Name a quarry',
   psi: 'Psionic Strike',
@@ -284,6 +285,7 @@ export function doDeed(
     case 'topple':
     case 'cleave':
     case 'horde':
+    case 'through':
       return doMastery(view, field, me, id, target?.id, rng) ?? { why: 'You cannot do that now.' };
     case 'reel':
     case 'fell':

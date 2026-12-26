@@ -105,6 +105,8 @@ export interface Strike {
   mastery?: Mastery;
   /** §243: a Hunter's Horde Breaker, and the weapon's id for the second swing. */
   horde?: string;
+  /** §268: the weapon's id, for a Long Shot who shoots on through a quarry. */
+  through?: string;
   /** §267: an Eldritch Blast that may also move whoever it hits. */
   hauls?: ('repel' | 'hadar')[];
   /** §185: made with a Warlock's pact weapon. */

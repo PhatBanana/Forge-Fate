@@ -18,7 +18,7 @@ import type { OnceATurn, Strike } from './strikes';
 const feats = (ctx: BuildContext) => (id: string) => ctx.featIds.has(id);
 const has = (ctx: BuildContext, name: string) => ctx.features.some((f) => f.name === name);
 
-type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery' | 'horde' | 'psionic'>;
+type Aim = Pick<Strike, 'critOn' | 'farOk' | 'closeOk' | 'pastCover' | 'onceATurn' | 'smites' | 'mastery' | 'horde' | 'through' | 'psionic'>;
 
 /** §235: the extra dice one hit a turn has, with this weapon. */
 function onceATurn(ctx: BuildContext, { weapon }: Attack): OnceATurn[] {
@@ -67,6 +67,7 @@ export function weaponAim(ctx: BuildContext, line: Attack): Aim {
     ...(kind ? { mastery: { kind, mod, dc: 8 + mod + ctx.proficiency, weapon: line.weapon.id } } : {}),
     ...(once.length ? { onceATurn: once } : {}),
     ...(breaksHordes(ctx) ? { horde: line.weapon.id } : {}),
+    ...(has(ctx, 'Through and Through') ? { through: line.weapon.id } : {}),
     ...(smites ? { smites: true as const } : {}),
     ...(psionicDice(ctx) ? { psionic: true as const } : {}),
     ...(critOn ? { critOn } : {}),

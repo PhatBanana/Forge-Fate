@@ -54,6 +54,14 @@ describe('§196: a reaction on the phone', () => {
     expect(onAct.mock.calls[0][0].act).toEqual({ type: 'react', question: 'q2', take: true, choice: 'uncanny-dodge' });
   });
 
+  it('§268: asks about a friend, and says when it is not the reaction', () => {
+    mount({ asks: [{ id: 'q3', rosterId: 'c0', when: 'aid', with: 'Wolf swings at Pal', choices: [{ id: 'interpose', label: 'Interpose' }] }] });
+    expect(card()!.textContent).toMatch(/Wolf swings at Pal\. Step in\? It takes your reaction\./);
+    cleanup();
+    mount({ asks: [{ id: 'q4', rosterId: 'c0', when: 'leaves', who: 'Goblin', with: 'Longsword', free: true }] });
+    expect(card()!.textContent).toMatch(/It is not your reaction for the round\./);
+  });
+
   it('says why when the DM got there first, then clears itself away', () => {
     vi.useFakeTimers();
     const { again } = mount();

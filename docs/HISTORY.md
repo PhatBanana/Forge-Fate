@@ -13532,3 +13532,46 @@ Gates: `tsc -b` and `oxlint` clean, 4,828 tests, and the build inside its limits
 rules were broken on purpose, one at a time, and a test caught each. In Chrome, an Adept on a
 phone pushed an ogre 20 feet, and a Harrier on the desktop reeled in what they had just hit. No console
 errors.
+
+## 268. Our own classes react, and step in for a friend
+
+The last part of the list from §253. Until now a blow asked only the player it landed on. It now asks
+whoever is standing near them too, one at a time, until somebody says yes. The card on their phone
+says "Step in?" and what it costs.
+
+**Before the roll.** A 3rd-level Warden within 5 feet of the target can Interpose against their own
+quarry, which gives the roll disadvantage. They are not asked when it has disadvantage already. From
+7th, if that blow misses, Turn It Back swings at the attacker for free.
+
+**After a hit.** An Adept of the Still Mind takes a psi die plus Intelligence off the damage, for
+themselves or a friend within 30 feet. A Marshal of the Shieldwall spends a Command on somebody
+within 5 feet and takes off their level plus Charisma. Once in a fight, a 13th-level Reckoner halves
+a hit from a creature they have called, and it does not use their reaction. A 15th-level Marshal can
+keep a friend within 30 feet on 1 hit point, unless the blow would have killed them outright.
+
+**After a failed save.** Second Thought adds a psi die, and is offered only when the die could turn
+it into a success. Nothing Reaches rolls two dice for the Still Mind's own saves, once in a fight.
+
+**Another swing.** Called In lets a 9th-level Reckoner swing at a called creature that walks off,
+even when it took the Disengage action or their reaction has gone. The Long Shot's Through and
+Through is a button after a quarry drops: one more shot at somebody within 10 feet of it.
+
+**Three drawers load when they are opened.** Field, Areas and the objective were written inside the
+battle screen, which was 5 kB over its limit with this in it. They are files of their own now, and
+the screen is 9 kB under. "Take them off" now shows whenever anybody is on the map, seen or not.
+
+Not done. Second Thought is not asked about the save that rides on a hit. Still, Cover Them, Nothing
+Is Free and Nobody Falls do not answer an area or a spell's damage. A volley is one blow to Nobody
+Falls. A friend is asked only when the target did nothing for themselves. Interpose answers monsters
+only. Left out because they give orders on another player's turn, move a companion, or are for the DM
+to judge: Requisition, Debt Collector, Ash Cloud, Burn the Ledger, Lift, Refuse, Cut the Thought,
+Nothing Stays Where It Is, Mind Burn, Puppet, Blank, Lead From the Front, Make an Example, No Quarter,
+Field Execution, Do Not Break, Focus Fire, Reposition and Fall Back. No second reviewer has looked at
+this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,843 tests, and the build inside its limits. Nineteen of the
+rules were broken on purpose, one at a time. Fifteen were caught at once, three after the tests were
+tightened, and the last cannot be reached in play. In Chrome, over the relay, an Adept on a phone took
+8 off a blow aimed at somebody else, a Warden spoiled a swing and hit back, a Reckoner with no
+reaction left still caught an ogre walking off, and a Harrier shot through a goblin into the ogre
+behind it. No console errors.
