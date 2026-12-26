@@ -13112,3 +13112,44 @@ at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,652 tests, build inside its limits with 7.2 kB of first
 paint to spare, and `scratchpad/run254.mjs` on a phone, a desktop and the DM's screen with no
 console errors.
+
+## 255. Failing badly, and falling to nothing
+
+§200 left 130 stat block abilities that name a condition and are only read out. A good part of
+them hang on something the reader did not know: a save missed by 5 or more, a target at 0 hit
+points, or whether the monster is in sight. 70 are left. Some of the drop is only better
+counting, because breath weapons and swallows were read already and the count missed them.
+
+**Failing by five.** Drow poison puts somebody to sleep when the save fails by 5 or more, and a
+mummy's glare paralyzes them. Homunculi and pseudodragons work the same way, and a sprite's arrow
+goes by the save's own total. The sleep is kept apart from the poison. A blow wakes somebody drow
+poison put to sleep and leaves them poisoned, and curing the poison wakes them too. The blow of a
+second dart wakes them as well, and they save against that dart afresh.
+
+**At 0 hit points.** Some poisons do not kill. A 2024 phase spider, a vampire familiar and a 2014
+swarm of centipedes leave whoever they take to 0 stable, poisoned and paralyzed.
+
+**In sight.** The save each turn against a quasit's Scare or a tarrasque's Frightful Presence is
+at disadvantage while the monster is in sight.
+
+**The rest.** A 2024 mimic's grip is escaped at disadvantage. A water elemental's Whelm holds
+and hurts whoever is in it, both editions. An incubus's Nightmare puts anybody with 20 hit points
+or fewer to sleep and hurts the others. Also read now are the swarm of crawling claws, the chain
+devil's Conjure Infernal Chain, the invisible stalker's Vortex, the lamia's Corrupting Touch, the
+2024 gold dragons' Banish, and the sleep breath of the young and wyrmling 2014 brass dragons.
+
+**A sleep nobody could end.** While building this, a second dart that only just beat a sleeper's
+save took the record of the sleep away and left them unconscious for good. A test caught it.
+
+Not done. Shaking somebody awake is the DM's, by taking the condition off. A good save makes
+somebody immune to that one mummy's glare, and not to every mummy's. Whoever saves against a 2014
+Whelm is not pushed out, it counts to two whatever the size, and nobody can pull a friend free.
+Vortex and Whelm do not stop spells with words in them or drown anybody. A banished creature
+keeps its square and can still be aimed at. The forecast does not count failing by five. Still
+read out: every charge, Trample, Pummel and Stomp, the sea hag's Death Glare, the 2024 rug's
+Smother, what a cloaker or a darkmantle does once attached, the succubus's Charm, and an
+aboleth's. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,672 tests, build inside its limits with 7.1 kB of first
+paint to spare, and `scratchpad/run255.mjs` on a phone, a desktop and the DM's screen with no
+console errors.

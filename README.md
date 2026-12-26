@@ -358,7 +358,8 @@ hit point maximum, and a long rest gives it back. A behir or a giant toad swallo
 whoever it holds: they are out of everybody's reach but its own, its stomach does its
 damage each turn, and enough harm from inside brings them back up. A gelatinous cube engulfs up to four, and they
 pull themselves out. A mummy's curse or an otyugh's disease takes its dice at the party's
-long rest. Somebody slowed gets
+long rest. Whoever fails a save against drow poison by 5 or more falls asleep, and the next
+blow wakes them. Somebody slowed gets
 an action or a bonus action and not both, and one attack. A spell that does one of
 several things, such as Hex or Blindness/Deafness, asks its caster which.
 
