@@ -11,6 +11,7 @@ import { srdName, useMonsters } from './useMonsters';
 import { beastArtOf } from '../engine/beasts';
 import { TERRAIN_BY_KIND, elevationAt, keyOf } from '../terrain';
 import { clearLine, lineOfSight, walkable } from '../engine/sight';
+import { canSplit, splitMonster } from '../fightSplit';
 import { routeTo, walkMap } from '../engine/path';
 import {
   ZONE_PRESETS,
@@ -1614,6 +1615,9 @@ export function TableTab({
     if (dragged?.at && draggedTo) {
       next = guardiansOnWalk(fight, next, dragged.id, [dragged.at, draggedTo], defaultRng, strikeContext);
     }
+    // §263: burnt by somebody's aura on the way is hurt by them. The swings
+    // above have asked for themselves, so this starts from after those.
+    next = rebukesAtEdge(fight, afterReactions, next, strikeContext, defaultRng);
     /*
       §146: and whoever was waiting for them.
 
@@ -4021,7 +4025,7 @@ export function TableTab({
         */
         beast:
           c.kind === 'monster' && byId.get(c.monsterId)
-            ? { monsterId: c.monsterId, ...beastArtOf(byId.get(c.monsterId)!) }
+            ? { monsterId: c.monsterId, ...beastArtOf({ ...byId.get(c.monsterId)!, ...(c.size && { size: c.size }) }) }
             : undefined,
         lunge: lunges[c.id],
         walk: walks[c.id],
@@ -4828,6 +4832,18 @@ export function TableTab({
                                     }}
                                   >
                                     {combatant.dormant ? 'Wake' : 'Dormant'}
+                                  </button>
+                                )}
+                                {canSplit(fight, combatant) && (
+                                  <button
+                                    role="menuitem"
+                                    title="Lightning or a blade has touched it: two of them, a size smaller, with half its hit points each"
+                                    onClick={() => {
+                                      onChange(splitMonster(fight, roster, combatant.id, (at) => walkable(sightContext, at), defaultRng));
+                                      setRowMenuFor(null);
+                                    }}
+                                  >
+                                    Split in two
                                   </button>
                                 )}
                                 <button

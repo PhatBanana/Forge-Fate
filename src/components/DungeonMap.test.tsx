@@ -134,6 +134,8 @@ describe('what a monster stands as on the flat map', () => {
     };
     expect(points('dragon')).not.toBe(points('undead'));
     expect(points('beast')).not.toBe(points('construct'));
+    // §263: no corners, but still a body.
+    expect(points('ooze').split(' ')).toHaveLength(24);
   });
 
   it('grows the outline with the size line', () => {

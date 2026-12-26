@@ -40,8 +40,9 @@ playing. The section named in each says why it was left.
 
 - `[ ]` **What "Run it" leaves alone**: spells that stay on the ground, whatever only
   charms, slows or pushes, and a roper's tendrils. **M**. §206, §207, §246, §252.
-- `[ ]` **The last of the reactions**: the stat block ones §247 lists, and Hellish Rebuke for
-  somebody hurt by walking into an aura. **M**. §247, §260.
+- `[!]` **The last of the stat block reactions**, left to the DM: a goblin boss swapping places, a
+  chain devil's mask, a rust monster's antennae, a shield guardian's ward, a giant octopus's ink
+  and the few others §247 lists. §247, §263.
 - `[!]` **The last 10 stat block abilities** that name a condition and are not read. The DM
   runs these whole: ghosts possessing, chain devils unnerving, a dretch's cloud, the 2014
   kraken's fling, the 2024 roc's drop and the 2024 mummy lord's sand. The dretch's cloud can

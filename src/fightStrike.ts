@@ -11,6 +11,7 @@ import { defencesAgainst, landCall, sharpened, sheltered } from './fightClassHit
 import { sustained } from './psionicHit';
 import type { TurnState } from './play';
 import { damage, pressOn, setTurnSlot, spendAmmo, takeSwing } from './play';
+import { sayIfSplit } from './fightSplit';
 import { rollConcentration } from './fightSaves';
 import { landShare, relentless, shakeMonster, sharing } from './fightDamage';
 import { canDeclareReckless, frenzyDice } from './rage';
@@ -425,6 +426,7 @@ function blowsInto(
   let anyCrit = false;
   let hits = 0;
   // §200: the blows that landed and bring something with them.
+  const touched: string[] = [];
   const riders: { strike: Strike; took: Record<string, number>; keen?: boolean }[] = [];
   // §236: and a mastered weapon's hit, with what it dealt. Never two in a volley.
   let mastered: { strike: Strike; dealt: number } | undefined;
@@ -689,6 +691,7 @@ function blowsInto(
     totalDamage += dealt;
     if (hit) struck += 1;
     if (hit) (swung.landed ??= []).push(strike.label);
+    if (hit) touched.push(...Object.keys(took));
     if (hit && strike.inflicts && (!wraps || wrapped)) riders.push({ strike, took, keen: odds.mode === 'advantage' });
     if (hit && strike.mastery) mastered = { strike, dealt };
     if (dealt > 0) hits += 1;
@@ -861,6 +864,7 @@ function blowsInto(
   if (attacker) next = landCall(view, next, attacker, target.id, { struck, reckoned }, rng, opts?.tell);
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
+  next = sayIfSplit(view, next, target.id, touched, hpBefore);
   if (attacker && hpBefore > 0 && totalDamage > 0) next = sustained(view, next, attacker, target.id);
   if (strikes.length) next = endFleeting(view, next, attacker?.id, 'they attacked');
   // Last: a rider can cost somebody the concentration that held a mark.

@@ -136,7 +136,9 @@ const PAWN_SHAPE: Record<BeastFamily, { sides: number; turn: number; star?: bool
 /** One pawn's outline, as SVG points. A star alternates two radii. */
 function pawnPoints(family: BeastFamily, radius: number): string {
   const { sides, turn, star } = PAWN_SHAPE[family];
-  const count = star ? sides * 2 : sides;
+  // §263: no corners is a circle, and this many sides passes for one. It was
+  // no points at all, so every ooze stood as a letter with no body to click.
+  const count = star ? sides * 2 : sides || 24;
   const points: string[] = [];
   for (let i = 0; i < count; i++) {
     // Start at the top: a shape that points sideways reads as a mistake.

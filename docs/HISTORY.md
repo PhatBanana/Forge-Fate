@@ -13382,3 +13382,33 @@ roadmap lists them. No second reviewer has looked at this section.
 Gates: `tsc -b` and `oxlint` clean, 4,776 tests, and the build inside its limits. In a real browser a
 cloaker bit somebody and held on, their phone said so on their turn, and their own sword hurt them
 both. The 2024 forms, the darkmantle and the rugs were only run in tests.
+
+## 263. Puddings that split, and three bugs beside them
+
+**Splitting.** A black pudding or an ochre jelly comes apart when lightning or a blade touches it. The
+log now says when that happens, even though the blow does it no harm, and the DM presses "Split in
+two" in its ⋯ menu in the Order drawer. The two halves each have half of what hit points it had left
+and are a size smaller. The second one stands on a free square beside the first and acts on the same
+initiative. It can go on until a piece is Small or has under 10 hit points. The 2024 ones can also
+split when they become Bloodied, and the log says that too.
+
+**The turn went backwards.** Somebody added to the order in the middle of a fight, or moved up it,
+pushed everybody below them down a place while the marker stayed where it was. So the turn went back
+to whoever had just had theirs. Now it stays with whoever is up. Before anybody has acted, the
+highest number still goes first.
+
+**An ooze had no body on the flat map.** An ooze is meant to be a circle, but the code that draws the
+outline gave it no points at all. It stood as a letter on bare floor. The browser run for this
+section found it.
+
+**Hellish Rebuke on a walk.** Somebody burnt because they walked into an aura, or because one was
+walked past them, is now asked whether they answer it. §260 did that for the edges of a turn.
+
+Not done. The DM presses the button, because the split is the monster's choice, and nothing checks or
+spends its reaction. Damage from the ground, a condition or a number typed in by hand gives no
+reminder. Conditions stay on the first half only. The count at the end of the fight counts both
+halves. An aura that touches somebody because the DM dragged a token still asks nobody. The other
+reactions §247 lists stay with the DM. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,789 tests, and the build inside its limits. In a real browser a
+greatsword did a pudding no harm, the log said it could split, and the menu split it.

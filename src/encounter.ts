@@ -121,6 +121,8 @@ export interface MonsterCombatant {
   /** Anything the stat block does not say: "bloodied", "up the stairs". */
   note?: string;
   at?: Square;
+  /** §263: its size, once that is no longer the stat block's. */
+  size?: string;
   /**
    * Limited abilities, spent against the stat block's own counts. `usesSpent`
    * counts the "3/Day"s by ability name; `recharge` marks a recharge ability
@@ -505,6 +507,17 @@ export const turnKeyOf = (encounter: EncounterState): string =>
 // --------------------------------------------------------------- the roster
 
 /**
+ * §263: the same creature still up after the order has changed under it.
+ * `turnIndex` counts places, so somebody arriving higher up used to hand the
+ * turn back to whoever had just had theirs.
+ */
+function holdTurn(before: EncounterState, after: EncounterState): EncounterState {
+  const up = currentCombatant(before);
+  const turnIndex = up ? sortCombatants(after.combatants).findIndex((c) => c.id === up.id) : -1;
+  return turnIndex < 0 || turnIndex === after.turnIndex ? after : { ...after, turnIndex };
+}
+
+/**
  * A name that says which one. The first of a kind keeps its plain name; a
  * second arrival makes both lettered, because "Goblin" and "Goblin B" reads as
  * two different things and one of them wrong.
@@ -565,7 +578,7 @@ export function addMonster(
     conditions: [],
   };
 
-  return {
+  return holdTurn(encounter, {
     ...encounter,
     combatants: [
       ...encounter.combatants.map((c) => {
@@ -575,7 +588,7 @@ export function addMonster(
       combatant,
     ],
     nextSeq: encounter.nextSeq + 1,
-  };
+  });
 }
 
 /** A character joins by reference. Adding one twice is a no-op, not a clone. */
@@ -596,11 +609,11 @@ export function addCharacter(
     initiative: options.initiative ?? 0,
     tieBreak: options.dex ?? 0,
   };
-  return {
+  return holdTurn(encounter, {
     ...encounter,
     combatants: [...encounter.combatants, combatant],
     nextSeq: encounter.nextSeq + 1,
-  };
+  });
 }
 
 export function removeCombatant(encounter: EncounterState, id: string): EncounterState {
@@ -634,12 +647,14 @@ export function setInitiative(
   id: string,
   initiative: number,
 ): EncounterState {
-  return {
+  const next = {
     ...encounter,
     combatants: encounter.combatants.map((c) =>
       c.id === id ? { ...c, initiative: Math.round(initiative) } : c,
     ),
   };
+  // Before anybody has gone, typing the numbers in is what decides who is first.
+  return encounter.round === 1 && encounter.turnIndex === 0 ? next : holdTurn(encounter, next);
 }
 
 // ------------------------------------------------------------- on the map

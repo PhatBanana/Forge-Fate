@@ -10,6 +10,7 @@ import type { Rng } from './engine/dice';
 import { applyDefences } from './engine/defences';
 import type { SpellEffect, SpellRoll } from './engine/spellEffects';
 import { combatantName } from './hitPoints';
+import { sayIfSplit } from './fightSplit';
 import { conditionsOf, defencesOf, hpNowIn, isLit, maxHpOf, sealedOff } from './fightFacts';
 import type { FightView } from './fightFacts';
 import { drain, dropToZero, feedOn, landDamage, takenOf } from './fightDamage';
@@ -373,6 +374,7 @@ export function arrive(
     out = say(held?.roster ?? out, `${name} —${verdict} ${does}${aside}.`);
     tell?.(`${name} — ${verdict ? (failed ? 'fails the save, ' : 'saves, ') : ''}${does}.`, id);
     out = downed ? dropToZero(view, out, target, by.id, rng) : landDamage(view, out, target, dealt, by.id, rng);
+    out = sayIfSplit(view, out, id, Object.keys(took), now0);
     if (reeled) out = reeled.then(out);
     if (effect.kind === 'save' && effect.feeds === true && dealt > 0) out = feedOn(out, by.id, dealt, tell);
     const drains = effect.kind === 'save' ? effect.drains : undefined;

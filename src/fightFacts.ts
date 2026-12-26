@@ -74,7 +74,7 @@ export const sourcesOf = (view: FightView, c: Combatant): Record<string, string>
  */
 export const sizeOf = (view: FightView, c: Combatant): string =>
   c.kind === 'monster'
-    ? (view.monsterById(c.monsterId)?.size ?? 'Medium')
+    ? (c.size ?? view.monsterById(c.monsterId)?.size ?? 'Medium')
     : (view.buildOf(c.rosterId)?.race.size ?? 'Medium');
 
 /**

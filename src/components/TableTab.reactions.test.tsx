@@ -537,6 +537,45 @@ describe('§260: a turn that waits for an answer', () => {
   });
 });
 
+describe('§263: an aura walked past somebody', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('asks whoever it burnt, and the walk waits', async () => {
+    const t = await table(start((r) => {
+      const base = wizard();
+      const build = {
+        ...base, classes: [{ classId: 'warlock' as const, level: 5 }], spellIds: ['hellish-rebuke'], preparedIds: ['hellish-rebuke'],
+        weapons: { magicBonus: {} }, defenses: { ...base.defenses, armorId: 'none' as const, shield: false },
+      };
+      const enc = activeEncounter(r);
+      const goblin = enc.combatants[2];
+      const lit = updateEncounter(r, {
+        ...enc,
+        combatants: enc.combatants.map((c) => (c.kind === 'monster' ? { ...c, concentratingOn: 'Spirit Guardians' } : c)),
+        zones: [{
+          id: 'aura', label: 'Spirit Guardians', shape: 'sphere' as const, at: goblin.at!, feet: 15, angle: 0, tint: 3, rounds: 100,
+          effect: { spell: true, damage: { dice: '1d4', type: 'radiant' } }, guardians: { by: goblin.id, edition: '2024' as const, spared: [] },
+        }],
+      });
+      return { ...lit, entries: lit.entries.map((e, i) => (i ? e : { ...e, build })) };
+    }, { x: 9, y: 2 }));
+    t.walk(5, 2);
+    expect(t.goblin().at).toEqual({ x: 9, y: 2 });
+    const [q] = t.asks();
+    expect(q).toMatchObject({ rosterId: 'c0', when: 'hurt', who: 'Goblin', with: 'Hellish Rebuke' });
+    await t.act('c0', { type: 'react', question: q.id, take: true, choice: q.choices![0].id }, q.id);
+    await vi.waitFor(() => expect(t.goblin().at).toEqual({ x: 5, y: 2 }));
+    expect(t.goblin().hp).toBeLessThan(90);
+    expect(t.play(0).pactSpent).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.goblin()).toMatchObject({ at: { x: 9, y: 2 }, hp: 90 });
+  });
+});
+
 describe('§205: a spell that waits for an answer', () => {
   afterEach(() => {
     cleanup();
