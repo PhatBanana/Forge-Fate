@@ -9,7 +9,7 @@ const wayName = ({ slot, level }: CastWay) =>
   slot === 'free' ? `No slot, level ${level}` : slot === 'pact' ? `Pact slot, level ${level}` : `Level ${level} slot`;
 
 /** §186: added to a hit already made, so offered ahead of the next thing. */
-const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', 'psi', 'psi-crit', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
+const ADDED = new Set<DeedOption['id']>(['smite', 'smite-prone', 'drain', 'push-hit', 'topple', 'cleave', 'horde', 'psi', 'psi-crit', 'reel', 'fell', 'repel', 'hadar', ...(Object.keys(SMITE_COST) as SmiteDeed[])]);
 
 /** What the free ones cost, when it is not feet. */
 const costs: Partial<Record<DeedOption['id'], string>> = {
@@ -19,6 +19,15 @@ const costs: Partial<Record<DeedOption['id'], string>> = {
   cleave: 'costs nothing',
   horde: 'costs nothing',
   reckoning: 'takes a Reckoning',
+  reel: 'costs nothing',
+  fell: 'once a fight',
+  repel: 'costs nothing',
+  hadar: 'once a turn',
+  'shove-mind': 'takes a psi die',
+  'pull-mind': 'takes a psi die',
+  'hold-mind': 'takes a psi die',
+  'blood-price': 'takes hit points',
+  catch: 'takes a second Reckoning',
   psi: 'takes a psi die',
   'psi-crit': 'takes three psi dice',
   smite: 'takes a pact slot',

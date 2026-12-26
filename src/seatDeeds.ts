@@ -30,6 +30,7 @@ import { divineSmite, smiteOffers } from './divineSmite';
 import { HASTE, hasteOffers, hasten } from './haste';
 import { doMastery, masteryOffers } from './mastery';
 import { callable, callOffers, callOn } from './fightCalls';
+import { classOffers, doClass } from './classDeeds';
 import { doPsi, psiOffers } from './psionicHit';
 import { isSmite, SMITE_COST } from './smiteCost';
 import type { SmiteDeed } from './smiteCost';
@@ -76,6 +77,15 @@ const LABELS: Record<Deed, string> = {
   quarry: 'Name a quarry',
   psi: 'Psionic Strike',
   'psi-crit': 'Make it a critical',
+  reel: 'Reel',
+  fell: 'Fell the Giant',
+  repel: 'Repelling Blast',
+  hadar: 'Grasp of Hadar',
+  'shove-mind': 'Telekinetic Hand, push',
+  'pull-mind': 'Telekinetic Hand, pull',
+  'hold-mind': 'Hold',
+  'blood-price': 'Blood Price',
+  catch: 'Catch',
   'move-mark': 'Move the mark',
   ...HASTE,
   tear: 'Break free',
@@ -132,6 +142,10 @@ export function deedsFor(
   for (const { id, label, bonus } of smiteOffers(view, me)) deeds.push({ id, label, ...(bonus ? { bonus } : { free: true }) });
   for (const { id, label } of psiOffers(view, me)) deeds.push({ id, label, free: true });
   for (const offer of masteryOffers(view, field, me)) deeds.push({ ...offer, free: true });
+  const own = classOffers(view, field, me).filter((o) => (left.action || !o.action) && (left.bonus || !o.bonus));
+  for (const { id, label, targets, action, bonus } of own) {
+    deeds.push({ id, label, ...(targets ? { targets } : {}), ...(bonus ? { bonus } : action ? {} : { free: true as const }) });
+  }
   if (conditionsOf(view, me).includes('prone') && standUpFrom(view, view.roster, me)) {
     deeds.push({ id: 'stand', label: LABELS.stand, free: true });
   }
@@ -271,6 +285,16 @@ export function doDeed(
     case 'cleave':
     case 'horde':
       return doMastery(view, field, me, id, target?.id, rng) ?? { why: 'You cannot do that now.' };
+    case 'reel':
+    case 'fell':
+    case 'repel':
+    case 'hadar':
+    case 'shove-mind':
+    case 'pull-mind':
+    case 'hold-mind':
+    case 'blood-price':
+    case 'catch':
+      return doClass(view, field, me, id, target?.id, rng) ?? { why: 'You cannot do that now.' };
     case 'release':
       return said(releaseGrapple(view, view.roster, me) ?? view.roster);
     case 'stand':

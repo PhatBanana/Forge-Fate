@@ -300,6 +300,7 @@ describe('the painted map', () => {
         mapSize: 'large',
         terrain: { '3,4': 'pillar', 'garbage': 'pillar' },
         elevation: { '5,5': 2, '6,6': 0 },
+        usedOnce: ['c0:Fell the Giant', 7 as unknown as string],
       },
     });
 
@@ -310,5 +311,7 @@ describe('the painted map', () => {
     // Validated square by square: the garbage key and the level nought are gone.
     expect(back.encounter?.terrain).toEqual({ '3,4': 'pillar' });
     expect(back.encounter?.elevation).toEqual({ '5,5': 2 });
+    // §267: and what was done once in this fight stays done.
+    expect(back.encounter?.usedOnce).toEqual(['c0:Fell the Giant']);
   });
 });

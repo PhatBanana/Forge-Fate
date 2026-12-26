@@ -1,4 +1,4 @@
-import { appendLog, currentCombatant, isRunning, sortCombatants } from './encounter';
+import { appendLog, currentCombatant, isRunning, sortCombatants, turnKeyOf } from './encounter';
 import type { Combatant } from './encounter';
 import { hasCalled, hasFeature } from './callFacts';
 import { defaultRng } from './engine/dice';
@@ -20,6 +20,7 @@ import type { FightView } from './fightFacts';
 import { combatantName } from './hitPoints';
 import { resourceLeft, setTurnSlot, spendResource } from './play';
 import type { PlayState } from './play';
+import type { ClassDeed } from './classDeeds';
 import { resourcesOf } from './sheet';
 import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
@@ -35,9 +36,13 @@ export interface CallOffer {
 }
 
 /** §244: one of them on the DM's menu. */
-export interface CallCommand extends Omit<CallOffer, 'held'> {
-  targets: { id: string; name: string }[];
-  act: (id: string) => void;
+export interface CallCommand extends Omit<CallOffer, 'held' | 'kind'> {
+  kind: CallKind | ClassDeed;
+  /** §267: not on the bonus action's menu either. */
+  action?: true;
+  /** None for one that is not done to anybody. */
+  targets?: { id: string; name: string }[];
+  act: (id?: string) => void;
 }
 
 const playIn = (roster: Roster, rosterId: string) => roster.entries.find((e) => e.id === rosterId)?.play;
@@ -82,9 +87,12 @@ export function callOn(view: FightView, me: Combatant, kind: CallKind, on: strin
   const ctx = view.buildOf(me.rosterId)!;
   const play = playIn(view.roster, me.rosterId)!;
   const pool = resourcesOf(ctx).find((r) => r.resource.id === 'reckonings');
-  const paid: PlayState =
+  const priced: PlayState =
     kind === 'reckoning' && pool ? spendResource(play, pool.key, pool.max)
     : offer.bonus ? setTurnSlot(play, 'bonusAction', true) : play;
+  // §267: a Catch goes out from this one.
+  const paid = kind === 'reckoning' && hasFeature(view, me, 'Catch')
+    ? { ...priced, turn: { ...priced.turn, justCalled: { on: turnKeyOf(view.encounter), id: on } } } : priced;
 
   const all = view.encounter.called ?? [];
   const mine = all.filter((c) => c.by === me.id && c.kind === kind && !c.dropped);

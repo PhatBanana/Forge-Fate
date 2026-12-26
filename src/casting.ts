@@ -231,6 +231,12 @@ export function castingOf(ctx: BuildContext, play: PlayState, spell: Spell, slot
     effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, favoured: 'Innate Sorcery' })) };
   }
   if (effect.kind === 'strikes') effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, ...spellAim(ctx) })) };
+  // §267: 2024 has them pick a cantrip for it. Nothing here asks which, so it is the one everybody picks.
+  if (spell.id === 'eldritch-blast' && effect.kind === 'strikes') {
+    const hauls = ([['repelling-blast', 'repel'], ['grasp-of-hadar', 'hadar']] as const)
+      .filter(([option]) => ctx.build.classOptionIds.includes(option)).map(([, kind]) => kind);
+    if (hauls.length) effect = { ...effect, strikes: effect.strikes.map((s) => ({ ...s, hauls })) };
+  }
   const evoker = ctx.slices.find(({ klass, subclass }) => klass.id === 'wizard' && subclass?.id === 'evocation');
   const evokerLevel = spell.school === 'evocation' ? evoker?.entry.level ?? 0 : 0;
   const empowered = evokerLevel >= 10 && source?.classId === 'wizard' ? ctx.mods.int : 0;

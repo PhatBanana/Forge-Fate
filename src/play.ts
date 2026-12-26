@@ -124,12 +124,25 @@ export interface TurnState {
   /** §243: a Hunter's last swing, for the one Horde Breaker adds, and the turn that was used on. */
   hordeSwing?: { on: string; id: string; weapon: string };
   horded?: string;
+  /** §267: hits this turn that something may still be added to, one for each,
+      and whoever a reckoning was last called on, for a Catch. */
+  nudges?: Nudge[];
+  justCalled?: { on: string; id: string };
   /** §236: the extra swing two light weapons give has been made this turn. */
   nicked?: true;
   /** §251: the extra action Haste gives has been used this turn. */
   hasted?: true;
   drained?: string;
   fed?: string;
+}
+
+/** §267: the turn it was made on, who it hit, what it may still do, and the blow's kind of damage. */
+export interface Nudge {
+  on: string;
+  id: string;
+  kind: 'reel' | 'fell' | 'repel' | 'hadar';
+  type?: string;
+  magical?: true;
 }
 
 export function emptyTurn(): TurnState {

@@ -243,12 +243,13 @@ import { PopOut } from './PopOut';
 import { HudPanel } from './HudPanel';
 import { PlayCard } from './PlayCard';
 import { InitiativeStrip } from './InitiativeStrip';
-import { MonsterCommandMenu } from './MonsterTray';
 import type { Strike } from './MonsterTray';
 import { routineOptions, routineReach } from '../engine/strikes';
 import { strikeFor } from '../rage';
 import { doPact, pactOffers } from '../pactHit';
 import { divineSmite, smiteOffers } from '../divineSmite';
+import { classOffers, doClass } from '../classDeeds';
+import type { ClassDeed } from '../classDeeds';
 import { doMastery, masteryOffers } from '../mastery';
 import { applyDefences } from '../engine/defences';
 import { defencesOf, hpNowOf } from '../fightFacts';
@@ -327,6 +328,9 @@ const AskTheTable = lazy(async () => ({ default: (await import('./AskTheTable'))
 /** §266: the After drawer's two tables. */
 const FallenPanel = lazy(async () => ({ default: (await import('./FallenPanel')).FallenPanel }));
 const Debrief = lazy(async () => ({ default: (await import('./Debrief')).Debrief }));
+/** §267: a monster's menu, asked for with this screen and not in front of it. The stat blocks take longer. */
+const monsterTray = import('./MonsterTray');
+const MonsterCommandMenu = lazy(async () => ({ default: (await monsterTray).MonsterCommandMenu }));
 const EncounterLibrary = lazy(async () => ({ default: (await import('./EncounterLibrary')).EncounterLibrary }));
 
 /**
@@ -7323,6 +7327,15 @@ export function TableTab({
   ) : null;
 
   const moveMark = selected && movingMark(fight, roster, selected);
+  /* §267: what their class lets them do. Nothing is hidden from the DM. */
+  const own = selected ? classOffers(fight, { ...strikeContext, visible: null }, selected) : [];
+  const classDeed = (id: ClassDeed, onto?: string) => {
+    const out = selected?.kind === 'character' &&
+      doClass(fight, { ...strikeContext, visible: null }, selected, id, onto, defaultRng);
+    if (!out) return;
+    playFightEvents(out.events ?? []);
+    onChange(out.roster);
+  };
   const selectedPanel = !selected ? (
     <p className="muted">
       Pick somebody in the turn order to see what is left of them.
@@ -7352,17 +7365,22 @@ export function TableTab({
         const { id } = selected;
         attempt((now) => now.casts(id, spell, pay));
       }}
-      calls={callOffers(fight, selected).flatMap(({ held, ...offer }) => {
+      calls={[...callOffers(fight, selected).flatMap(({ held, ...offer }) => {
         const targets = callable(fight, strikeContext, selected, held).map((c) => ({ id: c.id, name: nameOf(c) }));
         return targets.length ? [{
           ...offer,
           targets,
-          act: (id: string) => {
-            const out = callOn(fight, selected, offer.kind, id);
+          act: (id?: string) => {
+            const out = id && callOn(fight, selected, offer.kind, id);
             if (out) onChange(out);
           },
         }] : [];
-      })}
+      }), ...own.filter((o) => !o.after).map(({ id, targets, ...offer }) => ({
+        ...offer,
+        kind: id,
+        ...(targets ? { targets: targets.map((to) => ({ id: to, name: nameOf(encounter.combatants.find((c) => c.id === to)!) })) } : {}),
+        act: (onto?: string) => classDeed(id, onto),
+      }))]}
       onMoveMark={moveMark ? {
         label: `Move ${moveMark.spell}`,
         act: () => armCast(selected, {
@@ -7432,6 +7450,10 @@ export function TableTab({
               onChange(out.roster);
             },
           }))),
+        ...own.filter((o) => o.after).flatMap(({ id, label, targets }) => targets!.map((onto) => ({
+          label: `${label}: ${nameOf(encounter.combatants.find((c) => c.id === onto)!)}`,
+          act: () => classDeed(id, onto),
+        }))),
       ]}
       /* §65. Only when they are down, only when the feet are there, and only
          on their own turn - the budget it spends belongs to that turn. */
@@ -7589,7 +7611,7 @@ export function TableTab({
       {/* The monster's command menu, standing open - Attack drills into the
           stat block's aimable rows, the rest are the table's own commands. */}
       {selected.kind === 'monster' && (
-        <MonsterCommandMenu
+        <Suspense fallback={null}><MonsterCommandMenu
           monster={selectedMonster}
           combatant={selected}
           actionLost={losesActionInZone(fight, selected.id)}
@@ -7665,7 +7687,7 @@ export function TableTab({
           running={isRunning(encounter)}
           onRefund={(slot) => setEncounter(setMonsterTurnSlot(encounter, selected.id, slot, false))}
           moveSpent={isRunning(encounter) && (selected.moved ?? 0) >= speedOf(selected)}
-        />
+        /></Suspense>
       )}
 
       {/* Conditions, removable in place, with the dock's quick-add - into

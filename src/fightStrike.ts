@@ -334,6 +334,7 @@ function blowsInto(
   strikes = sharpened(now(view, updated), attacker, target, strikes.map((s) => fromHere(s, feet)));
   const shields = defencesAgainst(now(view, updated), attacker, target);
   let struck = 0;
+  let blow: Strike | undefined;
   let reckoned = false;
   let charge: Charge | undefined;
   const felled = target.kind === 'character' && hpNowIn(view, updated, target) <= 0;
@@ -693,6 +694,7 @@ function blowsInto(
     }
     totalDamage += dealt;
     if (hit) struck += 1;
+    if (hit) blow = strike;
     if (hit) (swung.landed ??= []).push(strike.label);
     if (hit) touched.push(...Object.keys(took));
     if (hit && strike.inflicts && (!wraps || wrapped)) riders.push({ strike, took, keen: odds.mode === 'advantage' });
@@ -864,7 +866,7 @@ function blowsInto(
   if (charge && attacker) next = landCharge(view, next, target.id, attacker, charge, ctx.sight, rng, opts?.tell);
   if (strikes.length) next = without(next, openings.ids);
   if (mastered && attacker) next = landMastery(view, next, attacker, target.id, mastered.strike, mastered.dealt, opts?.tell);
-  if (attacker) next = landCall(view, next, attacker, target.id, { struck, reckoned }, rng, opts?.tell);
+  if (attacker) next = landCall(view, next, attacker, target.id, { struck, reckoned, blow }, rng, opts?.tell);
   // §205: and a monster that was holding a spell may not be any more.
   if (target.kind === 'monster') next = shakeMonster(view, next, target.id, totalDamage, rng);
   next = sayIfSplit(view, next, target.id, touched, hpBefore);

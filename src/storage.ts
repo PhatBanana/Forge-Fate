@@ -239,6 +239,7 @@ function hydrateEncounter(
     zones: hydrateZones(parsed.zones),
     marks: hydrateMarks(parsed.marks),
     ...(parsed.called && { called: hydrateCalled(parsed.called) }),
+    ...(Array.isArray(parsed.usedOnce) && { usedOnce: parsed.usedOnce.filter((x) => typeof x === 'string') }),
     afflictions: hydrateAfflictions(parsed.afflictions, present),
     shaken: Array.isArray(parsed.shaken) ? parsed.shaken.filter((x) => typeof x === 'string') : undefined,
     delayed: Array.isArray(parsed.delayed) ? parsed.delayed.filter((id) => present.has(id)) : undefined,

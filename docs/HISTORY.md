@@ -13499,3 +13499,36 @@ any other effect that stops healing. No second reviewer has looked at this secti
 
 Gates: `tsc -b` and `oxlint` clean, 4,816 tests, and the build inside its limits. Thirteen of the
 rules were broken on purpose, one at a time, and a test caught each. No browser run.
+
+## 267. What our own classes do at the press of a button
+
+The next part of the list from §253. Each of these is a button in the player's own turn on their
+phone, and the same button in the DM's tray.
+
+**After a hit.** These wait under "You hit" until they are used or the turn ends. Reel pulls a
+quarry 10 feet, once for each hit. Fell the Giant knocks down a Large or bigger quarry and rolls the
+quarry die again, once in a fight, and a refresh does not hand it back. The Warlock's Repelling Blast
+and Grasp of Hadar had been left out the same way, so they are here too. Repelling Blast is one push
+for each beam that lands. Grasp of Hadar is one pull a turn. In 2024, nobody bigger than Large is
+pushed.
+
+**The Adept's mind.** Telekinetic Hand pushes or pulls a creature within 30 feet by 10 feet, or from
+60 feet by 20 with Far Hand. Hold restrains somebody until the end of the Adept's next turn, and
+Crush hurts them at the start of theirs. Each takes the action and a psi die.
+
+**The Reckoner's book.** Blood Price takes the bonus action and the Reckoner's level in hit points,
+and gives back one Reckoning. It is not offered when it would put them on the floor. Catch follows a
+reckoning just called and spends a second one on everybody else within 10 feet of it.
+
+**The monster's menu loads separately now.** The battle screen was 6 kB over its limit with this in
+it. The menu is asked for as the screen opens, so it still comes before the stat blocks do.
+
+Not done. Hold's text names no action, and we charge one. A 2024 Warlock picks a cantrip for
+Repelling Blast, and the app never asks which, so it goes on Eldritch Blast. Pushes and pulls are
+always the whole distance, or as much as there is room for. The reactions are still to come: Interpose,
+Called In, Still, Second Thought and Cover Them. No second reviewer has looked at this section.
+
+Gates: `tsc -b` and `oxlint` clean, 4,828 tests, and the build inside its limits. Eighteen of the
+rules were broken on purpose, one at a time, and a test caught each. In Chrome, an Adept on a
+phone pushed an ogre 20 feet, and a Harrier on the desktop reeled in what they had just hit. No console
+errors.

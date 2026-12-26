@@ -102,6 +102,8 @@ export const DEEDS = [
   'horde',
   // §244: this app's own classes. Two that name somebody, and two on a hit already made.
   'reckoning', 'quarry', 'psi', 'psi-crit',
+  // §267: four more on a hit already made, and what is done on their own turn.
+  'reel', 'fell', 'repel', 'hadar', 'shove-mind', 'pull-mind', 'hold-mind', 'blood-price', 'catch',
   'move-mark',
   // §251: the extra action Haste gives.
   'haste-attack', 'haste-dash', 'haste-disengage', 'haste-hide',

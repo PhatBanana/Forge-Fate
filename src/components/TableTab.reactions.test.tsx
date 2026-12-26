@@ -14,6 +14,7 @@ import type { ActAsk } from '../seatTurn';
 import { claimSeat } from '../seats';
 import { fixtureMonster } from '../test/fight';
 import { fighter, rosterOf, wizard } from '../test/factories';
+import type { ClassId } from '../types';
 
 /**
  * §196. The DM's end of a reaction: a goblin beside the fighter is walked away
@@ -699,5 +700,51 @@ describe('§205: a spell that waits for an answer', () => {
     fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
     expect(t.play(0).currentHp).toBeNull();
     expect(t.goblin().usesSpent ?? {}).toEqual({});
+  });
+});
+
+/** §267: the DM presses the same buttons a phone does. */
+describe('§267: what a class does, from the DM’s tray', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const as = (classId: ClassId, level: number, subclassId: string, play = {}) => start((r) => {
+    const roster = { ...r, entries: r.entries.map((e, i) => (i ? e : { ...e, build: { ...e.build, classes: [{ classId, level, subclassId }] } })) };
+    const up = updateEncounter(roster, nextTurn(activeEncounter(roster)).encounter);
+    return updatePlay(up, 'c0', { ...up.entries[0].play, ...play });
+  }, { x: 6, y: 2 });
+  const press = async (name: RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
+
+  it('shoves with the mind at whoever is picked, as one step', async () => {
+    const t = await table(as('adept', 3, 'discipline-of-the-open-hand-mind'), { up: 'character' });
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    await press(/^Action/);
+    await press(/^Telekinetic Hand, push/);
+    await press(/^Goblin/);
+    expect(t.goblin().at).toEqual({ x: 10, y: 2 });
+    expect(t.play(0).turn.action).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /↶ Undo/ }));
+    expect(t.goblin().at).toEqual({ x: 6, y: 2 });
+    expect(t.play(0).turn.action).toBe(false);
+  });
+
+  it('does one that is not done to anybody at a press', async () => {
+    const t = await table(as('reckoner', 5, 'ledger-of-blood', { currentHp: 20, resourcesSpent: { 'reckoner:reckonings': 1 } }), { up: 'character' });
+    await press(/^Bonus/);
+    await press(/^Blood Price/);
+    expect(t.play(0).currentHp).toBe(15);
+  });
+
+  it('offers what a hit has earned beside the other things a hit may have added', async () => {
+    const t = await table(as('harrier', 3, 'discipline-of-the-net'), { up: 'character' });
+    t.change((r) => {
+      const { play } = r.entries[0];
+      return updatePlay(r, 'c0', { ...play, turn: { ...play.turn, nudges: [{ on: turnKeyOf(activeEncounter(r)), id: t.goblin().id, kind: 'reel' }] } });
+    });
+    await press(/^Action/);
+    await press(/^Reel: Goblin/);
+    expect(t.goblin().at).toEqual({ x: 4, y: 2 });
   });
 });

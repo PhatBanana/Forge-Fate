@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCharacter, addMonster, emptyEncounter, nextTurn, placeCombatant } from './encounter';
+import { addCharacter, addMonster, emptyEncounter, endEncounter, nextTurn, placeCombatant, startEncounter } from './encounter';
 import type { MonsterCombatant } from './encounter';
 import { dungeonFrom } from './engine/dungeon';
 import { cornered, initiativeAid, slippery } from './callFacts';
@@ -416,5 +416,157 @@ describe('what a feature does without being asked', () => {
     expect(heals(11)).toEqual([100, 100, 70]);
     expect(heals(10)).toEqual([105, 130, 70]);
     expect(heals(11, false)).toEqual([105, 130, 70]);
+  });
+});
+
+/** §267: the ones that wait to be asked for. */
+describe('what somebody has to press', () => {
+  const at = (r: Roster, n: number) => foes(r)[n].at;
+  /** The three ogres somewhere else, so there is room to be moved. */
+  const spread = (r: Roster, ...to: { x: number; y: number }[]) => {
+    let enc = activeEncounter(r);
+    foes(r).forEach((f, i) => { enc = placeCombatant(enc, f.id, to[i] ?? { x: 20 + 4 * i, y: 20 }); });
+    return updateEncounter(r, enc);
+  };
+  const press = (r: Roster, id: Deed, n?: number, roll?: number) =>
+    act(r, { type: 'deed', deed: id, ...(n === undefined ? {} : { target: foes(r)[n].id }), ...(deed(r, id)?.bonus ? { bonus: true as const } : {}) }, roll);
+  const made = (r: Roster, change: Partial<MonsterCombatant>) =>
+    updateEncounter(r, { ...activeEncounter(r), combatants: activeEncounter(r).combatants.map((c) => (c.kind === 'monster' ? { ...c, ...change } : c)) });
+  const sized = (r: Roster, size: MonsterCombatant['size']) => made(r, { size });
+
+  it('reels in a quarry that was hit, once for each hit', () => {
+    const net = spread(table('harrier', 3, 'discipline-of-the-net'), { x: 6, y: 5 });
+    const named = call(net, 'quarry');
+    expect(deed(named, 'reel')).toBeUndefined();
+    // Nothing nearer to be pulled to from the next square.
+    expect(deed(hit(named), 'reel')).toBeUndefined();
+    const far = spread(hit(hit(named)), { x: 12, y: 5 });
+    expect(deed(far, 'reel')).toMatchObject({ free: true, targets: [foes(far)[0].id] });
+    const once = press(far, 'reel', 0);
+    expect(at(once.roster, 0)).toEqual({ x: 10, y: 5 });
+    expect(once.lines).toEqual(['Vex — Reel: Ogre A goes 10 feet toward them.']);
+    const twice = press(once.roster, 'reel', 0).roster;
+    expect(at(twice, 0)).toEqual({ x: 8, y: 5 });
+    expect(deed(twice, 'reel')).toBeUndefined();
+    expect(deed(spread(hit(net), { x: 12, y: 5 }), 'reel')).toBeUndefined();
+    // Gone with the turn it was made on.
+    expect(deed(nextRound(far), 'reel')).toBeUndefined();
+  });
+
+  it('fells something big once in a fight, for the die again and the ground', () => {
+    const start = call(old('harrier', 15, 'discipline-of-the-siege'), 'quarry');
+    const struck = hit(start);
+    expect(deed(struck, 'fell')).toMatchObject({ free: true, targets: [foes(struck)[0].id] });
+    const down = press(struck, 'fell', 0, 0.3).roster;
+    expect(foes(down)[0].conditions).toContain('prone');
+    expect(lost(down)).toBeGreaterThan(lost(struck));
+    expect(deed(down, 'fell')).toBeUndefined();
+    expect(deed(hit(nextRound(down)), 'fell')).toBeUndefined();
+    expect(startEncounter(activeEncounter(down)).usedOnce).toBeUndefined();
+    expect(endEncounter(activeEncounter(down)).usedOnce).toBeUndefined();
+    const stood = press(struck, 'fell', 0, 0.95);
+    expect(lost(stood.roster)).toBe(lost(struck));
+    expect(stood.lines).toEqual(['Vex — Fell the Giant: Ogre A stays up.']);
+    expect(deed(hit(stood.roster), 'fell')).toBeUndefined();
+    expect(deed(hit(sized(start, 'Medium')), 'fell')).toBeUndefined();
+    expect(deed(hit(call(old('harrier', 14, 'discipline-of-the-siege'), 'quarry')), 'fell')).toBeUndefined();
+  });
+
+  it('takes the defences of what it fells into account', () => {
+    const start = call(old('harrier', 15, 'discipline-of-the-siege'), 'quarry');
+    const struck = hit(start);
+    const tough = made(struck, { monsterId: 'ochre-jelly' });
+    expect(defencesOf(viewAt(tough), foes(tough)[0]).immune).toContain('slashing');
+    const after = press(tough, 'fell', 0, 0.05).roster;
+    expect(lost(after)).toBe(lost(struck));
+    expect(foes(after)[0].conditions).not.toContain('prone');
+  });
+
+  const warlock = (options: string[], ruleset: Rules = '2024') => {
+    const r = spread(table('warlock', 5), { x: 12, y: 5 });
+    return { ...r, entries: r.entries.map((e) => ({ ...e, build: { ...e.build, ruleset, spellIds: ['eldritch-blast'], classOptionIds: options } })) };
+  };
+  const blast = (r: Roster) => {
+    const it = turnFor(viewAt(r), field)!.spells.find((s) => s.id.startsWith('eldritch-blast'))!;
+    return act(r, { type: 'cast', spellId: it.id, slot: 0, targets: Array<string>(2).fill(foes(r)[0].id) }, 0.9).roster;
+  };
+
+  it('pushes with each beam that lands, and pulls once a turn', () => {
+    const both = blast(warlock(['repelling-blast', 'grasp-of-hadar']));
+    expect(deed(both, 'repel')?.targets).toEqual([foes(both)[0].id]);
+    const one = press(both, 'repel', 0).roster;
+    expect(at(one, 0)).toEqual({ x: 14, y: 5 });
+    const two = press(one, 'repel', 0).roster;
+    expect(at(two, 0)).toEqual({ x: 16, y: 5 });
+    expect(deed(two, 'repel')).toBeUndefined();
+    const back = press(two, 'hadar', 0).roster;
+    expect(at(back, 0)).toEqual({ x: 14, y: 5 });
+    expect(deed(back, 'hadar')).toBeUndefined();
+    expect(deed(blast(fresh(back)), 'hadar')).toBeUndefined();
+    expect(deed(blast(fresh(back)), 'repel')).toBeDefined();
+    expect(deed(blast(warlock([])), 'repel')).toBeUndefined();
+  });
+
+  it('moves nobody over Large with a 2024 blast', () => {
+    expect(deed(blast(sized(warlock(['repelling-blast']), 'Huge')), 'repel')).toBeUndefined();
+    expect(deed(blast(sized(warlock(['repelling-blast'], '2014'), 'Huge')), 'repel')).toBeDefined();
+  });
+
+  it('shoves with the mind, for the action and a psi die', () => {
+    const plain = spread(table('adept', 2), { x: 9, y: 5 }, { x: 14, y: 5 });
+    expect(deed(plain, 'shove-mind')?.targets).toEqual([foes(plain)[0].id]);
+    const back = press(plain, 'shove-mind', 0, 0.05).roster;
+    expect(at(back, 0)).toEqual({ x: 11, y: 5 });
+    expect(left(back, 'psi-dice')).toBe(left(plain, 'psi-dice') - 1);
+    expect(back.entries[0].play.turn.action).toBe(true);
+    expect(deed(back, 'shove-mind')).toBeUndefined();
+    expect(at(press(plain, 'pull-mind', 0, 0.05).roster, 0)).toEqual({ x: 7, y: 5 });
+    const held = press(plain, 'shove-mind', 0, 0.95);
+    expect(at(held.roster, 0)).toEqual({ x: 9, y: 5 });
+    expect(held.lines).toEqual(['Vex — Telekinetic Hand: Ogre A resists.']);
+    expect(left(held.roster, 'psi-dice')).toBe(left(plain, 'psi-dice') - 1);
+    const far = spread(table('adept', 3, 'discipline-of-the-open-hand-mind'), { x: 9, y: 5 }, { x: 14, y: 5 }, { x: 19, y: 9 });
+    expect(deed(far, 'shove-mind')?.targets).toEqual([foes(far)[0].id, foes(far)[1].id]);
+    expect(at(press(far, 'shove-mind', 1, 0.05).roster, 1)).toEqual({ x: 18, y: 5 });
+  });
+
+  it('holds somebody still until the next turn ends, and crushes them from 11th', () => {
+    const open = (level: number) => spread(table('adept', level, 'discipline-of-the-open-hand-mind'), { x: 9, y: 5 });
+    const still = press(open(3), 'hold-mind', 0, 0.05).roster;
+    const id = foes(still)[0].id;
+    expect(speedOf(viewAt(still), foes(still)[0])).toBe(0);
+    expect(lost(edge(still, id, 'start'))).toBe(0);
+    expect(on(edge(still, id, 'end', 0.95))).toEqual([]);
+    expect(on(edge(still, id, 'end', 0.05))).toHaveLength(1);
+    const over = edge(edge(still, me(still).id, 'end', 0.05), me(still).id, 'end', 0.05);
+    expect(on(over)).toEqual([]);
+    const crushed = press(open(11), 'hold-mind', 0, 0.05).roster;
+    expect(lost(edge(crushed, id, 'start'))).toBeGreaterThan(0);
+    expect(on(press(open(3), 'hold-mind', 0, 0.95).roster)).toEqual([]);
+    expect(deed(sized(open(3), 'Huge'), 'hold-mind')).toBeUndefined();
+    expect(deed(spread(table('adept', 3), { x: 9, y: 5 }), 'hold-mind')).toBeUndefined();
+  });
+
+  it('buys a Reckoning back with hit points, never the last of them', () => {
+    const start = call(table('reckoner', 5, 'ledger-of-blood', { currentHp: 20 }), 'reckoning');
+    const ready = updatePlay(start, 'c0', { ...start.entries[0].play, turn: { ...start.entries[0].play.turn, bonusAction: false } });
+    expect(deed(ready, 'blood-price')).toMatchObject({ bonus: true });
+    const paid = press(ready, 'blood-price').roster;
+    expect(hpOf(paid)).toBe(15);
+    expect(left(paid, 'reckonings')).toBe(left(ready, 'reckonings') + 1);
+    expect(paid.entries[0].play.turn.bonusAction).toBe(true);
+    expect(deed(updatePlay(ready, 'c0', { ...ready.entries[0].play, currentHp: 5 }), 'blood-price')).toBeUndefined();
+    expect(deed(table('reckoner', 5, 'ledger-of-blood'), 'blood-price')).toBeUndefined();
+  });
+
+  it('spreads a reckoning to whoever is within 10 feet, for a second one', () => {
+    const start = spread(old('reckoner', 6, 'ledger-of-ash'), { x: 9, y: 5 }, { x: 11, y: 5 }, { x: 15, y: 5 });
+    expect(deed(start, 'catch')).toBeUndefined();
+    const named = call(start, 'reckoning');
+    const caught = press(named, 'catch').roster;
+    expect(activeEncounter(caught).called!.map((c) => c.on)).toEqual([foes(start)[0].id, foes(start)[1].id]);
+    expect(left(caught, 'reckonings')).toBe(left(start, 'reckonings') - 2);
+    expect(deed(caught, 'catch')).toBeUndefined();
+    expect(deed(call(spread(old('reckoner', 5, 'ledger-of-ash'), { x: 9, y: 5 }, { x: 11, y: 5 }), 'reckoning'), 'catch')).toBeUndefined();
   });
 });

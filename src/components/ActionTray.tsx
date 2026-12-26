@@ -1,5 +1,4 @@
 import type { CallCommand } from '../fightCalls';
-import type { CallKind } from '../engine/forgeDice';
 import { noteDice } from '../fightDice';
 import { useState } from 'react';
 import { signed } from '../format';
@@ -162,7 +161,7 @@ export function CommandMenu({
   ownTurn?: boolean;
   onClose: () => void;
 }) {
-  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help' | CallKind>(null);
+  const [sub, setSub] = useState<null | 'attack' | 'cast' | 'item' | 'help' | CallCommand['kind']>(null);
   /** The last thing rolled, shown in the submenu beside the buttons. */
   const [lastRoll, setLastRoll] = useState<string | null>(null);
   /**
@@ -561,8 +560,8 @@ export function CommandMenu({
           {onMoveMark.label}
         </button>
       )}
-      {sub === null && calls.filter((call) => slot === 'bonus' || !call.bonus).map((call) => (
-        <button key={call.kind} className="hud-act" type="button" onClick={() => setSub(call.kind)}>
+      {sub === null && calls.filter((call) => slot === 'bonus' ? !call.action : !call.bonus).map((call) => (
+        <button key={call.kind} className="hud-act" type="button" onClick={() => { if (call.targets) setSub(call.kind); else { call.act(); done(); } }}>
           {call.label} <small>{call.cost}</small>
         </button>
       ))}
@@ -968,7 +967,7 @@ export function CommandMenu({
       {calls.filter((call) => call.kind === sub).map((call) => (
         <div key={call.kind} className="cmd-sub">
           <p className="cmd-note">{call.label}: who?</p>
-          {call.targets.map((foe) => (
+          {call.targets?.map((foe) => (
             <button key={foe.id} type="button" className="hud-act" onClick={() => { call.act(foe.id); done(); }}>
               {foe.name}
             </button>

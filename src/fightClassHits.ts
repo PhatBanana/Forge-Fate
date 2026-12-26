@@ -1,5 +1,5 @@
 import { answers, hasFeature, namersOf } from './callFacts';
-import { appendLog, currentCombatant, distanceBetween, isRunning, sortCombatants } from './encounter';
+import { appendLog, currentCombatant, distanceBetween, isRunning, sortCombatants, turnKeyOf } from './encounter';
 import type { Combatant } from './encounter';
 import type { BuildContext } from './engine/character';
 import { applyDefences, DAMAGE_TYPES, parseDefence } from './engine/defences';
@@ -18,8 +18,9 @@ import { rollSave, saveOddsFor } from './fightSaves';
 import { combatantName } from './hitPoints';
 import { without } from './masteryHits';
 import { resourceLeft } from './play';
+import type { Nudge } from './play';
 import { resourcesOf } from './sheet';
-import { activeEncounter, updateEncounter } from './storage';
+import { activeEncounter, updateEncounter, updatePlay } from './storage';
 import type { Roster } from './storage';
 import type { ClassId } from './types';
 
@@ -104,7 +105,7 @@ export function landCall(
   attacker: Combatant,
   targetId: string,
   /** How many of the swings hit, and whether the Reckoning die was in one and hurt. */
-  { struck, reckoned }: { struck: number; reckoned: boolean },
+  { struck, reckoned, blow }: { struck: number; reckoned: boolean; blow?: Strike },
   rng: Rng,
   tell?: (line: string) => void,
 ): Roster {
@@ -162,6 +163,25 @@ export function landCall(
       out = updateEncounter(out, appendLog(activeEncounter(out), `${name} — ${save.text} against Snare Shot.`));
       put('Snare Shot', { rooted: true, theirs: true }, 'speed 0 until its next turn ends');
     }
+  }
+  // §267: these are theirs to choose, so they wait on the turn until asked for.
+  const entry = attacker.kind === 'character' && out.entries.find((e) => e.id === attacker.rosterId);
+  const enc = activeEncounter(out);
+  const once: Nudge['kind'][] = [
+    ...(mine('Reel') ? ['reel' as const] : []),
+    ...(blow?.hauls ?? []).filter((kind) => kind !== 'hadar' || !entry || entry.play.turn.onceUsed?.['Grasp of Hadar'] !== turnKeyOf(enc)),
+  ];
+  const fells = dc && mine('Fell the Giant') && sizeRank(sizeOf(view, target)) >= sizeRank('Large') &&
+    !enc.usedOnce?.includes(`${attacker.id}:Fell the Giant`);
+  if (entry && (once.length || fells)) {
+    const on = turnKeyOf(enc);
+    const type = blow?.damage[0]?.type.toLowerCase();
+    const fresh: Nudge[] = [
+      ...Array.from({ length: struck }, () => once.map((kind) => ({ on, id: targetId, kind }))).flat(),
+      ...(fells ? [{ on, id: targetId, kind: 'fell' as const, ...(type ? { type } : {}), ...(blow?.magical ? { magical: true as const } : {}) }] : []),
+    ];
+    const nudges = [...(entry.play.turn.nudges ?? []).filter((n) => n.on === on), ...fresh];
+    out = updatePlay(out, entry.id, { ...entry.play, turn: { ...entry.play.turn, nudges } });
   }
   const dice = calledDice(ctx).find((d) => d.call === 'quarry')?.dice;
   if (dc && dice && mine('Coat the Blade') &&
