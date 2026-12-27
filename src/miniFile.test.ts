@@ -120,6 +120,23 @@ describe('a mini out of a .glb (§274)', () => {
     expect(wide / tall).toBeCloseTo(3 / 4, 2);
   });
 
+  it('uses an idle frame beyond an opening bind pose', async () => {
+    const floats = [...wedge, 0, 0.1, 0.8, 3, 1, 1, 1, 1, 1, 1, 1, 1];
+    const file = glb(floats, {
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 12, type: 'VEC3', min: [0, 0, 0], max: [1, 4, 2] },
+        { bufferView: 0, byteOffset: wedge.length * 4, componentType: 5126, count: 3, type: 'SCALAR', min: [0], max: [0.8] },
+        { bufferView: 0, byteOffset: (wedge.length + 3) * 4, componentType: 5126, count: 3, type: 'VEC3' },
+      ],
+      animations: [{
+        name: 'TPoseIdleWalk',
+        channels: [{ sampler: 0, target: { node: 0, path: 'scale' } }],
+        samplers: [{ input: 1, output: 2 }],
+      }],
+    });
+    near(sizeOf(await openMini('idle.glb', file)), [TALL / 4, TALL, TALL / 2]);
+  });
+
   it('says why when it cannot', async () => {
     const packed = { extensionsRequired: ['KHR_draco_mesh_compression'], extensionsUsed: ['KHR_draco_mesh_compression'] };
     const draco = {

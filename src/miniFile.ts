@@ -96,7 +96,8 @@ async function readModel(format: ModelFormat, bytes: ArrayBuffer): Promise<Objec
       if (idle) {
         const mixer = new AnimationMixer(gltf.scene);
         mixer.clipAction(idle).play();
-        mixer.setTime(0.01);
+        // Some clips start on a rig's bind pose before reaching the idle.
+        mixer.setTime(Math.min(0.2, idle.duration / 2));
       }
       const lights: Object3D[] = [];
       gltf.scene.traverse((object) => {
