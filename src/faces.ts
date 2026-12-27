@@ -74,11 +74,14 @@ export function dropFace(id: string): void {
 }
 
 /** The picture for a kind of monster, if it has one and it is on this device. */
-export function useFaces(): (monsterId: string) => string | undefined {
+export function useFaces() {
   const raw = useSyncExternalStore(listen, () => read(KEY));
   return useMemo(() => {
     const faces = parsed(raw);
-    return (monsterId) => (faces[monsterId] && pictureOf(faces[monsterId])) || undefined;
+    return Object.assign(
+      (monsterId: string) => (faces[monsterId] && pictureOf(faces[monsterId])) || undefined,
+      { idOf: (monsterId: string) => faces[monsterId] },
+    );
   }, [raw]);
 }
 

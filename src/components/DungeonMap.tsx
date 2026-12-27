@@ -68,6 +68,8 @@ export interface Token {
   /** §274: the miniature from a file that it stands on the 3D board as, and what
       a player's board calls that until it comes. */
   figure?: string;
+  /** Local model reference. The players projection removes it. */
+  miniSource?: string;
   shape?: string;
   /**
    * §67: which class sprite the 3D board stands up for this token, and in

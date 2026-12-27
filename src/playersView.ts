@@ -302,7 +302,7 @@ function faceName(src: string): string {
 
 function tokenFor(token: Token, visible: ReadonlySet<string> | null, label?: string): Token {
   const seen = (at: Square) => !visible || visible.has(keyOf(at));
-  const { odds: _odds, targetable: _targetable, portrait, figure, ...rest } = token;
+  const { odds: _odds, targetable: _targetable, portrait, figure, miniSource: _source, ...rest } = token;
   return {
     ...rest,
     // The DM's title carries hit points.
@@ -659,7 +659,7 @@ export function readBoard(raw: unknown): PlayersBoard | null {
     ) as PlayersBoard['gloom'],
     zones: listOf(raw.zones, isZone),
     // An address in a token would be fetched. Faces come by themselves (§216).
-    tokens: listOf(raw.tokens, isToken).map(({ portrait: _portrait, figure: _figure, ...token }) => token),
+    tokens: listOf(raw.tokens, isToken).map(({ portrait: _portrait, figure: _figure, miniSource: _source, ...token }) => token),
     fog:
       fog && isText(fog.visible) && isText(fog.explored)
         ? { visible: fog.visible, explored: fog.explored }

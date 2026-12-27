@@ -565,18 +565,19 @@ describe('faces on the shared board (§216)', () => {
     const { board } = share(fight());
     const forged = { ...board, tokens: board.tokens.map((t) => ({ ...t, portrait: 'https://example.com/x.png' })) };
     expect(readBoard(JSON.parse(JSON.stringify(forged)))!.tokens.some((t) => t.portrait)).toBe(false);
-    const shaped = { ...board, tokens: board.tokens.map((t) => ({ ...t, figure: 'data:model/x-forge-mini;base64,AAAA' })) };
-    expect(readBoard(JSON.parse(JSON.stringify(shaped)))!.tokens.some((t) => t.figure)).toBe(false);
+    const shaped = { ...board, tokens: board.tokens.map((t) => ({ ...t, figure: 'data:model/x-forge-mini;base64,AAAA', miniSource: 'private-model' })) };
+    expect(readBoard(JSON.parse(JSON.stringify(shaped)))!.tokens.some((t) => t.figure || t.miniSource)).toBe(false);
   });
 
   it('and a miniature goes the same way, after the pictures (§274)', () => {
     const model = (id: string) => `data:model/x-forge-mini;base64,${id}`;
-    const both = (token: Token) => ({ ...dress(token), figure: model(token.title.split(' ')[0]) });
+    const both = (token: Token) => ({ ...dress(token), figure: model(token.title.split(' ')[0]), miniSource: 'private-model' });
     const { board, faces } = share(fight(), true, both);
     // Nobody can see the ogre, so nobody is sent what it looks like.
     expect(Object.values(faces).slice(0, 2).sort()).toEqual([src('Goblin'), src('Somebody')].sort());
     expect(Object.values(faces).slice(2).sort()).toEqual([model('Goblin'), model('Somebody')].sort());
     expect(JSON.stringify(board)).not.toContain('data:');
+    expect(JSON.stringify(board)).not.toContain('private-model');
     const goblin = readBoard(JSON.parse(JSON.stringify(board)))!.tokens.find((t) => t.kind === 'monster')!;
     expect(faces[goblin.shape!]).toBe(model('Goblin'));
     expect(faces[goblin.face!]).toBe(src('Goblin'));

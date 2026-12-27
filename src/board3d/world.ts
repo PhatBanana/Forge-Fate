@@ -4,6 +4,7 @@ import {
   PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, RingGeometry, Scene, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import type { Object3D, Sprite } from 'three';
+import type { ModelAsset, placeSourceModel } from '../miniFile';
 import type { MapCoreProps } from '../components/mapContract';
 import type { Token } from '../components/DungeonMap';
 import type { Square } from '../encounter';
@@ -75,6 +76,8 @@ interface Mini {
   token: Token;
   root: Group;
   body: Mesh<BufferGeometry, MeshStandardMaterial>;
+  source?: ReturnType<typeof placeSourceModel>;
+  sourceLook?: string;
   base: Mesh<BufferGeometry, MeshStandardMaterial>;
   ring: Mesh<BufferGeometry, MeshBasicMaterial>;
   badge: Sprite | null;
@@ -121,8 +124,14 @@ const UP = new Vector3(0, 1, 0);
 
 const keysOf = (keys: ReadonlySet<string> | undefined) => keys && [...keys].join(' ');
 
+interface CachedSource {
+  asset?: ModelAsset;
+  place?: typeof placeSourceModel;
+}
+
 export class World {
   private renderer: WebGLRenderer;
+  private sources = new Map<string, CachedSource>();
   private scene = new Scene();
   private camera = new PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.5, 600);
   private sky = new HemisphereLight();
@@ -847,6 +856,7 @@ export class World {
       const own = this.model(token);
       const body = own ?? (token.beast ? beastFigure(token.beast, token.beast.monsterId) : heroFigure(token.classId));
       if (mini.body.geometry !== body) this.fitMini(mini, body);
+      this.fitSource(mini);
 
       // A miniature seen for the first time has no past to act out.
       if (had && !still) {
@@ -910,6 +920,52 @@ export class World {
         this.badge(mini);
       }
     }
+    const used = new Set(tokens.map((token) => token.miniSource));
+    for (const [id, source] of this.sources) {
+      if (used.has(id)) continue;
+      this.sources.delete(id);
+      source.asset?.dispose();
+    }
+  }
+
+  private fitSource(mini: Mini) {
+    const { miniSource: id, down, hiding, beast } = mini.token;
+    const scale = beast?.scale ?? 1;
+    const look = id && `${id}:${+!!down}:${+!!hiding}:${scale}`;
+    if (look === mini.sourceLook) return;
+    mini.source?.dispose();
+    mini.source = undefined;
+    mini.sourceLook = undefined;
+    mini.body.material.visible = true;
+    mini.tall = figureHeight(mini.body.geometry) + BASE_H;
+    if (!id) return;
+    let source = this.sources.get(id);
+    if (!source) {
+      const pending: CachedSource = {};
+      this.sources.set(id, pending);
+      void import('../miniFile').then(async ({ loadSourceModel, placeSourceModel }) => {
+        if (this.sources.get(id) !== pending) return;
+        const asset = await loadSourceModel(id);
+        if (!asset) return;
+        if (this.sources.get(id) !== pending) {
+          asset.dispose();
+          return;
+        }
+        pending.asset = asset;
+        pending.place = placeSourceModel;
+        for (const mini of this.minis.values()) {
+          if (mini.token.miniSource === id) this.fitSource(mini);
+        }
+        this.wake();
+      }).catch(() => {}); // The relay copy is ready even if the source cannot be drawn.
+      source = pending;
+    }
+    if (!source.asset || !source.place) return;
+    mini.source = source.place(source.asset, scale, down, hiding);
+    mini.sourceLook = look;
+    mini.body.add(mini.source.scene);
+    mini.body.material.visible = false;
+    mini.tall = mini.source.tall + BASE_H;
   }
 
   private makeMini(token: Token): Mini {
@@ -968,6 +1024,7 @@ export class World {
     const mini = this.minis.get(id)!;
     if (mini.badge) dropLabel(mini.badge);
     if (mini.float) dropLabel(mini.float.sprite);
+    mini.source?.dispose();
     mini.body.material.dispose();
     mini.base.material.dispose();
     this.scene.remove(mini.root);
@@ -1107,6 +1164,8 @@ export class World {
 
   destroy() {
     for (const id of [...this.minis.keys()]) this.dropMini(id);
+    for (const { asset } of this.sources.values()) asset?.dispose();
+    this.sources.clear();
     for (const id of [...this.pings.keys()]) this.dropPing(id);
     this.tray.destroy();
     this.air.clear();

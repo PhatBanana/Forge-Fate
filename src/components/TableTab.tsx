@@ -4029,6 +4029,7 @@ export function TableTab({
           c.kind === 'character'
             ? roster.entries.find((e) => e.id === c.rosterId)?.build.details.portrait
             : faceOf(c.monsterId),
+        miniSource: faceOf.idOf(miniKey(c.kind === 'character' ? c.rosterId : c.monsterId)),
         figure: faceOf(miniKey(c.kind === 'character' ? c.rosterId : c.monsterId)),
         /*
           §67: which class sprite the 3D board stands up, and in what pose.

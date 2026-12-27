@@ -1,4 +1,4 @@
-import { exportAll, KEY_PREFIX, read, remove, write } from './persist';
+import { KEY_PREFIX, read, write } from './persist';
 import { MAX_STOREYS, STOREY, storeyOf } from './engine/storeys';
 
 /**
@@ -43,7 +43,7 @@ export interface ArtPiece {
   h: number;
 }
 
-const ART_KEY = `${KEY_PREFIX}map-art:`;
+export const ART_KEY = `${KEY_PREFIX}map-art:`;
 /** Squares along one side of a piece. */
 export const PIECE = 8;
 export const MAX_BYTES = 8_000_000;
@@ -127,22 +127,6 @@ export function storePicture(src: string): string {
   ).join('');
   write(ART_KEY + id, src);
   return id;
-}
-
-/**
- * Throw away pictures nothing names any more. Run once at start-up, when no
- * undo is holding on to one: a picture is in use if its id is written
- * anywhere else in the store.
- */
-export async function sweepArt(): Promise<void> {
-  const { data } = await exportAll();
-  const pictures = Object.keys(data).filter((key) => key.startsWith(ART_KEY));
-  if (!pictures.length) return;
-  const rest = Object.entries(data).filter(([key]) => !key.startsWith(ART_KEY));
-  for (const key of pictures) {
-    const id = key.slice(ART_KEY.length);
-    if (!rest.some(([, value]) => value.includes(id))) remove(key);
-  }
 }
 
 // ------------------------------------------------------ cutting it for players

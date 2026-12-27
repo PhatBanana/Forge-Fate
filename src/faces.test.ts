@@ -5,7 +5,8 @@ import {
   copyFace, dropFace, faceSender, holdFace, hydrateFaces, isFace, loadFaces, miniKey, setFace, useFaces, withFaces,
 } from './faces';
 import type { Face } from './faces';
-import { addPicture, MINI_HEAD, picturesIn, pictureOf, sweepArt } from './mapArt';
+import { addPicture, MINI_HEAD, picturesIn, pictureOf } from './mapArt';
+import { sweepArt } from './sweepArt';
 import { read, resetForTests, webStorageAdapter } from './persist';
 import type { PlayersBoard } from './playersView';
 

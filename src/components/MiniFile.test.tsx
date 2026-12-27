@@ -9,7 +9,9 @@ import { MiniFile } from './MiniFile';
 
 const openMini = vi.hoisted(() => vi.fn());
 // There is no WebGL here to open or draw one with. `miniFile.test.ts` opens real ones.
-vi.mock('../miniFile', () => ({ openMini, drawMini: () => 'data:image/jpeg;base64,LOOK' }));
+vi.mock('../miniFile', () => ({
+  importMini: openMini, drawSourceModel: async () => null, drawMini: () => 'data:image/jpeg;base64,LOOK',
+}));
 
 const post = (colours: number[]) =>
   packMini({ at: new Float32Array([0, 0, 0, 1, 0, 0, 0, 4, 2]), index: new Uint16Array([0, 1, 2]), rgb: new Uint8Array(colours) });
@@ -29,7 +31,7 @@ beforeEach(() => {
 
 describe('choosing a miniature (§274)', () => {
   it('keeps what the file came to, and shows it', async () => {
-    openMini.mockResolvedValue(painted);
+    openMini.mockResolvedValue({ compact: painted });
     const { container } = render(<MiniFile id="goblin" name="Goblin" every />);
     expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
     choose('goblin.glb');

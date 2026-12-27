@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SphereGeometry, TorusKnotGeometry } from 'three';
-import { joined, openMini } from './miniFile';
+import { Box3, Mesh, SphereGeometry, TorusKnotGeometry, Vector3 } from 'three';
+import { importMini, joined, loadSourceModel, openMini, placeSourceModel } from './miniFile';
+import { copyFace, dropFace, loadFaces, miniKey } from './faces';
+import { miniSource, modelBytes, saveMini, turnSource } from './miniSource';
+import { exportAll, resetForTests } from './persist';
+import { sweepArt } from './sweepArt';
 import { boxOf, isPlain, MOST_TRIANGLES, readMini, TALL } from './miniModel';
 
 /** A GLB of loose triangles, made here. `more` is laid over the JSON. */
@@ -63,6 +67,7 @@ const inside = (src: string) => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetForTests();
 });
 
 describe('a mini out of a .glb (§274)', () => {
@@ -124,7 +129,7 @@ describe('a mini out of a .glb (§274)', () => {
     await expect(openMini('a.glb', glb(wedge, draco))).rejects.toThrow('Draco');
     await expect(openMini('a.glb', glb(wedge, { nodes: [{}] }))).rejects.toThrow('no shape');
     await expect(openMini('a.glb', glb(wedge).slice(0, 60))).rejects.toThrow('would not open');
-    await expect(openMini('a.obj', new ArrayBuffer(100))).rejects.toThrow('.glb or an .stl');
+    await expect(openMini('a.txt', new ArrayBuffer(100))).rejects.toThrow('Choose a .glb');
     await expect(openMini('a.stl', { byteLength: 2e8 } as ArrayBuffer)).rejects.toThrow('150 MB');
   });
 
@@ -187,5 +192,70 @@ describe('cutting a sculpt down (§274)', () => {
     const small = await joined({ at, rgb: at.map(() => 90) });
     expect(small.index.length).toBeGreaterThan(0);
     expect(small.index.length / 3).toBeLessThanOrEqual(MOST_TRIANGLES);
+  });
+});
+
+describe('the model used on the DM board', () => {
+  it('keeps every STL triangle and recovers the original bytes after edits and copying', async () => {
+    const teeth = loose(new TorusKnotGeometry(1, 0.3, 180, 40));
+    const file = stl(teeth);
+    const { compact, source } = await importMini('sculpt.stl', file);
+    const key = miniKey('original');
+    saveMini(key, compact, source!);
+    const saved = miniSource(loadFaces()[key])!;
+    expect(saved.bare).toBe(true);
+    expect(new Uint8Array(modelBytes(saved)!)).toEqual(new Uint8Array(file));
+    copyFace('original', 'another');
+    const id = loadFaces()[miniKey('another')];
+    saveMini(key, compact, { ...turnSource(saved, 'tip'), colour: '#274671' });
+    const edited = miniSource(loadFaces()[key])!;
+    expect(edited.file).toBe(saved.file);
+    const native = (await loadSourceModel(loadFaces()[key]))!;
+    let triangles = 0;
+    try {
+      native.scene.traverse((node) => {
+        const mesh = node as Mesh;
+        if (mesh.isMesh) {
+          triangles += mesh.geometry.getAttribute('position').count / 3;
+          expect(new Vector3().fromBufferAttribute(mesh.geometry.getAttribute('normal'), 0).length()).toBeCloseTo(1);
+          expect((mesh.material as import('three').MeshStandardMaterial).color.getHexString()).toBe('274671');
+        }
+      });
+      expect(triangles).toBe(teeth.length / 9);
+      expect(readMini(compact)!.index.length / 3).toBeLessThan(triangles);
+    } finally {
+      native.dispose();
+    }
+    dropFace('original');
+    await sweepArt();
+    expect(modelBytes(miniSource(id)!)).toBeDefined();
+    expect(Object.keys((await exportAll()).data).filter((key) => key.includes(':mini-file:'))).toHaveLength(1);
+    dropFace('another');
+    await sweepArt();
+    expect(Object.keys((await exportAll()).data).some((key) => key.includes(':mini-file:'))).toBe(false);
+  });
+
+  it('imports OBJ and PLY geometry and fits native instances to the token scale', async () => {
+    const obj = 'v 0 0 0\nv 1 0 0\nv 0 4 2\nf 1 2 3';
+    const ply = ['ply', 'format ascii 1.0', 'element vertex 3', 'property float x',
+      'property float y', 'property float z', 'element face 1',
+      'property list uchar int vertex_indices', 'end_header', '0 0 0', '1 0 0', '0 4 2', '3 0 1 2'].join('\n');
+    for (const [kind, text] of [['obj', obj], ['ply', ply]]) {
+      const { compact, source } = await importMini(`model.${kind}`, new TextEncoder().encode(text).buffer);
+      near(sizeOf(compact), [TALL / 4, TALL, TALL / 2]);
+      const key = miniKey(kind);
+      saveMini(key, compact, source!);
+      const native = (await loadSourceModel(loadFaces()[key]))!;
+      const placed = placeSourceModel(native, 2);
+      try {
+        const box = new Box3().setFromObject(placed.scene, true);
+        near(box.min.toArray(), [-TALL / 4, 0, -TALL / 2]);
+        near(box.getSize(new Vector3()).toArray(), [TALL / 2, 2 * TALL, TALL]);
+        expect(placed.tall).toBeCloseTo(TALL * 2);
+      } finally {
+        placed.dispose();
+        native.dispose();
+      }
+    }
   });
 });

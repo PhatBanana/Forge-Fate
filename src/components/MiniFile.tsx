@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { miniKey, setFace, useFaces } from '../faces';
 import { isPlain, paintMini, readMini, turnMini } from '../miniModel';
+import { miniSource, saveMini, turnSource } from '../miniSource';
 
 /**
  * §274: the miniature that a kind of monster, or one character, stands on the
@@ -8,34 +9,42 @@ import { isPlain, paintMini, readMini, turnMini } from '../miniModel';
  */
 export function MiniFile({ id, name, every }: { id: string; name: string; every?: boolean }) {
   const key = miniKey(id);
-  const src = useFaces()(key);
+  const faceOf = useFaces();
+  const faceId = faceOf.idOf(key);
+  const src = faceOf(key);
+  const source = miniSource(faceId);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [compactOnly, setCompactOnly] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [look, setLook] = useState<{ of: string; picture: string | null } | null>(null);
+  const [look, setLook] = useState<{ of: string | undefined; picture: string | null } | null>(null);
 
   // The 3D library is fetched for a file, or for a mini to look at. Not before.
   useEffect(() => {
     let gone = false;
     if (src) {
       import('../miniFile')
-        .then(({ drawMini }) => {
-          if (!gone) setLook({ of: src, picture: drawMini(src) });
+        .then(async ({ drawSourceModel, drawMini }) => {
+          if (gone) return;
+          const full = faceId && await drawSourceModel(faceId).catch(() => null);
+          if (!gone) setLook({ of: faceId, picture: full || drawMini(src) });
         })
         .catch(() => {}); // no 3D here: the buttons still work
     }
     return () => {
       gone = true;
     };
-  }, [src]);
+  }, [faceId, src]);
 
   const choose = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
     setError(null);
     try {
-      const { openMini } = await import('../miniFile');
-      setFace(key, await openMini(file.name, await file.arrayBuffer()));
+      const { importMini } = await import('../miniFile');
+      const { compact, source } = await importMini(file.name, await file.arrayBuffer());
+      saveMini(key, compact, source);
+      setCompactOnly(!source);
     } catch (why) {
       setError(why instanceof Error ? why.message : 'That file would not open.');
     }
@@ -44,10 +53,10 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
     if (input.current) input.current.value = '';
   };
 
-  const picture = src && look?.of === src ? look.picture : null;
+  const picture = src && look && look.of === faceId ? look.picture : null;
   const shape = src ? readMini(src) : null;
   const paint =
-    shape && isPlain(shape)
+    shape && (source?.bare ?? isPlain(shape))
       ? `#${[...shape.rgb.subarray(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
       : null;
 
@@ -59,7 +68,7 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
           <input
             ref={input}
             type="file"
-            accept=".glb,.stl"
+            accept=".glb,.gltf,.stl,.obj,.ply"
             hidden
             aria-label={`Choose a mini for ${name}`}
             onChange={(e) => void choose(e.target.files?.[0])}
@@ -72,14 +81,16 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
               <button
                 className="btn btn-sm"
                 title="A quarter turn on the spot"
-                onClick={() => setFace(key, turnMini(src, 'turn'))}
+                disabled={busy}
+                onClick={() => saveMini(key, turnMini(src, 'turn'), source && turnSource(source, 'turn'))}
               >
                 Turn
               </button>
               <button
                 className="btn btn-sm"
                 title="A quarter turn forward, for one that came in lying down"
-                onClick={() => setFace(key, turnMini(src, 'tip'))}
+                disabled={busy}
+                onClick={() => saveMini(key, turnMini(src, 'tip'), source && turnSource(source, 'tip'))}
               >
                 Tip
               </button>
@@ -87,6 +98,7 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
                 <input
                   key={paint}
                   type="color"
+                  disabled={busy}
                   aria-label={`Colour of ${name}'s mini`}
                   title="This file has no colours of its own. Choose one."
                   defaultValue={paint}
@@ -94,7 +106,9 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
                   // comes for every shade passed over, and each would be kept and sent to the phones.
                   ref={(chooser) => {
                     const done = () => {
-                      if (chooser) setFace(key, paintMini(src, chooser.value));
+                      if (!chooser) return;
+                      const colour = chooser.value;
+                      saveMini(key, paintMini(src, colour), source && { ...source, colour });
                     };
                     chooser?.addEventListener('change', done);
                     return () => chooser?.removeEventListener('change', done);
@@ -110,7 +124,10 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
                   Use as picture
                 </button>
               )}
-              <button className="btn btn-sm" onClick={() => setFace(key, null)}>
+              <button className="btn btn-sm" disabled={busy} onClick={() => {
+                setFace(key, null);
+                setCompactOnly(false);
+              }}>
                 Remove mini
               </button>
             </>
@@ -120,8 +137,13 @@ export function MiniFile({ id, name, every }: { id: string; name: string; every?
           <p className="is-down" role="alert">{error}</p>
         ) : (
           <p className="muted">
-            A .glb or .stl file, for {every ? `every ${name}` : name} on the 3D board. A smaller copy is
-            kept, not the file. Players see it once they can see {every ? 'one' : 'them'} on the map.
+            {src
+              ? source
+                ? 'Original model on this device. Players see a compact copy.'
+                : compactOnly
+                  ? 'This model exceeds the full-detail limit. Using the compact copy.'
+                  : 'Compact model.'
+              : 'Choose a GLB, STL, OBJ, PLY or self-contained glTF. Use GLB for textures.'}
           </p>
         )}
       </div>

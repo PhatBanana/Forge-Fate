@@ -1,11 +1,11 @@
 import { isMini, MINI_HEAD } from './mapArt';
 
 /**
- * §274: a miniature from a file, as the short string this app keeps and sends.
+ * §274: the compact, self-contained copy of an imported miniature.
  *
  * A sculpt off the web is anything from two thousand triangles to three
  * million, with pictures wrapped round it. A token on a table is the size of a
- * thumb. So what is kept is a shape of at most `MOST_TRIANGLES`, with one
+ * thumb. The relay gets a shape of at most `MOST_TRIANGLES`, with one
  * colour to a corner and no pictures, which is how every other miniature on
  * the board is made (`figures.ts`) and comes to about as much as a photograph.
  *
