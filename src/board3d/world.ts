@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { Object3D, Sprite } from 'three';
 import type { ModelAsset, placeSourceModel } from '../miniFile';
+import { defaultMiniOf } from './defaultMinis';
 import type { MapCoreProps } from '../components/mapContract';
 import type { Token } from '../components/DungeonMap';
 import type { Square } from '../encounter';
@@ -125,9 +126,15 @@ const UP = new Vector3(0, 1, 0);
 const keysOf = (keys: ReadonlySet<string> | undefined) => keys && [...keys].join(' ');
 
 interface CachedSource {
+  cancel: AbortController;
   asset?: ModelAsset;
   place?: typeof placeSourceModel;
 }
+
+const defaultFor = ({ figure, shape, miniSource, beast }: Token) =>
+  figure || shape || miniSource ? undefined : defaultMiniOf(beast?.monsterId);
+
+const sourceKey = (token: Token) => token.miniSource ?? defaultFor(token)?.url;
 
 export class World {
   private renderer: WebGLRenderer;
@@ -920,16 +927,19 @@ export class World {
         this.badge(mini);
       }
     }
-    const used = new Set(tokens.map((token) => token.miniSource));
+    const used = new Set(tokens.map(sourceKey));
     for (const [id, source] of this.sources) {
       if (used.has(id)) continue;
       this.sources.delete(id);
+      source.cancel.abort();
       source.asset?.dispose();
     }
   }
 
   private fitSource(mini: Mini) {
-    const { miniSource: id, down, hiding, beast } = mini.token;
+    const { miniSource, down, hiding, beast } = mini.token;
+    const preset = defaultFor(mini.token);
+    const id = miniSource ?? preset?.url;
     const scale = beast?.scale ?? 1;
     const look = id && `${id}:${+!!down}:${+!!hiding}:${scale}`;
     if (look === mini.sourceLook) return;
@@ -941,11 +951,11 @@ export class World {
     if (!id) return;
     let source = this.sources.get(id);
     if (!source) {
-      const pending: CachedSource = {};
+      const pending: CachedSource = { cancel: new AbortController() };
       this.sources.set(id, pending);
-      void import('../miniFile').then(async ({ loadSourceModel, placeSourceModel }) => {
+      void import('../miniFile').then(async ({ loadDefaultMini, loadSourceModel, placeSourceModel }) => {
         if (this.sources.get(id) !== pending) return;
-        const asset = await loadSourceModel(id);
+        const asset = preset ? await loadDefaultMini(preset, pending.cancel.signal) : await loadSourceModel(id);
         if (!asset) return;
         if (this.sources.get(id) !== pending) {
           asset.dispose();
@@ -954,10 +964,10 @@ export class World {
         pending.asset = asset;
         pending.place = placeSourceModel;
         for (const mini of this.minis.values()) {
-          if (mini.token.miniSource === id) this.fitSource(mini);
+          if (sourceKey(mini.token) === id) this.fitSource(mini);
         }
         this.wake();
-      }).catch(() => {}); // The relay copy is ready even if the source cannot be drawn.
+      }).catch(() => {}); // The board already has a figure to show if this model cannot be drawn.
       source = pending;
     }
     if (!source.asset || !source.place) return;
@@ -1164,7 +1174,10 @@ export class World {
 
   destroy() {
     for (const id of [...this.minis.keys()]) this.dropMini(id);
-    for (const { asset } of this.sources.values()) asset?.dispose();
+    for (const { asset, cancel } of this.sources.values()) {
+      cancel.abort();
+      asset?.dispose();
+    }
     this.sources.clear();
     for (const id of [...this.pings.keys()]) this.dropPing(id);
     this.tray.destroy();

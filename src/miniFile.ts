@@ -13,6 +13,7 @@ import { boxOf, MOST_TRIANGLES, packMini, TALL, WIDE } from './miniModel';
 import type { MiniShape } from './miniModel';
 import { miniSource, modelBytes, SOURCE_LIMIT } from './miniSource';
 import type { MiniSource, ModelFormat } from './miniSource';
+import type { DefaultMini } from './board3d/defaultMinis';
 
 /**
  * §274: opening somebody's model file and cutting it down to a miniature.
@@ -74,7 +75,7 @@ function looseStl(geometry: BufferGeometry): Loose {
   return { at: from, rgb };
 }
 
-async function readModel(format: ModelFormat, bytes: ArrayBuffer): Promise<Object3D> {
+async function readModel(format: ModelFormat, bytes: ArrayBuffer, pose?: number): Promise<Object3D> {
   try {
     if (format === 'glb' || format === 'gltf') {
       // Nothing is fetched because a model named it.
@@ -92,12 +93,14 @@ async function readModel(format: ModelFormat, bytes: ArrayBuffer): Promise<Objec
         disposeModel(gltf.scene);
         throw new Error('External model resource');
       }
-      const idle = gltf.animations.find((clip) => /idle|stand|rest/i.test(clip.name));
+      const idle = pose === undefined
+        ? gltf.animations.find((clip) => /idle|stand|rest/i.test(clip.name))
+        : gltf.animations[0];
       if (idle) {
         const mixer = new AnimationMixer(gltf.scene);
         mixer.clipAction(idle).play();
         // Some clips start on a rig's bind pose before reaching the idle.
-        mixer.setTime(Math.min(0.2, idle.duration / 2));
+        mixer.setTime(pose ?? Math.min(0.2, idle.duration / 2));
       }
       const lights: Object3D[] = [];
       gltf.scene.traverse((object) => {
@@ -337,16 +340,28 @@ export async function loadSourceModel(id: string): Promise<ModelAsset | null> {
   const source = miniSource(id);
   const bytes = source && modelBytes(source);
   if (!source || !bytes) return null;
-  const scene = await readModel(source.format, bytes);
+  return readSourceModel(source.format, bytes, source);
+}
+
+export async function loadDefaultMini({ url, pose }: DefaultMini, signal?: AbortSignal): Promise<ModelAsset> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error('The default miniature could not be loaded.');
+  return readSourceModel('glb', await response.arrayBuffer(), { axes: [1, 2, 3] }, pose);
+}
+
+type Placement = Pick<MiniSource, 'axes' | 'colour'>;
+
+async function readSourceModel(format: ModelFormat, bytes: ArrayBuffer, placement: Placement, pose?: number) {
+  const scene = await readModel(format, bytes, pose);
   try {
-    return fitSourceModel(scene, source);
+    return fitSourceModel(scene, placement);
   } catch (why) {
     disposeModel(scene);
     throw why;
   }
 }
 
-function fitSourceModel(model: Object3D, { axes, colour }: MiniSource): ModelAsset {
+function fitSourceModel(model: Object3D, { axes, colour }: Placement): ModelAsset {
   const oriented = new Group();
   const rows = axes.flatMap((axis) => [
     ...[1, 2, 3].map((n) => Math.abs(axis) === n ? Math.sign(axis) : 0), 0,

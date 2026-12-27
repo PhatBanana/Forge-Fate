@@ -70,9 +70,10 @@ if (!files.length) {
   `sw.js` itself is excluded - a worker that caches itself is how a bad worker
   becomes permanent.
 */
-const precache = files
-  .filter((file) => file !== 'sw.js' && !file.endsWith('.map'))
-  .sort();
+const shipped = files.filter((file) => file !== 'sw.js' && !file.endsWith('.map')).sort();
+// Fetch each bundled miniature on first use. The existing runtime cache keeps
+// encountered models offline, while the board has a fallback for cache misses.
+const precache = shipped.filter((file) => !/^assets\/mini-.*\.glb$/.test(file));
 
 /*
   The two invariants worth failing a build over, checked here rather than in a
@@ -105,7 +106,7 @@ if (!precache.includes('index.html')) {
   milliseconds on a build and removes the whole class of problem.
 */
 const digest = createHash('sha256');
-for (const path of precache) {
+for (const path of shipped) {
   digest.update(path);
   digest.update(await readFile(join(DIST, path)));
 }

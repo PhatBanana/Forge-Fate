@@ -108,6 +108,7 @@ export function TitleScreen({
 
         <p className="title-foot">
           Everything is kept in this browser. Nothing is uploaded anywhere.
+          <br /><a href="./miniature-credits.html" target="_blank" rel="noreferrer">Miniature credits</a>
           {/* §102: which build this is - the newest shipped section and the
               commit, stamped at build time. A bug report that starts with
               what this line says has already answered the first question. */}

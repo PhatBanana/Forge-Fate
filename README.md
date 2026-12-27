@@ -622,6 +622,10 @@ is built with keep their own licences, listed in `licences.md` beside the built 
 
 ## Attribution
 
+The [miniature credits](public/miniature-credits.html) list the creators,
+source models and licences for the bundled 3D figures. They are also available
+from the in-game main menu.
+
 Game content is drawn from the **System Reference Document 5.1** and the
 **System Reference Document 5.2**, © Wizards of the Coast LLC, both available
 under the [Creative Commons Attribution 4.0 International
