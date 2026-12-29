@@ -51,7 +51,8 @@ export type TerrainKind =
   | 'well'
   | 'cart'
   | 'fence'
-  | 'bush';
+  | 'bush'
+  | 'web';
 
 export interface TerrainInfo {
   kind: TerrainKind;
@@ -114,6 +115,7 @@ export const TERRAIN: TerrainInfo[] = [
   { kind: 'stairs', label: 'Stairs', drawer: 'Ground', ...CLEAR },
   { kind: 'fence', label: 'Fence', drawer: 'Obstacles', ...LOW },
   { kind: 'bush', label: 'Bush', drawer: 'Obstacles', ...LOW },
+  { kind: 'web', label: 'Web', drawer: 'Obstacles', ...LOW },
   { kind: 'statue', label: 'Statue', drawer: 'Obstacles', ...TALL },
   { kind: 'well', label: 'Well', drawer: 'Obstacles', ...SOLID },
   { kind: 'cart', label: 'Cart', drawer: 'Obstacles', ...SOLID },

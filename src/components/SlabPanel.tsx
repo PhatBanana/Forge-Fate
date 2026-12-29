@@ -241,7 +241,8 @@ export function SlabPanel({ map: draft, floor, onLay }: Props) {
         <summary>Doors, furniture and upper floors</summary>
         <p className="dgn-note">
           A slab does not say what its pieces are. TaleSpire keeps that in a file named index.json, one in each folder
-          inside Taleweaver, where the game is installed. Choose them once and this device remembers.
+          inside Taleweaver, where the game is installed. Choose them once to identify furniture, traps, webbing,
+          and other pieces.
         </p>
         <input
           ref={chooser}

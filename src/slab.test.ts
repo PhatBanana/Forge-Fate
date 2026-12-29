@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DungeonMapFields } from './dungeons';
-import { dungeonFrom } from './engine/dungeon';
+import { dungeonFrom, hydrateLayout } from './engine/dungeon';
+import { springTraps, trapsOn } from './engine/furniture';
+import { walkMap } from './engine/path';
 import { walkable } from './engine/sight';
 import { STOREY } from './engine/storeys';
-import { buildOf, floorsFor, joined, laySlab, sizesOf, slabSaid } from './slab';
+import { buildOf, floorsFor, joined, laySlab, roleOf, sizesOf, slabSaid } from './slab';
 import type { SlabMap } from './slab';
 import { addCatalogue, guessed, loadCatalogue, readIndex, readSlab } from './slabText';
 import type { Catalogue, Piece } from './slabText';
 import { slabText } from './slabWrite';
-import { squareOf } from './terrain';
+import { hydrateTerrain, keyOf, squareOf } from './terrain';
 
 it('handles many pieces in a single column without copying each prefix', () => {
   const pieces = Array.from({ length: 30000 }, (_, i) => ({ id: 'stack', x: 0, y: i / 100, z: 0, turn: 0 }));
@@ -265,6 +267,68 @@ describe('a build in several slabs (§271)', () => {
     // One stranger among known pieces is left out. A slab of nothing else is still not guessed at.
     expect(sizesOf([four, [put('mod', 0, 0)]], KNOWN)[1]).toEqual({ across: 0, down: 0 });
     expect(joined([part(four), part([put('mod', 0, 0)], 4)], KNOWN)).toMatchObject({ across: 4, unknown: 1, guess: false });
+  });
+});
+
+describe('traps and webs from a slab', () => {
+  const assets: Catalogue = {
+    ...KNOWN,
+    bear: ['bear trap 01 | trap', 'bear | trap | floor', 0, 0.71, 0.25, 0.85, 0, 0.13, 0],
+    plate: ['pressure plate trap 01', 'trap | pressureplate', 1, 1, 0.25, 1, 0.5, 0.125, 0.5],
+    web: ['spiderweb02 | web', 'trap | web | floor | cobweb', 0, 1, 0.15, 2.05, 0, 0.08, 0],
+    mounted: ['spiderweb05 | web', 'trap | web | wall', 0, 1.05, 2.02, 0.4, 0, 1.01, 0],
+    palisade: ['palisade spikes | palisade', 'spike | trap', 0, 0.9, 1.25, 1.3, 0, 0.625, 0],
+  };
+
+  it('arms prop and tile traps and imports rotated webs as difficult ground', () => {
+    const ground = spread('floor', 6, 4).filter((piece) => piece.x !== 0 || piece.z !== 1);
+    const map = build([...ground, put('plate', 0, 1), put('bear', 1.5, 2.5, 0.5),
+      put('bear', 1.5, 2.5, 0.5), put('web', 4, 1.5, 0.5, 6), put('mounted', 5.5, 3.5, 0.5),
+      put('palisade', 5.5, 0.5, 0.5)], assets);
+    const [floor] = map.floors;
+    expect(floor.traps).toEqual([{ x: 0, y: 2, note: 'Pressure plate trap' }, { x: 1, y: 1, note: 'Bear trap' }]);
+    expect(floor.terrain['0,2']).toBe('floor');
+    expect(floor.terrain['5,3']).toBe('fence');
+    expect(Object.keys(floor.terrain).filter((key) => floor.terrain[key] === 'web').sort()).toEqual(['3,2', '4,2']);
+    expect(map.hazardsLeft).toEqual([['spiderweb05 (wall-mounted or hanging)', 1]]);
+    expect(slabSaid(map, 1)).toContain('The import skipped spiderweb05 (wall-mounted or hanging).');
+    expect(slabSaid(map, 1)).toContain('Armed 2 traps. They stay hidden until sprung.');
+    expect(slabSaid(map, 1)).toContain('Laid webbing on 2 squares as difficult terrain.');
+    expect(roleOf(assets.plate)).toBeNull();
+
+    const laid = laySlab(draft(), map, 0);
+    const layout = hydrateLayout(JSON.parse(JSON.stringify(laid.layout)))!;
+    const dungeon = dungeonFrom(laid.mapSeed, laid.mapSize, laid.mapRooms, layout);
+    const terrain = hydrateTerrain(JSON.parse(JSON.stringify(laid.terrain)))!;
+    const route = [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }];
+    const armed = trapsOn(dungeon, route);
+    expect(armed).toEqual([{ x: 1, y: 1, note: 'Bear trap' }]);
+    expect(trapsOn(dungeon, route, springTraps({ sprung: [] }, armed).sprung)).toEqual([]);
+    const walk = walkMap({ dungeon, terrain, elevation: laid.elevation ?? {} }, { x: 3, y: 1 }, 20);
+    expect(walk.cost.get('3,2')).toBe(10);
+    expect(walk.cost.get('2,1')).toBe(5);
+  });
+
+  it('attaches hazards to their own floors and shifts them into the saved layout', () => {
+    const map = build([
+      ...spread('floor', 5, 4), ...spread('floor', 5, 4, 2),
+      put('bear', 1.5, 1.5, 0.5), put('bear', 1.5, 1.5, 2.5), put('web', 3.5, 1, 2.5),
+      put('web', 0.5, 1.5, 1.2),
+    ], assets);
+    expect(map.floors.map((floor) => floor.traps.length)).toEqual([1, 1]);
+    expect(Object.values(map.floors[0].terrain)).not.toContain('web');
+    expect(map.floors[1].terrain).toMatchObject({ '3,2': 'web', '3,3': 'web' });
+    expect(map.hazardsLeft).toEqual([['spiderweb02 (no usable floor)', 1]]);
+    const laid = laySlab(draft(), map, 0);
+    expect(laid.layout!.traps).toEqual([
+      { x: 1, y: 2, note: 'Bear trap' },
+      { x: STOREY + 1, y: 2, note: 'Bear trap' },
+    ]);
+    const upperWeb = keyOf({ x: STOREY + 3, y: 2 });
+    expect(laid.terrain![upperWeb]).toBe('web');
+    const replaced = laySlab(laid, build(spread('floor', 4, 4)), 0);
+    expect(replaced.layout!.traps).toEqual([{ x: STOREY + 1, y: 2, note: 'Bear trap' }]);
+    expect(replaced.terrain![upperWeb]).toBe('web');
   });
 });
 

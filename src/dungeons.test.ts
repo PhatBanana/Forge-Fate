@@ -98,6 +98,7 @@ describe('applyDungeon', () => {
       mapSeed: 'old ground',
       zones: [],
       explored: ['1,1'],
+      sprung: ['3,4'],
       weather: 'rain',
       log: [{ id: 1, text: 'something happened' }],
     };
@@ -112,6 +113,7 @@ describe('applyDungeon', () => {
     expect(next.elevation).toEqual({ '7,7': 2 });
     expect(next.zones).toBeUndefined();
     expect(next.explored).toBeUndefined();
+    expect(next.sprung).toBeUndefined();
     expect(next.weather).toBeUndefined();
   });
 

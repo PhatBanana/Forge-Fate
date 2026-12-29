@@ -50,8 +50,9 @@ describe('the kinds', () => {
     expect(TERRAIN_BY_KIND.bookcase).toMatchObject({ blocksMovement: true, blocksSight: true });
     expect(TERRAIN_BY_KIND.well).toMatchObject({ blocksMovement: true, blocksSight: false });
     expect(TERRAIN_BY_KIND.stairs).toMatchObject({ difficult: false, blocksMovement: false });
-    expect(TERRAIN.length).toBe(25);
-    expect(new Set(TERRAIN.map((t) => t.kind)).size).toBe(25);
+    expect(TERRAIN_BY_KIND.web).toMatchObject({ difficult: true, blocksMovement: false, blocksSight: false });
+    expect(TERRAIN).toHaveLength(26);
+    expect(new Set(TERRAIN.map((t) => t.kind)).size).toBe(TERRAIN.length);
   });
 });
 

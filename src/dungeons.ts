@@ -214,6 +214,7 @@ export function applyDungeon(
     terrain: map.terrain,
     elevation: map.elevation,
     zones: undefined,
+    sprung: undefined,
     explored: undefined,
     mapped: undefined,
     drawings: undefined,

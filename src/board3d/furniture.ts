@@ -168,6 +168,12 @@ export const FURNITURE: Partial<Record<TerrainKind, () => BufferGeometry>> = {
         piece(new ConeGeometry(0.07, 0.1, 4), PALE, { turn: [0, Math.PI / 4, 0], at: [x, 0.65, 0.035] }),
       ]),
     ]),
+  web: () =>
+    together([
+      ...[0, 1, 2, 3].map((i) => block(0.94, 0.012, 0.013, 0, 0.036, 0, 0xdad9d2, i * Math.PI / 4)),
+      ...[0.13, 0.26, 0.4].map((r) =>
+        piece(new TorusGeometry(r, 0.007, 4, 8), 0xe4ded1, { at: [0, 0.036, 0], turn: [-Math.PI / 2, 0, 0] })),
+    ]),
   bush: () =>
     together([
       [-0.2, 0.2, 0.08, 0.26, 0x55743a], [0.2, 0.19, 0.12, 0.24, 0x4a6732], [0.02, 0.26, -0.18, 0.28, 0x5f8042],

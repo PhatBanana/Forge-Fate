@@ -1,5 +1,5 @@
 import { MAP_SIZES } from './engine/dungeon';
-import type { DungeonLayout, Room } from './engine/dungeon';
+import type { DungeonLayout, Room, Trap } from './engine/dungeon';
 import { squaresOfSide, stretchesOf } from './engine/edges';
 import type { Gate, Stretch } from './engine/edges';
 import { LIGHT_KINDS } from './engine/light';
@@ -224,6 +224,7 @@ export interface SlabFloor {
   walls: Stretch[];
   gates: Gate[];
   lights: FixedLight[];
+  traps: Trap[];
   /** The squares with stairs to the floor after this one. */
   flights: { x: number; y: number }[];
   /** The largest clear oblong on it. A map with a room is solid where nothing is. */
@@ -238,6 +239,7 @@ export interface SlabMap {
   unknown: number;
   /** §273: large pieces on the floor that nothing here is like, by name, the most first. */
   left: [name: string, count: number][];
+  hazardsLeft: [name: string, count: number][];
   guess: boolean;
 }
 
@@ -391,13 +393,65 @@ function closed(level: Map<string, Stand>, across: number, down: number): void {
   }
 }
 
+interface Hazard {
+  box: Box;
+  kind: 'trap' | 'web';
+  name: string;
+  mounted: boolean;
+}
+
+/** Tags describe placement. A piece's own name says whether it is a hazard. */
+function hazardOf(box: Box): Hazard | undefined {
+  const [title] = box.title.split(' | ');
+  const web = /\b(?:(?:spider|cob)\s*)?web(?:s|\s*\d+)?\b/.test(title);
+  const trap = /\btraps?\b|\bpressure[ -]*plates?\b/.test(title) && !/\btrap[ -]*doors?\b/.test(title);
+  if (!web && !trap) return;
+  const mounted = /\b(?:wall|ceiling|corner|hanging|mounted)\b/.test(title + ' ' + box.tags) ||
+    (web && box.top - box.bottom > 0.35);
+  return { box, kind: web ? 'web' : 'trap', name: title.replace(/ \d+$/, ''), mounted };
+}
+
+const centreSquare = ({ x, y }: Box) => ({ x: Math.floor(x), y: Math.floor(y) });
+const onPlan = ({ x, y }: { x: number; y: number }, across: number, down: number) =>
+  x >= 0 && x < across && y >= 0 && y < down;
+
+function webFootprint(box: Box, across: number, down: number): string[] {
+  const reach = reachOf(box);
+  const covered: string[] = [];
+  for (let y = Math.max(0, Math.floor(box.y - reach.y)); y < Math.min(down, box.y + reach.y); y++) {
+    for (let x = Math.max(0, Math.floor(box.x - reach.x)); x < Math.min(across, box.x + reach.x); x++) {
+      if (covers(box, x + 0.51, y + 0.52)) covered.push(keyOf({ x, y }));
+    }
+  }
+  const centre = centreSquare(box);
+  if (!covered.length && onPlan(centre, across, down)) covered.push(keyOf(centre));
+  return covered;
+}
+
+/** Match a prop to one supporting surface, even on tightly stacked floors. */
+function supportOf(stands: Stand[] | undefined, height: number): Stand | undefined {
+  let gap = 0.6;
+  let support: Stand | undefined;
+  for (const stand of stands ?? []) {
+    const apart = Math.abs(stand.top - height);
+    if (apart <= gap) {
+      gap = apart;
+      support = stand;
+    }
+  }
+  return support;
+}
+
 /** What each piece is for, by its name and its size. */
 function sorted(boxes: Box[]) {
   const [ground, uprights, doors, props]: Box[][] = [[], [], [], []];
+  const hazards: Hazard[] = [];
   for (const box of boxes) {
     const { title, tile, part, w, d } = box;
     const [thin, long, tall] = [Math.min(w, d), Math.max(w, d), box.top - box.bottom];
-    if (part === 'floor') ground.push(box);
+    const hazard = part ? undefined : hazardOf(box);
+    if (hazard) hazards.push(hazard);
+    else if (part === 'floor') ground.push(box);
     else if ((ROOF.test(title) && !WALL.test(title)) || (RAIL.test(title) && tile && !DOOR.test(title))) continue;
     else if (OPENING.test(title) && thin <= 0.6) continue;
     else if (DOOR.test(title) && !OPENING.test(title) && tall >= 0.9 && thin <= 1) doors.push(box);
@@ -414,7 +468,7 @@ function sorted(boxes: Box[]) {
   // §273: where two share a square the later one is drawn, and a table is worth
   // more than the chair pushed under it.
   props.sort((a, b) => Number(!!find(PROPS, a.title)) - Number(!!find(PROPS, b.title)));
-  return { ground, uprights, doors, props };
+  return { ground, uprights, doors, props, hazards };
 }
 
 /**
@@ -426,7 +480,8 @@ function sorted(boxes: Box[]) {
 export function roleOf(asset: Asset): { as: 'ground' | 'uprights' | 'doors' | 'props'; kind?: TerrainKind; light?: string } | null {
   const { boxes } = boxesOf([{ id: 'one', x: 0, y: 0, z: 0, turn: 0 }], { one: asset });
   if (boxes.length !== 1) return null;
-  const all = sorted(boxes);
+  const { hazards, ...all } = sorted(boxes);
+  if (hazards.length) return null;
   const as = (Object.keys(all) as (keyof typeof all)[]).find((part) => all[part].length);
   if (!as) return null;
   if (as === 'ground') return { as, kind: standOn(boxes[0]).kind };
@@ -457,9 +512,21 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
   }
   if (!boxes.length) return null;
   const [across, down] = [Math.min(LARGEST.width, size.across), Math.min(LARGEST.height, size.down)];
-  const { ground, uprights, doors, props } = sorted(boxes);
+  const { ground, uprights, doors, props, hazards } = sorted(boxes);
 
   const stands = standsOf(ground, across, down);
+  // Trap tiles can take the place of a floor tile. Stand at their base,
+  // rather than on top of a blade. Loose props still need a floor.
+  for (const { box, kind, mounted } of hazards) {
+    if (kind !== 'trap' || !box.tile || mounted) continue;
+    const at = centreSquare(box);
+    if (!onPlan(at, across, down)) continue;
+    const key = keyOf(at);
+    const present = stands.get(key) ?? [];
+    if (present.some((stand) => Math.abs(stand.top - box.bottom) < CLEAR)) continue;
+    const foot: Stand = { top: box.bottom, kind: 'floor' };
+    stands.set(key, [...present, foot].sort((a, b) => a.top - b.top));
+  }
   const levels: Map<string, Stand>[] = [];
   for (let n = 0; n < (guess ? 1 : MAX_STOREYS); n++) {
     const level = new Map([...stands].flatMap(([key, all]) => (all[n] ? [[key, all[n]] as const] : [])));
@@ -470,6 +537,19 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
   const flights = levels.map((level, n) => stairsUp(level, levels[n + 1]));
 
   const strange = new Set<Box>();
+  // Compute each footprint once. Importing several floors reuses it.
+  const placedHazards = hazards.map((hazard) => {
+    const { box, kind, mounted } = hazard;
+    const squares = mounted ? [] : kind === 'web' ? webFootprint(box, across, down) : [keyOf(centreSquare(box))];
+    return {
+      ...hazard,
+      supports: squares.flatMap((key) => {
+        const support = supportOf(stands.get(key), box.bottom);
+        return support ? [{ key, support }] : [];
+      }),
+    };
+  });
+  const placedByFloor = levels.map(() => new Set<Box>());
   const floors = levels.map((level, n): SlabFloor => {
     /** Does it stand on the floor between these squares, and reach past a waist? */
     const stoodOn = (box: Box, side: string): boolean => {
@@ -541,23 +621,48 @@ export function joined(parts: SlabPart[], known: Catalogue): SlabMap | null {
       }
     }
 
+    const traps = new Map<string, Trap>();
+    // Webs cover plain ground. Keep stairs, water and furniture's own rules.
+    for (const { box, kind, name, supports } of placedHazards) {
+      for (const { key, support } of supports) {
+        const on = terrain[key];
+        if (!on || level.get(key) !== support || TERRAIN_BY_KIND[on].blocksMovement) continue;
+        if (kind === 'web') {
+          if (!/^(floor|planks|grass|earth|web)$/.test(on)) continue;
+          terrain[key] = 'web';
+        } else if (!traps.has(key)) {
+          traps.set(key, { ...squareOf(key), note: name.charAt(0).toUpperCase() + name.slice(1) });
+        }
+        placedByFloor[n].add(box);
+      }
+    }
+
     const open = (x: number, y: number) => {
       const kind = terrain[`${x},${y}`];
       return !!kind && !TERRAIN_BY_KIND[kind].blocksMovement;
     };
     const room = largestRoom(open, across, down);
-    return { terrain, elevation, walls: stretchesOf(walled), gates, lights, flights: flights[n], room };
+    return { terrain, elevation, walls: stretchesOf(walled), gates, lights, traps: [...traps.values()], flights: flights[n], room };
   });
   // A floor with nowhere open on it is the tops of things, and so is all above it.
   const shut = floors.findIndex(({ room }) => !room.w);
   if (shut >= 0) floors.splice(shut);
   if (!floors.length) return null;
+  const placed = new Set(placedByFloor.slice(0, floors.length).flatMap((floor) => [...floor]));
   const left = new Map<string, number>();
   for (const { title } of strange) {
     const name = title.split(' | ')[0].replace(/[ \d]+$/, '') || 'something with no name';
     left.set(name, (left.get(name) ?? 0) + 1);
   }
-  return { ...size, floors, unknown: guess ? 0 : strangers, left: [...left].sort((a, b) => b[1] - a[1]), guess };
+  const hazardsLeft = new Map<string, number>();
+  for (const { box, name, mounted } of hazards) {
+    if (placed.has(box)) continue;
+    const reason = mounted ? 'wall-mounted or hanging' : 'no usable floor';
+    const label = name + ' (' + reason + ')';
+    hazardsLeft.set(label, (hazardsLeft.get(label) ?? 0) + 1);
+  }
+  const byCount = (counts: Map<string, number>) => [...counts].sort((a, b) => b[1] - a[1]);
+  return { ...size, floors, unknown: guess ? 0 : strangers, left: byCount(left), hazardsLeft: byCount(hazardsLeft), guess };
 }
 
 // ------------------------------------------------------------ laying it down
@@ -583,6 +688,7 @@ export function laySlab(draft: DungeonMapFields, map: SlabMap, floor: number): D
   const alone = !rooms.length && (layout.storeys ?? 1) === 1;
   const walls = others(layout.walls);
   const gates = others(layout.gates);
+  const traps = others(layout.traps);
   // Stairs that touched this floor led somewhere that is no longer there.
   const flights = (layout.flights ?? []).filter((f) => !ours(f) && !ours({ x: f.x + STOREY }));
   const terrain = kept(draft.terrain);
@@ -597,6 +703,7 @@ export function laySlab(draft: DungeonMapFields, map: SlabMap, floor: number): D
     rooms.push({ ...up(from.room), id: rooms.reduce((most, room) => Math.max(most, room.id), 0) + 1 });
     walls.push(...from.walls.map(up));
     gates.push(...from.gates.map(up));
+    traps.push(...from.traps.map(up));
     if (n < count - 1) flights.push(...from.flights.map(up));
     terrain.push(...shifted(from.terrain));
     elevation.push(...shifted(from.elevation));
@@ -615,7 +722,7 @@ export function laySlab(draft: DungeonMapFields, map: SlabMap, floor: number): D
       rooms,
       corridors: layout.corridors.filter((c) => !ours(c.points[0])),
       doors: others(layout.doors),
-      ...(layout.traps && { traps: others(layout.traps) }),
+      ...((traps.length || layout.traps) && { traps }),
       walls,
       gates,
       flights,
@@ -631,22 +738,29 @@ const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** What came of it, for whoever pasted it. */
 export function slabSaid(map: SlabMap, floors: number): string {
-  const { across, down, guess, unknown, left } = map;
+  const { across, down, guess, unknown, left, hazardsLeft } = map;
   const count = (of: (floor: SlabFloor) => number) => map.floors.slice(0, floors).reduce((n, floor) => n + of(floor), 0);
   const squares = some(count((f) => Object.keys(f.terrain).length), 'square');
   const lights = count((f) => f.lights.length);
+  const traps = count((f) => f.traps.length);
+  const web = count((f) => Object.values(f.terrain).filter((kind) => kind === 'web').length);
+  const firstSix = (names: SlabMap['left']) => {
+    const shown = names.slice(0, 6).map(([name, n]) => n > 1 ? name + ' (' + n + ')' : name).join(', ');
+    return names.length > 6 ? shown + ', and ' + (names.length - 6) + ' more kinds' : shown;
+  };
   return [
     guess
-      ? `Brought in ${squares} of ground. Heights and walls are worked out from where the pieces sit, so check them. Doors, furniture, lights and upper floors need TaleSpire's index.json.`
+      ? `Brought in ${squares} of ground. Heights and walls are worked out from where the pieces sit, so check them. Doors, furniture, hazards, lights and upper floors need TaleSpire's index.json.`
       : `Brought in ${squares} on ${some(floors, 'floor')}, with ${some(count((f) => f.gates.length), 'door')} and ${some(lights, 'light')}.`,
     ...(across > LARGEST.width || down > LARGEST.height
       ? [`It is ${across} by ${down} squares. The part past ${LARGEST.width} by ${LARGEST.height} is left off.`]
       : []),
     ...(map.floors.length > floors ? ['Its upper floors only come in on the last floor of a dungeon.'] : []),
     ...(unknown ? [`${some(unknown, 'piece')} not in your index.json ${unknown === 1 ? 'was' : 'were'} left out.`] : []),
-    ...(left.length
-      ? [`Nothing here is like these, so they were left out: ${left.slice(0, 6).map(([name, n]) => (n > 1 ? `${name} (${n})` : name)).join(', ')}${left.length > 6 ? `, and ${left.length - 6} more kinds` : ''}.`]
-      : []),
+    ...(left.length ? ['Nothing here is like these, so they were left out: ' + firstSix(left) + '.'] : []),
+    ...(hazardsLeft.length ? ['The import skipped ' + firstSix(hazardsLeft) + '.'] : []),
+    ...(traps ? [`Armed ${some(traps, 'trap')}. They stay hidden until sprung.`] : []),
+    ...(web ? [`Laid webbing on ${some(web, 'square')} as difficult terrain.`] : []),
     ...(lights ? ['The lights show once the fight has its light set to dark.'] : []),
   ].join(' ');
 }

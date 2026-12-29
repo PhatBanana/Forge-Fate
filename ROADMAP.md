@@ -27,8 +27,8 @@ about what a group would miss first, and nobody has played a session on it yet.
   scripts driving a browser. An evening with people on their own phones will reorder
   the rest of this list. Two things only a person can check: the spell search with a
   phone's keyboard up, and whether the ambient sound is any good. **M**
-- `[ ]` **What a slab still loses.** Tents, traps, webs, gallows and the like have nothing here to
-  become, and are only named. A roof is dropped. §273. **M**
+- `[ ]` **What a slab still loses.** Tents, gallows, and wall-mounted or hanging
+  hazards are named in the import report. Roofs are dropped. §273. **M**
 
 Also absent, and not planned until somebody asks: hex maps, a turn timer, and voice.
 

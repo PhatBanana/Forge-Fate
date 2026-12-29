@@ -290,6 +290,11 @@ squares. TaleSpire's own models stay in TaleSpire, so the build is drawn with th
 this app has. A chair comes in as a bench and a car as a cart. What nothing here is like is
 left out, and the app says which pieces those were.
 
+Floor traps from the slab are armed with a note naming the original piece. They
+stay hidden until a creature steps on them, and the DM resolves their effects.
+Floor webbing is visible difficult terrain. The import report lists wall-mounted
+or hanging hazards that cannot be placed.
+
 It goes the other way too. **Copy this map as a slab** turns the map you have open into a
 slab made of your own TaleSpire pieces, to paste there with Ctrl+V while building. It needs
 the same `index.json` files. Nobody has pasted one into TaleSpire yet, so try a small map first.

@@ -35,6 +35,7 @@ export const MARKS: Partial<Record<TerrainKind, TerrainMark>> = {
   brazier: { d: `${disc(0, 0, 3.4)}M0 -2.4q2.4 2.2 0 4.6q-2.4 -2.4 0 -4.6z`, fill: '#e0913d' },
   well: { d: `${disc(0, 0, 4.4)}${disc(0, 0, 2.7)}`, fill: '#8f9ba0' },
   cart: { d: `${box(-3, -4.4, 6, 7)}M-4.2 -2.6v3.6M4.2 -2.6v3.6M-1.4 2.6v2.4M1.4 2.6v2.4`, fill: '#a77b4b' },
+  web: { d: 'M-5 0H5M0-5V5M-4-4L4 4M4-4L-4 4M-4 0L0-4 4 0 0 4ZM-2 0L0-2 2 0 0 2Z', fill: 'none' },
   fence: { d: `${box(-7, -0.7, 14, 1.4)}${box(-5, -1.6, 1.5, 3.2)}${box(3.5, -1.6, 1.5, 3.2)}`, fill: '#8d6234' },
   bush: { d: `${disc(-1.6, 0.8, 2.7)}${disc(1.7, 1, 2.5)}${disc(0.1, -1.6, 2.6)}`, fill: '#8aa06a' },
 };
